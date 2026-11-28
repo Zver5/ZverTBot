@@ -34,6 +34,11 @@ fi
 installer_exit() {
     local rc=$?
 
+    if [ -n "${TMP_DIR:-}" ] && [ -d "$TMP_DIR" ]; then
+        rm -rf -- "$TMP_DIR" || true
+        TMP_DIR=""
+    fi
+
     if [ "$rc" -ne 0 ]; then
         echo
         echo -e "${RED}[FAIL]${NC} Installer terminated with exit code ${rc}"
@@ -334,7 +339,6 @@ extract_archive() {
     info "Extracting ZverTBot archive"
 
     TMP_DIR="$(mktemp -d /tmp/zvertbot-install.XXXXXX)"
-    trap 'rm -rf "$TMP_DIR"' EXIT
 
     tar -xzf "$ARCHIVE" \
         -C "$TMP_DIR"
@@ -349,8 +353,8 @@ extract_archive() {
         "$EXTRACTED_DIR/" \
         "$INSTALL_DIR/"
 
-    rm -rf "$TMP_DIR"
-    trap - EXIT
+    rm -rf -- "$TMP_DIR"
+    TMP_DIR=""
 
     cd "$INSTALL_DIR"
 
@@ -1506,11 +1510,24 @@ verify_install() {
 }
 
 summary() {
+    local title="ZverTBot INSTALLATION COMPLETE"
+    local version="Version: ${VERSION:-unknown}"
+    local inner=62
+    local title_padding=$(( (inner - ${#title}) / 2 ))
+    local version_padding=$(( (inner - ${#version}) / 2 ))
 
-    echo
-    echo -e "${GREEN}╔════════════════════════════════════════════════════════════╗${NC}"
-    echo -e "${GREEN}║              ZverTBot INSTALLATION COMPLETE              ║${NC}"
-    echo -e "${GREEN}╚════════════════════════════════════════════════════════════╝${NC}"
+    printf '\n'
+    printf -v border '%*s' "$inner" ''
+    border=${border// /═}
+
+    printf "${GREEN}╔%s╗${NC}\n" "$border"
+    printf "${GREEN}║%*s%s%*s║${NC}\n" \
+        "$title_padding" "" "$title" \
+        "$((inner - title_padding - ${#title}))" ""
+    printf "${GREEN}║%*s%s%*s║${NC}\n" \
+        "$version_padding" "" "$version" \
+        "$((inner - version_padding - ${#version}))" ""
+    printf "${GREEN}╚%s╝${NC}\n" "$border"
 
     echo
     echo "Installation directory:"
@@ -1531,7 +1548,6 @@ summary() {
     echo "  grep -nEi 'error|fail|warning|warn|✗' ${LOG_FILE}"
     echo
 }
-
 
 main() {
 

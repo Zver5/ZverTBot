@@ -32,7 +32,26 @@ if [ -z "$APP_NAME" ]; then
     exit 1
 fi
 
-BUILD_DIR="${BUILD_DIR:-/tmp/${APP_NAME}-build}"
+BUILD_ROOT="${BUILD_DIR:-/tmp/${APP_NAME}-build}"
+BUILD_ROOT="$(realpath -m "$BUILD_ROOT")"
+
+case "$BUILD_ROOT" in
+    "/"|"$BASE_DIR"|"$BASE_DIR/"*|"$OUTPUT_DIR"|"$OUTPUT_DIR/"*)
+        echo "ERROR: Unsafe BUILD_DIR: $BUILD_ROOT" >&2
+        exit 1
+        ;;
+esac
+
+mkdir -p "$(dirname "$BUILD_ROOT")"
+BUILD_DIR="$(mktemp -d "${BUILD_ROOT}.XXXXXX")"
+
+cleanup_build() {
+    local rc=$?
+    trap - EXIT
+    rm -rf -- "$BUILD_DIR"
+    exit "$rc"
+}
+trap cleanup_build EXIT
 
 VERSION="$(
     "$BASE_DIR/.venv/bin/python" - <<'PY_VERSION'
@@ -65,7 +84,6 @@ echo " ZverTBot Builder ${VERSION}"
 echo "================================="
 
 
-rm -rf "$BUILD_DIR"
 mkdir -p "$BUILD_DIR/$APP_NAME"
 mkdir -p "$OUTPUT_DIR"
 

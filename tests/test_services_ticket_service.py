@@ -108,7 +108,7 @@ class TestCreateTicket:
             )
 
         assert result is not None
-        assert result["id"] == "12345678"
+        assert result["id"] == "12345678-aaaa-bbbb-cccc-dddddddddddd"
         assert result["chat_id"] == "123"
         assert result["username"] == "testuser"
         assert result["topic"] == "Не работает интернет"
@@ -123,7 +123,7 @@ class TestCreateTicket:
             }
         ]
 
-        assert tickets["12345678"] == result
+        assert tickets["12345678-aaaa-bbbb-cccc-dddddddddddd"] == result
         mock_save.assert_called_once_with(tickets)
 
     def test_does_not_create_when_active_ticket_exists(self):
@@ -190,7 +190,7 @@ class TestCreateTicket:
                 "Новое описание",
             )
 
-        assert result["id"] == "abcdefgh"
+        assert result["id"] == "abcdefgh-aaaa-bbbb-cccc-dddddddddddd"
         assert result["status"] == "open"
         mock_save.assert_called_once_with(tickets)
 

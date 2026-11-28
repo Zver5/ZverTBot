@@ -67,7 +67,10 @@ def create_ticket(chat_id, username, topic, description):
     if active_ticket:
         return None
 
-    ticket_id = str(uuid.uuid4())[:8]
+    ticket_id = str(uuid.uuid4())
+    while ticket_id in tickets:
+        ticket_id = str(uuid.uuid4())
+
     now = datetime.now()
 
     ticket = {
