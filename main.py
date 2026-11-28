@@ -5,6 +5,7 @@ from core.callback_checker import check_callbacks
 from core.callback_router import register_callback_router
 from core.handler_loader import load_handler_modules
 from handlers.navigation_registry import register_navigation_screens
+from services.update_checker import start_update_checker
 from utils.logger import logger
 
 # ==========================================================
@@ -25,6 +26,7 @@ register_navigation_screens()
 # ==========================================================
 
 register_callback_router(bot)
+start_update_checker()
 
 # ==========================================================
 # ЗАПУСК

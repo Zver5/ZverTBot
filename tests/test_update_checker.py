@@ -1,0 +1,144 @@
+import json
+
+import pytest
+
+from services import update_checker
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("1.5.9", (1, 5, 9)),
+        ("v1.5.10", (1, 5, 10)),
+        ("1.5.9.1", (1, 5, 9, 1)),
+    ],
+)
+def test_parse_version(value, expected):
+    assert update_checker.parse_version(value) == expected
+
+
+@pytest.mark.parametrize("value", ["", "latest", "v1.5", "1.5.9-beta", "1.5.x"])
+def test_parse_version_rejects_invalid_values(value):
+    with pytest.raises(ValueError):
+        update_checker.parse_version(value)
+
+
+def prepare_checker(monkeypatch, tmp_path):
+    state_file = tmp_path / "data" / "update_state.json"
+    monkeypatch.setattr(update_checker, "STATE_FILE", state_file)
+    monkeypatch.setattr(update_checker, "BOT_VERSION", "1.5.9")
+    return state_file
+
+
+def mock_release(monkeypatch, release):
+    class Response:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return release
+
+    monkeypatch.setattr(update_checker.requests, "get", lambda *a, **kw: Response())
+
+
+def test_check_for_updates_detects_new_release(monkeypatch, tmp_path):
+    state_file = prepare_checker(monkeypatch, tmp_path)
+    mock_release(
+        monkeypatch,
+        {
+            "tag_name": "v1.5.10",
+            "html_url": "https://github.com/Zver5/ZverTBot/releases/tag/v1.5.10",
+            "published_at": "2026-11-28T12:00:00Z",
+            "draft": False,
+            "prerelease": False,
+        },
+    )
+
+    state = update_checker.check_for_updates()
+
+    assert state["installed_version"] == "1.5.9"
+    assert state["available_version"] == "1.5.10"
+    assert state["release_url"].endswith("/v1.5.10")
+    assert state["last_checked"]
+    assert json.loads(state_file.read_text()) == state
+
+
+def test_check_for_updates_returns_no_update_for_same_version(monkeypatch, tmp_path):
+    prepare_checker(monkeypatch, tmp_path)
+    mock_release(
+        monkeypatch,
+        {
+            "tag_name": "v1.5.9",
+            "html_url": "https://example.com/release",
+            "draft": False,
+            "prerelease": False,
+        },
+    )
+
+    state = update_checker.check_for_updates()
+
+    assert state["available_version"] is None
+    assert state["release_url"] is None
+
+
+def test_check_for_updates_preserves_state_on_api_error(monkeypatch, tmp_path):
+    state_file = prepare_checker(monkeypatch, tmp_path)
+    previous = {
+        "installed_version": "1.5.9",
+        "available_version": "1.5.10",
+        "release_url": "https://example.com/release",
+        "published_at": "2026-11-28T12:00:00Z",
+        "last_checked": "2026-11-28T12:00:00+03:00",
+    }
+    state_file.parent.mkdir(parents=True)
+    state_file.write_text(json.dumps(previous))
+
+    def fail_request(*args, **kwargs):
+        raise update_checker.requests.RequestException("network unavailable")
+
+    monkeypatch.setattr(update_checker.requests, "get", fail_request)
+
+    assert update_checker.check_for_updates() == previous
+    assert json.loads(state_file.read_text()) == previous
+
+
+@pytest.mark.parametrize(
+    "release",
+    [
+        {"tag_name": "v1.6.0", "draft": True, "prerelease": False},
+        {"tag_name": "v1.6.0", "draft": False, "prerelease": True},
+    ],
+)
+def test_check_for_updates_rejects_draft_and_prerelease(monkeypatch, tmp_path, release):
+    state_file = prepare_checker(monkeypatch, tmp_path)
+    mock_release(monkeypatch, release)
+
+    state = update_checker.check_for_updates()
+
+    assert state["available_version"] is None
+    assert not state_file.exists()
+
+
+def test_get_update_info_ignores_cache_from_previous_version(monkeypatch, tmp_path):
+    state_file = tmp_path / "update_check_state.json"
+    monkeypatch.setattr(update_checker, "STATE_FILE", state_file)
+    monkeypatch.setattr(update_checker, "BOT_VERSION", "1.6.0")
+
+    state_file.write_text(
+        json.dumps(
+            {
+                "installed_version": "1.5.9",
+                "available_version": "1.6.0",
+                "release_url": "https://github.com/Zver5/ZverTBot/releases/tag/v1.6.0",
+                "published_at": None,
+                "last_checked": "2026-11-28T12:00:00+03:00",
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    info = update_checker.get_update_info()
+
+    assert info["installed_version"] == "1.6.0"
+    assert info["available_version"] is None
+    assert info["release_url"] is None

@@ -781,7 +781,7 @@ fi
 
 SIZE_BYTES=$(stat -c%s "${BACKUP_DIR}/${BACKUP_NAME}" 2>/dev/null || echo 0)
 
-SIZE_MB=$((SIZE_BYTES / 1048576))
+SIZE_MB=$(awk "BEGIN {printf \"%.2f\", ${SIZE_BYTES}/1048576}")
 
 BACKUP_DURATION_SEC=$(( $(date +%s) - BACKUP_START_TIME ))
 

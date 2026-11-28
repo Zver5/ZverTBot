@@ -74,6 +74,7 @@ def build_vps_status(raw: dict[str, Any]) -> VPSStatus:
             "status": backup_raw.get("status"),
             "last_backup": backup_raw.get("last_backup"),
             "size_mb": backup_raw.get("size_mb"),
+            "size_bytes": backup_raw.get("size_bytes"),
             "next_run": backup_raw.get("next_run"),
         },
         fail2ban={

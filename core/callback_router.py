@@ -50,6 +50,7 @@ from core.navigation import (
     NAV_MANAGE_CALLBACK,
     NAV_NETWORK_CALLBACK,
     NAV_SYSTEM_CALLBACK,
+    NAV_UPDATE_CALLBACK,
     NAV_VPN_CONFIG_CALLBACK,
     PROCESS_KILL_CALLBACK,
     PROCESS_MENU_CALLBACK,
@@ -188,6 +189,11 @@ CALLBACK_ROUTES = (
     ),
     CallbackRoute(
         NAV_SYSTEM_CALLBACK,
+        handle_navigation_callback,
+        CallbackAccess.ADMIN,
+    ),
+    CallbackRoute(
+        NAV_UPDATE_CALLBACK,
         handle_navigation_callback,
         CallbackAccess.ADMIN,
     ),

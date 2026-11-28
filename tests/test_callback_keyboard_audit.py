@@ -39,6 +39,7 @@ NAV_CALLBACK_CONSTANTS = {
     "NAV_BACK_CALLBACK": "nav:back",
     "NAV_HOME_CALLBACK": "nav:home",
     "NAV_MANAGE_CALLBACK": "nav:manage",
+    "NAV_UPDATE_CALLBACK": "nav:update",
     "NAV_CREATE_CALLBACK": "nav:create",
     "NAV_SYSTEM_CALLBACK": "nav:system",
     "NAV_NETWORK_CALLBACK": "nav:network",

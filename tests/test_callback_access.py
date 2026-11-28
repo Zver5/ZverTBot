@@ -37,6 +37,7 @@ def test_admin_routes_are_admin_only():
         "fail2ban_menu",
         "ssh_menu",
         "nav:network",
+        "nav:update",
         "bindings_menu",
         "nav:create",
         "nav:clients_search_vless",
@@ -62,6 +63,7 @@ def test_admin_callback_is_denied_for_non_admin(monkeypatch):
     )
 
     assert not router.authorize(123456, router.resolve("nav:manage"))
+    assert not router.authorize(123456, router.resolve("nav:update"))
     assert not router.authorize(123456, router.resolve("restart_xray"))
     assert not router.authorize(123456, router.resolve("process_search"))
 
@@ -73,6 +75,7 @@ def test_admin_callback_is_allowed_for_admin(monkeypatch):
     )
 
     assert router.authorize(123456, router.resolve("nav:manage"))
+    assert router.authorize(123456, router.resolve("nav:update"))
     assert router.authorize(123456, router.resolve("restart_xray"))
     assert router.authorize(123456, router.resolve("process_search"))
 

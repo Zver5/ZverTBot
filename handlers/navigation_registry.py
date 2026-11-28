@@ -18,6 +18,7 @@ from handlers.admin.management import (
     render_speedtest,
 )
 from handlers.admin.navigation import _STATIC_SCREENS
+from handlers.admin.update import render_update_screen
 from handlers.admin.vpn_config import (
     _render_confirm_screen,
     _render_params_screen,
@@ -55,6 +56,7 @@ from ui.screens import (
     ADMIN_CLIENTS_AWG,
     ADMIN_CLIENTS_RENAME,
     ADMIN_CLIENTS_VLESS,
+    ADMIN_UPDATE,
     ADMIN_VPN_CONFIG_CONFIRM,
     ADMIN_VPN_CONFIG_PARAMS,
     ADMIN_VPN_CONFIG_RESULT,
@@ -99,6 +101,7 @@ def register_navigation_screens():
         navigation.register(_screen_id, _renderer)
 
     # VPN configuration wizard.
+    navigation.register(ADMIN_UPDATE, render_update_screen)
     navigation.register(ADMIN_VPN_CONFIG_PARAMS, _render_params_screen)
     navigation.register(ADMIN_VPN_CONFIG_CONFIRM, _render_confirm_screen)
     navigation.register(ADMIN_VPN_CONFIG_RESULT, _render_result_screen)

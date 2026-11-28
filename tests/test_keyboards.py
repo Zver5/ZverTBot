@@ -164,3 +164,29 @@ def test_client_account_kb_awg():
         ("🆘 Создать тикет", "create_ticket"),
         ("📖 Инструкция", "nav:client_help"),
     ]
+
+
+def test_main_menu_hides_update_button_without_update(monkeypatch):
+    monkeypatch.setattr(
+        keyboards,
+        "get_update_info",
+        lambda: {"available_version": None},
+    )
+
+    buttons = get_buttons(keyboards.main_menu_kb())
+
+    assert not any(b.callback_data == "nav:update" for b in buttons)
+
+
+def test_main_menu_shows_update_button_when_update_available(monkeypatch):
+    monkeypatch.setattr(
+        keyboards,
+        "get_update_info",
+        lambda: {"available_version": "1.6.0"},
+    )
+
+    buttons = get_buttons(keyboards.main_menu_kb())
+
+    update_buttons = [b for b in buttons if b.callback_data == "nav:update"]
+    assert len(update_buttons) == 1
+    assert update_buttons[0].text == "🚀 Доступно обновление v1.6.0"

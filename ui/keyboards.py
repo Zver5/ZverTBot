@@ -29,12 +29,14 @@ from core.navigation import (
     NAV_MANAGE_CALLBACK,
     NAV_NETWORK_CALLBACK,
     NAV_SYSTEM_CALLBACK,
+    NAV_UPDATE_CALLBACK,
     NAV_VPN_CONFIG_CALLBACK,
     PROCESS_KILL_CALLBACK,
     PROCESS_MENU_CALLBACK,
     PROCESS_SEARCH_CALLBACK,
     PROCESS_TOP_CALLBACK,
 )
+from services.update_checker import get_update_info
 from services.vpn_config_status import get_configurable_protocols
 from services.xray.link_generator import xray_get_ports
 
@@ -74,6 +76,26 @@ def main_menu_kb():
             )
         )
 
+    update_info = get_update_info()
+    if update_info.get("available_version"):
+        kb.add(
+            types.InlineKeyboardButton(
+                f"🚀 Доступно обновление v{update_info['available_version']}",
+                callback_data=NAV_UPDATE_CALLBACK,
+            )
+        )
+
+    return kb
+
+
+def update_menu_kb():
+    kb = types.InlineKeyboardMarkup(row_width=1)
+    kb.add(
+        types.InlineKeyboardButton(
+            "↩️ Назад",
+            callback_data=NAV_BACK_CALLBACK,
+        )
+    )
     return kb
 
 

@@ -39,6 +39,7 @@ def test_build_status_maps_current_stats():
             "status": "success",
             "last_backup": "2026-09-11T10:00:00",
             "size_mb": 66,
+            "size_bytes": 69206016,
             "next_run": "2026-09-12T03:00:00",
         },
         "fail2ban": {
@@ -105,6 +106,8 @@ def test_build_status_maps_current_stats():
     assert result["system"]["disk"]["free_gb"] == 5.4
     assert result["services"]["xray"]["status"] == 1
     assert result["backup"]["status"] == "success"
+    assert result["backup"]["size_mb"] == 66
+    assert result["backup"]["size_bytes"] == 69206016
     assert result["fail2ban"]["currently_banned"] == 2
     assert result["awg"]["clients"][0]["name"] == "ZverPC"
     assert result["awg"]["clients"][0]["online"] is True
