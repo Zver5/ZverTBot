@@ -459,16 +459,27 @@ def _process_cheburcheck() -> None:
         clear_pending_api_notifications,
         clear_pending_notification,
     )
+    from services.cheburcheck_probe import (
+        clear_pending_probe_notifications,
+        probe_due,
+    )
 
-    state = check_due()
+    check_state = check_due()
+    state = dict(check_state)
+    state.update(probe_due())
     block_pending = state.get("pending_notification")
     api_pending = state.get("pending_api_notifications", [])
+    probe_pending = state.get("pending_probe_notifications", [])
 
     events = []
     if isinstance(block_pending, dict):
         events.append(("transition", block_pending))
     if isinstance(api_pending, list):
         events.extend(("event", item) for item in api_pending if isinstance(item, dict))
+    if isinstance(probe_pending, list):
+        events.extend(
+            ("event", item) for item in probe_pending if isinstance(item, dict)
+        )
 
     if not events:
         return
@@ -503,6 +514,8 @@ def _process_cheburcheck() -> None:
         clear_pending_notification()
     if isinstance(api_pending, list) and api_pending:
         clear_pending_api_notifications()
+    if isinstance(probe_pending, list) and probe_pending:
+        clear_pending_probe_notifications()
 
 
 def run_once() -> None:

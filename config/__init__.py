@@ -17,6 +17,7 @@ from .config import (
     BOT_TOKEN,
     BOT_TZ,
     BOT_VERSION,
+    CHEBURCHECK_API_TOKEN,
     CLIENT_BINDINGS,
     CONFIG_BACKUPS_DIR,
     DATA_DIR,

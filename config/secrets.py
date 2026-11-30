@@ -102,3 +102,6 @@ ADMIN_CHATS = [x.strip() for x in ADMIN_CHAT.split(",") if x.strip()]
 
 # AbuseIPDB для проверки репутации IP
 ABUSEIPDB_API_KEY = os.getenv("ABUSEIPDB_API_KEY", "")
+
+# Optional Cheburcheck API token; without it the regular /check still works.
+CHEBURCHECK_API_TOKEN = os.getenv("CHEBURCHECK_API_TOKEN", "").strip()

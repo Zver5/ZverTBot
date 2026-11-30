@@ -61,6 +61,7 @@ from config.secrets import (
     ADMIN_CHAT,
     ADMIN_CHATS,
     BOT_TOKEN,
+    CHEBURCHECK_API_TOKEN,
     HA_MONITOR_URL,
     HA_TUNNEL_IP,
     HASS_FLAG,
