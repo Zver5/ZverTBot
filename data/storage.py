@@ -1,7 +1,4 @@
-from config import BOT_TZ
-
-"""
-Модуль работы с JSON-файлами данных бота.
+"""Модуль работы с JSON-файлами данных бота.
 
 Централизует все операции load/save для:
 - pending_bindings.json
@@ -15,10 +12,14 @@ import copy
 import fcntl
 import json
 import os
+import shutil
 import tempfile
-import threading
-from datetime import datetime
+import uuid
+from contextlib import contextmanager
+from datetime import datetime, timezone
+from pathlib import Path
 
+from config import BOT_TZ
 from config.paths import (
     AWG_USERS_JSON,
     BOT_HISTORY,
@@ -30,82 +31,137 @@ from config.paths import (
 from utils.logger import logger
 from utils.perf import profile
 
-# =====================================================================
-# Внутренние функции
-# =====================================================================
+
+class StorageCorruptionError(RuntimeError):
+    """Raised when a JSON store is unreadable or has an unexpected shape."""
+
+
+def _lock_path(path: str | os.PathLike) -> Path:
+    target = Path(path)
+    return target.with_name(f".{target.name}.lock")
+
+
+@contextmanager
+def _file_lock(path: str | os.PathLike, *, exclusive: bool):
+    """Lock a stable sidecar file, not the inode replaced by os.replace()."""
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    lock_path = _lock_path(target)
+    fd = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o600)
+    with os.fdopen(fd, "r+") as lock_file:
+        fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX if exclusive else fcntl.LOCK_SH)
+        try:
+            yield
+        finally:
+            fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
+
+
+def _read_json_unlocked(path: Path, default):
+    if not path.exists():
+        return copy.deepcopy(default)
+
+    try:
+        with path.open(encoding="utf-8") as file:
+            data = json.load(file)
+    except (json.JSONDecodeError, UnicodeDecodeError) as error:
+        timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        preserved = path.with_name(
+            f"{path.name}.corrupt-{timestamp}-{uuid.uuid4().hex[:8]}"
+        )
+        try:
+            shutil.copy2(path, preserved)
+        except OSError as preserve_error:
+            logger.error(
+                "storage.corrupt.preserve_failed | path=%s | error=%s",
+                path,
+                preserve_error,
+            )
+        raise StorageCorruptionError(
+            f"JSON store is corrupted: {path}; original preserved at {preserved}"
+        ) from error
+
+    if not isinstance(data, type(default)):
+        raise StorageCorruptionError(
+            f"Unexpected JSON root type in {path}: expected "
+            f"{type(default).__name__}, got {type(data).__name__}"
+        )
+    return data
+
+
+def _write_json_unlocked(path: Path, data) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, temp_path = tempfile.mkstemp(prefix=f".{path.name}.", dir=str(path.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as file:
+            json.dump(data, file, indent=2, ensure_ascii=False)
+            file.flush()
+            os.fsync(file.fileno())
+        os.replace(temp_path, path)
+        # Persist the directory entry update as well as the file contents.
+        directory_fd = os.open(path.parent, os.O_RDONLY)
+        try:
+            os.fsync(directory_fd)
+        finally:
+            os.close(directory_fd)
+    except Exception:
+        try:
+            if os.path.exists(temp_path):
+                os.remove(temp_path)
+        except OSError as cleanup_error:
+            logger.error(
+                "storage.save.cleanup_failed | path=%s | error=%s",
+                path,
+                cleanup_error,
+            )
+        raise
 
 
 def _load_json(path: str, default):
-    """
-    Загружает JSON с блокировкой файла (SHARED LOCK).
-
-    Если файла нет — создаёт его.
-    При ошибке возвращает копию значения по умолчанию.
-    """
+    """Load JSON under a stable lock; corrupt stores fail closed."""
+    target = Path(path)
     try:
-        if not os.path.isfile(path):
-            _save_json(path, copy.deepcopy(default))
-            return copy.deepcopy(default)
-
-        with open(path, encoding="utf-8") as f:
-            fcntl.flock(f.fileno(), fcntl.LOCK_SH)  # Блокировка на чтение
-            try:
-                data = json.load(f)
-            finally:
-                fcntl.flock(f.fileno(), fcntl.LOCK_UN)  # Снятие блокировки
-            return data
-
-    except Exception as e:
-        logger.error("storage.load.failed | path=%s | error=%s", path, e)
-        return copy.deepcopy(default)
+        with _file_lock(target, exclusive=True):
+            if not target.exists():
+                _write_json_unlocked(target, copy.deepcopy(default))
+                return copy.deepcopy(default)
+            return _read_json_unlocked(target, default)
+    except StorageCorruptionError as error:
+        logger.error("storage.load.corrupt | path=%s | error=%s", path, error)
+        raise
+    except Exception as error:
+        logger.error("storage.load.failed | path=%s | error=%s", path, error)
+        raise
 
 
 def _save_json(path: str, data):
-    """
-    Сохраняет JSON с блокировкой файла (EXCLUSIVE LOCK).
-
-    Ошибка сохранения не скрывается: вызывающий код должен знать,
-    что операция записи не выполнена.
-    """
-    temp_path = None
-
+    """Atomically save JSON while holding a stable exclusive sidecar lock."""
+    target = Path(path)
     try:
-        directory = os.path.dirname(path)
+        with _file_lock(target, exclusive=True):
+            _write_json_unlocked(target, data)
+    except Exception as error:
+        logger.error("storage.save.failed | path=%s | error=%s", path, error)
+        raise
 
-        if directory:
-            os.makedirs(directory, exist_ok=True)
 
-        # Атомарная запись: уникальный временный файл в той же директории.
-        fd, temp_path = tempfile.mkstemp(
-            prefix=f".{os.path.basename(path)}.",
-            dir=directory or ".",
-        )
+def update_json(path: str | os.PathLike, default, updater):
+    """Atomically perform a read-modify-write transaction on one JSON store.
 
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            fcntl.flock(f.fileno(), fcntl.LOCK_EX)
-            try:
-                json.dump(data, f, indent=2, ensure_ascii=False)
-                f.flush()
-                os.fsync(f.fileno())
-            finally:
-                fcntl.flock(f.fileno(), fcntl.LOCK_UN)
-
-        # Атомарная замена (гарантирует целостность даже при сбое питания)
-        os.replace(temp_path, path)
-
-    except Exception as e:
-        if temp_path is not None:
-            try:
-                if os.path.exists(temp_path):
-                    os.remove(temp_path)
-            except OSError as cleanup_error:
-                logger.error(
-                    "storage.save.cleanup_failed | path=%s | error=%s",
-                    path,
-                    cleanup_error,
-                )
-
-        logger.error("storage.save.failed | path=%s | error=%s", path, e)
+    The updater receives the current value and must return the replacement.
+    The lock is held across the complete transaction, including os.replace().
+    """
+    target = Path(path)
+    try:
+        with _file_lock(target, exclusive=True):
+            current = _read_json_unlocked(target, default)
+            updated = updater(current)
+            _write_json_unlocked(target, updated)
+            return updated
+    except StorageCorruptionError as error:
+        logger.error("storage.update.corrupt | path=%s | error=%s", path, error)
+        raise
+    except Exception as error:
+        logger.error("storage.update.failed | path=%s | error=%s", path, error)
         raise
 
 
@@ -189,9 +245,10 @@ def load_stats():
     }
 
     stats = _load_json(BOT_STATS_FILE, default)
-
     if not isinstance(stats, dict):
-        stats = copy.deepcopy(default)
+        raise StorageCorruptionError(
+            f"Unexpected statistics structure in {BOT_STATS_FILE}"
+        )
 
     stats.setdefault("commands", {})
     stats.setdefault("start_date", default["start_date"])
@@ -205,17 +262,19 @@ def save_stats(stats):
     _save_json(BOT_STATS_FILE, stats)
 
 
-_STATS_LOCK = threading.Lock()
-
-
 def record_stat_action(action: str):
-    """Атомарно увеличивает счётчик команды или callback-действия."""
+    """Atomically increments a command or callback counter across processes."""
     if not isinstance(action, str) or not action.strip():
         return
 
     action = action.strip()
-    with _STATS_LOCK:
-        stats = load_stats()
+    default = {
+        "commands": {},
+        "start_date": datetime.now(BOT_TZ).strftime("%Y-%m-%d %H:%M:%S"),
+        "total_commands": 0,
+    }
+
+    def increment(stats):
         commands = stats.get("commands")
         if not isinstance(commands, dict):
             commands = {}
@@ -233,7 +292,10 @@ def record_stat_action(action: str):
 
         stats["commands"] = commands
         stats["total_commands"] = total + 1
-        save_stats(stats)
+        stats.setdefault("start_date", default["start_date"])
+        return stats
+
+    update_json(BOT_STATS_FILE, default, increment)
 
 
 # =====================================================================

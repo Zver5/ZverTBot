@@ -12,7 +12,6 @@ import time
 
 from telebot import types
 
-from config import SERVER_IP
 from config.paths import (
     BACKUP_REMOTE,
     BACKUP_ROOT_DIR,
@@ -27,8 +26,6 @@ from data.traffic import load_usage
 from handlers.admin.navigation import render_navigation_screen
 from services.backup import format_backup_size, format_msk_time, get_backup_history_text
 from services.client_service import show_history_action
-from services.ip_server import start_ip_server_once
-from services.ip_tokens import create_ip_token
 from services.llm_diagnosis import analyze_logs_with_llm
 from services.server_health import (
     collect_monitoring_facts_for_service,
@@ -441,40 +438,12 @@ def handle_management_part1_callback(bot, cid, call, data):
 
 @handle_errors("Ошибка в handle_management_part2_callback")
 def handle_management_part2_callback(bot, cid, call, data):
-    """Обрабатывает управление часть 2: close_log, my_external_ip, speedtest"""
+    """Обрабатывает управление часть 2: close_log, speedtest"""
     if data == "close_log":
         try:
             safe_delete(bot, cid, call.message.message_id)
         except Exception as e:
             logger.exception("management.log.close_failed | error=%s", e)
-        return CallbackResponse()
-
-    if data == "my_external_ip":
-        token = create_ip_token(cid)
-
-        start_ip_server_once(
-            bot,
-            port=8085,
-        )
-
-        kb = types.InlineKeyboardMarkup()
-        kb.add(
-            types.InlineKeyboardButton(
-                "👉 Нажми, чтобы узнать IP",
-                url=f"http://{SERVER_IP}:8085/ip?token={token}",
-            )
-        )
-        safe_edit_message(
-            bot,
-            "🌍 Нажмите кнопку ниже:",
-            cid,
-            call.message.message_id,
-            reply_markup=kb,
-        )
-        threading.Timer(
-            15,
-            lambda: safe_delete(bot, cid, call.message.message_id),
-        ).start()
         return CallbackResponse()
 
     if data == "speedtest":

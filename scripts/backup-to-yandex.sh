@@ -256,7 +256,6 @@ if [ -d "${INSTALL_DIR}" ]; then
         data/bot_history.json
         data/bot_stats.json
         data/client_bindings.json
-        data/ip_tokens.json
         data/pending_bindings.json
         data/tickets.json
         data/vps_monitor_notifications.json

@@ -37,3 +37,6 @@ deploy/output/*
 
 # MkDocs generated documentation
 site/
+
+# Persistent JSON storage lock files
+/data/*.json.lock

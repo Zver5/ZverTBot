@@ -320,10 +320,6 @@ def network_menu_kb():
     kb = types.InlineKeyboardMarkup(row_width=2)
     kb.add(
         types.InlineKeyboardButton("🚀 Speedtest", callback_data="speedtest"),
-        types.InlineKeyboardButton(
-            "🔍 Мой внешний IP",
-            callback_data="my_external_ip",
-        ),
     )
     kb.add(
         types.InlineKeyboardButton(

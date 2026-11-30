@@ -311,11 +311,6 @@ CALLBACK_ROUTES = (
     # ------------------------------------------------------
     CallbackRoute("net_mtr", handle_network_callback, CallbackAccess.ADMIN),
     CallbackRoute(
-        "my_external_ip",
-        handle_management_part2_callback,
-        CallbackAccess.ADMIN,
-    ),
-    CallbackRoute(
         "speedtest",
         handle_management_part2_callback,
         CallbackAccess.ADMIN,

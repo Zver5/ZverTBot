@@ -39,7 +39,6 @@ from config.paths import (
     GEOIP_COLLECT_SCRIPT,
     GEOIP_JSON,
     HASS_DIR,
-    IP_TOKENS_FILE,
     LOG_DIR,
     LOG_FILE,
     PENDING_BINDINGS,

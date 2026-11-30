@@ -961,11 +961,9 @@ create_runtime_files() {
     #   awg_users       -> AWG client registry
     #   client_bindings -> Telegram user/client bindings
     #   tickets         -> ticket history/state
-    #   ip_tokens       -> generated IP access tokens
     [ -f "${INSTALL_DIR}/data/awg_users.json" ] || echo "{}" > "${INSTALL_DIR}/data/awg_users.json"
     [ -f "${INSTALL_DIR}/data/client_bindings.json" ] || echo "{}" > "${INSTALL_DIR}/data/client_bindings.json"
     [ -f "${INSTALL_DIR}/data/tickets.json" ] || echo "{}" > "${INSTALL_DIR}/data/tickets.json"
-    [ -f "${INSTALL_DIR}/data/ip_tokens.json" ] || echo "{}" > "${INSTALL_DIR}/data/ip_tokens.json"
 
     # Runtime/application state — starts empty and is rebuilt automatically.
     [ -f "${INSTALL_DIR}/data/pending_bindings.json" ] || echo "{}" > "${INSTALL_DIR}/data/pending_bindings.json"

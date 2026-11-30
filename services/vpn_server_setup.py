@@ -241,14 +241,6 @@ def _build_xray_config(
     }
 
 
-def _backup_path(path: Path) -> Path:
-    """Создаёт backup существующего конфига."""
-    timestamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
-    backup = path.with_name(f"{path.name}.bak-{timestamp}")
-    shutil.copy2(path, backup)
-    return backup
-
-
 def _save_awg_candidate(content: str) -> None:
     """Проверяет и атомарно сохраняет AWG candidate."""
     ready, problems = get_awg_readiness(content)
@@ -598,7 +590,6 @@ def _validate_awg_candidate(content: str) -> None:
 def _backup_path(path: Path) -> Path:
     """Создаёт backup с уникальным именем."""
     import uuid
-    from datetime import datetime, timezone
 
     timestamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
     backup = path.with_name(f"{path.name}.bak-{timestamp}-{uuid.uuid4().hex[:6]}")

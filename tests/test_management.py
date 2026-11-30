@@ -109,7 +109,7 @@ class TestHandleManagementPart1Callback:
 class TestHandleManagementPart2Callback:
     """Тесты для handle_management_part2_callback.
 
-    Проверяет close_log, my_external_ip, speedtest.
+    Проверяет close_log и speedtest.
     """
 
     def test_close_log_returns_true(self, mock_bot, mock_call):
@@ -117,19 +117,6 @@ class TestHandleManagementPart2Callback:
         with patch("handlers.admin.management.safe_delete"):
             result = handle_management_part2_callback(
                 mock_bot, 111222, mock_call, "close_log"
-            )
-            assert result.text is None
-            assert result.show_alert is False
-
-    def test_my_external_ip_returns_true(self, mock_bot, mock_call):
-        """Тест: data='my_external_ip' возвращает True"""
-        with (
-            patch("handlers.admin.management.SERVER_IP", "1.2.3.4"),
-            patch("handlers.admin.management.threading.Timer"),
-            patch("handlers.admin.management.start_ip_server_once"),
-        ):
-            result = handle_management_part2_callback(
-                mock_bot, 111222, mock_call, "my_external_ip"
             )
             assert result.text is None
             assert result.show_alert is False

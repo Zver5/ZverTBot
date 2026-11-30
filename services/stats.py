@@ -175,7 +175,6 @@ def get_bot_stats_text():
         "log_awg": "📜 Лог AWG",
         "log_bot": "📜 Лог бота",
         "speedtest": "🚀 Speedtest",
-        "my_external_ip": "🔍 Мой внешний IP",
         "create_backup": "💾 Создать бэкап",
         "backup_history": "📜 История бэкапов",
         "weekly_report": "📊 Недельный отчёт",

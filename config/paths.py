@@ -59,7 +59,6 @@ BOT_HISTORY = DATA_DIR / "bot_history.json"
 RU_GEO_CONF = DATA_DIR / "ru_geo.conf"
 
 BOT_STATS_FILE = DATA_DIR / "bot_stats.json"
-IP_TOKENS_FILE = DATA_DIR / "ip_tokens.json"
 ASN_DB_PATH = DATA_DIR / "asn_types.json"
 
 # Local GeoIP MMDB databases

@@ -55,7 +55,6 @@
 │   │
 │   └── 🌐 **Сеть** (`nav:network`) → `network_menu_kb()`
 │       ├── 🚀 Speedtest (`speedtest`) → `render_speedtest()` → поток `_run_speedtest()`
-│       ├── 🔍 Мой внешний IP (`my_external_ip`) → `create_ip_token()` + `start_ip_server_once(8085)` → URL-кнопка (автоудаление 15с)
 │       ├── 🔍 Сканирование портов (`port_scan`) → `handle_portscan_callback()` → `render_port_scan()` → `scan_open_ports()`
 │       ├── 📡 MTR диагностика (`net_mtr`) → `render_net_mtr()` → `mtr_target_{target}` или ввод текста → `_run_mtr()` (asyncio)
 │       └── 🌐 Репутация IP (`ip_reputation`) → `handle_ip_reputation_callback()` → `render_ip_reputation()` → `check_ip_reputation()`

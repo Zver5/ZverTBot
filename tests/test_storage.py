@@ -100,16 +100,18 @@ def test_load_client_bindings_existing_file(tmp_path, monkeypatch):
     assert result == expected
 
 
-def test_load_json_returns_default_on_invalid_json(tmp_path):
+def test_load_json_preserves_corrupt_file_and_raises(tmp_path):
     test_file = tmp_path / "broken.json"
-    test_file.write_text("{invalid")
+    original = "{invalid"
+    test_file.write_text(original)
 
-    default = {"fallback": True}
+    with pytest.raises(storage.StorageCorruptionError, match="corrupted"):
+        storage._load_json(str(test_file), {"fallback": True})
 
-    result = storage._load_json(str(test_file), default)
-
-    assert result == default
-    assert result is not default
+    preserved = list(tmp_path.glob("broken.json.corrupt-*"))
+    assert len(preserved) == 1
+    assert preserved[0].read_text() == original
+    assert test_file.read_text() == original
 
 
 def test_save_json_logs_cleanup_error(tmp_path, monkeypatch):
@@ -200,18 +202,11 @@ def test_save_awg_registry_delegates_to_save_json(monkeypatch):
     assert calls == [(storage.AWG_USERS_JSON, data)]
 
 
-def test_load_stats_replaces_non_dict_with_default(monkeypatch):
+def test_load_stats_rejects_unexpected_root_type(monkeypatch):
     monkeypatch.setattr(storage, "_load_json", lambda path, default: [])
 
-    result = storage.load_stats()
-
-    assert result["commands"] == {}
-    assert isinstance(result["start_date"], str)
-    storage.load_stats.__globals__["datetime"].strptime(
-        result["start_date"],
-        "%Y-%m-%d %H:%M:%S",
-    )
-    assert result["total_commands"] == 0
+    with pytest.raises(storage.StorageCorruptionError):
+        storage.load_stats()
 
 
 def test_save_history_limits_to_last_100_entries(monkeypatch):
@@ -243,3 +238,31 @@ def test_load_history_passes_custom_path_to_load_json(monkeypatch):
 
     assert result == ["event"]
     assert calls == [("/tmp/custom-history.json", [])]
+
+
+def test_save_json_uses_stable_sidecar_lock(tmp_path):
+    test_file = tmp_path / "data.json"
+    storage._save_json(str(test_file), {"value": 1})
+
+    lock_file = tmp_path / ".data.json.lock"
+    assert lock_file.exists()
+    assert json.loads(test_file.read_text()) == {"value": 1}
+
+
+def test_update_json_prevents_lost_updates_between_threads(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+
+    test_file = tmp_path / "counter.json"
+
+    def increment_many(_):
+        for _ in range(10):
+            storage.update_json(
+                test_file,
+                {"count": 0},
+                lambda current: {"count": current["count"] + 1},
+            )
+
+    with ThreadPoolExecutor(max_workers=6) as executor:
+        list(executor.map(increment_many, range(6)))
+
+    assert json.loads(test_file.read_text()) == {"count": 60}
