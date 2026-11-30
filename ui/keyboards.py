@@ -99,6 +99,24 @@ def update_menu_kb():
     return kb
 
 
+def update_confirm_kb():
+    """Клавиатура явного подтверждения установки обновления."""
+    kb = types.InlineKeyboardMarkup(row_width=1)
+    kb.add(
+        types.InlineKeyboardButton(
+            "⬆️ Установить обновление",
+            callback_data="update:confirm",
+        )
+    )
+    kb.add(
+        types.InlineKeyboardButton(
+            "↩️ Назад",
+            callback_data=NAV_BACK_CALLBACK,
+        )
+    )
+    return kb
+
+
 def create_menu_kb():
     kb = types.InlineKeyboardMarkup(row_width=2)
 

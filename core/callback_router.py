@@ -90,6 +90,7 @@ from handlers.admin.tickets import (
     show_new_tickets,
     show_working_tickets,
 )
+from handlers.admin.update import handle_update_confirm_callback
 from handlers.admin.vpn_config import handle_vpn_config_callback
 from handlers.client.menu import handle_request_bind
 from handlers.client.navigation import handle_client_navigation_callback
@@ -195,6 +196,11 @@ CALLBACK_ROUTES = (
     CallbackRoute(
         NAV_UPDATE_CALLBACK,
         handle_navigation_callback,
+        CallbackAccess.ADMIN,
+    ),
+    CallbackRoute(
+        "update:confirm",
+        handle_update_confirm_callback,
         CallbackAccess.ADMIN,
     ),
     CallbackRoute(
