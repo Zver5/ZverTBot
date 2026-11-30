@@ -1,4 +1,6 @@
 import json
+import re
+from urllib.parse import urlsplit
 
 import utils.formatters as formatters
 from config import BOT_VERSION
@@ -10,6 +12,16 @@ def _set_state(tmp_path, monkeypatch, state):
     state_file.write_text(json.dumps(state), encoding="utf-8")
     monkeypatch.setattr(formatters, "CHEBURCHECK_STATE_FILE", state_file)
     monkeypatch.setattr(formatters, "SERVER_IP", "1.2.3.4")
+
+
+def _assert_cheburcheck_link(text):
+    match = re.search(r"\[ТСПУ: Проверить IP\]\(([^)]+)\)", text)
+    assert match is not None
+
+    url = urlsplit(match.group(1))
+    assert url.scheme == "https"
+    assert url.hostname == "cheburcheck.ru"
+    assert url.path == "/"
 
 
 def test_get_help_text():
@@ -52,7 +64,7 @@ def test_cheburcheck_warning_when_api_unavailable(tmp_path, monkeypatch):
     )
     text = get_help_text()
     assert "⚠️ Возможно, IP заблокирован" in text
-    assert "https://cheburcheck.ru/" in text
+    _assert_cheburcheck_link(text)
 
 
 def test_cheburcheck_warning_when_ip_blocked(tmp_path, monkeypatch):
@@ -67,7 +79,7 @@ def test_cheburcheck_warning_when_ip_blocked(tmp_path, monkeypatch):
     )
     text = get_help_text()
     assert "⚠️ Возможно, IP заблокирован" in text
-    assert "https://cheburcheck.ru/" in text
+    _assert_cheburcheck_link(text)
 
 
 def test_cheburcheck_ignores_other_ip(tmp_path, monkeypatch):
