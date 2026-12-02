@@ -518,6 +518,7 @@ def _modify_awg_config(
     *,
     port: int,
     params: dict,
+    network_hooks=None,
 ) -> str:
     """Обновляет только поддерживаемые параметры [Interface]."""
     fields = _strict_awg_interface_fields(current)
@@ -602,16 +603,25 @@ def _modify_awg_config(
         previous_listen_port=previous_port,
     )
     lines = [
-        line for line in candidate.splitlines() if "ZverTBot-AWG-INPUT" not in line
+        line
+        for line in candidate.splitlines()
+        if "ZverTBot-AWG-INPUT" not in line
+        and not (
+            network_hooks is not None
+            and "ZverTBot-AWG" in line
+        )
     ]
 
     peer_index = next(
         (index for index, line in enumerate(lines) if line.strip().lower() == "[peer]"),
         len(lines),
     )
-    hooks = [f"PostUp = {command}" for command in input_up] + [
-        f"PostDown = {command}" for command in input_down
-    ]
+    hooks = []
+    if network_hooks is not None:
+        hooks.extend(f"PostUp = {command}" for command in network_hooks.post_up)
+        hooks.extend(f"PostDown = {command}" for command in network_hooks.post_down)
+    hooks.extend(f"PostUp = {command}" for command in input_up)
+    hooks.extend(f"PostDown = {command}" for command in input_down)
     if peer_index and lines[peer_index - 1].strip():
         hooks.insert(0, "")
     lines[peer_index:peer_index] = hooks
@@ -862,13 +872,29 @@ def setup_awg_server(
 
         if existed:
             current = AWG_CONF.read_text(encoding="utf-8")
+            original_fields = _strict_awg_interface_fields(current)
+            replacing_placeholder = original_fields.get(
+                "privatekey", ""
+            ).startswith("REPLACE_WITH_")
+
             current = _repair_awg_placeholder_private_key(current)
             ready, problems = get_awg_readiness(current)
             if not ready:
                 raise ValueError(
                     "Существующий AWG config не готов: " + "; ".join(problems)
                 )
-            candidate = _modify_awg_config(current, port=port, params=params)
+
+            network_hooks = (
+                build_awg_network_hooks(address=original_fields["address"])
+                if replacing_placeholder
+                else None
+            )
+            candidate = _modify_awg_config(
+                current,
+                port=port,
+                params=params,
+                network_hooks=network_hooks,
+            )
         else:
             network_hooks = build_awg_network_hooks(
                 address=AWG_DEFAULT_ADDRESS,

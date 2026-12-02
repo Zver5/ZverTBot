@@ -16,6 +16,28 @@ PYTHON = f"{ROOT}/.venv/bin/python"
 UPDATE_UNIT = "zvertbot-update"
 
 
+def _format_release_notes(value):
+    """Подготовить заметки GitHub Release для Telegram Markdown."""
+    if not isinstance(value, str) or not value.strip():
+        return "Описание релиза не указано."
+
+    text = value.strip()
+    text = re.sub(r"\[([^\]]+)\]\(https?://[^)]+\)", r"\1", text)
+    text = re.sub(r"(?m)^\s{0,3}#{1,6}\s*", "", text)
+    text = re.sub(r"`([^`]+)`", r"\1", text)
+    text = re.sub(r"(\*\*|__)(.*?)\1", r"\2", text)
+    text = re.sub(r"(?m)^\s*[-*+]\s+", "• ", text)
+    text = re.sub(r"(?m)^\s*>\s?", "", text)
+    text = re.sub(r"<[^>]+>", "", text)
+    text = re.sub(r"\n{3,}", "\n\n", text)
+
+    limit = 2200
+    if len(text) > limit:
+        text = text[:limit].rstrip() + "…"
+
+    return re.sub(r"([_*`\[])", r"\\\1", text)
+
+
 def render_update_screen(bot, cid, message_id):
     """Показать доступную версию и запросить подтверждение установки."""
     info = get_update_info()
@@ -27,6 +49,8 @@ def render_update_screen(bot, cid, message_id):
             "🚀 *Доступно обновление ZverTBot*\n\n"
             f"Установлена версия: `v{installed}`\n"
             f"Новая версия: `v{available}`\n\n"
+            "📝 *Что нового:*\n"
+            f"{_format_release_notes(info.get('release_notes'))}\n\n"
             "Нажмите кнопку ниже, чтобы подтвердить установку."
         )
         keyboard = update_confirm_kb()

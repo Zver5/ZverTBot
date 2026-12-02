@@ -531,6 +531,14 @@ def check_backup(
     try:
         with open(RCLONE_STATUS_JSON, encoding="utf-8") as file:
             status = json.load(file)
+    except FileNotFoundError:
+        return MonitorResult(
+            name="backup",
+            category=MonitorCategory.OPTIONAL,
+            healthy=True,
+            details="waiting for first backup",
+            skipped=True,
+        )
     except (OSError, json.JSONDecodeError) as exc:
         return MonitorResult(
             name="backup",
@@ -737,6 +745,8 @@ def check_backup_cloud(
     try:
         with open(RCLONE_STATUS_JSON, encoding="utf-8") as file:
             status = json.load(file)
+    except FileNotFoundError:
+        return skipped("waiting for first cloud backup")
     except (OSError, json.JSONDecodeError) as exc:
         return MonitorResult(
             name=name,

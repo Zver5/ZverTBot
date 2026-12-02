@@ -1058,6 +1058,12 @@ def test_awg_reconfigure_updates_managed_input_hooks_and_preserves_custom():
     assert "PostDown = iptables -D CUSTOM" in updated
     assert "PublicKey = preserved-peer" in updated
 
+    # Existing config with a real key must not receive network hooks.
+    assert "POSTROUTING" not in updated
+    assert "-j MASQUERADE" not in updated
+    assert " -A FORWARD " not in updated
+    assert "ZverTBot-AWG-INPUT" in updated
+
     assert "PostUp = iptables -C INPUT -p udp --dport 58354" in updated
     assert "--dport 58352" in updated
     assert "ZverTBot-AWG-INPUT" in updated
@@ -1119,6 +1125,14 @@ def test_setup_awg_server_repairs_placeholder_private_key(monkeypatch, tmp_path)
         "_generate_awg_private_key",
         lambda: "generated-server-private-key",
     )
+    monkeypatch.setattr(
+        vpn_server_setup,
+        "build_awg_network_hooks",
+        lambda address: awg_network.build_awg_network_hooks(
+            address=address,
+            wan_interface="ens3",
+        ),
+    )
     monkeypatch.setattr(vpn_server_setup, "_run_command", lambda *args, **kwargs: "")
     monkeypatch.setattr(
         vpn_server_setup, "get_service_state", lambda service: "inactive"
@@ -1140,4 +1154,7 @@ def test_setup_awg_server_repairs_placeholder_private_key(monkeypatch, tmp_path)
     assert "PublicKey = alice-public-key" in updated
     assert "PresharedKey = alice-psk" in updated
     assert "AllowedIPs = 10.66.66.8/32" in updated
+    assert "ZverTBot-AWG" in updated
+    assert "-s 10.66.66.0/24 -o ens3" in updated
+    assert "-j MASQUERADE" in updated
     assert list(tmp_path.glob("awg0.conf.bak-*"))

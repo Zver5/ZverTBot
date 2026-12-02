@@ -49,6 +49,7 @@ def test_check_for_updates_detects_new_release(monkeypatch, tmp_path):
             "tag_name": "v1.5.10",
             "html_url": "https://github.com/Zver5/ZverTBot/releases/tag/v1.5.10",
             "published_at": "2026-11-28T12:00:00Z",
+            "body": "## Исправления\\n- Улучшена работа AWG",
             "draft": False,
             "prerelease": False,
         },
@@ -59,6 +60,7 @@ def test_check_for_updates_detects_new_release(monkeypatch, tmp_path):
     assert state["installed_version"] == "1.5.9"
     assert state["available_version"] == "1.5.10"
     assert state["release_url"].endswith("/v1.5.10")
+    assert state["release_notes"] == "## Исправления\\n- Улучшена работа AWG"
     assert state["last_checked"]
     assert json.loads(state_file.read_text()) == state
 

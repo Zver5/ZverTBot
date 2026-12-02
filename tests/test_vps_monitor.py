@@ -1096,3 +1096,50 @@ def test_backup_cloud_success_without_cloud_timestamp_is_stale(monkeypatch, tmp_
     assert result.healthy is False
     assert result.skipped is False
     assert result.failure == MonitorFailure.BACKUP_TIMESTAMP
+
+
+def test_backup_missing_status_waits_for_first_backup(tmp_path):
+    status_file = tmp_path / "backup.json"
+
+    with (
+        patch(
+            "services.vps_monitor._systemctl",
+            return_value=completed("zvertbot-backup.timer enabled\\n"),
+        ),
+        patch(
+            "services.vps_monitor.RCLONE_STATUS_JSON",
+            str(status_file),
+        ),
+    ):
+        result = check_backup()
+
+    assert result.healthy is True
+    assert result.skipped is True
+    assert result.failure is None
+    assert result.details == "waiting for first backup"
+
+
+def test_backup_cloud_missing_status_waits_for_first_backup(
+    monkeypatch, tmp_path
+):
+    monkeypatch.setattr("services.vps_monitor.BACKUP_REMOTE", "yandex:")
+    monkeypatch.setattr("services.vps_monitor.BACKUP_ROOT_DIR", "/backup")
+
+    status_file = tmp_path / "backup.json"
+
+    with (
+        patch(
+            "services.vps_monitor.subprocess.run",
+            side_effect=[
+                completed("yandex:\n"),
+                completed("[yandex]\ntype = yandex\ntoken = present\n"),
+            ],
+        ),
+        patch("services.vps_monitor.RCLONE_STATUS_JSON", str(status_file)),
+    ):
+        result = check_backup_cloud()
+
+    assert result.healthy is True
+    assert result.skipped is True
+    assert result.failure is None
+    assert result.details == "waiting for first cloud backup"

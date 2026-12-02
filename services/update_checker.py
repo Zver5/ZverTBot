@@ -35,6 +35,7 @@ def get_update_info():
         "installed_version": BOT_VERSION,
         "available_version": None,
         "release_url": None,
+        "release_notes": None,
         "published_at": None,
         "last_checked": None,
     }
@@ -85,6 +86,11 @@ def check_for_updates():
             "installed_version": BOT_VERSION,
             "available_version": tag.lstrip("v") if is_newer else None,
             "release_url": release.get("html_url") if is_newer else None,
+            "release_notes": (
+                release.get("body")
+                if is_newer and isinstance(release.get("body"), str)
+                else None
+            ),
             "published_at": release.get("published_at"),
             "last_checked": datetime.now().astimezone().isoformat(),
         }

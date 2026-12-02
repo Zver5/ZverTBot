@@ -155,3 +155,45 @@ def test_confirm_handles_release_checker_exception(bot, call, monkeypatch):
     bot.answer_callback_query.assert_called_once()
     assert bot.answer_callback_query.call_args.kwargs["show_alert"] is True
     assert "Не удалось получить информацию" in update._safe_edit.call_args.args[3]
+
+
+
+def test_render_update_screen_shows_release_notes(bot, monkeypatch):
+    monkeypatch.setattr(
+        update,
+        "get_update_info",
+        lambda: {
+            "installed_version": "1.6.4",
+            "available_version": "1.6.5",
+            "release_notes": (
+                "## Исправления\n"
+                "- Улучшена работа AWG\n"
+                "- Исправлена_ошибка"
+            ),
+        },
+    )
+
+    update.render_update_screen(bot, 111, 456)
+
+    text = update._safe_edit.call_args.args[3]
+    assert "Что нового" in text
+    assert "Улучшена работа AWG" in text
+    assert r"Исправлена\_ошибка" in text
+    assert "Нажмите кнопку ниже" in text
+
+
+def test_render_update_screen_handles_empty_release_notes(bot, monkeypatch):
+    monkeypatch.setattr(
+        update,
+        "get_update_info",
+        lambda: {
+            "installed_version": "1.6.4",
+            "available_version": "1.6.5",
+            "release_notes": None,
+        },
+    )
+
+    update.render_update_screen(bot, 111, 456)
+
+    text = update._safe_edit.call_args.args[3]
+    assert "Описание релиза не указано." in text
