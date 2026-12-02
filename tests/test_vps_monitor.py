@@ -971,6 +971,9 @@ def test_backup_cloud_failure_is_reported(monkeypatch, tmp_path):
                 "local_status": "success",
                 "cloud_status": "failed",
                 "last_backup": datetime.now(timezone.utc).isoformat(),
+                "last_successful_cloud_backup": (
+                    datetime.now(timezone.utc) - timedelta(minutes=5)
+                ).isoformat(),
             }
         ),
         encoding="utf-8",

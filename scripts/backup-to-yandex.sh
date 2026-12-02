@@ -79,9 +79,21 @@ write_failed_status() {
     size_mb="$(awk "BEGIN {printf \"%.2f\", ${size_bytes:-0}/1048576}")"
     local local_status="failed"
     local cloud_status="not_applicable"
+    local attempt_time
+    local last_successful_backup=""
+    local last_successful_cloud_backup=""
+
+    attempt_time="$(TZ='Europe/Moscow' date -Iseconds)"
+
+    if [ -f "${STATUS_FILE}" ] && command -v jq >/dev/null 2>&1; then
+        last_successful_backup="$(jq -r '.last_successful_backup // (if (.local_status == "success" or .status == "success" or .status == "local_only") then (.last_backup // empty) else empty end)' "${STATUS_FILE}" 2>/dev/null || true)"
+        last_successful_cloud_backup="$(jq -r '.last_successful_cloud_backup // (if (.cloud_status == "success" or .status == "success") then (.last_cloud_backup // .last_backup // empty) else empty end)' "${STATUS_FILE}" 2>/dev/null || true)"
+    fi
+
     if [ "${LOCAL_BACKUP_READY}" -eq 1 ]; then
         local_status="success"
         cloud_status="failed"
+        last_successful_backup="${attempt_time}"
     fi
 
     if ! command -v jq >/dev/null 2>&1; then
@@ -94,7 +106,9 @@ write_failed_status() {
     fi
 
     if ! jq -n \
-        --arg last_backup "$(TZ='Europe/Moscow' date -Iseconds)" \
+        --arg last_backup "${attempt_time}" \
+        --arg last_successful_backup "${last_successful_backup}" \
+        --arg last_successful_cloud_backup "${last_successful_cloud_backup}" \
         --arg status "failed" \
         --arg local_status "${local_status}" \
         --arg cloud_status "${cloud_status}" \
@@ -104,7 +118,7 @@ write_failed_status() {
         --arg remote "${BACKUP_REMOTE}:${BACKUP_ROOT_DIR}" \
         --arg error "${error}" \
         --argjson code "${rc}" \
-        '{last_backup:$last_backup,status:$status,local_status:$local_status,cloud_status:$cloud_status,size_mb:$size_mb,size_bytes:$size_bytes,file_name:$file_name,remote:$remote,error:$error,code:$code}' \
+        '{last_backup:$last_backup,status:$status,local_status:$local_status,cloud_status:$cloud_status,size_mb:$size_mb,size_bytes:$size_bytes,file_name:$file_name,remote:$remote,error:$error,code:$code} + (if $last_successful_backup != "" then {last_successful_backup:$last_successful_backup} else {} end) + (if $last_successful_cloud_backup != "" then {last_successful_cloud_backup:$last_successful_cloud_backup} else {} end)' \
         > "${tmp_file}"; then
         rm -f -- "${tmp_file}"
         log_error "backup.status.write_failed"
@@ -145,12 +159,13 @@ write_local_only_status() {
         --arg local_status "success" \
         --arg cloud_status "not_configured" \
         --arg last_backup "$(TZ='Europe/Moscow' date -Iseconds)" \
+        --arg last_successful_backup "$(TZ='Europe/Moscow' date -Iseconds)" \
         --arg file_name "${BACKUP_NAME}" \
         --arg size_mb "${size_mb}" \
         --argjson size_bytes "${size_bytes:-0}" \
         --arg remote "${remote}" \
         --arg error "${error}" \
-        '{status:$status,local_status:$local_status,cloud_status:$cloud_status,last_backup:$last_backup,file_name:$file_name,size_mb:$size_mb,size_bytes:$size_bytes,remote:$remote,error:$error}' \
+        '{status:$status,local_status:$local_status,cloud_status:$cloud_status,last_backup:$last_backup,last_successful_backup:$last_successful_backup,file_name:$file_name,size_mb:$size_mb,size_bytes:$size_bytes,remote:$remote,error:$error}' \
         > "${tmp_file}"; then
         rm -f -- "${tmp_file}"
         log_error "backup.status.write_failed"
@@ -185,13 +200,15 @@ write_success_status() {
         --arg local_status "success" \
         --arg cloud_status "success" \
         --arg last_cloud_backup "$(TZ='Europe/Moscow' date -Iseconds)" \
+        --arg last_successful_backup "$(TZ='Europe/Moscow' date -Iseconds)" \
+        --arg last_successful_cloud_backup "$(TZ='Europe/Moscow' date -Iseconds)" \
         --argjson size_mb "${SIZE_MB}" \
         --argjson size_bytes "${SIZE_BYTES}" \
         --argjson duration_sec "${BACKUP_DURATION_SEC}" \
         --arg next_run "${NEXT_RUN}" \
         --arg file_name "${BACKUP_NAME}" \
         --arg remote "${BACKUP_REMOTE}:${BACKUP_ROOT_DIR}/configs/" \
-        '{last_backup:$last_backup,last_cloud_backup:$last_cloud_backup,status:$status,local_status:$local_status,cloud_status:$cloud_status,size_mb:$size_mb,size_bytes:$size_bytes,duration_sec:$duration_sec,next_run:$next_run,file_name:$file_name,remote:$remote}' \
+        '{last_backup:$last_backup,last_cloud_backup:$last_cloud_backup,last_successful_backup:$last_successful_backup,last_successful_cloud_backup:$last_successful_cloud_backup,status:$status,local_status:$local_status,cloud_status:$cloud_status,size_mb:$size_mb,size_bytes:$size_bytes,duration_sec:$duration_sec,next_run:$next_run,file_name:$file_name,remote:$remote}' \
         > "${tmp_file}"; then
         rm -f -- "${tmp_file}"
         log_error "backup.status.write_failed"

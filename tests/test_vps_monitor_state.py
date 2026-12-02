@@ -198,11 +198,14 @@ def test_recovery_after_persisted_down_state(tmp_path: Path):
     assert updates[0].notify is True
 
 
-def test_skipped_service_does_not_create_state_or_transition(tmp_path: Path):
+def test_skipped_service_preserves_existing_state_and_checks(tmp_path: Path):
     from services.vps_monitor_state import prepare_results
 
     path = tmp_path / "state.json"
     save_states({"xray": MonitorState.DOWN}, path)
+    states_before = load_states(path)
+    states_before.checks["xray"] = {"up": 1, "down": 2}
+    save_states(states_before, path)
 
     updates, states = prepare_results(
         [
@@ -217,5 +220,28 @@ def test_skipped_service_does_not_create_state_or_transition(tmp_path: Path):
     )
 
     assert updates == []
-    assert "xray" not in states
-    assert "xray" not in states.checks
+    assert states["xray"] == MonitorState.DOWN
+    assert states.checks["xray"] == {"up": 1, "down": 2}
+
+
+def test_skipped_service_without_previous_state_stays_uninitialized(tmp_path: Path):
+    from services.vps_monitor_state import prepare_results
+
+    path = tmp_path / "state.json"
+
+    updates, states = prepare_results(
+        [
+            MonitorResult(
+                name="backup",
+                category=MonitorCategory.OPTIONAL,
+                healthy=True,
+                details="waiting for first backup",
+                skipped=True,
+            )
+        ],
+        path,
+    )
+
+    assert updates == []
+    assert "backup" not in states
+    assert "backup" not in states.checks

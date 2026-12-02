@@ -559,6 +559,14 @@ def check_backup(
         local_ok = backup_status in {"success", "local_only"}
 
     if not local_ok:
+        if not status.get("last_successful_backup"):
+            return MonitorResult(
+                name="backup",
+                category=MonitorCategory.OPTIONAL,
+                healthy=True,
+                details="waiting for first successful backup",
+                skipped=True,
+            )
         return MonitorResult(
             name="backup",
             category=MonitorCategory.OPTIONAL,
@@ -567,7 +575,9 @@ def check_backup(
             failure=MonitorFailure.BACKUP_FAILED,
         )
 
-    completed_at = _parse_timestamp(str(status.get("last_backup", "")))
+    completed_at = _parse_timestamp(
+        str(status.get("last_successful_backup") or status.get("last_backup", ""))
+    )
     if completed_at is None:
         return MonitorResult(
             name="backup",
@@ -770,6 +780,8 @@ def check_backup_cloud(
         return skipped("cloud backup is not configured")
 
     if cloud_status != "success":
+        if not status.get("last_successful_cloud_backup"):
+            return skipped("waiting for first successful cloud backup")
         return MonitorResult(
             name=name,
             category=category,
@@ -779,7 +791,13 @@ def check_backup_cloud(
         )
 
     if "cloud_status" in status:
-        completed_at = _parse_timestamp(str(status.get("last_cloud_backup") or ""))
+        completed_at = _parse_timestamp(
+            str(
+                status.get("last_successful_cloud_backup")
+                or status.get("last_cloud_backup")
+                or ""
+            )
+        )
     else:
         # Совместимость со старым форматом status JSON.
         completed_at = _parse_timestamp(str(status.get("last_backup", "")))
