@@ -214,6 +214,31 @@ def render_navigation_screen(bot, cid, message_id, screen_id):
 
 
 @handle_errors("Ошибка handle_navigation_callback")
+def refresh_admin_main_menu_keyboards(bot):
+    """Обновить клавиатуры только тех администраторов, кто на главном экране."""
+    refreshed = 0
+
+    for cid, message_id in list(LAST_MAIN_MENU_MSGS.items()):
+        if navigation.current(cid) != ADMIN_HOME:
+            continue
+
+        try:
+            bot.edit_message_reply_markup(
+                chat_id=cid,
+                message_id=message_id,
+                reply_markup=main_menu_kb(),
+            )
+            refreshed += 1
+        except Exception as exc:
+            if "message is not modified" not in str(exc).lower():
+                logger.exception(
+                    "navigation.main_menu_keyboard_refresh_failed | chat_id=%s",
+                    cid,
+                )
+
+    return refreshed
+
+
 def handle_navigation_callback(bot, cid, call, data):
     """Единый Telegram-адаптер навигации."""
 
