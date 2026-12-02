@@ -246,15 +246,19 @@ def system_menu_kb():
         types.InlineKeyboardButton("📜 Логи ZverTBot", callback_data="log_bot"),
     )
 
-    kb.add(
-        types.InlineKeyboardButton("🔁 Рестарт AWG", callback_data="restart_awg"),
-        types.InlineKeyboardButton("📜 Логи AWG", callback_data="log_awg"),
-    )
+    installed = set(get_installed_protocols())
 
-    kb.add(
-        types.InlineKeyboardButton("🔁 Рестарт Xray", callback_data="restart_xray"),
-        types.InlineKeyboardButton("📜 Логи Xray", callback_data="log_xray"),
-    )
+    if "awg" in installed:
+        kb.add(
+            types.InlineKeyboardButton("🔁 Рестарт AWG", callback_data="restart_awg"),
+            types.InlineKeyboardButton("📜 Логи AWG", callback_data="log_awg"),
+        )
+
+    if "xray" in installed:
+        kb.add(
+            types.InlineKeyboardButton("🔁 Рестарт Xray", callback_data="restart_xray"),
+            types.InlineKeyboardButton("📜 Логи Xray", callback_data="log_xray"),
+        )
 
     kb.add(
         types.InlineKeyboardButton("📊 Процессы", callback_data=PROCESS_MENU_CALLBACK),

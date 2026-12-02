@@ -66,10 +66,13 @@ def test_manage_menu_required_buttons():
 
 
 def test_system_menu_required_buttons():
-    kb = keyboards.system_menu_kb()
+    with patch(
+        "ui.keyboards.get_installed_protocols",
+        return_value=["xray", "awg"],
+    ):
+        kb = keyboards.system_menu_kb()
 
     buttons = get_buttons(kb)
-
     callbacks = {b.callback_data for b in buttons}
 
     required = {
@@ -84,9 +87,39 @@ def test_system_menu_required_buttons():
         "nav:home",
     }
 
-    missing = required - callbacks
+    assert required <= callbacks
 
-    assert not missing, f"Missing system menu callbacks: {missing}"
+
+def test_system_menu_hides_uninstalled_protocols():
+    with patch(
+        "ui.keyboards.get_installed_protocols",
+        return_value=["xray"],
+    ):
+        kb = keyboards.system_menu_kb()
+
+    callbacks = {b.callback_data for b in get_buttons(kb)}
+
+    assert "restart_xray" in callbacks
+    assert "log_xray" in callbacks
+    assert "restart_awg" not in callbacks
+    assert "log_awg" not in callbacks
+
+
+def test_system_menu_without_vpn_protocols():
+    with patch(
+        "ui.keyboards.get_installed_protocols",
+        return_value=[],
+    ):
+        kb = keyboards.system_menu_kb()
+
+    callbacks = {b.callback_data for b in get_buttons(kb)}
+
+    assert "restart_bot" in callbacks
+    assert "log_bot" in callbacks
+    assert "restart_awg" not in callbacks
+    assert "log_awg" not in callbacks
+    assert "restart_xray" not in callbacks
+    assert "log_xray" not in callbacks
 
 
 def test_clients_manage_menu_kb():
