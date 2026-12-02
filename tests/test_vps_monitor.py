@@ -1119,9 +1119,7 @@ def test_backup_missing_status_waits_for_first_backup(tmp_path):
     assert result.details == "waiting for first backup"
 
 
-def test_backup_cloud_missing_status_waits_for_first_backup(
-    monkeypatch, tmp_path
-):
+def test_backup_cloud_missing_status_waits_for_first_backup(monkeypatch, tmp_path):
     monkeypatch.setattr("services.vps_monitor.BACKUP_REMOTE", "yandex:")
     monkeypatch.setattr("services.vps_monitor.BACKUP_ROOT_DIR", "/backup")
 

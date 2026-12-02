@@ -157,7 +157,6 @@ def test_confirm_handles_release_checker_exception(bot, call, monkeypatch):
     assert "Не удалось получить информацию" in update._safe_edit.call_args.args[3]
 
 
-
 def test_render_update_screen_shows_release_notes(bot, monkeypatch):
     monkeypatch.setattr(
         update,
@@ -166,9 +165,7 @@ def test_render_update_screen_shows_release_notes(bot, monkeypatch):
             "installed_version": "1.6.4",
             "available_version": "1.6.5",
             "release_notes": (
-                "## Исправления\n"
-                "- Улучшена работа AWG\n"
-                "- Исправлена_ошибка"
+                "## Исправления\n- Улучшена работа AWG\n- Исправлена_ошибка"
             ),
         },
     )

@@ -606,10 +606,7 @@ def _modify_awg_config(
         line
         for line in candidate.splitlines()
         if "ZverTBot-AWG-INPUT" not in line
-        and not (
-            network_hooks is not None
-            and "ZverTBot-AWG" in line
-        )
+        and not (network_hooks is not None and "ZverTBot-AWG" in line)
     ]
 
     peer_index = next(
@@ -873,9 +870,9 @@ def setup_awg_server(
         if existed:
             current = AWG_CONF.read_text(encoding="utf-8")
             original_fields = _strict_awg_interface_fields(current)
-            replacing_placeholder = original_fields.get(
-                "privatekey", ""
-            ).startswith("REPLACE_WITH_")
+            replacing_placeholder = original_fields.get("privatekey", "").startswith(
+                "REPLACE_WITH_"
+            )
 
             current = _repair_awg_placeholder_private_key(current)
             ready, problems = get_awg_readiness(current)
