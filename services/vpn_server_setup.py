@@ -260,6 +260,54 @@ def _generate_awg_private_key() -> str:
     return value
 
 
+def _repair_awg_placeholder_private_key(content: str) -> str:
+    """Заменяет только шаблонный PrivateKey реальным ключом AWG."""
+    fields = _strict_awg_interface_fields(content)
+    private_key = fields.get("privatekey", "")
+
+    if not private_key.startswith("REPLACE_WITH_"):
+        return content
+
+    generated_key = _generate_awg_private_key().strip()
+    if not generated_key or generated_key.startswith("REPLACE_WITH_"):
+        raise RuntimeError("Не удалось сгенерировать настоящий AWG PrivateKey")
+
+    lines = content.splitlines(keepends=True)
+    in_interface = False
+    replaced = 0
+    result = []
+
+    for line in lines:
+        stripped = line.strip()
+
+        if stripped.startswith("["):
+            in_interface = stripped.lower() == "[interface]"
+            result.append(line)
+            continue
+
+        if in_interface and "=" in stripped and not stripped.startswith("#"):
+            key, value = stripped.split("=", 1)
+            if key.strip().lower() == "privatekey":
+                if value.strip() != private_key:
+                    raise ValueError("AWG PrivateKey неожиданно изменился")
+                indent = line[: len(line) - len(line.lstrip())]
+                ending = (
+                    "\r\n"
+                    if line.endswith("\r\n")
+                    else ("\n" if line.endswith("\n") else "")
+                )
+                result.append(f"{indent}PrivateKey = {generated_key}{ending}")
+                replaced += 1
+                continue
+
+        result.append(line)
+
+    if replaced != 1:
+        raise ValueError(f"Ожидалась одна замена AWG PrivateKey, выполнено: {replaced}")
+
+    return "".join(result)
+
+
 def _extract_awg_peer_blocks(content: str) -> list[str]:
     """Сохраняет реальные [Peer]-блоки без placeholder-пиров."""
     lines = content.splitlines(keepends=True)
@@ -814,6 +862,7 @@ def setup_awg_server(
 
         if existed:
             current = AWG_CONF.read_text(encoding="utf-8")
+            current = _repair_awg_placeholder_private_key(current)
             ready, problems = get_awg_readiness(current)
             if not ready:
                 raise ValueError(

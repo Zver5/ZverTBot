@@ -594,6 +594,10 @@ def test_run_once_logs_state_transition():
 
 def test_run_once_checks_processes_and_notifies(monkeypatch, tmp_path: Path):
     monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(
+        "services.vps_monitor_runner._process_cheburcheck",
+        lambda: None,
+    )
 
     results = [
         MonitorResult(
@@ -638,6 +642,10 @@ def test_run_once_checks_processes_and_notifies(monkeypatch, tmp_path: Path):
 
 def test_run_once_queues_before_state_and_delivery(monkeypatch, tmp_path: Path):
     monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(
+        "services.vps_monitor_runner._process_cheburcheck",
+        lambda: None,
+    )
 
     results = [
         MonitorResult(
@@ -771,6 +779,10 @@ def test_recovery_notification_is_independent_from_down_delivery(
 
 def test_telegram_failure_does_not_change_state_logic(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(
+        "services.vps_monitor_runner._process_cheburcheck",
+        lambda: None,
+    )
 
     results = [
         MonitorResult(

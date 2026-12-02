@@ -336,7 +336,7 @@ class TestAnalyzeLogsWithLLM:
             )
 
         assert "⚠️ AI-провайдер не настроен." in result
-        assert "Провайдер: groq" in result
+        assert f"Провайдер: {llm_diagnosis.LLM_PROVIDER or 'не указан'}" in result
         assert "Модель: openai/gpt-oss-120b" in result
         assert "Проверьте LLM_API_KEY в .env" in result
 
@@ -515,7 +515,7 @@ class TestAnalyzeLogsWithLLM:
             )
 
         assert result.startswith("❌ Ошибка связи с AI.")
-        assert "Провайдер: groq" in result
+        assert f"Провайдер: {llm_diagnosis.LLM_PROVIDER or 'не указан'}" in result
         assert "Модель: model-1" in result
         assert post.call_count == 1
 
@@ -745,7 +745,7 @@ class TestAnalyzeLogsWithLLM:
             )
 
         assert result.startswith("❌ Ошибка связи с AI.")
-        assert "Провайдер: groq" in result
+        assert f"Провайдер: {llm_diagnosis.LLM_PROVIDER or 'не указан'}" in result
         assert "Модель: openai/gpt-oss-120b" in result
 
     def test_unexpected_response(self):
@@ -813,7 +813,7 @@ class TestAnalyzeLogsWithLLMEdgeCases:
             result = llm_diagnosis.analyze_logs_with_llm("ERROR", "bot")
 
         assert result.startswith("❌ Ошибка связи с AI.")
-        assert "Провайдер: groq" in result
+        assert f"Провайдер: {llm_diagnosis.LLM_PROVIDER or 'не указан'}" in result
         assert "Модель: model-1" in result
 
     def test_all_models_unavailable(self):
@@ -838,7 +838,7 @@ class TestAnalyzeLogsWithLLMEdgeCases:
             result = llm_diagnosis.analyze_logs_with_llm("ERROR", "bot")
 
         assert result.startswith("❌ Ошибка связи с AI.")
-        assert "Провайдер: groq" in result
+        assert f"Провайдер: {llm_diagnosis.LLM_PROVIDER or 'не указан'}" in result
         assert "Модель: model-1" in result
 
     def test_unexpected_exception(self):

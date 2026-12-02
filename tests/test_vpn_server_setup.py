@@ -341,7 +341,7 @@ def test_setup_awg_server_reconfigures_without_changing_identity(monkeypatch, tm
 
 def test_setup_awg_server_refuses_invalid_config_without_backup(monkeypatch, tmp_path):
     config_path = tmp_path / "awg0.conf"
-    original = "[Interface]\nPrivateKey = REPLACE_WITH_KEY\n"
+    original = "[Interface]\nPrivateKey = broken\n"
     config_path.write_text(original, encoding="utf-8")
 
     monkeypatch.setattr(vpn_server_setup, "AWG_CONF", config_path)
@@ -1090,3 +1090,54 @@ def test_xray_listener_requires_matching_process_and_pid(
 
     monkeypatch.setattr(vpn_server_setup, "_run_command", fake_run)
     assert vpn_server_setup._is_tcp_port_listening(2097) is expected
+
+
+def test_setup_awg_server_repairs_placeholder_private_key(monkeypatch, tmp_path):
+    config_path = tmp_path / "awg0.conf"
+    original = (
+        "[Interface]\n"
+        "PrivateKey = REPLACE_WITH_AWG_SERVER_PRIVATE_KEY\n"
+        "Address = 10.66.66.1/24\n"
+        "ListenPort = 58352\n"
+        "Jc = 4\nJmin = 40\nJmax = 70\n"
+        "S1 = 117\nS2 = 74\nS3 = 63\nS4 = 82\n"
+        "H1 = 1\nH2 = 2\nH3 = 3\nH4 = 4\n"
+        "\n# Name: Alice\n[Peer]\n"
+        "PublicKey = alice-public-key\n"
+        "PresharedKey = alice-psk\n"
+        "AllowedIPs = 10.66.66.8/32\n"
+    )
+    config_path.write_text(original, encoding="utf-8")
+
+    monkeypatch.setattr(vpn_server_setup, "AWG_CONF", config_path)
+    monkeypatch.setattr(awg_config_manager, "AWG_CONF", config_path)
+    monkeypatch.setattr(
+        vpn_server_setup, "get_awg_readiness", lambda content: (True, [])
+    )
+    monkeypatch.setattr(
+        vpn_server_setup,
+        "_generate_awg_private_key",
+        lambda: "generated-server-private-key",
+    )
+    monkeypatch.setattr(vpn_server_setup, "_run_command", lambda *args, **kwargs: "")
+    monkeypatch.setattr(
+        vpn_server_setup, "get_service_state", lambda service: "inactive"
+    )
+    monkeypatch.setattr(
+        vpn_server_setup,
+        "save_awg_config",
+        lambda content: config_path.write_text(content, encoding="utf-8"),
+    )
+
+    result = vpn_server_setup.setup_awg_server(port=58355, jc=5)
+
+    updated = config_path.read_text(encoding="utf-8")
+    assert result.created is True
+    assert "PrivateKey = generated-server-private-key" in updated
+    assert "REPLACE_WITH_AWG_SERVER_PRIVATE_KEY" not in updated
+    assert "Address = 10.66.66.1/24" in updated
+    assert "ListenPort = 58355" in updated
+    assert "PublicKey = alice-public-key" in updated
+    assert "PresharedKey = alice-psk" in updated
+    assert "AllowedIPs = 10.66.66.8/32" in updated
+    assert list(tmp_path.glob("awg0.conf.bak-*"))
