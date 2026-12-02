@@ -7,6 +7,7 @@ from unittest.mock import Mock, patch
 
 import pytest
 
+from core.callback_response import CallbackResponse
 from core.navigation import navigation
 from handlers.admin.navigation import (
     _safe_edit,
@@ -121,6 +122,31 @@ class TestHandleNavigationCallback:
 
         assert result is True
         assert navigation.current(111222) == screen_id
+
+    @patch(
+        "handlers.admin.navigation.get_installed_protocols",
+        return_value=["awg"],
+    )
+    def test_uninstalled_protocol_callback_is_rejected(
+        self,
+        mock_installed,
+        mock_bot,
+        mock_call,
+    ):
+        navigation.start(111222, "clients_manage_menu")
+
+        response = handle_navigation_callback(
+            mock_bot,
+            111222,
+            mock_call,
+            "nav:clients_vless",
+        )
+
+        assert isinstance(response, CallbackResponse)
+        assert response.text == "❌ Xray не установлен."
+        assert response.show_alert is True
+        assert navigation.current(111222) == "clients_manage_menu"
+        mock_bot.edit_message_text.assert_not_called()
 
     def test_unknown_data_returns_false(self, mock_bot, mock_call):
         """Тест: неизвестный data возвращает False"""

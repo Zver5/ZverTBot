@@ -105,12 +105,24 @@ class TestHandleCreateClientCallback:
     """Тесты для handle_create_client_callback"""
 
     def test_add_vless_returns_true(self, mock_bot, mock_call):
-        result = handle_create_client_callback(mock_bot, 111222, mock_call, "add_vless")
+        with patch(
+            "handlers.admin.clients.get_installed_protocols",
+            return_value=["xray"],
+        ):
+            result = handle_create_client_callback(
+                mock_bot, 111222, mock_call, "add_vless"
+            )
         assert result.text is None
         assert result.show_alert is False
 
     def test_add_awg_returns_true(self, mock_bot, mock_call):
-        result = handle_create_client_callback(mock_bot, 111222, mock_call, "add_awg")
+        with patch(
+            "handlers.admin.clients.get_installed_protocols",
+            return_value=["awg"],
+        ):
+            result = handle_create_client_callback(
+                mock_bot, 111222, mock_call, "add_awg"
+            )
         assert result.text is None
         assert result.show_alert is False
 

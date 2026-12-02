@@ -907,6 +907,7 @@ def test_handle_create_client_callback(monkeypatch):
     call = type("Call", (), {})()
     call.message = type("Message", (), {"message_id": 456})()
 
+    monkeypatch.setattr(clients, "get_installed_protocols", lambda: ["xray"])
     result = clients.handle_create_client_callback(bot, 123, call, "add_vless")
 
     assert result.text is None

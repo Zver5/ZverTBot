@@ -37,7 +37,10 @@ from core.navigation import (
     PROCESS_TOP_CALLBACK,
 )
 from services.update_checker import get_update_info
-from services.vpn_config_status import get_configurable_protocols
+from services.vpn_config_status import (
+    get_configurable_protocols,
+    get_installed_protocols,
+)
 from services.xray.link_generator import xray_get_ports
 
 
@@ -119,11 +122,21 @@ def update_confirm_kb():
 
 def create_menu_kb():
     kb = types.InlineKeyboardMarkup(row_width=2)
+    installed = set(get_installed_protocols())
+    protocol_buttons = []
 
-    kb.add(
-        types.InlineKeyboardButton("⚡ VLESS", callback_data="add_vless"),
-        types.InlineKeyboardButton("🛡 AWG", callback_data="add_awg"),
-    )
+    if "xray" in installed:
+        protocol_buttons.append(
+            types.InlineKeyboardButton("⚡ VLESS", callback_data="add_vless")
+        )
+
+    if "awg" in installed:
+        protocol_buttons.append(
+            types.InlineKeyboardButton("🛡 AWG", callback_data="add_awg")
+        )
+
+    if protocol_buttons:
+        kb.add(*protocol_buttons)
 
     kb.add(types.InlineKeyboardButton("↩️ Назад", callback_data=NAV_BACK_CALLBACK))
 
@@ -163,17 +176,27 @@ def clients_menu_kb():
 
 def clients_manage_menu_kb():
     kb = types.InlineKeyboardMarkup(row_width=2)
+    installed = set(get_installed_protocols())
+    protocol_buttons = []
 
-    kb.add(
-        types.InlineKeyboardButton(
-            "⚡ VLESS",
-            callback_data=NAV_CLIENTS_VLESS_CALLBACK,
-        ),
-        types.InlineKeyboardButton(
-            "🛡 AWG",
-            callback_data=NAV_CLIENTS_AWG_CALLBACK,
-        ),
-    )
+    if "xray" in installed:
+        protocol_buttons.append(
+            types.InlineKeyboardButton(
+                "⚡ VLESS",
+                callback_data=NAV_CLIENTS_VLESS_CALLBACK,
+            )
+        )
+
+    if "awg" in installed:
+        protocol_buttons.append(
+            types.InlineKeyboardButton(
+                "🛡 AWG",
+                callback_data=NAV_CLIENTS_AWG_CALLBACK,
+            )
+        )
+
+    if protocol_buttons:
+        kb.add(*protocol_buttons)
 
     kb.add(
         types.InlineKeyboardButton(

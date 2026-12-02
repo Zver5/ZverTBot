@@ -25,6 +25,7 @@ from services.client_service import (
     rename_client,
     send_qr_or_conf,
 )
+from services.vpn_config_status import get_installed_protocols
 from services.xray.config_manager import (
     get_vless_inbounds,
     load_xray_config,
@@ -236,7 +237,16 @@ def process_search_input(message, proto):
 def handle_create_client_callback(bot, cid, call, data):
     """Обрабатывает создание клиентов: add_vless, add_awg"""
     if data in ["add_vless", "add_awg"]:
+        protocol_key = "xray" if data == "add_vless" else "awg"
         proto = "VLESS" if data == "add_vless" else "AmneziaWG"
+
+        if protocol_key not in get_installed_protocols():
+            missing = "Xray" if protocol_key == "xray" else "AmneziaWG"
+            return CallbackResponse(
+                f"❌ {missing} не установлен.",
+                show_alert=True,
+            )
+
         bot.clear_step_handler_by_chat_id(cid)
 
         kb = types.InlineKeyboardMarkup()

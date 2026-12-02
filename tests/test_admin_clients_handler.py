@@ -217,17 +217,46 @@ class TestHandleListsDeleteCallback:
 
 class TestHandleCreateClientCallback:
     def test_add_vless(self, mock_bot, mock_call):
-        result = handle_create_client_callback(mock_bot, 111222, mock_call, "add_vless")
+        with patch(
+            "handlers.admin.clients.get_installed_protocols",
+            return_value=["xray"],
+        ):
+            result = handle_create_client_callback(
+                mock_bot, 111222, mock_call, "add_vless"
+            )
+
         assert result.text is None
         assert result.show_alert is False
         mock_bot.edit_message_text.assert_called_once()
         mock_bot.register_next_step_handler.assert_called_once()
 
     def test_add_awg(self, mock_bot, mock_call):
-        result = handle_create_client_callback(mock_bot, 111222, mock_call, "add_awg")
+        with patch(
+            "handlers.admin.clients.get_installed_protocols",
+            return_value=["awg"],
+        ):
+            result = handle_create_client_callback(
+                mock_bot, 111222, mock_call, "add_awg"
+            )
+
         assert result.text is None
         assert result.show_alert is False
         mock_bot.edit_message_text.assert_called_once()
+
+    def test_uninstalled_protocol_is_rejected(self, mock_bot, mock_call):
+        with patch(
+            "handlers.admin.clients.get_installed_protocols",
+            return_value=["awg"],
+        ):
+            result = handle_create_client_callback(
+                mock_bot, 111222, mock_call, "add_vless"
+            )
+
+        assert result.text == "❌ Xray не установлен."
+        assert result.show_alert is True
+        mock_bot.clear_step_handler_by_chat_id.assert_not_called()
+        mock_bot.edit_message_text.assert_not_called()
+        mock_bot.register_next_step_handler.assert_not_called()
 
 
 class TestHandleQrConfigCallback:
