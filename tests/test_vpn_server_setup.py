@@ -254,6 +254,11 @@ def test_xray_new_config_rolls_back_when_port_is_not_listening(
         "_is_tcp_port_listening",
         lambda port: False,
     )
+    monkeypatch.setattr(
+        vpn_server_setup,
+        "restart_service",
+        lambda service: None,
+    )
 
     with pytest.raises(RuntimeError, match="не открыл TCP/54321"):
         vpn_server_setup._apply_xray_transaction(candidate, existed=False)
