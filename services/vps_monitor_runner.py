@@ -81,6 +81,7 @@ SERVICE_DISPLAY = {
     "zvertbot": ("🤖", "ZverTBot"),
     "stats-http": ("📊", "Stats HTTP HASS"),
     "backup": ("💾", "Backup"),
+    "backup_cloud": ("☁️", "Облачное хранилище"),
     "xray": ("🚀", "Xray"),
     "awg": ("🛡️", "AWG"),
     "ssh": ("🔑", "SSH"),
@@ -217,6 +218,8 @@ def _format_update(
     if update.current == MonitorState.UP:
         if update.name == "backup":
             lines.append("🟢 Резервное копирование восстановлено")
+        elif update.name == "backup_cloud":
+            lines.append("🟢 Загрузка резервных копий в облако восстановлена")
         else:
             lines.append("🟢 Работа восстановлена")
 
@@ -229,20 +232,31 @@ def _format_update(
     details = update.details or ""
     failure = str(update.failure or "")
 
-    if update.name == "backup":
+    if update.name in {"backup", "backup_cloud"}:
         age = _format_backup_age(details)
+        is_cloud = update.name == "backup_cloud"
 
         if failure == "backup_stale":
-            lines.append("🔴 Нет свежей резервной копии")
+            if is_cloud:
+                lines.append("🔴 Нет свежей копии в облачном хранилище")
+            else:
+                lines.append("🔴 Нет свежей резервной копии")
             if age:
                 lines.append(f"💾 последний: {age}")
-            lines.append("🔧 Проверьте расписание бэкапа и хранилище.")
+            lines.append("🔧 Проверьте расписание и доступность хранилища.")
         elif failure == "backup_timestamp":
-            lines.append("🔴 Не удалось определить время последнего бэкапа")
+            if is_cloud:
+                lines.append("🔴 Не удалось определить время последней облачной копии")
+            else:
+                lines.append("🔴 Не удалось определить время последнего бэкапа")
             lines.append("🔧 Проверьте метку времени и часы сервера.")
         else:
-            lines.append("🔴 Ошибка резервного копирования")
-            lines.append("🔧 Проверьте журнал бэкапа и доступность хранилища.")
+            if is_cloud:
+                lines.append("🔴 Ошибка резервного копирования в облако")
+                lines.append("🔧 Проверьте rclone, OAuth-токен и журнал бэкапа.")
+            else:
+                lines.append("🔴 Ошибка резервного копирования")
+                lines.append("🔧 Проверьте журнал бэкапа и доступность хранилища.")
 
     elif failure == "http_failed" and update.name in EXTERNAL_MONITORS:
         status, explanation, action = _external_http_failure(details)

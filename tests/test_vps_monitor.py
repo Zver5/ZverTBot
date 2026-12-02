@@ -18,6 +18,7 @@ from services.vps_monitor import (
     check_all,
     check_awg_service,
     check_backup,
+    check_backup_cloud,
     check_external_monitor,
     check_external_monitors,
     check_fail2ban,
@@ -42,6 +43,7 @@ def test_monitoring_classification_is_fixed():
     assert CRITICAL_COMPONENTS == {"zvertbot", "stats-http"}
     assert OPTIONAL_COMPONENTS == {
         "backup",
+        "backup_cloud",
         "xray",
         "awg",
         "ssh",
@@ -59,6 +61,7 @@ def test_monitoring_classification_is_fixed():
         ("zvertbot", MonitorCategory.CRITICAL),
         ("stats-http", MonitorCategory.CRITICAL),
         ("backup", MonitorCategory.OPTIONAL),
+        ("backup_cloud", MonitorCategory.OPTIONAL),
         ("xray", MonitorCategory.OPTIONAL),
         ("awg", MonitorCategory.OPTIONAL),
         ("ssh", MonitorCategory.OPTIONAL),
@@ -655,7 +658,7 @@ def test_backup_success_and_fresh_is_healthy(tmp_path):
     assert "last backup" in result.details
 
 
-def test_backup_failed_status_is_down(tmp_path):
+def test_backup_local_only_status_is_healthy(tmp_path):
     status_file = tmp_path / "backup.json"
     status_file.write_text(
         json.dumps(
@@ -679,8 +682,8 @@ def test_backup_failed_status_is_down(tmp_path):
     ):
         result = check_backup()
 
-    assert result.healthy is False
-    assert "local_only" in result.details
+    assert result.healthy is True
+    assert result.failure is None
 
 
 def test_backup_stale_is_down(tmp_path):
@@ -768,6 +771,7 @@ def test_fail2ban_client_failure_is_down(mock_systemctl):
 @patch("services.vps_monitor.check_ssh")
 @patch("services.vps_monitor.check_awg_service")
 @patch("services.vps_monitor.check_xray")
+@patch("services.vps_monitor.check_backup_cloud")
 @patch("services.vps_monitor.check_backup")
 @patch("services.vps_monitor.check_stats_http")
 @patch("services.vps_monitor.check_long_running_service")
@@ -775,6 +779,7 @@ def test_check_all_contains_only_monitoring_targets(
     mock_service,
     mock_stats,
     mock_backup,
+    mock_backup_cloud,
     mock_xray,
     mock_awg,
     mock_ssh,
@@ -802,6 +807,12 @@ def test_check_all_contains_only_monitoring_targets(
         name="backup",
         category=MonitorCategory.OPTIONAL,
         healthy=True,
+    )
+    mock_backup_cloud.return_value = MonitorResult(
+        name="backup_cloud",
+        category=MonitorCategory.OPTIONAL,
+        healthy=True,
+        skipped=True,
     )
     mock_xray.return_value = MonitorResult(
         name="xray",
@@ -843,6 +854,7 @@ def test_check_all_contains_only_monitoring_targets(
         "zvertbot-vps-monitor",
         "stats-http",
         "backup",
+        "backup_cloud",
         "xray",
         "awg",
         "ssh",
@@ -855,3 +867,232 @@ def test_check_all_contains_only_monitoring_targets(
         ("zvertbot-vps-monitor", MonitorCategory.OPTIONAL),
     ]
     mock_external.assert_called_once_with()
+
+
+def test_backup_cloud_skipped_without_configuration(monkeypatch):
+    monkeypatch.setattr("services.vps_monitor.BACKUP_REMOTE", "")
+    monkeypatch.setattr("services.vps_monitor.BACKUP_ROOT_DIR", "/backup")
+
+    result = check_backup_cloud()
+
+    assert result.name == "backup_cloud"
+    assert result.healthy is True
+    assert result.skipped is True
+
+
+def test_backup_cloud_skipped_when_remote_is_missing(monkeypatch):
+    monkeypatch.setattr("services.vps_monitor.BACKUP_REMOTE", "yandex:")
+    monkeypatch.setattr("services.vps_monitor.BACKUP_ROOT_DIR", "/backup")
+
+    with patch(
+        "services.vps_monitor.subprocess.run",
+        return_value=completed("other:\n"),
+    ) as run:
+        result = check_backup_cloud()
+
+    assert result.skipped is True
+    assert "remote is missing" in result.details
+    assert run.call_count == 1
+
+
+def test_backup_cloud_skipped_without_oauth_token(monkeypatch):
+    monkeypatch.setattr("services.vps_monitor.BACKUP_REMOTE", "yandex:")
+    monkeypatch.setattr("services.vps_monitor.BACKUP_ROOT_DIR", "/backup")
+
+    with patch(
+        "services.vps_monitor.subprocess.run",
+        side_effect=[
+            completed("yandex:\n"),
+            completed("[yandex]\ntype = yandex\n"),
+        ],
+    ):
+        result = check_backup_cloud()
+
+    assert result.skipped is True
+    assert "token is not configured" in result.details
+
+
+@pytest.mark.parametrize(
+    ("responses", "expected_calls"),
+    [
+        ([completed("", returncode=1)], 1),
+        (
+            [
+                completed("yandex:\n"),
+                completed("[yandex]\ntype = yandex\n", returncode=1),
+            ],
+            2,
+        ),
+    ],
+)
+def test_backup_cloud_rclone_command_error_is_failure(
+    monkeypatch, responses, expected_calls
+):
+    monkeypatch.setattr("services.vps_monitor.BACKUP_REMOTE", "yandex:")
+    monkeypatch.setattr("services.vps_monitor.BACKUP_ROOT_DIR", "/backup")
+
+    with patch(
+        "services.vps_monitor.subprocess.run",
+        side_effect=responses,
+    ) as run:
+        result = check_backup_cloud()
+
+    assert result.healthy is False
+    assert result.skipped is False
+    assert result.failure == MonitorFailure.BACKUP_FAILED
+    assert run.call_count == expected_calls
+
+
+def test_backup_cloud_missing_rclone_is_failure(monkeypatch):
+    monkeypatch.setattr("services.vps_monitor.BACKUP_REMOTE", "yandex:")
+    monkeypatch.setattr("services.vps_monitor.BACKUP_ROOT_DIR", "/backup")
+
+    with patch(
+        "services.vps_monitor.subprocess.run",
+        side_effect=FileNotFoundError("rclone not found"),
+    ):
+        result = check_backup_cloud()
+
+    assert result.healthy is False
+    assert result.skipped is False
+    assert result.failure == MonitorFailure.BACKUP_FAILED
+    assert "rclone not found" in result.details
+
+
+def test_backup_cloud_failure_is_reported(monkeypatch, tmp_path):
+    monkeypatch.setattr("services.vps_monitor.BACKUP_REMOTE", "yandex:")
+    monkeypatch.setattr("services.vps_monitor.BACKUP_ROOT_DIR", "/backup")
+
+    status_file = tmp_path / "backup.json"
+    status_file.write_text(
+        json.dumps(
+            {
+                "status": "failed",
+                "local_status": "success",
+                "cloud_status": "failed",
+                "last_backup": datetime.now(timezone.utc).isoformat(),
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    with (
+        patch(
+            "services.vps_monitor.subprocess.run",
+            side_effect=[
+                completed("yandex:\n"),
+                completed("[yandex]\ntype = yandex\ntoken = present\n"),
+            ],
+        ),
+        patch("services.vps_monitor.RCLONE_STATUS_JSON", str(status_file)),
+    ):
+        result = check_backup_cloud()
+
+    assert result.healthy is False
+    assert result.skipped is False
+    assert result.failure == MonitorFailure.BACKUP_FAILED
+
+
+def test_backup_cloud_success_uses_cloud_timestamp(monkeypatch, tmp_path):
+    monkeypatch.setattr("services.vps_monitor.BACKUP_REMOTE", "yandex:")
+    monkeypatch.setattr("services.vps_monitor.BACKUP_ROOT_DIR", "/backup")
+
+    now = datetime.now(timezone.utc)
+    status_file = tmp_path / "backup.json"
+    status_file.write_text(
+        json.dumps(
+            {
+                "status": "success",
+                "local_status": "success",
+                "cloud_status": "success",
+                "last_backup": (now - timedelta(days=2)).isoformat(),
+                "last_cloud_backup": now.isoformat(),
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    with (
+        patch(
+            "services.vps_monitor.subprocess.run",
+            side_effect=[
+                completed("yandex:\n"),
+                completed("[yandex]\ntype = yandex\ntoken = present\n"),
+            ],
+        ),
+        patch("services.vps_monitor.RCLONE_STATUS_JSON", str(status_file)),
+    ):
+        result = check_backup_cloud()
+
+    assert result.healthy is True
+    assert result.skipped is False
+    assert "last cloud backup" in result.details
+
+
+def test_backup_cloud_stale_uses_cloud_timestamp(monkeypatch, tmp_path):
+    monkeypatch.setattr("services.vps_monitor.BACKUP_REMOTE", "yandex:")
+    monkeypatch.setattr("services.vps_monitor.BACKUP_ROOT_DIR", "/backup")
+
+    old = datetime.now(timezone.utc) - timedelta(days=2)
+    status_file = tmp_path / "backup.json"
+    status_file.write_text(
+        json.dumps(
+            {
+                "status": "success",
+                "local_status": "success",
+                "cloud_status": "success",
+                "last_backup": datetime.now(timezone.utc).isoformat(),
+                "last_cloud_backup": old.isoformat(),
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    with (
+        patch(
+            "services.vps_monitor.subprocess.run",
+            side_effect=[
+                completed("yandex:\n"),
+                completed("[yandex]\ntype = yandex\ntoken = present\n"),
+            ],
+        ),
+        patch("services.vps_monitor.RCLONE_STATUS_JSON", str(status_file)),
+    ):
+        result = check_backup_cloud()
+
+    assert result.healthy is False
+    assert result.failure == MonitorFailure.BACKUP_STALE
+
+
+def test_backup_cloud_success_without_cloud_timestamp_is_stale(monkeypatch, tmp_path):
+    monkeypatch.setattr("services.vps_monitor.BACKUP_REMOTE", "yandex:")
+    monkeypatch.setattr("services.vps_monitor.BACKUP_ROOT_DIR", "/backup")
+
+    status_file = tmp_path / "backup.json"
+    status_file.write_text(
+        json.dumps(
+            {
+                "status": "success",
+                "local_status": "success",
+                "cloud_status": "success",
+                "last_backup": datetime.now(timezone.utc).isoformat(),
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    with (
+        patch(
+            "services.vps_monitor.subprocess.run",
+            side_effect=[
+                completed("yandex:\n"),
+                completed("[yandex]\ntype = yandex\ntoken = present\n"),
+            ],
+        ),
+        patch("services.vps_monitor.RCLONE_STATUS_JSON", str(status_file)),
+    ):
+        result = check_backup_cloud()
+
+    assert result.healthy is False
+    assert result.skipped is False
+    assert result.failure == MonitorFailure.BACKUP_TIMESTAMP

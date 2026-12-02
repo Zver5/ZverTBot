@@ -54,6 +54,7 @@ BACKUP_ROOT_DIR="${BACKUP_ROOT_DIR:-}"
 STATUS_FILE="${INSTALL_DIR}/hass/backup/rclone_backup_status.json"
 
 STATUS_WRITTEN=0
+LOCAL_BACKUP_READY=0
 
 log_info() {
     printf "[INFO] %s\n" "$*"
@@ -76,6 +77,12 @@ write_failed_status() {
 
     size_bytes="$(stat -c%s "${BACKUP_DIR}/${BACKUP_NAME}" 2>/dev/null || echo 0)"
     size_mb="$(awk "BEGIN {printf \"%.2f\", ${size_bytes:-0}/1048576}")"
+    local local_status="failed"
+    local cloud_status="not_applicable"
+    if [ "${LOCAL_BACKUP_READY}" -eq 1 ]; then
+        local_status="success"
+        cloud_status="failed"
+    fi
 
     if ! command -v jq >/dev/null 2>&1; then
         log_error "backup.status.jq_missing"
@@ -89,13 +96,15 @@ write_failed_status() {
     if ! jq -n \
         --arg last_backup "$(TZ='Europe/Moscow' date -Iseconds)" \
         --arg status "failed" \
+        --arg local_status "${local_status}" \
+        --arg cloud_status "${cloud_status}" \
         --arg size_mb "${size_mb}" \
         --argjson size_bytes "${size_bytes:-0}" \
         --arg file_name "${BACKUP_NAME}" \
         --arg remote "${BACKUP_REMOTE}:${BACKUP_ROOT_DIR}" \
         --arg error "${error}" \
         --argjson code "${rc}" \
-        '{last_backup:$last_backup,status:$status,size_mb:$size_mb,size_bytes:$size_bytes,file_name:$file_name,remote:$remote,error:$error,code:$code}' \
+        '{last_backup:$last_backup,status:$status,local_status:$local_status,cloud_status:$cloud_status,size_mb:$size_mb,size_bytes:$size_bytes,file_name:$file_name,remote:$remote,error:$error,code:$code}' \
         > "${tmp_file}"; then
         rm -f -- "${tmp_file}"
         log_error "backup.status.write_failed"
@@ -133,13 +142,15 @@ write_local_only_status() {
 
     if ! jq -n \
         --arg status "local_only" \
+        --arg local_status "success" \
+        --arg cloud_status "not_configured" \
         --arg last_backup "$(TZ='Europe/Moscow' date -Iseconds)" \
         --arg file_name "${BACKUP_NAME}" \
         --arg size_mb "${size_mb}" \
         --argjson size_bytes "${size_bytes:-0}" \
         --arg remote "${remote}" \
         --arg error "${error}" \
-        '{status:$status,last_backup:$last_backup,file_name:$file_name,size_mb:$size_mb,size_bytes:$size_bytes,remote:$remote,error:$error}' \
+        '{status:$status,local_status:$local_status,cloud_status:$cloud_status,last_backup:$last_backup,file_name:$file_name,size_mb:$size_mb,size_bytes:$size_bytes,remote:$remote,error:$error}' \
         > "${tmp_file}"; then
         rm -f -- "${tmp_file}"
         log_error "backup.status.write_failed"
@@ -171,13 +182,16 @@ write_success_status() {
     if ! jq -n \
         --arg last_backup "$(TZ='Europe/Moscow' date -Iseconds)" \
         --arg status "success" \
+        --arg local_status "success" \
+        --arg cloud_status "success" \
+        --arg last_cloud_backup "$(TZ='Europe/Moscow' date -Iseconds)" \
         --argjson size_mb "${SIZE_MB}" \
         --argjson size_bytes "${SIZE_BYTES}" \
         --argjson duration_sec "${BACKUP_DURATION_SEC}" \
         --arg next_run "${NEXT_RUN}" \
         --arg file_name "${BACKUP_NAME}" \
         --arg remote "${BACKUP_REMOTE}:${BACKUP_ROOT_DIR}/configs/" \
-        '{last_backup:$last_backup,status:$status,size_mb:$size_mb,size_bytes:$size_bytes,duration_sec:$duration_sec,next_run:$next_run,file_name:$file_name,remote:$remote}' \
+        '{last_backup:$last_backup,last_cloud_backup:$last_cloud_backup,status:$status,local_status:$local_status,cloud_status:$cloud_status,size_mb:$size_mb,size_bytes:$size_bytes,duration_sec:$duration_sec,next_run:$next_run,file_name:$file_name,remote:$remote}' \
         > "${tmp_file}"; then
         rm -f -- "${tmp_file}"
         log_error "backup.status.write_failed"
@@ -533,6 +547,7 @@ log_info "backup.archive.created | file=${BACKUP_NAME}"
 log_info "backup.archive.verify_started | file=${BACKUP_NAME}"
 if tar -tzf "${BACKUP_DIR}/${BACKUP_NAME}" >/dev/null 2>&1; then
     log_info "backup.archive.verified | file=${BACKUP_NAME}"
+    LOCAL_BACKUP_READY=1
 else
     log_error "backup.archive.verify_failed | file=${BACKUP_NAME}"
 
@@ -585,6 +600,49 @@ if ! grep -Fxq "${BACKUP_REMOTE}:" "${RCLONE_REMOTES_FILE}"; then
     fi
 
     exit 2
+fi
+
+# Проверяем доступность конфигурации rclone отдельно от наличия OAuth-токена.
+if RCLONE_CONFIG_OUTPUT="$(rclone config show "${BACKUP_REMOTE}" 2>/dev/null)"; then
+    :
+else
+    RCLONE_CONFIG_RC=$?
+    log_error "backup.remote.config_read_failed | remote=${BACKUP_REMOTE}"
+    write_failed_status "${RCLONE_CONFIG_RC}" "Unable to read rclone remote configuration"
+    exit "${RCLONE_CONFIG_RC}"
+fi
+
+# Проверяем наличие OAuth-токена, не выводя его в журнал.
+if printf '%s\\n' "${RCLONE_CONFIG_OUTPUT}" | python3 -c '
+import configparser
+import sys
+
+config = configparser.ConfigParser(interpolation=None)
+try:
+    config.read_string(sys.stdin.read())
+    token = config.get(sys.argv[1], "token", fallback="").strip()
+    sys.exit(0 if token else 1)
+except (configparser.Error, ValueError):
+    sys.exit(2)
+' "${BACKUP_REMOTE}"; then
+    :
+else
+    TOKEN_CHECK_RC=$?
+
+    if [ "${TOKEN_CHECK_RC}" -eq 1 ]; then
+        log_warn "backup.remote.token_missing"
+        log_info "backup.local_only | file=${BACKUP_NAME}"
+
+        if ! write_local_only_status "${BACKUP_REMOTE}" "rclone OAuth token is not configured"; then
+            log_error "backup.status.write_failed"
+        fi
+
+        exit 2
+    fi
+
+    log_error "backup.remote.config_invalid | remote=${BACKUP_REMOTE}"
+    write_failed_status "${TOKEN_CHECK_RC}" "Unable to parse rclone remote configuration"
+    exit "${TOKEN_CHECK_RC}"
 fi
 
 # ============================================================

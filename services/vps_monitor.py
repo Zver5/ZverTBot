@@ -6,6 +6,7 @@ OPTIONAL: backup, xray, awg, ssh, fail2ban
 DATA COLLECTORS: xray-traffic-collect, geoip-collect
 """
 
+import configparser
 import json
 import socket
 import subprocess
@@ -17,7 +18,12 @@ from urllib.error import URLError
 from urllib.request import urlopen
 
 from config import HA_MONITOR_URL, QNAP_MONITOR_URL
-from config.paths import DATA_DIR, RCLONE_STATUS_JSON
+from config.paths import (
+    BACKUP_REMOTE,
+    BACKUP_ROOT_DIR,
+    DATA_DIR,
+    RCLONE_STATUS_JSON,
+)
 from services.awg.runtime import (
     discover_awg_units,
     get_listening_port,
@@ -71,7 +77,9 @@ class StateTransition:
 
 CRITICAL_COMPONENTS = frozenset({"zvertbot", "stats-http"})
 
-OPTIONAL_COMPONENTS = frozenset({"backup", "xray", "awg", "ssh", "fail2ban"})
+OPTIONAL_COMPONENTS = frozenset(
+    {"backup", "backup_cloud", "xray", "awg", "ssh", "fail2ban"}
+)
 
 DATA_COLLECTORS = frozenset({"xray-traffic-collect", "geoip-collect"})
 
@@ -532,12 +540,22 @@ def check_backup(
             failure=MonitorFailure.BACKUP_FAILED,
         )
 
-    if status.get("status") != "success":
+    backup_status = status.get("status", "unknown")
+    local_status = status.get("local_status")
+
+    # Новый формат разделяет локальный архив и облачную загрузку.
+    # Старый local_only также означает, что локальный архив создан успешно.
+    if local_status is not None:
+        local_ok = local_status == "success"
+    else:
+        local_ok = backup_status in {"success", "local_only"}
+
+    if not local_ok:
         return MonitorResult(
             name="backup",
             category=MonitorCategory.OPTIONAL,
             healthy=False,
-            details=f"last backup status: {status.get('status', 'unknown')}",
+            details=f"local backup status: {local_status or backup_status}",
             failure=MonitorFailure.BACKUP_FAILED,
         )
 
@@ -643,6 +661,157 @@ def check_fail2ban() -> MonitorResult:
     )
 
 
+def check_backup_cloud(
+    max_age_seconds: int = 9 * 60 * 60,
+) -> MonitorResult:
+    """Check cloud backup only when rclone remote and OAuth token exist."""
+    name = "backup_cloud"
+    category = MonitorCategory.OPTIONAL
+
+    def failed(reason: str) -> MonitorResult:
+        return MonitorResult(
+            name=name,
+            category=category,
+            healthy=False,
+            details=reason,
+            failure=MonitorFailure.BACKUP_FAILED,
+        )
+
+    def skipped(reason: str) -> MonitorResult:
+        return MonitorResult(
+            name=name,
+            category=category,
+            healthy=True,
+            details=reason,
+            skipped=True,
+        )
+
+    remote = BACKUP_REMOTE.strip()
+    root_dir = BACKUP_ROOT_DIR.strip()
+    if not remote or not root_dir:
+        return skipped("cloud backup is not configured")
+
+    try:
+        remotes = subprocess.run(
+            ["rclone", "listremotes"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+        if remotes.returncode != 0:
+            return failed("unable to inspect rclone remotes")
+
+        configured_remotes = {
+            item.strip().rstrip(":")
+            for item in remotes.stdout.splitlines()
+            if item.strip()
+        }
+        if remote.rstrip(":") not in configured_remotes:
+            return skipped("configured rclone remote is missing")
+
+        config_result = subprocess.run(
+            ["rclone", "config", "show", remote],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+        if config_result.returncode != 0:
+            return failed("unable to inspect rclone OAuth configuration")
+
+        config = configparser.ConfigParser(interpolation=None)
+        config.read_string(config_result.stdout)
+        token = config.get(remote.rstrip(":"), "token", fallback="").strip()
+        if not token:
+            return skipped("rclone OAuth token is not configured")
+
+    except (
+        OSError,
+        subprocess.SubprocessError,
+        configparser.Error,
+        ValueError,
+    ) as exc:
+        return failed(f"rclone configuration error: {exc}")
+
+    try:
+        with open(RCLONE_STATUS_JSON, encoding="utf-8") as file:
+            status = json.load(file)
+    except (OSError, json.JSONDecodeError) as exc:
+        return MonitorResult(
+            name=name,
+            category=category,
+            healthy=False,
+            details=f"cloud backup status unavailable: {exc}",
+            failure=MonitorFailure.BACKUP_FAILED,
+        )
+
+    cloud_status = status.get("cloud_status")
+    if cloud_status is None:
+        legacy_status = status.get("status", "unknown")
+        if legacy_status == "success":
+            cloud_status = "success"
+        elif legacy_status == "local_only":
+            return skipped("cloud backup is not configured")
+        else:
+            cloud_status = "failed"
+
+    if cloud_status == "not_configured":
+        return skipped("cloud backup is not configured")
+
+    if cloud_status != "success":
+        return MonitorResult(
+            name=name,
+            category=category,
+            healthy=False,
+            details=f"cloud backup status: {cloud_status}",
+            failure=MonitorFailure.BACKUP_FAILED,
+        )
+
+    if "cloud_status" in status:
+        completed_at = _parse_timestamp(str(status.get("last_cloud_backup") or ""))
+    else:
+        # Совместимость со старым форматом status JSON.
+        completed_at = _parse_timestamp(str(status.get("last_backup", "")))
+    if completed_at is None:
+        return MonitorResult(
+            name=name,
+            category=category,
+            healthy=False,
+            details="last cloud backup timestamp unavailable",
+            failure=MonitorFailure.BACKUP_TIMESTAMP,
+        )
+
+    age = (
+        datetime.now(timezone.utc) - completed_at.astimezone(timezone.utc)
+    ).total_seconds()
+
+    if age < 0:
+        return MonitorResult(
+            name=name,
+            category=category,
+            healthy=False,
+            details="last cloud backup timestamp is in the future",
+            failure=MonitorFailure.BACKUP_TIMESTAMP,
+        )
+
+    if age > max_age_seconds:
+        return MonitorResult(
+            name=name,
+            category=category,
+            healthy=False,
+            details=f"last backup is {int(age)} seconds old",
+            failure=MonitorFailure.BACKUP_STALE,
+        )
+
+    return MonitorResult(
+        name=name,
+        category=category,
+        healthy=True,
+        details=f"last cloud backup {int(age)} seconds ago",
+    )
+
+
 def check_all() -> list[MonitorResult]:
     """Run all currently defined VPS monitoring checks."""
     return [
@@ -656,6 +825,7 @@ def check_all() -> list[MonitorResult]:
         ),
         check_stats_http(),
         check_backup(),
+        check_backup_cloud(),
         check_xray(),
         check_awg_service(),
         check_ssh(),
