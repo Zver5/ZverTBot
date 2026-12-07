@@ -3,6 +3,7 @@
 Оптимизированная версия без лишних delete/send.
 """
 
+from core.callback_response import CallbackResponse
 from core.navigation import (
     NAV_AI_LOGS_CALLBACK,
     NAV_ANALYTICS_CALLBACK,
@@ -24,6 +25,7 @@ from core.navigation import (
     navigation,
 )
 from core.state import LAST_MAIN_MENU_MSGS
+from services.vpn_config_status import get_installed_protocols
 from ui.keyboards import (
     ai_diagnosis_menu_kb,
     analytics_menu_kb,
@@ -84,6 +86,26 @@ def _render_static_screen(text_factory, keyboard_factory):
     return renderer
 
 
+def _create_screen_text():
+    if not get_installed_protocols():
+        return (
+            "👤 *Создание клиента*\n\n"
+            "❌ Не установлен ни один протокол: Xray или AmneziaWG."
+        )
+
+    return "👤 *Создание клиента*\n\nВыберите протокол:"
+
+
+def _clients_manage_screen_text():
+    if not get_installed_protocols():
+        return (
+            "👥 *Управление клиентами*\n\n"
+            "❌ Не установлен ни один протокол: Xray или AmneziaWG."
+        )
+
+    return "👥 *Управление клиентами*\n\nВыберите протокол:"
+
+
 _STATIC_SCREENS = {
     ADMIN_HOME: _render_static_screen(get_help_text, main_menu_kb),
     ADMIN_VPN_CONFIG: _render_static_screen(
@@ -91,7 +113,7 @@ _STATIC_SCREENS = {
         vpn_config_menu_kb,
     ),
     ADMIN_CREATE: _render_static_screen(
-        lambda: "👤 *Создание клиента*",
+        _create_screen_text,
         create_menu_kb,
     ),
     ADMIN_CLIENTS: _render_static_screen(
@@ -99,7 +121,7 @@ _STATIC_SCREENS = {
         clients_menu_kb,
     ),
     ADMIN_CLIENTS_MANAGE: _render_static_screen(
-        lambda: "👥 *Управление клиентами*",
+        _clients_manage_screen_text,
         clients_manage_menu_kb,
     ),
     ADMIN_MANAGE: _render_static_screen(
@@ -192,6 +214,31 @@ def render_navigation_screen(bot, cid, message_id, screen_id):
 
 
 @handle_errors("Ошибка handle_navigation_callback")
+def refresh_admin_main_menu_keyboards(bot):
+    """Обновить клавиатуры только тех администраторов, кто на главном экране."""
+    refreshed = 0
+
+    for cid, message_id in list(LAST_MAIN_MENU_MSGS.items()):
+        if navigation.current(cid) != ADMIN_HOME:
+            continue
+
+        try:
+            bot.edit_message_reply_markup(
+                chat_id=cid,
+                message_id=message_id,
+                reply_markup=main_menu_kb(),
+            )
+            refreshed += 1
+        except Exception as exc:
+            if "message is not modified" not in str(exc).lower():
+                logger.exception(
+                    "navigation.main_menu_keyboard_refresh_failed | chat_id=%s",
+                    cid,
+                )
+
+    return refreshed
+
+
 def handle_navigation_callback(bot, cid, call, data):
     """Единый Telegram-адаптер навигации."""
 
@@ -285,6 +332,18 @@ def handle_navigation_callback(bot, cid, call, data):
 
     if screen_id is None:
         return False
+
+    required_protocol = {
+        NAV_CLIENTS_VLESS_CALLBACK: "xray",
+        NAV_CLIENTS_AWG_CALLBACK: "awg",
+    }.get(data)
+
+    if required_protocol and required_protocol not in get_installed_protocols():
+        missing = "Xray" if required_protocol == "xray" else "AmneziaWG"
+        return CallbackResponse(
+            f"❌ {missing} не установлен.",
+            show_alert=True,
+        )
 
     if navigation.current(cid) != screen_id:
         navigation.go(cid, screen_id)

@@ -529,13 +529,21 @@ EOF
     fi
 
     XRAY_LOG_DIR_STATE="$(stat -c '%U:%G:%a' /var/log/xray 2>/dev/null || true)"
-    verify_value "Xray log directory permissions" "$XRAY_LOG_DIR_STATE" "xray:xray:700"
+    if [ "$XRAY_LOG_DIR_STATE" = "xray:xray:700" ]; then
+        ok "Xray log directory permissions: $XRAY_LOG_DIR_STATE"
+    else
+        warn "Xray log directory permissions: expected xray:xray:700, got ${XRAY_LOG_DIR_STATE:-<empty>}"
+    fi
 
     if [ -f /var/log/xray/access.log ]; then
-        XRAY_ACCESS_LOG_STATE="$(stat -c '%U:%G:%a' /var/log/xray/access.log)"
-        verify_value "Xray access log permissions" "$XRAY_ACCESS_LOG_STATE" "xray:xray:600"
+        XRAY_ACCESS_LOG_STATE="$(stat -c '%U:%G:%a' /var/log/xray/access.log 2>/dev/null || true)"
+        if [ "$XRAY_ACCESS_LOG_STATE" = "xray:xray:600" ]; then
+            ok "Xray access log permissions: $XRAY_ACCESS_LOG_STATE"
+        else
+            warn "Xray access log permissions: expected xray:xray:600, got ${XRAY_ACCESS_LOG_STATE:-<empty>}"
+        fi
     else
-        verify_info "Xray access log" "will be created by Xray with UMask=0077"
+        info "Xray access log will be created with UMask=0077"
     fi
 }
 

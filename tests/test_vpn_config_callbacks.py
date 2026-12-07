@@ -292,6 +292,11 @@ def test_awg_selection_uses_defaults_without_existing_config(monkeypatch):
 
 def test_existing_config_shows_reconfiguration_warning(monkeypatch):
     setup_admin(monkeypatch, exists=True)
+    monkeypatch.setattr(
+        handler,
+        "_initial_protocol_params",
+        lambda protocol, config_exists: handler.parse_custom_parameters(protocol, ""),
+    )
     bot = FakeBot()
 
     select_protocol(bot)

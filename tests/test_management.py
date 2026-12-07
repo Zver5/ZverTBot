@@ -40,9 +40,42 @@ def mock_call():
 class TestHandleManagementPart1Callback:
     """Тесты для handle_management_part1_callback (restart_, logs_menu, log_)"""
 
+    @pytest.mark.parametrize(
+        ("data", "installed"),
+        [
+            ("restart_xray", []),
+            ("log_xray", []),
+            ("restart_awg", ["xray"]),
+            ("log_awg", ["xray"]),
+        ],
+    )
+    def test_uninstalled_protocol_action_is_rejected(
+        self, mock_bot, mock_call, data, installed
+    ):
+        with (
+            patch(
+                "handlers.admin.management.get_installed_protocols",
+                return_value=installed,
+            ),
+            patch("handlers.admin.management._run_service_restart") as mock_restart,
+            patch("handlers.admin.management.get_service_logs") as mock_logs,
+        ):
+            result = handle_management_part1_callback(mock_bot, 111222, mock_call, data)
+
+        assert "не установлен" in result.text
+        mock_restart.assert_not_called()
+        mock_logs.assert_not_called()
+        mock_bot.send_message.assert_not_called()
+
     def test_restart_xray_returns_true(self, mock_bot, mock_call):
         """Тест: data='restart_xray' возвращает True"""
-        with patch("handlers.admin.management._run_service_restart") as mock_restart:
+        with (
+            patch(
+                "handlers.admin.management.get_installed_protocols",
+                return_value=["xray", "awg"],
+            ),
+            patch("handlers.admin.management._run_service_restart") as mock_restart,
+        ):
             result = handle_management_part1_callback(
                 mock_bot, 111222, mock_call, "restart_xray"
             )
@@ -89,6 +122,10 @@ class TestHandleManagementPart1Callback:
     def test_log_xray_returns_true(self, mock_bot, mock_call):
         """Тест: data='log_xray' возвращает True"""
         with (
+            patch(
+                "handlers.admin.management.get_installed_protocols",
+                return_value=["xray", "awg"],
+            ),
             patch("handlers.admin.management.get_service_logs", return_value="logs"),
             patch("handlers.admin.management.log_close_kb", return_value=Mock()),
         ):

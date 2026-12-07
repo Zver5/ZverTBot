@@ -12,7 +12,7 @@ from config import BOT_VERSION
 from utils.logger import logger
 
 RELEASE_API = "https://api.github.com/repos/Zver5/ZverTBot/releases/latest"
-CHECK_INTERVAL = 6 * 60 * 60
+CHECK_INTERVAL = 8 * 60 * 60
 REQUEST_TIMEOUT = 10
 STATE_FILE = Path("data/update_check_state.json")
 
@@ -60,6 +60,17 @@ def _save_state(state):
     temporary.replace(STATE_FILE)
 
 
+def _refresh_admin_menus():
+    """Обновить клавиатуры открытых главных меню после проверки релиза."""
+    try:
+        from core.bot import bot
+        from handlers.admin.navigation import refresh_admin_main_menu_keyboards
+
+        refresh_admin_main_menu_keyboards(bot)
+    except Exception:
+        logger.exception("update_checker.menu_refresh_failed")
+
+
 def check_for_updates():
     """Проверить последний стабильный релиз. При ошибке сохранить прежнее состояние."""
     try:
@@ -95,6 +106,7 @@ def check_for_updates():
             "last_checked": datetime.now().astimezone().isoformat(),
         }
         _save_state(state)
+        _refresh_admin_menus()
         logger.info(
             "update_checker.completed | installed=%s | available=%s",
             BOT_VERSION,

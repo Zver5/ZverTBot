@@ -1,3 +1,5 @@
+from unittest.mock import patch
+
 from ui import keyboards
 
 
@@ -64,10 +66,13 @@ def test_manage_menu_required_buttons():
 
 
 def test_system_menu_required_buttons():
-    kb = keyboards.system_menu_kb()
+    with patch(
+        "ui.keyboards.get_installed_protocols",
+        return_value=["xray", "awg"],
+    ):
+        kb = keyboards.system_menu_kb()
 
     buttons = get_buttons(kb)
-
     callbacks = {b.callback_data for b in buttons}
 
     required = {
@@ -82,16 +87,50 @@ def test_system_menu_required_buttons():
         "nav:home",
     }
 
-    missing = required - callbacks
+    assert required <= callbacks
 
-    assert not missing, f"Missing system menu callbacks: {missing}"
+
+def test_system_menu_hides_uninstalled_protocols():
+    with patch(
+        "ui.keyboards.get_installed_protocols",
+        return_value=["xray"],
+    ):
+        kb = keyboards.system_menu_kb()
+
+    callbacks = {b.callback_data for b in get_buttons(kb)}
+
+    assert "restart_xray" in callbacks
+    assert "log_xray" in callbacks
+    assert "restart_awg" not in callbacks
+    assert "log_awg" not in callbacks
+
+
+def test_system_menu_without_vpn_protocols():
+    with patch(
+        "ui.keyboards.get_installed_protocols",
+        return_value=[],
+    ):
+        kb = keyboards.system_menu_kb()
+
+    callbacks = {b.callback_data for b in get_buttons(kb)}
+
+    assert "restart_bot" in callbacks
+    assert "log_bot" in callbacks
+    assert "restart_awg" not in callbacks
+    assert "log_awg" not in callbacks
+    assert "restart_xray" not in callbacks
+    assert "log_xray" not in callbacks
 
 
 def test_clients_manage_menu_kb():
     from core.navigation import NAV_BACK_CALLBACK
     from ui.keyboards import clients_manage_menu_kb
 
-    kb = clients_manage_menu_kb()
+    with patch(
+        "ui.keyboards.get_installed_protocols",
+        return_value=["xray", "awg"],
+    ):
+        kb = clients_manage_menu_kb()
 
     buttons = [button for row in kb.keyboard for button in row]
 
@@ -100,6 +139,44 @@ def test_clients_manage_menu_kb():
         ("🛡 AWG", "nav:clients_awg"),
         ("↩️ Назад", NAV_BACK_CALLBACK),
     ]
+
+
+def test_clients_manage_menu_kb_filters_uninstalled_protocols():
+    from core.navigation import NAV_BACK_CALLBACK
+    from ui.keyboards import clients_manage_menu_kb
+
+    cases = [
+        (
+            ["xray"],
+            [
+                ("⚡ VLESS", "nav:clients_vless"),
+                ("↩️ Назад", NAV_BACK_CALLBACK),
+            ],
+        ),
+        (
+            ["awg"],
+            [
+                ("🛡 AWG", "nav:clients_awg"),
+                ("↩️ Назад", NAV_BACK_CALLBACK),
+            ],
+        ),
+        (
+            [],
+            [
+                ("↩️ Назад", NAV_BACK_CALLBACK),
+            ],
+        ),
+    ]
+
+    for installed, expected in cases:
+        with patch(
+            "ui.keyboards.get_installed_protocols",
+            return_value=installed,
+        ):
+            kb = clients_manage_menu_kb()
+
+        buttons = [button for row in kb.keyboard for button in row]
+        assert [(b.text, b.callback_data) for b in buttons] == expected
 
 
 def test_client_accounts_kb_with_accounts():
@@ -190,3 +267,43 @@ def test_main_menu_shows_update_button_when_update_available(monkeypatch):
     update_buttons = [b for b in buttons if b.callback_data == "nav:update"]
     assert len(update_buttons) == 1
     assert update_buttons[0].text == "🚀 Доступно обновление v1.6.0"
+
+
+def test_create_menu_shows_both_installed_protocols():
+    with patch(
+        "ui.keyboards.get_installed_protocols",
+        return_value=["xray", "awg"],
+    ):
+        buttons = get_buttons(keyboards.create_menu_kb())
+
+    callbacks = {button.callback_data for button in buttons}
+    assert "add_vless" in callbacks
+    assert "add_awg" in callbacks
+    assert any(button.text == "↩️ Назад" for button in buttons)
+
+
+def test_create_menu_shows_only_installed_protocol():
+    with patch(
+        "ui.keyboards.get_installed_protocols",
+        return_value=["xray"],
+    ):
+        buttons = get_buttons(keyboards.create_menu_kb())
+
+    callbacks = {button.callback_data for button in buttons}
+    assert "add_vless" in callbacks
+    assert "add_awg" not in callbacks
+    assert any(button.text == "↩️ Назад" for button in buttons)
+
+
+def test_create_menu_without_protocols_shows_only_back():
+    with patch(
+        "ui.keyboards.get_installed_protocols",
+        return_value=[],
+    ):
+        buttons = get_buttons(keyboards.create_menu_kb())
+
+    callbacks = {button.callback_data for button in buttons}
+    assert "add_vless" not in callbacks
+    assert "add_awg" not in callbacks
+    assert len(buttons) == 1
+    assert buttons[0].text == "↩️ Назад"

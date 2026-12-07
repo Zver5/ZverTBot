@@ -6,6 +6,10 @@ import shutil
 import subprocess
 import sys
 from datetime import datetime, timezone
+from pathlib import Path
+
+# Ensure the project root is available for imports when run from any directory.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from config.paths import XRAY_CONF
 from services.xray.config_manager import (

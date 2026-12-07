@@ -7,10 +7,12 @@ from unittest.mock import Mock, patch
 
 import pytest
 
+from core.callback_response import CallbackResponse
 from core.navigation import navigation
 from handlers.admin.navigation import (
     _safe_edit,
     handle_navigation_callback,
+    refresh_admin_main_menu_keyboards,
     render_navigation_screen,
 )
 
@@ -121,6 +123,31 @@ class TestHandleNavigationCallback:
 
         assert result is True
         assert navigation.current(111222) == screen_id
+
+    @patch(
+        "handlers.admin.navigation.get_installed_protocols",
+        return_value=["awg"],
+    )
+    def test_uninstalled_protocol_callback_is_rejected(
+        self,
+        mock_installed,
+        mock_bot,
+        mock_call,
+    ):
+        navigation.start(111222, "clients_manage_menu")
+
+        response = handle_navigation_callback(
+            mock_bot,
+            111222,
+            mock_call,
+            "nav:clients_vless",
+        )
+
+        assert isinstance(response, CallbackResponse)
+        assert response.text == "❌ Xray не установлен."
+        assert response.show_alert is True
+        assert navigation.current(111222) == "clients_manage_menu"
+        mock_bot.edit_message_text.assert_not_called()
 
     def test_unknown_data_returns_false(self, mock_bot, mock_call):
         """Тест: неизвестный data возвращает False"""
@@ -312,3 +339,33 @@ def test_nav_home_without_history_starts_admin_home(mock_bot, mock_call):
     from handlers.admin.navigation import ADMIN_HOME
 
     assert navigation.current(111222) == ADMIN_HOME
+
+
+def test_refresh_admin_main_menu_keyboard(mock_bot, monkeypatch):
+    from core.state import LAST_MAIN_MENU_MSGS
+    from handlers.admin.navigation import ADMIN_HOME
+
+    monkeypatch.setitem(LAST_MAIN_MENU_MSGS, 111222, 67890)
+    navigation.start(111222, ADMIN_HOME)
+    mock_bot.edit_message_reply_markup = Mock()
+
+    result = refresh_admin_main_menu_keyboards(mock_bot)
+
+    assert result == 1
+    mock_bot.edit_message_reply_markup.assert_called_once()
+    call_kwargs = mock_bot.edit_message_reply_markup.call_args.kwargs
+    assert call_kwargs["chat_id"] == 111222
+    assert call_kwargs["message_id"] == 67890
+
+
+def test_refresh_admin_menu_skips_other_screens(mock_bot, monkeypatch):
+    from core.state import LAST_MAIN_MENU_MSGS
+
+    monkeypatch.setitem(LAST_MAIN_MENU_MSGS, 111222, 67890)
+    navigation.start(111222, "manage_menu")
+    mock_bot.edit_message_reply_markup = Mock()
+
+    result = refresh_admin_main_menu_keyboards(mock_bot)
+
+    assert result == 0
+    mock_bot.edit_message_reply_markup.assert_not_called()

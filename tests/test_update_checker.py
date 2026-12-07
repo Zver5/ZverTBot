@@ -17,6 +17,10 @@ def test_parse_version(value, expected):
     assert update_checker.parse_version(value) == expected
 
 
+def test_update_check_interval_is_eight_hours():
+    assert update_checker.CHECK_INTERVAL == 8 * 60 * 60
+
+
 @pytest.mark.parametrize("value", ["", "latest", "v1.5", "1.5.9-beta", "1.5.x"])
 def test_parse_version_rejects_invalid_values(value):
     with pytest.raises(ValueError):

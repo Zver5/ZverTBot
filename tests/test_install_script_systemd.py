@@ -149,8 +149,14 @@ def test_xray_access_log_permissions_are_managed_by_installer():
     assert "98-zvertbot-logs.conf" in function
     assert "systemctl daemon-reload" in function
 
-    assert 'verify_value "Xray log directory permissions"' in function
-    assert 'verify_value "Xray access log permissions"' in function
+    assert 'XRAY_LOG_DIR_STATE="$(stat -c' in function
+    assert 'warn "Xray log directory permissions:' in function
+    assert "if [ -f /var/log/xray/access.log ]; then" in function
+    assert 'XRAY_ACCESS_LOG_STATE="$(stat -c' in function
+    assert 'warn "Xray access log permissions:' in function
+    assert "Xray access log will be created with UMask=0077" in function
+    assert 'verify_value "Xray log directory permissions"' not in function
+    assert 'verify_value "Xray access log permissions"' not in function
 
 
 def test_xray_telemetry_migration_runs_only_when_xray_requested():

@@ -37,6 +37,7 @@ from services.stats import (
     get_status_text,
 )
 from services.system import get_service_logs, run_disk_cleanup, run_speedtest_and_ip
+from services.vpn_config_status import get_installed_protocols
 from ui.keyboards import (
     ai_diagnosis_menu_kb,
     log_close_kb,
@@ -401,6 +402,18 @@ def render_action_history(bot_instance, cid, message_id):
 @handle_errors("Ошибка в handle_management_part1_callback")
 def handle_management_part1_callback(bot, cid, call, data):
     """Обрабатывает управление часть 1: restart_, log_"""
+    protocol_actions = {
+        "restart_xray": ("xray", "Xray"),
+        "log_xray": ("xray", "Xray"),
+        "restart_awg": ("awg", "AWG"),
+        "log_awg": ("awg", "AWG"),
+    }
+    protocol_action = protocol_actions.get(data)
+    if protocol_action:
+        protocol, name = protocol_action
+        if protocol not in get_installed_protocols():
+            return CallbackResponse(f"{name} не установлен.")
+
     if data.startswith("restart_"):
         srv_data = {
             "restart_xray": ("xray", "Xray"),

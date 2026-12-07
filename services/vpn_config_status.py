@@ -26,6 +26,19 @@ def _xray_installed() -> bool:
     return shutil.which("xray") is not None
 
 
+def get_installed_protocols() -> list[str]:
+    """Возвращает установленные VPN-протоколы без проверки конфигураций."""
+    installed = []
+
+    if _xray_installed():
+        installed.append("xray")
+
+    if is_awg_installed():
+        installed.append("awg")
+
+    return installed
+
+
 def _xray_test() -> tuple[bool, str | None]:
     try:
         result = subprocess.run(
