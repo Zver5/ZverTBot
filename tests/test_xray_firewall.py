@@ -19,14 +19,23 @@ def make_rules():
 
 
 def mock_firewall(monkeypatch, active):
+    managed_active = set()
+
     def run(*args):
+        port = int(args[args.index("--dport") + 1])
         if args[1] == "-I":
-            active.add(int(args[args.index("--dport") + 1]))
+            active.add(port)
+            if firewall.MANAGED_RULE_COMMENT in args:
+                managed_active.add(port)
         elif args[1] == "-D":
-            active.remove(int(args[args.index("--dport") + 1]))
+            active.discard(port)
+            managed_active.discard(port)
         return subprocess.CompletedProcess(args, 0, "", "")
 
     monkeypatch.setattr(firewall, "_active_rule_exists", lambda port: port in active)
+    monkeypatch.setattr(
+        firewall, "_managed_active_rule_exists", lambda port: port in managed_active
+    )
     monkeypatch.setattr(firewall, "_ssh_ports", lambda: {22})
     monkeypatch.setattr(firewall, "_run", run)
 
@@ -247,3 +256,78 @@ def test_commit_refuses_to_overwrite_external_rules_change(tmp_path, monkeypatch
     assert active == {22, 2096, 2097}
     assert path.read_text() == external_content
     assert transaction.finished is False
+
+
+def test_multi_inbound_ports_are_all_opened_without_removing_existing_rules(
+    tmp_path, monkeypatch
+):
+    path = tmp_path / "rules.v4"
+    original = make_rules()
+    path.write_text(original)
+    active = {22, 2096}
+    mock_firewall(monkeypatch, active)
+
+    transaction = firewall.prepare_xray_ports_change({2096}, {443, 2096, 8443}, path)
+
+    assert active == {22, 2096, 443, 8443}
+    content = path.read_text()
+    assert "--dport 443" in content
+    assert "--dport 2096" in content
+    assert "--dport 8443" in content
+    transaction.commit()
+    assert active == {22, 2096, 443, 8443}
+
+
+def test_multi_inbound_firewall_rolls_back_only_rules_it_added(tmp_path, monkeypatch):
+    path = tmp_path / "rules.v4"
+    original = make_rules()
+    path.write_text(original)
+    active = {22, 2096}
+    mock_firewall(monkeypatch, active)
+
+    transaction = firewall.prepare_xray_ports_change({2096}, {443, 2096}, path)
+    transaction.rollback()
+
+    assert active == {22, 2096}
+    assert path.read_text() == original
+
+
+def test_multi_inbound_commit_removes_only_managed_old_rules(tmp_path, monkeypatch):
+    path = tmp_path / "rules.v4"
+    legacy_rule = "-A INPUT -p tcp -m tcp --dport 443 -j ACCEPT"
+    managed_rule = firewall._managed_rule_line(443)
+    original = make_rules() + f"{legacy_rule}\n{managed_rule}\n"
+    path.write_text(original)
+
+    generic_active = {22, 443, 2096}
+    managed_active = {443}
+
+    def run(*args):
+        port = int(args[args.index("--dport") + 1])
+        if args[1] == "-D":
+            managed_active.discard(port)
+        elif args[1] == "-I" and firewall.MANAGED_RULE_COMMENT in args:
+            managed_active.add(port)
+        return subprocess.CompletedProcess(args, 0, "", "")
+
+    monkeypatch.setattr(
+        firewall,
+        "_active_rule_exists",
+        lambda port: port in generic_active,
+    )
+    monkeypatch.setattr(
+        firewall,
+        "_managed_active_rule_exists",
+        lambda port: port in managed_active,
+    )
+    monkeypatch.setattr(firewall, "_ssh_ports", lambda: {22})
+    monkeypatch.setattr(firewall, "_run", run)
+
+    transaction = firewall.prepare_xray_ports_change({443, 2096}, {2096}, path)
+    transaction.commit()
+
+    content = path.read_text()
+    assert legacy_rule in content
+    assert managed_rule not in content
+    assert generic_active == {22, 443, 2096}
+    assert managed_active == set()

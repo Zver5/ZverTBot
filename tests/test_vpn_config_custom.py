@@ -17,6 +17,7 @@ def test_xray_custom_parser_uses_defaults():
         "sni": XRAY_DEFAULT_SNI,
         "dest": XRAY_DEFAULT_DEST,
         "flow": "xtls-rprx-vision",
+        "inbound_port": None,
     }
 
 
@@ -30,6 +31,7 @@ def test_xray_custom_parser_accepts_custom_values():
         "sni": "example.com",
         "dest": "example.com:443",
         "flow": "",
+        "inbound_port": None,
     }
 
 
@@ -116,7 +118,18 @@ def test_xray_parser_preserves_previous_custom_values():
         "sni": "custom.example.com",
         "dest": "custom.example.com:443",
         "flow": "",
+        "inbound_port": None,
     }
+
+
+def test_xray_parser_accepts_explicit_inbound_selector():
+    result = parse_custom_parameters("xray", "inbound_port=443")
+    assert result["inbound_port"] == 443
+
+
+def test_xray_parser_rejects_invalid_inbound_selector():
+    with pytest.raises(ValueError, match="inbound_port"):
+        parse_custom_parameters("xray", "inbound_port=bad")
 
 
 def test_awg_parser_preserves_previous_custom_values():

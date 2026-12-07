@@ -301,3 +301,250 @@ def prepare_xray_port_change(
                 f"{exc}; firewall rollback failed: {rollback_exc}"
             ) from exc
         raise
+
+
+MANAGED_RULE_COMMENT = "ZverTBot-Xray"
+
+
+def _managed_rule_line(port: int) -> str:
+    return (
+        f"-A INPUT -p tcp -m tcp --dport {port} "
+        f"-m comment --comment {MANAGED_RULE_COMMENT} -j ACCEPT"
+    )
+
+
+def _has_managed_persistent_rule(content: str, port: int) -> bool:
+    return any(
+        line.strip() == _managed_rule_line(port) for line in content.splitlines()
+    )
+
+
+def _managed_active_rule_exists(port: int) -> bool:
+    args = [
+        "iptables",
+        "-C",
+        "INPUT",
+        "-p",
+        "tcp",
+        "-m",
+        "tcp",
+        "--dport",
+        str(port),
+        "-m",
+        "comment",
+        "--comment",
+        MANAGED_RULE_COMMENT,
+        "-j",
+        "ACCEPT",
+    ]
+    result = subprocess.run(
+        args, capture_output=True, text=True, check=False, timeout=10
+    )
+    if result.returncode not in (0, 1):
+        raise RuntimeError(
+            f"Cannot inspect managed Xray firewall rule for TCP/{port}: "
+            f"{result.stderr.strip()}"
+        )
+    return result.returncode == 0
+
+
+def _add_managed_active_rule(port: int) -> None:
+    _run(
+        "iptables",
+        "-I",
+        "INPUT",
+        "1",
+        "-p",
+        "tcp",
+        "-m",
+        "tcp",
+        "--dport",
+        str(port),
+        "-m",
+        "comment",
+        "--comment",
+        MANAGED_RULE_COMMENT,
+        "-j",
+        "ACCEPT",
+    )
+
+
+def _delete_managed_active_rule(port: int) -> None:
+    _run(
+        "iptables",
+        "-D",
+        "INPUT",
+        "-p",
+        "tcp",
+        "-m",
+        "tcp",
+        "--dport",
+        str(port),
+        "-m",
+        "comment",
+        "--comment",
+        MANAGED_RULE_COMMENT,
+        "-j",
+        "ACCEPT",
+    )
+
+
+@dataclass
+class XrayFirewallPortSetTransaction:
+    """Транзакция правил для набора VLESS inbound с контролем ownership."""
+
+    old_ports: set[int]
+    new_ports: set[int]
+    rules_path: Path
+    original_content: str
+    expected_content: str
+    added_active_ports: set[int]
+    removed_active_ports: set[int]
+    finished: bool = False
+
+    def commit(self) -> None:
+        if self.finished:
+            return
+
+        current = self.rules_path.read_text(encoding="utf-8")
+        if current != self.expected_content:
+            raise RuntimeError(
+                "Persistent firewall rules changed during Xray port transaction"
+            )
+
+        removed_ports = self.old_ports - self.new_ports
+        for port in sorted(removed_ports):
+            if _managed_active_rule_exists(port):
+                _delete_managed_active_rule(port)
+                self.removed_active_ports.add(port)
+
+        lines = [
+            line
+            for line in current.splitlines()
+            if not any(
+                line.strip() == _managed_rule_line(port) for port in removed_ports
+            )
+        ]
+        updated = "\n".join(lines) + "\n"
+        if updated != current:
+            atomic_write(self.rules_path, updated)
+        self.expected_content = updated
+        self.finished = True
+
+    def rollback(self) -> None:
+        if self.finished:
+            return
+
+        errors: list[str] = []
+        for port in sorted(self.added_active_ports):
+            try:
+                if _managed_active_rule_exists(port):
+                    _delete_managed_active_rule(port)
+            except Exception as exc:
+                errors.append(f"new TCP/{port} rule rollback: {exc}")
+
+        for port in sorted(self.removed_active_ports):
+            try:
+                if not _managed_active_rule_exists(port):
+                    _add_managed_active_rule(port)
+            except Exception as exc:
+                errors.append(f"old TCP/{port} rule restoration: {exc}")
+
+        try:
+            current = self.rules_path.read_text(encoding="utf-8")
+            if current != self.expected_content:
+                raise RuntimeError(
+                    "Persistent firewall rules changed externally; "
+                    "refusing to overwrite them during rollback"
+                )
+            if current != self.original_content:
+                atomic_write(self.rules_path, self.original_content)
+        except Exception as exc:
+            errors.append(f"persistent rules restoration: {exc}")
+
+        if errors:
+            raise RuntimeError("; ".join(errors))
+        self.finished = True
+
+
+def prepare_xray_ports_change(
+    old_ports: set[int] | list[int] | tuple[int, ...],
+    new_ports: set[int] | list[int] | tuple[int, ...],
+    rules_path: Path | None = None,
+) -> XrayFirewallPortSetTransaction:
+    """Обеспечивает доступ для новых inbound и удаляет только свои старые правила.
+
+    Существующие правила без маркера ZverTBot-Xray считаются сторонними или
+    legacy-правилами и никогда не удаляются этой транзакцией: iptables-save не
+    содержит достоверного владельца таких правил.
+    """
+    old_set = set(old_ports)
+    new_set = set(new_ports)
+    if not new_set:
+        raise ValueError("Xray config must contain at least one VLESS inbound")
+    for port in old_set | new_set:
+        _valid_port(port)
+
+    path = rules_path or IPTABLES_RULES
+    original_content = path.read_text(encoding="utf-8")
+    lines = original_content.splitlines()
+    if not any(line.strip() == "*filter" for line in lines):
+        raise RuntimeError("Persistent iptables file has no filter table")
+
+    ssh_ports = _ssh_ports()
+    if old_set & ssh_ports or new_set & ssh_ports:
+        conflicts = sorted((old_set | new_set) & ssh_ports)
+        raise ValueError(f"VLESS TCP port conflicts with SSH port(s): {conflicts}")
+
+    for ssh_port in ssh_ports:
+        if not _active_rule_exists(ssh_port):
+            raise RuntimeError(f"Active firewall has no SSH TCP/{ssh_port} rule")
+        if not _has_persistent_rule(original_content, ssh_port):
+            raise RuntimeError(f"Persistent firewall has no SSH TCP/{ssh_port} rule")
+
+    transaction = XrayFirewallPortSetTransaction(
+        old_ports=old_set,
+        new_ports=new_set,
+        rules_path=path,
+        original_content=original_content,
+        expected_content=original_content,
+        added_active_ports=set(),
+        removed_active_ports=set(),
+    )
+
+    try:
+        for port in sorted(new_set):
+            active_exists = _active_rule_exists(port) or _managed_active_rule_exists(
+                port
+            )
+            persistent_exists = _has_persistent_rule(
+                original_content, port
+            ) or _has_managed_persistent_rule(original_content, port)
+
+            if not active_exists:
+                _add_managed_active_rule(port)
+                transaction.added_active_ports.add(port)
+
+            if not persistent_exists:
+                lines = transaction.expected_content.splitlines()
+                ssh_indices = [
+                    index
+                    for index, line in enumerate(lines)
+                    if any(line.strip() == _rule_line(ssh) for ssh in ssh_ports)
+                ]
+                if not ssh_indices:
+                    raise RuntimeError("Persistent firewall has no SSH rules")
+                lines.insert(max(ssh_indices) + 1, _managed_rule_line(port))
+                updated = "\n".join(lines) + "\n"
+                atomic_write(path, updated)
+                transaction.expected_content = updated
+
+        return transaction
+    except Exception as original_error:
+        try:
+            transaction.rollback()
+        except Exception as rollback_error:
+            raise RuntimeError(
+                f"{original_error}; firewall rollback failed: {rollback_error}"
+            ) from original_error
+        raise

@@ -23,7 +23,9 @@ from services.awg.network import (
 )
 from services.xray import firewall as xray_firewall
 from services.xray.config_manager import (
+    get_vless_inbounds,
     get_xray_readiness,
+    is_xray_example_template,
     load_xray_config,
     save_xray_config,
     validate_xray_config,
@@ -192,6 +194,7 @@ def _build_xray_config(
         },
         "inbounds": [
             {
+                "tag": f"vless-reality-{port}",
                 "listen": "0.0.0.0",
                 "port": port,
                 "protocol": "vless",
@@ -431,8 +434,9 @@ def _modify_xray_config(
     sni: str,
     dest: str,
     flow: str,
+    inbound_port: int | None = None,
 ) -> dict:
-    """Меняет параметры одного VLESS Reality inbound без смены ключей."""
+    """Меняет параметры выбранного VLESS Reality inbound, не трогая остальные."""
     import copy
 
     candidate = copy.deepcopy(current)
@@ -445,12 +449,30 @@ def _modify_xray_config(
         for item in inbounds
         if isinstance(item, dict) and item.get("protocol") == "vless"
     ]
-    if len(vless) != 1:
-        raise ValueError(
-            "Безопасная перенастройка поддерживает ровно один VLESS inbound"
-        )
+    if not vless:
+        raise ValueError("VLESS inbound не найден")
 
-    inbound = vless[0]
+    ports = [item.get("port") for item in vless]
+    if any(type(value) is not int or not 1 <= value <= 65535 for value in ports):
+        raise ValueError("У VLESS inbound обнаружен некорректный порт")
+    if len(ports) != len(set(ports)):
+        raise ValueError("Порты VLESS inbound должны быть уникальными")
+
+    if inbound_port is None:
+        if len(vless) != 1:
+            raise ValueError(
+                "В конфигурации несколько VLESS inbound. "
+                "Укажите inbound_port=<текущий порт> для выбора изменяемого входа."
+            )
+        inbound = vless[0]
+    else:
+        matches = [item for item in vless if item.get("port") == inbound_port]
+        if len(matches) != 1:
+            raise ValueError(
+                f"VLESS inbound с текущим портом {inbound_port} "
+                "не найден или неоднозначен"
+            )
+        inbound = matches[0]
     stream = inbound.get("streamSettings")
     if not isinstance(stream, dict):
         raise ValueError("У VLESS inbound отсутствует streamSettings")
@@ -468,7 +490,11 @@ def _modify_xray_config(
 
     inbound["port"] = port
     reality["dest"] = dest
-    reality["serverNames"] = [sni]
+    server_names = reality.get("serverNames")
+    if isinstance(server_names, list) and server_names:
+        reality["serverNames"] = [sni, *server_names[1:]]
+    else:
+        reality["serverNames"] = [sni]
 
     for client in clients:
         if not isinstance(client, dict):
@@ -657,44 +683,65 @@ def _apply_xray_transaction(
     *,
     existed: bool,
     old_port: int | None = None,
+    old_ports: set[int] | None = None,
+    start_if_inactive: bool = False,
 ) -> str | None:
-    """Атомарно применяет Xray config и соответствующие правила firewall."""
+    """Атомарно применяет конфиг, проверяет каждый listener и откатывает изменения."""
     if not validate_xray_config(candidate):
         raise ValueError("Candidate Xray не прошёл xray run -test")
 
-    inbounds = candidate.get("inbounds")
     vless = [
         item
-        for item in inbounds or []
+        for item in candidate.get("inbounds", [])
         if isinstance(item, dict) and item.get("protocol") == "vless"
     ]
-    if len(vless) != 1:
-        raise ValueError("Для firewall требуется ровно один VLESS inbound")
+    if not vless:
+        raise ValueError("Для Xray требуется хотя бы один VLESS inbound")
 
-    new_port = vless[0].get("port")
-    _validate_port(new_port, "VLESS")
+    new_ports = [item.get("port") for item in vless]
+    for port in new_ports:
+        _validate_port(port, "VLESS")
+    if len(new_ports) != len(set(new_ports)):
+        raise ValueError("Порты VLESS inbound должны быть уникальными")
 
     backup = _backup_path(XRAY_CONF) if existed else None
     old_state = get_service_state("xray")
-
-    firewall_transaction = xray_firewall.prepare_xray_port_change(old_port, new_port)
+    previous_ports = set(old_ports or ())
+    if old_port is not None:
+        previous_ports.add(old_port)
+    firewall_transaction = xray_firewall.prepare_xray_ports_change(
+        previous_ports, set(new_ports)
+    )
+    service_started = False
 
     try:
         save_xray_config(candidate)
-        verify_listener = False
+        verify_listeners = False
         if old_state == "active":
             restart_service("xray")
-            verify_listener = True
-        elif not existed:
+            verify_listeners = True
+        elif not existed or start_if_inactive:
             run_systemctl("start", "xray", timeout=15, check=True)
             if get_service_state("xray") != "active":
                 raise RuntimeError("Xray не перешёл в active после запуска")
-            verify_listener = True
+            service_started = True
+            verify_listeners = True
 
-        if verify_listener and not _is_tcp_port_listening(new_port):
-            raise RuntimeError(
-                f"Xray не открыл TCP/{new_port} после применения конфигурации"
-            )
+        if verify_listeners:
+            missing_ports = [
+                port for port in new_ports if not _is_tcp_port_listening(port)
+            ]
+            if missing_ports:
+                if len(missing_ports) == 1:
+                    raise RuntimeError(
+                        f"Xray не открыл TCP/{missing_ports[0]} "
+                        "после применения конфигурации"
+                    )
+                ports_text = ", ".join(str(port) for port in missing_ports)
+                raise RuntimeError(
+                    "Xray не открыл TCP-порты после применения "
+                    f"конфигурации: {ports_text}"
+                )
 
         firewall_transaction.commit()
 
@@ -707,6 +754,8 @@ def _apply_xray_transaction(
                 atomic_write(XRAY_CONF, original_content)
                 if old_state == "active":
                     restart_service("xray")
+                elif service_started:
+                    run_systemctl("stop", "xray", timeout=15)
             else:
                 XRAY_CONF.unlink(missing_ok=True)
                 run_systemctl("stop", "xray", timeout=15)
@@ -768,13 +817,16 @@ def setup_xray_server(
     sni: str = XRAY_DEFAULT_SNI,
     dest: str = XRAY_DEFAULT_DEST,
     flow: str = "xtls-rprx-vision",
+    inbound_port: int | None = None,
     initial_setup_only: bool = False,
 ) -> SetupResult:
-    """Создаёт или перенастраивает Xray с сохранением идентификаторов."""
+    """Создаёт Xray или перенастраивает только выбранный VLESS inbound."""
     try:
         _validate_xray_parameters(port, sni, dest, flow)
-        existed = XRAY_CONF.exists() or XRAY_CONF.is_symlink()
+        if inbound_port is not None:
+            _validate_port(inbound_port, "текущий VLESS inbound")
 
+        existed = XRAY_CONF.exists() or XRAY_CONF.is_symlink()
         if initial_setup_only and existed:
             return SetupResult(
                 "xray",
@@ -784,35 +836,56 @@ def setup_xray_server(
         if XRAY_CONF.is_symlink():
             raise ValueError("Перенастройка символьной ссылки запрещена")
 
-        old_port = None
+        start_if_inactive = False
+        old_ports: set[int] = set()
         if existed:
             current = load_xray_config()
-            ready, problems = get_xray_readiness(current)
-            if not ready:
-                raise ValueError(
-                    "Существующий Xray config не готов: " + "; ".join(problems)
-                )
+            if is_xray_example_template(current):
+                old_ports = {
+                    inbound.get("port")
+                    for inbound in get_vless_inbounds(current)
+                    if type(inbound.get("port")) is int
+                }
+                # Это единственный известный шаблон установщика. Его можно
+                # заменить безопасно, не затрагивая произвольные конфиги.
+                candidate = _build_xray_config(port=port, sni=sni, dest=dest, flow=flow)
+                start_if_inactive = True
+            else:
+                ready, problems = get_xray_readiness(current)
+                if not ready:
+                    raise ValueError(
+                        "Существующий Xray config не готов: " + "; ".join(problems)
+                    )
 
-            current_inbounds = current.get("inbounds")
-            current_vless = [
-                item
-                for item in current_inbounds or []
-                if isinstance(item, dict) and item.get("protocol") == "vless"
-            ]
-            if len(current_vless) != 1:
-                raise ValueError(
-                    "Безопасная перенастройка поддерживает ровно один VLESS inbound"
-                )
+                current_vless = [
+                    item
+                    for item in current.get("inbounds", [])
+                    if isinstance(item, dict) and item.get("protocol") == "vless"
+                ]
+                current_ports = [item.get("port") for item in current_vless]
+                old_ports = set(current_ports)
+                for current_port in current_ports:
+                    _validate_port(current_port, "VLESS")
+                if len(current_ports) != len(set(current_ports)):
+                    raise ValueError("Порты VLESS inbound должны быть уникальными")
 
-            old_port = current_vless[0].get("port")
-            _validate_port(old_port, "VLESS")
-            candidate = _modify_xray_config(
-                current, port=port, sni=sni, dest=dest, flow=flow
-            )
+                candidate = _modify_xray_config(
+                    current,
+                    port=port,
+                    sni=sni,
+                    dest=dest,
+                    flow=flow,
+                    inbound_port=inbound_port,
+                )
         else:
             candidate = _build_xray_config(port=port, sni=sni, dest=dest, flow=flow)
 
-        backup = _apply_xray_transaction(candidate, existed=existed, old_port=old_port)
+        backup = _apply_xray_transaction(
+            candidate,
+            existed=existed,
+            old_ports=old_ports,
+            start_if_inactive=start_if_inactive,
+        )
         action = "перенастроен" if existed else "создан"
         message = f"Xray config {action}: {XRAY_CONF}"
         if backup:

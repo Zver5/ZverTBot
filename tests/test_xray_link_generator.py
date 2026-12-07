@@ -406,3 +406,65 @@ def test_xray_get_link_for_port_missing_user_in_inbound(monkeypatch):
     monkeypatch.setattr(lg, "_get_reality_public_key", lambda pk: "pub")
 
     assert lg.xray_get_link_for_port("user1", 443) == ""
+
+
+def test_xray_link_uses_client_flow_when_configured(monkeypatch):
+    config = {
+        "inbounds": [
+            make_inbound(
+                2096,
+                "flow.example.com",
+                [
+                    {
+                        "id": "uuid-vision",
+                        "email": "vision-user",
+                        "flow": "xtls-rprx-vision",
+                    },
+                    {"id": "uuid-none", "email": "plain-user"},
+                ],
+            )
+        ]
+    }
+    monkeypatch.setattr(lg, "load_xray_config", lambda: config)
+    patch_reality_public_key(monkeypatch)
+
+    vision_link = lg.xray_get_link("vision-user")
+    plain_link = lg.xray_get_link("plain-user")
+
+    assert "flow=xtls-rprx-vision" in vision_link
+    assert "flow=" not in plain_link
+
+
+def test_malformed_inbound_does_not_hide_links_from_other_inbounds(monkeypatch):
+    config = {
+        "inbounds": [
+            {
+                "protocol": "vless",
+                "port": 443,
+                "settings": {"clients": [{"id": "bad-uuid", "email": "user1"}]},
+                "streamSettings": [],
+            },
+            make_inbound(
+                2096, "valid.example.com", [{"id": "uuid-1", "email": "user1"}]
+            ),
+        ]
+    }
+    monkeypatch.setattr(lg, "load_xray_config", lambda: config)
+    patch_reality_public_key(monkeypatch)
+
+    result = lg.xray_get_link("user1")
+
+    assert result.startswith("vless://")
+    assert ":2096" in decode_vless_userinfo(result)
+
+
+def test_sni_by_port_skips_malformed_reality_settings(monkeypatch):
+    config = {
+        "inbounds": [
+            {"protocol": "vless", "port": 443, "streamSettings": []},
+            make_inbound(2096, "valid.example.com", []),
+        ]
+    }
+    monkeypatch.setattr(lg, "load_xray_config", lambda: config)
+
+    assert lg.xray_get_sni_by_port() == {2096: "valid.example.com"}

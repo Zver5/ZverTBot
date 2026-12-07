@@ -22,7 +22,11 @@ from services.vpn_server_setup import (
     setup_awg_server,
     setup_xray_server,
 )
-from services.xray.config_manager import get_vless_inbounds, load_xray_config
+from services.xray.config_manager import (
+    get_vless_inbounds,
+    is_xray_example_template,
+    load_xray_config,
+)
 from ui.keyboards import (
     vpn_config_confirm_kb,
     vpn_config_menu_kb,
@@ -53,6 +57,7 @@ def parse_custom_parameters(protocol: str, raw: str, base_params=None) -> dict:
             "sni": XRAY_DEFAULT_SNI,
             "dest": XRAY_DEFAULT_DEST,
             "flow": "xtls-rprx-vision",
+            "inbound_port": None,
         }
     elif protocol == "awg":
         defaults = {"port": AWG_DEFAULT_PORT, **AWG_DEFAULT_PARAMS}
@@ -91,6 +96,13 @@ def parse_custom_parameters(protocol: str, raw: str, base_params=None) -> dict:
                 raise ValueError("Flow должен быть vision или none")
         elif key in ("sni", "dest"):
             values[key] = value
+        elif key == "inbound_port":
+            try:
+                values[key] = int(value, 10)
+            except ValueError as exc:
+                raise ValueError(
+                    "inbound_port должен быть текущим портом VLESS"
+                ) from exc
         else:
             try:
                 values[key] = int(value, 10)
@@ -102,6 +114,11 @@ def parse_custom_parameters(protocol: str, raw: str, base_params=None) -> dict:
         raise ValueError("Порт должен быть в диапазоне 1–65535")
 
     if protocol == "xray":
+        inbound_port = values.get("inbound_port")
+        if inbound_port is not None and (
+            type(inbound_port) is not int or not 1 <= inbound_port <= 65535
+        ):
+            raise ValueError("inbound_port должен быть в диапазоне 1–65535")
         sni = values["sni"]
         dest = values["dest"]
         if not sni or any(ch.isspace() for ch in sni):
@@ -127,86 +144,96 @@ def parse_custom_parameters(protocol: str, raw: str, base_params=None) -> dict:
     return values
 
 
+def _xray_inbound_defaults(inbound: dict) -> dict:
+    """Возвращает параметры конкретного VLESS Reality inbound."""
+    port = inbound.get("port")
+    if type(port) is not int or not 1 <= port <= 65535:
+        raise ValueError("В существующем VLESS-конфиге некорректный порт.")
+
+    stream = inbound.get("streamSettings")
+    if not isinstance(stream, dict):
+        raise ValueError("В VLESS-конфиге отсутствуют streamSettings.")
+    if stream.get("network") != "tcp" or stream.get("security") != "reality":
+        raise ValueError("Поддерживается только VLESS TCP Reality.")
+
+    reality = stream.get("realitySettings")
+    if not isinstance(reality, dict):
+        raise ValueError("В VLESS-конфиге отсутствуют Reality settings.")
+
+    server_names = reality.get("serverNames")
+    if (
+        not isinstance(server_names, list)
+        or not server_names
+        or not isinstance(server_names[0], str)
+        or not server_names[0]
+    ):
+        raise ValueError("Невозможно определить SNI: serverNames пуст или повреждён.")
+
+    dest = reality.get("dest")
+    if not isinstance(dest, str) or not dest:
+        raise ValueError("В VLESS-конфиге отсутствует Reality dest.")
+
+    settings = inbound.get("settings")
+    clients = settings.get("clients") if isinstance(settings, dict) else None
+    if not isinstance(clients, list):
+        raise ValueError("Список VLESS-клиентов повреждён.")
+
+    flows = set()
+    for client in clients:
+        if not isinstance(client, dict):
+            raise ValueError("В VLESS-конфиге обнаружена некорректная запись клиента.")
+        flow = client.get("flow") or ""
+        if not isinstance(flow, str) or flow not in ("", "xtls-rprx-vision"):
+            raise ValueError(f"Неподдерживаемый Flow в VLESS-конфиге: {flow!r}")
+        flows.add(flow)
+
+    if len(flows) > 1:
+        raise ValueError(
+            "У клиентов выбранного VLESS inbound разные Flow. "
+            "Автоматическая перенастройка небезопасна."
+        )
+
+    return {
+        "port": port,
+        "sni": server_names[0],
+        "dest": dest,
+        "flow": next(iter(flows), ""),
+    }
+
+
 def _initial_protocol_params(protocol: str, config_exists: bool) -> dict:
-    """Загружает активные параметры протокола для нового черновика."""
+    """Загружает текущие параметры протокола для нового черновика."""
     if not config_exists:
         return parse_custom_parameters(protocol, "")
 
     if protocol == "xray":
         config = load_xray_config()
+        if is_xray_example_template(config):
+            # Штатный установочный шаблон не является рабочим конфигом;
+            # мастер должен предложить настройки новой одиночной точки входа.
+            return parse_custom_parameters("xray", "")
+
         inbounds = get_vless_inbounds(config)
+        if not inbounds:
+            raise ValueError("В конфигурации не найден VLESS inbound.")
 
-        if len(inbounds) != 1:
-            raise ValueError(
-                "Безопасная перенастройка поддерживает ровно один VLESS inbound."
-            )
-
-        inbound = inbounds[0]
-        port = inbound.get("port")
-        if type(port) is not int:
+        ports = [inbound.get("port") for inbound in inbounds]
+        if any(type(port) is not int or not 1 <= port <= 65535 for port in ports):
             raise ValueError("В существующем VLESS-конфиге некорректный порт.")
+        if len(ports) != len(set(ports)):
+            raise ValueError("У VLESS inbound должны быть уникальные порты.")
 
-        stream = inbound.get("streamSettings")
-        if not isinstance(stream, dict):
-            raise ValueError("В VLESS-конфиге отсутствуют streamSettings.")
-        if stream.get("network") != "tcp" or stream.get("security") != "reality":
-            raise ValueError("Поддерживается только VLESS TCP Reality.")
+        # При нескольких inbound мастер требует явного выбора исходного порта.
+        # Параметры первого входа — только стартовое значение до выбора.
+        base_params = _xray_inbound_defaults(inbounds[0])
 
-        reality = stream.get("realitySettings")
-        if not isinstance(reality, dict):
-            raise ValueError("В VLESS-конфиге отсутствуют Reality settings.")
-
-        server_names = reality.get("serverNames")
-        if (
-            not isinstance(server_names, list)
-            or len(server_names) != 1
-            or not isinstance(server_names[0], str)
-            or not server_names[0]
-        ):
-            raise ValueError(
-                "Невозможно однозначно определить SNI: "
-                "ожидается ровно один serverNames."
-            )
-
-        dest = reality.get("dest")
-        if not isinstance(dest, str) or not dest:
-            raise ValueError("В VLESS-конфиге отсутствует Reality dest.")
-
-        settings = inbound.get("settings")
-        clients = settings.get("clients") if isinstance(settings, dict) else None
-        if not isinstance(clients, list) or not clients:
-            raise ValueError(
-                "Невозможно определить Flow: список VLESS-клиентов пуст или повреждён."
-            )
-
-        flows = set()
-        for client in clients:
-            if not isinstance(client, dict):
-                raise ValueError(
-                    "В VLESS-конфиге обнаружена некорректная запись клиента."
-                )
-
-            flow = client.get("flow") or ""
-            if flow not in ("", "xtls-rprx-vision"):
-                raise ValueError(f"Неподдерживаемый Flow в VLESS-конфиге: {flow!r}")
-            flows.add(flow)
-
-        if len(flows) != 1:
-            raise ValueError(
-                "У VLESS-клиентов разные Flow. "
-                "Автоматическая перенастройка небезопасна."
-            )
-
-        return parse_custom_parameters(
-            "xray",
-            "",
-            base_params={
-                "port": port,
-                "sni": server_names[0],
-                "dest": dest,
-                "flow": flows.pop(),
-            },
+        base_params["inbound_port"] = (
+            base_params["port"] if len(inbounds) == 1 else None
         )
+        if len(inbounds) > 1:
+            base_params["available_inbound_ports"] = ports
+
+        return parse_custom_parameters("xray", "", base_params=base_params)
 
     if protocol != "awg":
         raise ValueError("Неизвестный протокол")
@@ -238,8 +265,13 @@ def _format_summary(protocol: str, params: dict) -> str:
     if protocol == "xray":
         return (
             "⚡ <b>VLESS Reality — параметры настройки</b>\n\n"
-            f"Порт: <code>{params['port']}</code>\n"
-            f"SNI: <code>{params['sni']}</code>\n"
+            f"Порт после настройки: <code>{params['port']}</code>\n"
+            + (
+                f"Изменяемый inbound: <code>{params['inbound_port']}</code>\n"
+                if params.get("inbound_port") is not None
+                else ""
+            )
+            + f"SNI: <code>{params['sni']}</code>\n"
             f"Reality dest: <code>{params['dest']}</code>\n"
             f"Flow: <code>{params['flow'] or 'None'}</code>\n"
         )
@@ -291,11 +323,22 @@ def _parameter_text(protocol, params, error=None):
             f"dest={params['dest']}\n"
             f"flow={params['flow'] or 'none'}"
         )
+        available_ports = params.get("available_inbound_ports", [])
+        if params.get("inbound_port") is not None or len(available_ports) > 1:
+            values += f"\ninbound_port={params.get('inbound_port') or ''}"
+        selection_help = (
+            "\nСейчас найдено несколько VLESS inbound. Укажи, например, "
+            "inbound_port=443 "
+            f"(доступные порты: {', '.join(map(str, available_ports))}), "
+            "чтобы выбрать вход."
+            if len(available_ports) > 1
+            else ""
+        )
         explanation = (
             "Параметры VLESS Reality.\n"
             "SNI — доменное имя TLS.\n"
             "Reality dest — адрес в формате host:port.\n"
-            "Flow: vision или none."
+            "Flow: vision или none." + selection_help
         )
     else:
         values = f"port={params['port']}\n" + "\n".join(
@@ -457,7 +500,36 @@ def _handle_custom_input(message):
             raw,
             base_params=draft["params"],
         )
-    except ValueError as exc:
+        selector_lines = [
+            line.split("=", 1)[1].strip()
+            for line in raw.splitlines()
+            if "=" in line and line.split("=", 1)[0].strip().lower() == "inbound_port"
+        ]
+        if draft["protocol"] == "xray" and any(selector_lines):
+            selected_port = params.get("inbound_port")
+            config = load_xray_config()
+            selected = next(
+                (
+                    inbound
+                    for inbound in get_vless_inbounds(config)
+                    if inbound.get("port") == selected_port
+                ),
+                None,
+            )
+            if selected is None:
+                raise ValueError(
+                    f"VLESS inbound с текущим портом {selected_port} не найден."
+                )
+            selected_defaults = _xray_inbound_defaults(selected)
+            provided = {
+                line.split("=", 1)[0].strip().lower()
+                for line in raw.splitlines()
+                if "=" in line
+            }
+            for name in ("port", "sni", "dest", "flow"):
+                if name not in provided:
+                    params[name] = selected_defaults[name]
+    except (OSError, ValueError) as exc:
         _SCREEN_ERRORS[str(cid)] = str(exc)
         if screen_message_id is not None:
             _render_params_screen(telegram_bot, cid, screen_message_id)
@@ -571,7 +643,24 @@ def handle_vpn_config_callback(bot, cid, call, data):
             )
             return True
 
-        params = draft["params"]
+        if (
+            protocol == "xray"
+            and len(draft["params"].get("available_inbound_ports", [])) > 1
+            and draft["params"].get("inbound_port") is None
+        ):
+            bot.answer_callback_query(
+                call.id,
+                "Сначала выбери inbound: укажи inbound_port=<порт> "
+                "на экране параметров.",
+                show_alert=True,
+            )
+            return True
+
+        params = {
+            name: value
+            for name, value in draft["params"].items()
+            if name != "available_inbound_ports"
+        }
         if protocol == "xray":
             result = setup_xray_server(**params)
         elif protocol == "awg":

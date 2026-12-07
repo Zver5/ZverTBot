@@ -121,7 +121,7 @@ def test_save_and_load_xray_config(tmp_path, monkeypatch):
 
     loaded = cm.load_xray_config()
 
-    assert loaded == cm.normalize_xray_api_config(data)
+    assert loaded == data
 
 
 def test_validate_xray_config_invalid_empty():
@@ -132,6 +132,67 @@ def test_validate_xray_config_invalid_inbounds_type():
     config = {"inbounds": {}}
 
     assert cm.validate_xray_config_structure(config) is False
+
+
+def test_validate_xray_config_rejects_non_object_inbound():
+    config = {"inbounds": [None, {"protocol": "vless", "settings": {"clients": []}}]}
+
+    assert cm.validate_xray_config_structure(config) is False
+
+
+def test_get_vless_inbounds_skips_malformed_items():
+    config = {"inbounds": [None, "invalid", {"protocol": "vless"}]}
+
+    assert cm.get_vless_inbounds(config) == [{"protocol": "vless"}]
+
+
+def test_save_xray_config_preserves_all_existing_settings(tmp_path, monkeypatch):
+    config_file = tmp_path / "config.json"
+    monkeypatch.setattr(cm, "XRAY_CONF", config_file)
+    config = {
+        "inbounds": [
+            {"protocol": "vless", "settings": {"clients": []}},
+            {"protocol": "dokodemo-door", "tag": "custom-api", "port": 10086},
+        ],
+        "api": {"tag": "custom-api", "services": ["HandlerService"]},
+        "routing": {"rules": [{"type": "field", "outboundTag": "custom"}]},
+        "outbounds": [{"protocol": "freedom", "tag": "custom"}],
+        "policy": {"levels": {"7": {"statsUserUplink": False}}},
+        "log": {"loglevel": "debug", "access": "custom-access.log"},
+        "stats": {"custom": True},
+    }
+    monkeypatch.setattr(cm, "validate_xray_config", lambda _config: True)
+
+    cm.save_xray_config(config)
+
+    assert cm.load_xray_config() == config
+
+
+def test_is_xray_example_template_matches_installer_template():
+    import json
+    from pathlib import Path
+
+    template_path = (
+        Path(__file__).resolve().parents[1]
+        / "deploy/botinstaller/examples/xray.config.example.json"
+    )
+    template = json.loads(template_path.read_text(encoding="utf-8"))
+
+    assert cm.is_xray_example_template(template) is True
+
+
+def test_is_xray_example_template_does_not_match_custom_config():
+    import json
+    from pathlib import Path
+
+    template_path = (
+        Path(__file__).resolve().parents[1]
+        / "deploy/botinstaller/examples/xray.config.example.json"
+    )
+    template = json.loads(template_path.read_text(encoding="utf-8"))
+    template["inbounds"][1]["settings"]["clients"][0]["email"] = "real-user"
+
+    assert cm.is_xray_example_template(template) is False
 
 
 def test_validate_xray_config_valid_minimal():

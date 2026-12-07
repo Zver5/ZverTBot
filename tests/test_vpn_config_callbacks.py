@@ -147,6 +147,7 @@ def test_xray_selection_loads_existing_inbound_parameters(monkeypatch):
         "sni": "example.org",
         "dest": "example.org:443",
         "flow": "xtls-rprx-vision",
+        "inbound_port": 8443,
     }
 
 
@@ -176,7 +177,7 @@ def test_xray_selection_loads_none_flow(monkeypatch):
     assert params["flow"] == ""
 
 
-def test_xray_selection_rejects_multiple_vless_inbounds(monkeypatch):
+def test_xray_selection_exposes_multiple_vless_inbounds(monkeypatch):
     setup_admin(monkeypatch, exists=True)
     inbound = {
         "protocol": "vless",
@@ -194,11 +195,14 @@ def test_xray_selection_rejects_multiple_vless_inbounds(monkeypatch):
     monkeypatch.setattr(
         handler,
         "load_xray_config",
-        lambda: {"inbounds": [inbound, dict(inbound)]},
+        lambda: {
+            "inbounds": [inbound, {**inbound, "port": 2096}],
+        },
     )
 
-    with pytest.raises(ValueError, match="ровно один VLESS inbound"):
-        handler._initial_protocol_params("xray", True)
+    params = handler._initial_protocol_params("xray", True)
+    assert params["inbound_port"] is None
+    assert params["available_inbound_ports"] == [443, 2096]
 
 
 def test_xray_selection_rejects_mixed_client_flows(monkeypatch):
@@ -442,3 +446,90 @@ def test_non_admin_cannot_start_configuration(monkeypatch):
     assert handler._DRAFTS.get(("501", "77")) is None
     assert bot.answers
     assert bot.answers[-1][1].get("show_alert") is True
+
+
+def test_custom_input_selects_inbound_and_loads_its_own_defaults(monkeypatch):
+    setup_admin(monkeypatch, exists=True)
+    bot = FakeBot()
+    second_inbound = {
+        "protocol": "vless",
+        "port": 2096,
+        "settings": {"clients": [{"id": "two", "email": "bob"}]},
+        "streamSettings": {
+            "network": "tcp",
+            "security": "reality",
+            "realitySettings": {
+                "dest": "second.example:8443",
+                "serverNames": ["second.example"],
+            },
+        },
+    }
+    first_inbound = {
+        **second_inbound,
+        "port": 443,
+        "streamSettings": {
+            **second_inbound["streamSettings"],
+            "realitySettings": {
+                "dest": "first.example:443",
+                "serverNames": ["first.example"],
+            },
+        },
+    }
+    config = {"inbounds": [first_inbound, second_inbound]}
+    monkeypatch.setattr(handler, "load_xray_config", lambda: config)
+    monkeypatch.setattr(handler, "telegram_bot", bot)
+    monkeypatch.setattr(handler, "safe_delete", lambda *_args: None)
+
+    select_protocol(bot)
+    handler._render_params_screen(bot, 501, 123)
+    callback = bot.step_handler[1]
+    callback(
+        SimpleNamespace(
+            chat=SimpleNamespace(id=501),
+            from_user=SimpleNamespace(id=77),
+            message_id=456,
+            text="inbound_port=2096",
+        )
+    )
+
+    params = handler._DRAFTS[("501", "77")]["params"]
+    assert params["inbound_port"] == 2096
+    assert params["port"] == 2096
+    assert params["sni"] == "second.example"
+    assert params["dest"] == "second.example:8443"
+    assert params["flow"] == ""
+
+
+def test_confirm_requires_explicit_inbound_selection(monkeypatch):
+    setup_admin(monkeypatch, exists=True)
+    bot = FakeBot()
+    inbound = {
+        "protocol": "vless",
+        "port": 443,
+        "settings": {"clients": [{"id": "one", "email": "one"}]},
+        "streamSettings": {
+            "network": "tcp",
+            "security": "reality",
+            "realitySettings": {
+                "dest": "example.org:443",
+                "serverNames": ["example.org"],
+            },
+        },
+    }
+    monkeypatch.setattr(
+        handler,
+        "load_xray_config",
+        lambda: {"inbounds": [inbound, {**inbound, "port": 2096}]},
+    )
+    calls = []
+    monkeypatch.setattr(
+        handler, "setup_xray_server", lambda **params: calls.append(params)
+    )
+
+    select_protocol(bot)
+    handler.handle_vpn_config_callback(bot, 501, make_call(), "vpn_config:confirm:xray")
+
+    assert calls == []
+    assert handler._DRAFTS[("501", "77")]["params"]["inbound_port"] is None
+    assert bot.answers[-1][1].get("show_alert") is True
+    assert "выбери inbound" in bot.answers[-1][0][1].lower()

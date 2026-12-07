@@ -25,6 +25,11 @@ def mock_xray_firewall_transaction(monkeypatch):
         "prepare_xray_port_change",
         lambda old_port, new_port: transaction,
     )
+    monkeypatch.setattr(
+        vpn_server_setup.xray_firewall,
+        "prepare_xray_ports_change",
+        lambda old_ports, new_ports: transaction,
+    )
     return transaction
 
 
@@ -1163,3 +1168,209 @@ def test_setup_awg_server_repairs_placeholder_private_key(monkeypatch, tmp_path)
     assert "-s 10.66.66.0/24 -o ens3" in updated
     assert "-j MASQUERADE" in updated
     assert list(tmp_path.glob("awg0.conf.bak-*"))
+
+
+def _valid_vless_inbound(port, user_id, username, sni, private_key):
+    return {
+        "tag": f"vless-{port}",
+        "listen": "0.0.0.0",
+        "port": port,
+        "protocol": "vless",
+        "settings": {
+            "clients": [{"id": user_id, "email": username, "flow": "xtls-rprx-vision"}],
+            "decryption": "none",
+        },
+        "streamSettings": {
+            "network": "tcp",
+            "security": "reality",
+            "realitySettings": {
+                "dest": f"{sni}:443",
+                "serverNames": [sni],
+                "privateKey": private_key,
+                "shortIds": ["0123456789abcdef"],
+            },
+        },
+    }
+
+
+def test_modify_xray_config_changes_only_selected_inbound():
+    import copy
+
+    first = _valid_vless_inbound(443, "uuid-one", "alice", "one.example", "key-one")
+    second = _valid_vless_inbound(2096, "uuid-two", "bob", "two.example", "key-two")
+    original = {
+        "inbounds": [first, second],
+        "outbounds": [{"protocol": "freedom", "tag": "direct"}],
+        "routing": {"rules": [{"type": "field", "outboundTag": "direct"}]},
+    }
+    first["streamSettings"]["realitySettings"]["serverNames"] = [
+        "one.example",
+        "alias.example",
+    ]
+    original_second = copy.deepcopy(second)
+
+    candidate = vpn_server_setup._modify_xray_config(
+        original,
+        port=8443,
+        sni="new.example",
+        dest="new.example:443",
+        flow="",
+        inbound_port=443,
+    )
+
+    assert candidate["inbounds"][0]["port"] == 8443
+    server_names = candidate["inbounds"][0]["streamSettings"]["realitySettings"][
+        "serverNames"
+    ]
+    assert server_names == ["new.example", "alias.example"]
+    assert (
+        candidate["inbounds"][0]["streamSettings"]["realitySettings"]["privateKey"]
+        == "key-one"
+    )
+    assert "flow" not in candidate["inbounds"][0]["settings"]["clients"][0]
+    assert candidate["inbounds"][1] == original_second
+    assert candidate["outbounds"] == original["outbounds"]
+    assert candidate["routing"] == original["routing"]
+
+
+def test_modify_xray_config_requires_selector_when_multiple_inbounds_exist():
+    original = {
+        "inbounds": [
+            _valid_vless_inbound(443, "uuid-one", "alice", "one.example", "key-one"),
+            _valid_vless_inbound(2096, "uuid-two", "bob", "two.example", "key-two"),
+        ]
+    }
+
+    with pytest.raises(ValueError, match="inbound_port"):
+        vpn_server_setup._modify_xray_config(
+            original,
+            port=8443,
+            sni="new.example",
+            dest="new.example:443",
+            flow="xtls-rprx-vision",
+        )
+
+
+def test_setup_xray_server_replaces_only_installer_template(
+    monkeypatch, tmp_path, mock_xray_firewall_transaction
+):
+    import json
+    from pathlib import Path
+
+    config_path = tmp_path / "config.json"
+    template_path = (
+        Path(__file__).resolve().parents[1]
+        / "deploy/botinstaller/examples/xray.config.example.json"
+    )
+    template = json.loads(template_path.read_text(encoding="utf-8"))
+    config_path.write_text(json.dumps(template), encoding="utf-8")
+    candidate = {
+        "inbounds": [
+            _valid_vless_inbound(
+                2096, "new-uuid", "default", "speed.cloudflare.com", "new-key"
+            )
+        ]
+    }
+
+    monkeypatch.setattr(vpn_server_setup, "XRAY_CONF", config_path)
+    monkeypatch.setattr(xray_config_manager, "XRAY_CONF", config_path)
+    monkeypatch.setattr(
+        vpn_server_setup,
+        "load_xray_config",
+        lambda: json.loads(config_path.read_text()),
+    )
+    monkeypatch.setattr(
+        vpn_server_setup,
+        "get_xray_readiness",
+        lambda _config: (_ for _ in ()).throw(
+            AssertionError("template is not ready-check input")
+        ),
+    )
+    monkeypatch.setattr(
+        vpn_server_setup, "_build_xray_config", lambda **_kwargs: candidate
+    )
+    monkeypatch.setattr(vpn_server_setup, "validate_xray_config", lambda _config: True)
+    states = iter(("inactive", "active"))
+    monkeypatch.setattr(
+        vpn_server_setup, "get_service_state", lambda _service: next(states)
+    )
+    monkeypatch.setattr(vpn_server_setup, "run_systemctl", lambda *args, **kwargs: None)
+    monkeypatch.setattr(
+        vpn_server_setup, "_is_tcp_port_listening", lambda port: port == 2096
+    )
+    monkeypatch.setattr(
+        vpn_server_setup,
+        "save_xray_config",
+        lambda config: config_path.write_text(json.dumps(config), encoding="utf-8"),
+    )
+
+    result = vpn_server_setup.setup_xray_server()
+
+    assert result.created is True
+    updated = json.loads(config_path.read_text(encoding="utf-8"))
+    ports = [
+        inbound["port"]
+        for inbound in updated["inbounds"]
+        if inbound.get("protocol") == "vless"
+    ]
+    assert ports == [2096]
+    assert len(list(tmp_path.glob("config.json.bak-*"))) == 1
+    assert mock_xray_firewall_transaction.commit_calls == 1
+
+
+def test_setup_xray_server_reconfigures_only_selected_multi_inbound(
+    monkeypatch, tmp_path, mock_xray_firewall_transaction
+):
+    import json
+
+    config_path = tmp_path / "config.json"
+    first = _valid_vless_inbound(443, "uuid-one", "alice", "one.example", "key-one")
+    second = _valid_vless_inbound(2096, "uuid-two", "bob", "two.example", "key-two")
+    original = {"inbounds": [first, second]}
+    config_path.write_text(json.dumps(original), encoding="utf-8")
+    captured_firewall = []
+
+    class Transaction:
+        def commit(self):
+            return None
+
+        def rollback(self):
+            return None
+
+    monkeypatch.setattr(vpn_server_setup, "XRAY_CONF", config_path)
+    monkeypatch.setattr(xray_config_manager, "XRAY_CONF", config_path)
+    monkeypatch.setattr(vpn_server_setup, "load_xray_config", lambda: original)
+    monkeypatch.setattr(
+        vpn_server_setup, "get_xray_readiness", lambda _config: (True, [])
+    )
+    monkeypatch.setattr(vpn_server_setup, "validate_xray_config", lambda _config: True)
+    monkeypatch.setattr(
+        vpn_server_setup, "get_service_state", lambda _service: "inactive"
+    )
+    monkeypatch.setattr(
+        vpn_server_setup.xray_firewall,
+        "prepare_xray_ports_change",
+        lambda old_ports, new_ports: (
+            captured_firewall.append((old_ports, new_ports)) or Transaction()
+        ),
+    )
+    monkeypatch.setattr(
+        vpn_server_setup,
+        "save_xray_config",
+        lambda config: config_path.write_text(json.dumps(config), encoding="utf-8"),
+    )
+
+    result = vpn_server_setup.setup_xray_server(
+        port=8443,
+        sni="updated.example",
+        dest="updated.example:443",
+        inbound_port=443,
+    )
+
+    updated = json.loads(config_path.read_text(encoding="utf-8"))
+    vless = [item for item in updated["inbounds"] if item.get("protocol") == "vless"]
+    assert result.created is True
+    assert [item["port"] for item in vless] == [8443, 2096]
+    assert vless[0]["settings"]["clients"][0]["id"] == "uuid-one"
+    assert vless[1] == second
+    assert captured_firewall == [({443, 2096}, {8443, 2096})]

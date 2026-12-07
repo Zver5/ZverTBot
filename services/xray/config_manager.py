@@ -167,52 +167,113 @@ def normalize_xray_api_config(config: dict) -> dict:
 
 
 def validate_xray_config_structure(config: dict) -> bool:
-    """
-    Минимальная проверка структуры Xray config
-    перед сохранением.
-
-    Не позволяет случайно заменить рабочий конфиг
-    пустым или неправильным JSON.
-    """
+    """Проверяет базовую структуру Xray, не ограничивая число inbound."""
     if not isinstance(config, dict):
         return False
 
-    if "inbounds" not in config:
+    inbounds = config.get("inbounds")
+    if not isinstance(inbounds, list) or not inbounds:
         return False
 
-    if not isinstance(config["inbounds"], list):
-        return False
-
-    # Должен существовать хотя бы один VLESS inbound
     vless_found = False
+    for inbound in inbounds:
+        if not isinstance(inbound, dict):
+            return False
 
-    for inbound in config["inbounds"]:
-        if inbound.get("protocol") != "vless":
+        protocol = inbound.get("protocol")
+        if not isinstance(protocol, str) or not protocol:
+            return False
+        if protocol != "vless":
             continue
 
         vless_found = True
-
-        settings = inbound.get("settings", {})
-
+        settings = inbound.get("settings")
         if not isinstance(settings, dict):
             return False
 
         clients = settings.get("clients")
-
         if not isinstance(clients, list):
             return False
 
         for client in clients:
             if not isinstance(client, dict):
                 return False
-
-            if not client.get("id"):
+            if not isinstance(client.get("id"), str) or not client["id"].strip():
                 return False
-
-            if not client.get("email"):
+            if not isinstance(client.get("email"), str) or not client["email"].strip():
                 return False
 
     return vless_found
+
+
+def is_xray_example_template(config: dict) -> bool:
+    """Распознаёт только штатный шаблон установщика с двумя placeholder VLESS."""
+    if not isinstance(config, dict) or set(config) != {"inbounds"}:
+        return False
+
+    inbounds = config.get("inbounds")
+    if not isinstance(inbounds, list) or len(inbounds) != 3:
+        return False
+
+    api_inbounds = [
+        item for item in inbounds if isinstance(item, dict) and item.get("tag") == "api"
+    ]
+    vless_inbounds = [
+        item
+        for item in inbounds
+        if isinstance(item, dict) and item.get("protocol") == "vless"
+    ]
+    if len(api_inbounds) != 1 or len(vless_inbounds) != 2:
+        return False
+
+    api = api_inbounds[0]
+    if api != {
+        "tag": "api",
+        "listen": "127.0.0.1",
+        "port": 10085,
+        "protocol": "dokodemo-door",
+        "settings": {"address": "127.0.0.1"},
+    }:
+        return False
+
+    if {item.get("port") for item in vless_inbounds} != {443, 2096}:
+        return False
+
+    for inbound in vless_inbounds:
+        if set(inbound) != {"port", "protocol", "settings", "streamSettings"}:
+            return False
+        settings = inbound.get("settings")
+        if not isinstance(settings, dict) or set(settings) != {"clients", "decryption"}:
+            return False
+        clients = settings.get("clients")
+        if not isinstance(clients, list) or len(clients) != 1:
+            return False
+        if clients[0] != {
+            "id": "00000000-0000-0000-0000-000000000000",
+            "flow": "xtls-rprx-vision",
+            "email": "example",
+            "level": 0,
+        }:
+            return False
+        stream = inbound.get("streamSettings")
+        if not isinstance(stream, dict) or set(stream) != {
+            "network",
+            "security",
+            "realitySettings",
+        }:
+            return False
+        if stream.get("network") != "tcp" or stream.get("security") != "reality":
+            return False
+        reality = stream.get("realitySettings")
+        if not isinstance(reality, dict) or reality != {
+            "dest": "speed.cloudflare.com:443",
+            "serverNames": ["speed.cloudflare.com"],
+            "privateKey": "REPLACE_WITH_XRAY_REALITY_PRIVATE_KEY",
+            "shortIds": ["REPLACE_WITH_REALITY_SHORT_ID"],
+        }:
+            return False
+
+    return True
 
 
 def get_xray_readiness(config: dict) -> tuple[bool, list[str]]:
@@ -349,11 +410,8 @@ def save_xray_config(config: dict) -> None:
     if not validate_xray_config_structure(config):
         raise ValueError("Некорректная структура Xray config")
 
-    config = normalize_xray_api_config(config)
-
-    if not validate_xray_config_structure(config):
-        raise ValueError("Некорректная структура Xray config")
-
+    # Сохранение — нейтральная операция: не менять API, routing, policy,
+    # stats, log и пользовательские inbound/outbound без явного запроса.
     if not validate_xray_config(config):
         raise ValueError("Конфиг Xray не прошёл проверку")
 
@@ -371,7 +429,16 @@ def get_vless_inbounds(config: dict) -> list:
     Returns:
         list: Список VLESS inbound'ов
     """
-    return [inb for inb in config.get("inbounds", []) if inb.get("protocol") == "vless"]
+    if not isinstance(config, dict):
+        return []
+    inbounds = config.get("inbounds")
+    if not isinstance(inbounds, list):
+        return []
+    return [
+        inbound
+        for inbound in inbounds
+        if isinstance(inbound, dict) and inbound.get("protocol") == "vless"
+    ]
 
 
 @profile()
@@ -379,7 +446,10 @@ def get_all_vless_clients(config: dict) -> list:
     """Возвращает уникальные имена всех VLESS-клиентов."""
     users = []
     for inb in get_vless_inbounds(config):
-        clients = inb.get("settings", {}).get("clients", [])
+        settings = inb.get("settings")
+        clients = settings.get("clients", []) if isinstance(settings, dict) else []
+        if not isinstance(clients, list):
+            continue
         users.extend(
             client["email"]
             for client in clients
@@ -394,7 +464,13 @@ def get_vless_clients(config: dict) -> list[dict]:
 
     for inbound in get_vless_inbounds(config):
         port = inbound.get("port")
-        for client in inbound.get("settings", {}).get("clients", []):
+        settings = inbound.get("settings")
+        inbound_clients = (
+            settings.get("clients", []) if isinstance(settings, dict) else []
+        )
+        if not isinstance(inbound_clients, list):
+            continue
+        for client in inbound_clients:
             if not isinstance(client, dict):
                 continue
 
@@ -425,15 +501,27 @@ def get_vless_client_names(config: dict) -> set[str]:
 def get_all_clients(config: dict) -> list[dict]:
     """Возвращает уникальных клиентов из поддерживаемых Xray inbound."""
     supported_protocols = {"vmess", "vless", "shadowsocks", "trojan"}
-    clients: dict[tuple[str, str], dict] = {}
+    result: dict[tuple[str, str], dict] = {}
 
-    for inbound in config.get("inbounds", []):
+    inbounds = config.get("inbounds", []) if isinstance(config, dict) else []
+    if not isinstance(inbounds, list):
+        return []
+
+    for inbound in inbounds:
+        if not isinstance(inbound, dict):
+            continue
         protocol = inbound.get("protocol")
         if protocol not in supported_protocols:
             continue
 
+        settings = inbound.get("settings")
+        inbound_clients = (
+            settings.get("clients", []) if isinstance(settings, dict) else []
+        )
+        if not isinstance(inbound_clients, list):
+            continue
         port = inbound.get("port")
-        for client in inbound.get("settings", {}).get("clients", []):
+        for client in inbound_clients:
             if not isinstance(client, dict):
                 continue
 
@@ -441,17 +529,17 @@ def get_all_clients(config: dict) -> list[dict]:
             client_id = client.get("id")
             identity = (protocol, client_id or name)
 
-            if identity in clients:
+            if identity in result:
                 continue
 
-            clients[identity] = {
+            result[identity] = {
                 "name": name,
                 "id": client_id,
                 "protocol": protocol,
                 "port": port,
             }
 
-    return list(clients.values())
+    return list(result.values())
 
 
 def add_client_to_all_inbounds(config: dict, username: str, uuid: str) -> int:
@@ -468,11 +556,24 @@ def add_client_to_all_inbounds(config: dict, username: str, uuid: str) -> int:
     """
     added_count = 0
     for inb in get_vless_inbounds(config):
-        if "clients" not in inb.get("settings", {}):
+        settings = inb.get("settings")
+        if not isinstance(settings, dict):
             continue
-        inb["settings"]["clients"].append(
-            {"id": uuid, "flow": "xtls-rprx-vision", "email": username, "level": 0}
-        )
+        clients = settings.get("clients")
+        if not isinstance(clients, list):
+            continue
+
+        # Flow является свойством клиента, а не всего inbound. Для нового
+        # клиента наследуем однозначный Flow существующих клиентов этого
+        # inbound; при смешанных/пустых настройках не навязываем Vision.
+        existing_flows = {
+            client.get("flow") or "" for client in clients if isinstance(client, dict)
+        }
+        flow = next(iter(existing_flows)) if len(existing_flows) == 1 else ""
+        new_client = {"id": uuid, "email": username, "level": 0}
+        if flow:
+            new_client["flow"] = flow
+        clients.append(new_client)
         added_count += 1
     return added_count
 
@@ -490,13 +591,17 @@ def remove_client_from_all_inbounds(config: dict, username: str) -> int:
     """
     removed = 0
     for inb in get_vless_inbounds(config):
-        if "clients" not in inb.get("settings", {}):
+        settings = inb.get("settings")
+        clients = settings.get("clients") if isinstance(settings, dict) else None
+        if not isinstance(clients, list):
             continue
-        before = len(inb["settings"]["clients"])
-        inb["settings"]["clients"] = [
-            c for c in inb["settings"]["clients"] if c["email"] != username
+        before = len(clients)
+        settings["clients"] = [
+            client
+            for client in clients
+            if not isinstance(client, dict) or client.get("email") != username
         ]
-        removed += before - len(inb["settings"]["clients"])
+        removed += before - len(settings["clients"])
     return removed
 
 
@@ -515,10 +620,12 @@ def rename_client_in_config(config: dict, old_name: str, new_name: str) -> bool:
     """
     found = False
     for inb in get_vless_inbounds(config):
-        if "clients" not in inb.get("settings", {}):
+        settings = inb.get("settings")
+        clients = settings.get("clients") if isinstance(settings, dict) else None
+        if not isinstance(clients, list):
             continue
-        for c in inb["settings"]["clients"]:
-            if c.get("email") == old_name:
-                c["email"] = new_name
+        for client in clients:
+            if isinstance(client, dict) and client.get("email") == old_name:
+                client["email"] = new_name
                 found = True
     return found
