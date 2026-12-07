@@ -324,21 +324,30 @@ def _parameter_text(protocol, params, error=None):
             f"flow={params['flow'] or 'none'}"
         )
         available_ports = params.get("available_inbound_ports", [])
-        if params.get("inbound_port") is not None or len(available_ports) > 1:
+        if len(available_ports) > 1:
             values += f"\ninbound_port={params.get('inbound_port') or ''}"
         selection_help = (
-            "\nСейчас найдено несколько VLESS inbound. Укажи, например, "
-            "inbound_port=443 "
-            f"(доступные порты: {', '.join(map(str, available_ports))}), "
-            "чтобы выбрать вход."
+            "\n\n<b>Выбор существующего входа:</b>\n"
+            "<code>inbound_port</code> — текущий порт входа, который нужно "
+            "перенастроить. Это не новый порт.\n"
+            f"Укажи, например, <code>inbound_port={available_ports[0]}</code> "
+            f"(доступные порты: {', '.join(map(str, available_ports))}). "
+            "Новый порт задаётся отдельно параметром <code>port</code>."
             if len(available_ports) > 1
             else ""
         )
         explanation = (
-            "Параметры VLESS Reality.\n"
-            "SNI — доменное имя TLS.\n"
-            "Reality dest — адрес в формате host:port.\n"
-            "Flow: vision или none." + selection_help
+            "Настрой параметры подключения VLESS Reality.\n\n"
+            "<b>Описание параметров:</b>\n"
+            "<code>port</code> — новый порт, на котором будет работать "
+            "выбранный VLESS inbound.\n"
+            "<code>sni</code> — доменное имя Server Name (SNI), используемое "
+            "в настройках Reality.\n"
+            "<code>dest</code> — адрес назначения Reality в формате "
+            "домен:порт, например speed.cloudflare.com:443.\n"
+            "<code>flow</code> — режим VLESS Flow: "
+            "<code>xtls-rprx-vision</code> (можно указать <code>vision</code>) "
+            "или <code>none</code> (без Flow)." + selection_help
         )
     else:
         values = f"port={params['port']}\n" + "\n".join(
@@ -366,13 +375,15 @@ def _parameter_text(protocol, params, error=None):
         f"⚙️ <b>Настройка {_protocol_name(protocol)}</b>\n\n"
         f"{error_text}"
         f"{explanation}\n\n"
-        "Значения ниже уже заполнены стандартными настройками.\n"
-        "Чтобы изменить параметры, отправь только нужные строки "
-        "в формате <code>параметр=значение</code>.\n"
-        "Изменения сохраняются в черновике. Можно отправлять несколько "
-        "сообщений подряд.\n\n"
+        "Ниже показаны текущие значения параметров.\n\n"
+        "<b>Как изменить настройки:</b>\n"
+        "Отправь одну или несколько строк в формате "
+        "<code>параметр=значение</code>.\n"
+        "Можно изменить только нужные параметры — остальные останутся "
+        "без изменений.\n"
+        "Изменения сохраняются в черновике и пока не применяются.\n\n"
         f"<b>Текущие параметры:</b>\n<pre>{escape(values)}</pre>\n"
-        "Нажми «Далее» для проверки и подтверждения."
+        "Нажми «Далее», чтобы проверить изменения и подтвердить их применение."
     )
 
 

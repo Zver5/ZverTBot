@@ -1,6 +1,9 @@
 import pytest
 
-from handlers.admin.vpn_config import parse_custom_parameters
+from handlers.admin.vpn_config import (
+    _parameter_text,
+    parse_custom_parameters,
+)
 from services.vpn_server_setup import (
     AWG_DEFAULT_PARAMS,
     AWG_DEFAULT_PORT,
@@ -8,6 +11,66 @@ from services.vpn_server_setup import (
     XRAY_DEFAULT_PORT,
     XRAY_DEFAULT_SNI,
 )
+
+
+def test_xray_parameter_text_hides_inbound_selector_for_single_inbound():
+    text = _parameter_text(
+        "xray",
+        {
+            "port": 2097,
+            "sni": "speed.cloudflare.com",
+            "dest": "speed.cloudflare.com:443",
+            "flow": "xtls-rprx-vision",
+            "inbound_port": 2097,
+        },
+    )
+
+    assert "port=2097" in text
+    assert "inbound_port=" not in text
+
+
+def test_xray_parameter_text_shows_selector_for_multiple_inbounds():
+    text = _parameter_text(
+        "xray",
+        {
+            "port": 2097,
+            "sni": "speed.cloudflare.com",
+            "dest": "speed.cloudflare.com:443",
+            "flow": "xtls-rprx-vision",
+            "inbound_port": None,
+            "available_inbound_ports": [2096, 2097],
+        },
+    )
+
+    assert "inbound_port=" in text
+    assert "inbound_port=2096" in text
+    assert "2096, 2097" in text
+    assert "текущий порт входа" in text
+    assert "Это не новый порт" in text
+    assert "Новый порт задаётся отдельно" in text
+
+
+def test_xray_parameter_text_explains_supported_flow_values():
+    text = _parameter_text(
+        "xray",
+        {
+            "port": 2097,
+            "sni": "speed.cloudflare.com",
+            "dest": "speed.cloudflare.com:443",
+            "flow": "xtls-rprx-vision",
+            "inbound_port": 2097,
+        },
+    )
+
+    assert "xtls-rprx-vision" in text
+    assert "vision" in text
+    assert "none" in text
+    assert "новый порт" in text
+    assert "Server Name (SNI)" in text
+    assert "адрес назначения Reality" in text
+    assert "остальные останутся без изменений" in text
+    assert "сохраняются в черновике" in text
+    assert "подтвердить их применение" in text
 
 
 def test_xray_custom_parser_uses_defaults():
