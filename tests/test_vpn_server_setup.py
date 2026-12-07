@@ -1374,3 +1374,78 @@ def test_setup_xray_server_reconfigures_only_selected_multi_inbound(
     assert vless[0]["settings"]["clients"][0]["id"] == "uuid-one"
     assert vless[1] == second
     assert captured_firewall == [({443, 2096}, {8443, 2096})]
+
+
+def test_setup_xray_server_skips_transaction_when_config_is_unchanged(
+    monkeypatch, tmp_path
+):
+    import json
+
+    config_path = tmp_path / "config.json"
+    original = {
+        "inbounds": [
+            {
+                "protocol": "vless",
+                "tag": "vless-in",
+                "port": 2096,
+                "settings": {
+                    "clients": [
+                        {
+                            "id": "uuid-kept",
+                            "email": "existing-user",
+                            "flow": "xtls-rprx-vision",
+                        }
+                    ]
+                },
+                "streamSettings": {
+                    "network": "tcp",
+                    "security": "reality",
+                    "realitySettings": {
+                        "dest": "old.example:443",
+                        "serverNames": ["old.example"],
+                        "privateKey": "reality-private-key-kept",
+                        "shortIds": ["0123456789abcdef"],
+                    },
+                },
+            },
+            {
+                "protocol": "dokodemo-door",
+                "tag": "api",
+                "port": 10085,
+            },
+        ],
+        "api": {"tag": "api", "services": ["HandlerService"]},
+        "outbounds": [{"protocol": "freedom", "tag": "direct"}],
+        "routing": {
+            "rules": [{"type": "field", "inboundTag": ["api"], "outboundTag": "api"}]
+        },
+    }
+    original_text = json.dumps(original)
+    config_path.write_text(original_text, encoding="utf-8")
+
+    monkeypatch.setattr(vpn_server_setup, "XRAY_CONF", config_path)
+    monkeypatch.setattr(xray_config_manager, "XRAY_CONF", config_path)
+    monkeypatch.setattr(vpn_server_setup, "load_xray_config", lambda: original)
+    monkeypatch.setattr(
+        vpn_server_setup, "get_xray_readiness", lambda config: (True, [])
+    )
+
+    def unexpected_transaction(*args, **kwargs):
+        raise AssertionError("Транзакция не должна запускаться без изменений")
+
+    monkeypatch.setattr(
+        vpn_server_setup, "_apply_xray_transaction", unexpected_transaction
+    )
+
+    result = vpn_server_setup.setup_xray_server(
+        port=2096,
+        sni="old.example",
+        dest="old.example:443",
+        flow="xtls-rprx-vision",
+        inbound_port=2096,
+    )
+
+    assert result.created is True
+    assert "уже содержит указанные параметры" in result.message
+    assert config_path.read_text(encoding="utf-8") == original_text
+    assert not list(tmp_path.glob("config.json.bak-*"))

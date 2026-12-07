@@ -877,6 +877,12 @@ def setup_xray_server(
                     flow=flow,
                     inbound_port=inbound_port,
                 )
+                if candidate == current:
+                    return SetupResult(
+                        "xray",
+                        True,
+                        f"Xray config уже содержит указанные параметры: {XRAY_CONF}",
+                    )
         else:
             candidate = _build_xray_config(port=port, sni=sni, dest=dest, flow=flow)
 
