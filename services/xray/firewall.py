@@ -53,6 +53,107 @@ def _ssh_ports() -> set[int]:
     return ports
 
 
+def _active_input_policy() -> str:
+    result = subprocess.run(
+        ["iptables", "-S", "INPUT"],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=10,
+    )
+    if result.returncode:
+        raise RuntimeError(
+            f"Cannot determine active INPUT policy: {result.stderr.strip()}"
+        )
+
+    for line in result.stdout.splitlines():
+        parts = line.split()
+        if len(parts) == 3 and parts[:2] == ["-P", "INPUT"]:
+            return parts[2].upper()
+
+    raise RuntimeError("Cannot determine active INPUT policy")
+
+
+def _persistent_input_policy(content: str) -> str:
+    for line in content.splitlines():
+        parts = line.split()
+        if len(parts) >= 2 and parts[0] == ":INPUT":
+            return parts[1].upper()
+
+    raise RuntimeError("Persistent firewall has no INPUT chain")
+
+
+def _iptables_save() -> str:
+    return _run("iptables-save").stdout
+
+
+def _load_persistent_rules(path: Path) -> str:
+    content = path.read_text(encoding="utf-8")
+
+    if content.strip():
+        return content
+
+    snapshot = _iptables_save()
+    if not snapshot.strip():
+        raise RuntimeError("iptables-save returned an empty firewall snapshot")
+
+    lines = snapshot.splitlines()
+    if not any(line.strip() == "*filter" for line in lines):
+        raise RuntimeError("Active iptables snapshot has no filter table")
+
+    if not any(line.startswith(":INPUT ") for line in lines):
+        raise RuntimeError("Active iptables snapshot has no INPUT chain")
+
+    if not snapshot.endswith("\n"):
+        snapshot += "\n"
+
+    # Сохраняем полный активный снимок, включая NAT и сторонние правила.
+    atomic_write(path, snapshot)
+    return snapshot
+
+
+def _validate_ssh_access(content: str, ssh_ports: set[int]) -> None:
+    active_policy = _active_input_policy()
+    persistent_policy = _persistent_input_policy(content)
+
+    if active_policy != "ACCEPT":
+        for ssh_port in ssh_ports:
+            if not _active_rule_exists(ssh_port):
+                raise RuntimeError(f"Active firewall has no SSH TCP/{ssh_port} rule")
+
+    if persistent_policy != "ACCEPT":
+        for ssh_port in ssh_ports:
+            if not _has_persistent_rule(content, ssh_port):
+                raise RuntimeError(
+                    f"Persistent firewall has no SSH TCP/{ssh_port} rule"
+                )
+
+
+def _insert_after_ssh_rules(
+    lines: list[str],
+    ssh_ports: set[int],
+    rule_line: str,
+) -> list[str]:
+    ssh_indices = [
+        index
+        for index, line in enumerate(lines)
+        if any(line.strip() == _rule_line(port) for port in ssh_ports)
+    ]
+
+    if ssh_indices:
+        insert_at = max(ssh_indices) + 1
+    else:
+        input_indices = [
+            index for index, line in enumerate(lines) if line.startswith(":INPUT ")
+        ]
+        if not input_indices:
+            raise RuntimeError("Persistent firewall has no INPUT chain")
+        insert_at = input_indices[0] + 1
+
+    lines.insert(insert_at, rule_line)
+    return lines
+
+
 def _active_rule_exists(port: int) -> bool:
     result = subprocess.run(
         [
@@ -98,21 +199,19 @@ def _replace_persistent_rule(
     if not any(line.strip() == "*filter" for line in lines):
         raise RuntimeError("Persistent iptables file has no filter table")
 
-    for ssh_port in ssh_ports:
-        if not _has_persistent_rule(content, ssh_port):
-            raise RuntimeError(f"Persistent firewall has no SSH TCP/{ssh_port} rule")
+    if _persistent_input_policy(content) != "ACCEPT":
+        for ssh_port in ssh_ports:
+            if not _has_persistent_rule(content, ssh_port):
+                raise RuntimeError(
+                    f"Persistent firewall has no SSH TCP/{ssh_port} rule"
+                )
 
     if old_port is not None and old_port != new_port:
         if not _has_persistent_rule(content, old_port):
             raise RuntimeError(f"Persistent firewall has no Xray TCP/{old_port} rule")
 
     if not _has_persistent_rule("\n".join(lines), new_port):
-        ssh_indices = [
-            i
-            for i, line in enumerate(lines)
-            if any(line.strip() == _rule_line(port) for port in ssh_ports)
-        ]
-        lines.insert(max(ssh_indices) + 1, _rule_line(new_port))
+        lines = _insert_after_ssh_rules(lines, ssh_ports, _rule_line(new_port))
 
     return "\n".join(lines) + "\n"
 
@@ -236,18 +335,14 @@ def prepare_xray_port_change(
         _valid_port(old_port)
 
     path = rules_path or IPTABLES_RULES
-    original_content = path.read_text(encoding="utf-8")
+    original_content = _load_persistent_rules(path)
 
     ssh_ports = _ssh_ports()
     if new_port in ssh_ports:
         raise ValueError(f"VLESS TCP/{new_port} conflicts with an SSH port")
     if old_port in ssh_ports:
         raise ValueError(f"Existing VLESS TCP/{old_port} conflicts with an SSH port")
-    for ssh_port in ssh_ports:
-        if not _active_rule_exists(ssh_port):
-            raise RuntimeError(f"Active firewall has no SSH TCP/{ssh_port} rule")
-        if not _has_persistent_rule(original_content, ssh_port):
-            raise RuntimeError(f"Persistent firewall has no SSH TCP/{ssh_port} rule")
+    _validate_ssh_access(original_content, ssh_ports)
 
     old_active = False
     if old_port is not None and old_port != new_port:
@@ -486,7 +581,7 @@ def prepare_xray_ports_change(
         _valid_port(port)
 
     path = rules_path or IPTABLES_RULES
-    original_content = path.read_text(encoding="utf-8")
+    original_content = _load_persistent_rules(path)
     lines = original_content.splitlines()
     if not any(line.strip() == "*filter" for line in lines):
         raise RuntimeError("Persistent iptables file has no filter table")
@@ -496,11 +591,7 @@ def prepare_xray_ports_change(
         conflicts = sorted((old_set | new_set) & ssh_ports)
         raise ValueError(f"VLESS TCP port conflicts with SSH port(s): {conflicts}")
 
-    for ssh_port in ssh_ports:
-        if not _active_rule_exists(ssh_port):
-            raise RuntimeError(f"Active firewall has no SSH TCP/{ssh_port} rule")
-        if not _has_persistent_rule(original_content, ssh_port):
-            raise RuntimeError(f"Persistent firewall has no SSH TCP/{ssh_port} rule")
+    _validate_ssh_access(original_content, ssh_ports)
 
     transaction = XrayFirewallPortSetTransaction(
         old_ports=old_set,
@@ -527,14 +618,9 @@ def prepare_xray_ports_change(
 
             if not persistent_exists:
                 lines = transaction.expected_content.splitlines()
-                ssh_indices = [
-                    index
-                    for index, line in enumerate(lines)
-                    if any(line.strip() == _rule_line(ssh) for ssh in ssh_ports)
-                ]
-                if not ssh_indices:
-                    raise RuntimeError("Persistent firewall has no SSH rules")
-                lines.insert(max(ssh_indices) + 1, _managed_rule_line(port))
+                lines = _insert_after_ssh_rules(
+                    lines, ssh_ports, _managed_rule_line(port)
+                )
                 updated = "\n".join(lines) + "\n"
                 atomic_write(path, updated)
                 transaction.expected_content = updated

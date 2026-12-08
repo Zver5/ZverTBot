@@ -37,6 +37,7 @@ def mock_firewall(monkeypatch, active):
         firewall, "_managed_active_rule_exists", lambda port: port in managed_active
     )
     monkeypatch.setattr(firewall, "_ssh_ports", lambda: {22})
+    monkeypatch.setattr(firewall, "_active_input_policy", lambda: "DROP")
     monkeypatch.setattr(firewall, "_run", run)
 
 
@@ -321,6 +322,7 @@ def test_multi_inbound_commit_removes_only_managed_old_rules(tmp_path, monkeypat
         lambda port: port in managed_active,
     )
     monkeypatch.setattr(firewall, "_ssh_ports", lambda: {22})
+    monkeypatch.setattr(firewall, "_active_input_policy", lambda: "DROP")
     monkeypatch.setattr(firewall, "_run", run)
 
     transaction = firewall.prepare_xray_ports_change({443, 2096}, {2096}, path)
@@ -331,3 +333,91 @@ def test_multi_inbound_commit_removes_only_managed_old_rules(tmp_path, monkeypat
     assert managed_rule not in content
     assert generic_active == {22, 443, 2096}
     assert managed_active == set()
+
+
+def test_empty_persistent_file_is_initialized_from_active_snapshot_and_rollback(
+    tmp_path, monkeypatch
+):
+    path = tmp_path / "rules.v4"
+    path.write_text("")
+
+    nat = (
+        "*nat\n"
+        ":PREROUTING ACCEPT [0:0]\n"
+        ":INPUT ACCEPT [0:0]\n"
+        ":OUTPUT ACCEPT [0:0]\n"
+        ":POSTROUTING ACCEPT [0:0]\n"
+        "-A POSTROUTING -s 10.66.66.0/24 -o ens3 "
+        "-m comment --comment ZverTBot-AWG -j MASQUERADE\n"
+        "COMMIT\n"
+    )
+    snapshot = make_rules() + nat
+
+    active = {22, 2096}
+    mock_firewall(monkeypatch, active)
+    monkeypatch.setattr(firewall, "_iptables_save", lambda: snapshot)
+
+    transaction = firewall.prepare_xray_port_change(2096, 2097, path)
+
+    prepared = path.read_text()
+    assert "*filter" in prepared
+    assert "*nat" in prepared
+    assert "ZverTBot-AWG" in prepared
+    assert "--dport 2097" in prepared
+
+    transaction.rollback()
+
+    assert path.read_text() == snapshot
+    assert active == {22, 2096}
+    assert "--dport 2097" not in path.read_text()
+    assert "ZverTBot-AWG" in path.read_text()
+
+
+def test_input_accept_policy_allows_single_port_change_without_ssh_rules(
+    tmp_path, monkeypatch
+):
+    original = make_rules().replace(":INPUT DROP", ":INPUT ACCEPT")
+    original = original.replace("-A INPUT -p tcp -m tcp --dport 22 -j ACCEPT\n", "")
+
+    path = tmp_path / "rules.v4"
+    path.write_text(original)
+
+    active = {2096}
+    mock_firewall(monkeypatch, active)
+    monkeypatch.setattr(firewall, "_active_input_policy", lambda: "ACCEPT")
+
+    transaction = firewall.prepare_xray_port_change(2096, 2097, path)
+
+    assert active == {2096, 2097}
+    assert "--dport 2097" in path.read_text()
+    assert "--dport 22" not in path.read_text()
+
+    transaction.rollback()
+
+    assert active == {2096}
+    assert path.read_text() == original
+
+
+def test_input_accept_policy_allows_multiple_ports_without_ssh_rules(
+    tmp_path, monkeypatch
+):
+    original = make_rules().replace(":INPUT DROP", ":INPUT ACCEPT")
+    original = original.replace("-A INPUT -p tcp -m tcp --dport 22 -j ACCEPT\n", "")
+
+    path = tmp_path / "rules.v4"
+    path.write_text(original)
+
+    active = {2096}
+    mock_firewall(monkeypatch, active)
+    monkeypatch.setattr(firewall, "_active_input_policy", lambda: "ACCEPT")
+
+    transaction = firewall.prepare_xray_ports_change({2096}, {2096, 8443}, path)
+
+    assert active == {2096, 8443}
+    assert firewall._managed_rule_line(8443) in path.read_text()
+    assert "--dport 22" not in path.read_text()
+
+    transaction.rollback()
+
+    assert active == {2096}
+    assert path.read_text() == original
