@@ -31,8 +31,19 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+
+          awk -v version="$VERSION" '
+            !found && index($0, "## [" version "]") == 1 { found=1; next }
+            found && /^## \[/ { exit }
+            found { print }
+            END { if (!found) exit 1 }
+          ' CHANGELOG.md > release-notes.md
+
+          test -s release-notes.md
+
           gh release create "$GITHUB_REF_NAME" \
             deploy/output/install.sh \
             deploy/output/*.tar.gz \
-            --generate-notes \
+            --notes-file release-notes.md \
             --title "$GITHUB_REF_NAME"
