@@ -92,8 +92,38 @@ fail() {
 }
 
 
+set_moscow_timezone() {
+    if [ "$SET_MOSCOW_TIMEZONE" != true ]; then
+        return 0
+    fi
+
+    if ! command -v timedatectl >/dev/null 2>&1; then
+        fail "timedatectl is not available; cannot set timezone"
+    fi
+
+    if ! timedatectl list-timezones | grep -Fxq "Europe/Moscow"; then
+        fail "Timezone Europe/Moscow is not available on this system"
+    fi
+
+    local current_timezone
+    current_timezone="$(timedatectl show -p Timezone --value 2>/dev/null || true)"
+
+    if [ "$current_timezone" = "Europe/Moscow" ]; then
+        ok "Timezone is already Europe/Moscow"
+        return 0
+    fi
+
+    if ! timedatectl set-timezone Europe/Moscow; then
+        fail "Failed to set timezone Europe/Moscow"
+    fi
+
+    ok "Timezone set to Europe/Moscow"
+}
+
+
 INSTALL_XRAY=false
 INSTALL_AWG=false
+SET_MOSCOW_TIMEZONE=false
 
 for arg in "$@"; do
     case "$arg" in
@@ -102,6 +132,9 @@ for arg in "$@"; do
             ;;
         -awg)
             INSTALL_AWG=true
+            ;;
+        -tm)
+            SET_MOSCOW_TIMEZONE=true
             ;;
         *)
             fail "Unknown option: $arg"
@@ -1542,6 +1575,14 @@ summary() {
     echo "  ${INSTALL_DIR}"
 
     echo
+    echo "System timezone:"
+    if command -v timedatectl >/dev/null 2>&1; then
+        timedatectl show -p Timezone --value 2>/dev/null || echo "unknown"
+    else
+        echo "unknown"
+    fi
+
+    echo
     echo "Installer log:"
     echo "  ${LOG_FILE}"
 
@@ -1564,6 +1605,8 @@ main() {
 check_root
 
 check_os
+
+set_moscow_timezone
 
 check_network
 

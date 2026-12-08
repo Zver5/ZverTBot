@@ -180,3 +180,38 @@ def test_xray_telemetry_migration_runs_after_venv_creation():
     service_pos = INSTALL.index("\ncreate_service\n", migration_pos)
 
     assert venv_pos < migration_pos < service_pos
+
+
+def test_moscow_timezone_flag_is_optional_and_supported():
+    assert "SET_MOSCOW_TIMEZONE=false" in INSTALL
+    assert (
+        "        -tm)\n            SET_MOSCOW_TIMEZONE=true\n            ;;" in INSTALL
+    )
+    assert 'fail "Unknown option: $arg"' in INSTALL
+
+
+def test_moscow_timezone_is_changed_only_when_requested():
+    start = INSTALL.index("set_moscow_timezone()")
+    end = INSTALL.index("\n}\n", start) + 2
+    function = INSTALL[start:end]
+    assert 'if [ "$SET_MOSCOW_TIMEZONE" != true ]; then' in function
+    assert 'timedatectl list-timezones | grep -Fxq "Europe/Moscow"' in function
+    assert "timedatectl set-timezone Europe/Moscow" in function
+    assert "timedatectl is not available" in function
+    assert "Timezone Europe/Moscow is not available" in function
+
+
+def test_moscow_timezone_is_applied_after_system_checks():
+    root_pos = INSTALL.index("\ncheck_root\n", INSTALL.index("main()"))
+    os_pos = INSTALL.index("\ncheck_os\n", root_pos)
+    timezone_pos = INSTALL.index("\nset_moscow_timezone\n", os_pos)
+    network_pos = INSTALL.index("\ncheck_network\n", timezone_pos)
+    assert root_pos < os_pos < timezone_pos < network_pos
+
+
+def test_installation_summary_displays_system_timezone():
+    summary_start = INSTALL.index("summary()")
+    summary_end = INSTALL.index("\n}\n", summary_start) + 2
+    summary = INSTALL[summary_start:summary_end]
+    assert 'echo "System timezone:"' in summary
+    assert "timedatectl show -p Timezone --value" in summary

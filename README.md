@@ -162,6 +162,15 @@ Telegram-интерфейс и контур мониторинга Home Assistan
 
     sudo ./install.sh -xray -awg
 
+Для установки часового пояса Europe/Moscow добавьте ключ `-tm`:
+
+    sudo ./install.sh -tm
+    sudo ./install.sh -xray -tm
+    sudo ./install.sh -awg -tm
+    sudo ./install.sh -xray -awg -tm
+
+Без ключа `-tm` текущий часовой пояс сервера не изменяется.
+
 Перед запуском убедитесь, что оба скачанных файла находятся рядом с `install.sh`: установщик самостоятельно найдёт и распакует deploy-архив.
 
 ### Установка из исходного кода
