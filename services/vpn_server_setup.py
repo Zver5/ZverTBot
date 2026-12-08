@@ -785,9 +785,9 @@ def _apply_awg_transaction(candidate: str, *, existed: bool) -> str | None:
 
     try:
         save_awg_config(candidate)
-        if old_state == "active":
+        if existed or old_state == "active":
             restart_service("awg-quick@awg0")
-        elif not existed:
+        else:
             run_systemctl("start", "awg-quick@awg0", timeout=15, check=True)
             if get_service_state("awg-quick@awg0") != "active":
                 raise RuntimeError("AWG не перешёл в active после запуска")

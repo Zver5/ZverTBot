@@ -1147,6 +1147,12 @@ def test_setup_awg_server_repairs_placeholder_private_key(monkeypatch, tmp_path)
     monkeypatch.setattr(
         vpn_server_setup, "get_service_state", lambda service: "inactive"
     )
+    restart_calls = []
+    monkeypatch.setattr(
+        vpn_server_setup,
+        "restart_service",
+        lambda service: restart_calls.append(service),
+    )
     monkeypatch.setattr(
         vpn_server_setup,
         "save_awg_config",
@@ -1157,6 +1163,7 @@ def test_setup_awg_server_repairs_placeholder_private_key(monkeypatch, tmp_path)
 
     updated = config_path.read_text(encoding="utf-8")
     assert result.created is True
+    assert restart_calls == ["awg-quick@awg0"]
     assert "PrivateKey = generated-server-private-key" in updated
     assert "REPLACE_WITH_AWG_SERVER_PRIVATE_KEY" not in updated
     assert "Address = 10.66.66.1/24" in updated
