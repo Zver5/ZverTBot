@@ -215,3 +215,35 @@ def test_installation_summary_displays_system_timezone():
     summary = INSTALL[summary_start:summary_end]
     assert 'echo "System timezone:"' in summary
     assert "timedatectl show -p Timezone --value" in summary
+
+
+def test_root_bashrc_prompt_flags_are_optional_and_mutually_exclusive():
+    assert "SET_ROOT_BASHRC1=false" in INSTALL
+    assert "SET_ROOT_BASHRC2=false" in INSTALL
+    assert "-bashrc1)" in INSTALL
+    assert "-bashrc2)" in INSTALL
+    assert "Use only one of -bashrc1 or -bashrc2" in INSTALL
+
+
+def test_root_bashrc_prompt_updates_only_root_and_keeps_backup():
+    start = INSTALL.index("set_root_bashrc_prompt()")
+    end = INSTALL.index("\n}\n", start) + 2
+    function = INSTALL[start:end]
+    assert 'local bashrc="/root/.bashrc"' in function
+    assert 'cp -a "$bashrc" "$backup"' in function
+    assert "ZverTBot managed prompt" in function
+    assert "chmod --reference" in function
+    assert "chown --reference" in function
+
+
+def test_root_bashrc_prompt_contains_both_requested_formats():
+    assert "load: `cat /proc/loadavg" in INSTALL
+    assert "jobs:\\j cmd:\\!" in INSTALL
+    assert "$PWD" in INSTALL
+
+
+def test_root_bashrc_prompt_runs_after_root_and_os_checks():
+    root_pos = INSTALL.index("\ncheck_root\n", INSTALL.index("main()"))
+    os_pos = INSTALL.index("\ncheck_os\n", root_pos)
+    prompt_pos = INSTALL.index("\nset_root_bashrc_prompt\n", os_pos)
+    assert root_pos < os_pos < prompt_pos

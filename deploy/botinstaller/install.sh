@@ -121,9 +121,61 @@ set_moscow_timezone() {
 }
 
 
+set_root_bashrc_prompt() {
+    if [ "$SET_ROOT_BASHRC1" != true ] && [ "$SET_ROOT_BASHRC2" != true ]; then
+        return 0
+    fi
+
+    local bashrc="/root/.bashrc"
+    if [ ! -f "$bashrc" ] || [ -L "$bashrc" ]; then
+        fail "Root .bashrc is missing or is not a regular file"
+    fi
+
+    local backup="${bashrc}.zvertbot.bak.$(date +%Y%m%d-%H%M%S).$$"
+    if ! cp -a "$bashrc" "$backup"; then
+        fail "Failed to back up root .bashrc"
+    fi
+
+    local tmp
+    tmp="$(mktemp /root/.bashrc.zvertbot.XXXXXX)"
+    if ! awk '
+        $0 == "# >>> ZverTBot managed prompt >>>" { skip=1; next }
+        $0 == "# <<< ZverTBot managed prompt <<<" { skip=0; next }
+        !skip { print }
+    ' "$bashrc" > "$tmp"; then
+        rm -f "$tmp"
+        fail "Failed to prepare root .bashrc"
+    fi
+
+    printf "\n# >>> ZverTBot managed prompt >>>\n" >> "$tmp"
+
+    if [ "$SET_ROOT_BASHRC1" = true ]; then
+        cat >> "$tmp" <<'ZVERTBOT_PROMPT'
+PS1="\[\e[1;33m\u\e[m@\e[0;32m\h,\e[m\e[0;94m load: `cat /proc/loadavg | awk '{ print $1; }'`\[\e[00m\]] (\[\e[00;35m\]\d - \t\[\e[00m\])\n\w \$ "
+ZVERTBOT_PROMPT
+    else
+        cat >> "$tmp" <<'ZVERTBOT_PROMPT'
+PS1='\[\e[0;35m\]\t \[\e[1;37;41m\]\u@\h\[\e[0;36m\] jobs:\j cmd:\! \[\e[0;32m\] $PWD\n\[\e[1;36m\]\$\[\e[00m\] '
+ZVERTBOT_PROMPT
+    fi
+
+    printf "# <<< ZverTBot managed prompt <<<\n" >> "$tmp"
+    chmod --reference="$bashrc" "$tmp"
+    chown --reference="$bashrc" "$tmp"
+    if ! mv "$tmp" "$bashrc"; then
+        rm -f "$tmp"
+        fail "Failed to update root .bashrc"
+    fi
+
+    ok "Root terminal prompt updated; backup: $backup"
+}
+
+
 INSTALL_XRAY=false
 INSTALL_AWG=false
 SET_MOSCOW_TIMEZONE=false
+SET_ROOT_BASHRC1=false
+SET_ROOT_BASHRC2=false
 
 for arg in "$@"; do
     case "$arg" in
@@ -136,11 +188,21 @@ for arg in "$@"; do
         -tm)
             SET_MOSCOW_TIMEZONE=true
             ;;
+        -bashrc1)
+            SET_ROOT_BASHRC1=true
+            ;;
+        -bashrc2)
+            SET_ROOT_BASHRC2=true
+            ;;
         *)
             fail "Unknown option: $arg"
             ;;
     esac
 done
+
+if [ "$SET_ROOT_BASHRC1" = true ] && [ "$SET_ROOT_BASHRC2" = true ]; then
+    fail "Use only one of -bashrc1 or -bashrc2"
+fi
 
 
 banner() {
@@ -1605,6 +1667,8 @@ main() {
 check_root
 
 check_os
+
+set_root_bashrc_prompt
 
 set_moscow_timezone
 
