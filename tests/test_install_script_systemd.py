@@ -154,7 +154,9 @@ def test_xray_access_log_permissions_are_managed_by_installer():
     assert "if [ -f /var/log/xray/access.log ]; then" in function
     assert 'XRAY_ACCESS_LOG_STATE="$(stat -c' in function
     assert 'warn "Xray access log permissions:' in function
-    assert "Xray access log will be created with UMask=0077" in function
+    assert 'if [ ! -e "$XRAY_ACCESS_LOG" ]; then' in function
+    assert 'install -o xray -g xray -m 0600 /dev/null "$XRAY_ACCESS_LOG"' in function
+    assert "Xray access log will be created with UMask=0077" not in function
     assert 'verify_value "Xray log directory permissions"' not in function
     assert 'verify_value "Xray access log permissions"' not in function
 

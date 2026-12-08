@@ -494,6 +494,10 @@ install_xray() {
         chmod 600 "$XRAY_ACCESS_LOG"
     fi
 
+    if [ ! -e "$XRAY_ACCESS_LOG" ]; then
+        install -o xray -g xray -m 0600 /dev/null "$XRAY_ACCESS_LOG"
+    fi
+
     mkdir -p "$XRAY_LOG_DROPIN_DIR"
 
     XRAY_RESTART_REQUIRED=false
@@ -542,8 +546,6 @@ EOF
         else
             warn "Xray access log permissions: expected xray:xray:600, got ${XRAY_ACCESS_LOG_STATE:-<empty>}"
         fi
-    else
-        info "Xray access log will be created with UMask=0077"
     fi
 }
 
