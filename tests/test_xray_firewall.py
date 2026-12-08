@@ -335,6 +335,37 @@ def test_multi_inbound_commit_removes_only_managed_old_rules(tmp_path, monkeypat
     assert managed_active == set()
 
 
+def test_iptables_save_collects_all_tables_explicitly(monkeypatch):
+    tables = ("filter", "nat", "mangle", "raw", "security")
+    calls = []
+
+    def run(*args):
+        calls.append(args)
+        table = args[-1]
+        output = f"# generated\n*{table}\nCOMMIT\n"
+        return subprocess.CompletedProcess(args, 0, output, "")
+
+    monkeypatch.setattr(firewall, "_run", run)
+
+    snapshot = firewall._iptables_save()
+
+    assert calls == [("iptables-save", "-t", table) for table in tables]
+    for table in tables:
+        assert f"*{table}\n" in snapshot
+    assert snapshot.count("COMMIT\n") == len(tables)
+
+
+def test_iptables_save_rejects_empty_table(monkeypatch):
+    monkeypatch.setattr(
+        firewall,
+        "_run",
+        lambda *args: subprocess.CompletedProcess(args, 0, "", ""),
+    )
+
+    with pytest.raises(RuntimeError, match="empty filter table snapshot"):
+        firewall._iptables_save()
+
+
 def test_empty_persistent_file_is_initialized_from_active_snapshot_and_rollback(
     tmp_path, monkeypatch
 ):

@@ -84,7 +84,25 @@ def _persistent_input_policy(content: str) -> str:
 
 
 def _iptables_save() -> str:
-    return _run("iptables-save").stdout
+    tables = ("filter", "nat", "mangle", "raw", "security")
+    snapshots = []
+
+    for table in tables:
+        output = _run("iptables-save", "-t", table).stdout
+        lines = output.splitlines()
+        if not output.strip():
+            raise RuntimeError(
+                f"iptables-save returned an empty {table} table snapshot"
+            )
+        if not any(line.strip() == f"*{table}" for line in lines):
+            raise RuntimeError(f"iptables-save snapshot has no {table} table")
+        if not any(line.strip() == "COMMIT" for line in lines):
+            raise RuntimeError(
+                f"iptables-save snapshot has no COMMIT for {table} table"
+            )
+        snapshots.append(output.rstrip())
+
+    return "\n".join(snapshots) + "\n"
 
 
 def _load_persistent_rules(path: Path) -> str:
