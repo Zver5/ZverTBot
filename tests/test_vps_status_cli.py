@@ -25,6 +25,7 @@ def test_main_outputs_public_vps_status(monkeypatch, capsys):
             "connections": [],
             "awg_clients": [],
             "xray_clients": [],
+            "hysteria_clients": [],
             "vps_stats_last_check": "2026-09-11T01:00:00",
         },
     )
@@ -38,3 +39,4 @@ def test_main_outputs_public_vps_status(monkeypatch, capsys):
     assert result["system"]["memory_percent"] == 42
     assert result["awg"]["clients"] == []
     assert result["xray"]["clients"] == []
+    assert result["hysteria"]["clients"] == []

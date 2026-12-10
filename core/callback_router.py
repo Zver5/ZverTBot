@@ -40,9 +40,11 @@ from core.navigation import (
     NAV_CLIENT_HOME_CALLBACK,
     NAV_CLIENTS_AWG_CALLBACK,
     NAV_CLIENTS_CALLBACK,
+    NAV_CLIENTS_HYSTERIA_CALLBACK,
     NAV_CLIENTS_MANAGE_CALLBACK,
     NAV_CLIENTS_RENAME_CALLBACK,
     NAV_CLIENTS_SEARCH_AWG_CALLBACK,
+    NAV_CLIENTS_SEARCH_HYSTERIA_CALLBACK,
     NAV_CLIENTS_SEARCH_VLESS_CALLBACK,
     NAV_CLIENTS_VLESS_CALLBACK,
     NAV_CREATE_CALLBACK,
@@ -69,6 +71,7 @@ from handlers.admin.bindings import (
 )
 from handlers.admin.clients import (
     handle_create_client_callback,
+    handle_hysteria_rotate_callback,
     handle_lists_delete_callback,
     handle_qr_config_callback,
     handle_search_callback,
@@ -170,6 +173,11 @@ CALLBACK_ROUTES = (
     ),
     CallbackRoute(
         NAV_CLIENTS_AWG_CALLBACK,
+        handle_navigation_callback,
+        CallbackAccess.ADMIN,
+    ),
+    CallbackRoute(
+        NAV_CLIENTS_HYSTERIA_CALLBACK,
         handle_navigation_callback,
         CallbackAccess.ADMIN,
     ),
@@ -357,12 +365,22 @@ CALLBACK_ROUTES = (
         CallbackAccess.ADMIN,
     ),
     CallbackRoute(
+        "log_hysteria",
+        handle_management_part1_callback,
+        CallbackAccess.ADMIN,
+    ),
+    CallbackRoute(
         "restart_xray",
         handle_management_part1_callback,
         CallbackAccess.ADMIN,
     ),
     CallbackRoute(
         "restart_awg",
+        handle_management_part1_callback,
+        CallbackAccess.ADMIN,
+    ),
+    CallbackRoute(
+        "restart_hysteria",
         handle_management_part1_callback,
         CallbackAccess.ADMIN,
     ),
@@ -386,6 +404,11 @@ CALLBACK_ROUTES = (
     ),
     CallbackRoute(
         "ai_log_awg",
+        handle_ai_diagnosis_callback,
+        CallbackAccess.ADMIN,
+    ),
+    CallbackRoute(
+        "ai_log_hysteria",
         handle_ai_diagnosis_callback,
         CallbackAccess.ADMIN,
     ),
@@ -457,12 +480,22 @@ CALLBACK_ROUTES = (
         CallbackAccess.ADMIN,
     ),
     CallbackRoute(
+        NAV_CLIENTS_SEARCH_HYSTERIA_CALLBACK,
+        handle_search_callback,
+        CallbackAccess.ADMIN,
+    ),
+    CallbackRoute(
         "add_vless",
         handle_create_client_callback,
         CallbackAccess.ADMIN,
     ),
     CallbackRoute(
         "add_awg",
+        handle_create_client_callback,
+        CallbackAccess.ADMIN,
+    ),
+    CallbackRoute(
+        "add_hysteria",
         handle_create_client_callback,
         CallbackAccess.ADMIN,
     ),
@@ -671,6 +704,18 @@ CALLBACK_ROUTES = (
     CallbackRoute(
         "confirm_del:",
         handle_lists_delete_callback,
+        CallbackAccess.ADMIN,
+        prefix=True,
+    ),
+    CallbackRoute(
+        "rotate_hysteria:",
+        handle_hysteria_rotate_callback,
+        CallbackAccess.ADMIN,
+        prefix=True,
+    ),
+    CallbackRoute(
+        "confirm_rotate_hysteria:",
+        handle_hysteria_rotate_callback,
         CallbackAccess.ADMIN,
         prefix=True,
     ),

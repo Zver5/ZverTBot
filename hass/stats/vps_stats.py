@@ -102,6 +102,7 @@ def get_services_status():
 
     for service in [
         "xray",
+        "hysteria-server",
         "stats-http",
         "zvertbot",
         "zvertbot-vps-monitor",
@@ -237,6 +238,7 @@ def collect_stats():
     global ip_data
     global all_conns
     global xray_clients
+    global hysteria_clients
     global xray_ips
     global usage_data
     global rclone_status
@@ -527,6 +529,56 @@ def collect_stats():
             }
         )
 
+    # --- 7.1 Hysteria 2 clients ---
+    hysteria_clients = []
+    try:
+        from config.paths import HYSTERIA_CONF
+        from services.hysteria.stats import get_hysteria_online
+
+        with open(HYSTERIA_CONF, encoding="utf-8") as hysteria_file:
+            hysteria_config = json.load(hysteria_file)
+        auth = hysteria_config.get("auth", {})
+        hysteria_users = auth.get("userpass", {}) if isinstance(auth, dict) else {}
+        online_users = get_hysteria_online()
+        if isinstance(hysteria_users, dict):
+            for name in hysteria_users:
+                if not isinstance(name, str):
+                    continue
+                client_usage = usage_data.get("clients", {}).get(name, {})
+                delta = client_usage.get("_delta", 0)
+                online_count = (online_users or {}).get(name, 0)
+                is_online = (
+                    online_count > 0 if online_users is not None else delta > 100
+                )
+                last_seen = client_usage.get("last_seen", "never")
+                if is_online:
+                    last_seen = time.strftime("%d.%m.%Y %H:%M:%S", time.localtime())
+                downlink = client_usage.get("downlink", 0)
+                uplink = client_usage.get("uplink", 0)
+                hysteria_clients.append(
+                    {
+                        "name": name,
+                        "ip": "",
+                        "last_ip": "",
+                        "endpoint": "active" if is_online else "offline",
+                        "rx": fmt_size(downlink),
+                        "tx": fmt_size(uplink),
+                        "downlink": downlink,
+                        "uplink": uplink,
+                        "total": fmt_size(downlink + uplink),
+                        "total_bytes": downlink + uplink,
+                        "online": is_online,
+                        "online_devices": online_count,
+                        "hs": "active" if is_online else "offline",
+                        "last_seen": last_seen,
+                        "geoip": {},
+                    }
+                )
+    except FileNotFoundError:
+        pass
+    except Exception as exc:
+        logger.warning("vps_stats.hysteria_clients.load_failed | error=%s", exc)
+
     # --- 8. Rclone backup status ---
     rclone_status = {
         "status": "unknown",
@@ -571,6 +623,7 @@ def collect_stats():
         "processes": runtime["processes"],
         "awg_clients": awg_clients,
         "xray_clients": xray_clients,
+        "hysteria_clients": hysteria_clients,
         "connections": all_conns,
         "fail2ban": f2b_stats,
         "rclone": rclone_status,

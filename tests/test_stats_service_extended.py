@@ -121,6 +121,7 @@ def test_build_status_text_includes_external_monitors(
     text = st._build_status_text()
 
     assert "🌐 *ВНЕШНИЕ СЕРВИСЫ*" in text
+    assert "🌐 *ВНЕШНИЕ СЕРВИСЫ*\n🟢 🏠 Home Assistant" in text
     assert "🟢 🏠 Home Assistant · HTTP 200 · 42 мс" in text
     assert "🔴 🗄️ QNAP · connection refused" in text
 

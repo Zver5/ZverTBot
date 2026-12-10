@@ -268,6 +268,21 @@ if [ -e /usr/local/etc/xray/config.json ]; then
 
 fi
 
+# Hysteria 2 config and the short-lived Let's Encrypt IP certificate lineage.
+for HYSTERIA_PATH in \
+    /etc/hysteria \
+    /etc/letsencrypt/accounts \
+    /etc/letsencrypt/archive/hysteria-ip \
+    /etc/letsencrypt/live/hysteria-ip \
+    /etc/letsencrypt/renewal/hysteria-ip.conf
+do
+    if [ -e "${HYSTERIA_PATH}" ]; then
+        if ! cp -a --parents "${HYSTERIA_PATH}" "${TEMP_DIR}/"; then
+            log_error "backup.hysteria.copy_failed | path=${HYSTERIA_PATH}"
+            exit 1
+        fi
+    fi
+done
 
 
 # Telegram bot PROJECT — backup migration-critical state/config files.
@@ -283,6 +298,7 @@ if [ -d "${INSTALL_DIR}" ]; then
     ZVERTBOT_BACKUP_FILES=(
         .env
         scripts/backup-to-yandex.sh
+        scripts/hysteria-cert-deploy.sh
         data/awg_users.json
         data/bot_history.json
         data/bot_stats.json
@@ -424,6 +440,8 @@ stats-http.service \
 vps-stats.service \
 xray-traffic.service \
 geoip-collect.service \
+hysteria-server.service \
+zvertbot-hysteria-cert-renew.service \
 zvertbot-backup.service
 
 do
@@ -465,6 +483,7 @@ for TIMER in \
 vps-stats.timer \
 xray-traffic.timer \
 geoip-collect.timer \
+zvertbot-hysteria-cert-renew.timer \
 zvertbot-backup.timer
 do
     if [ -e "/etc/systemd/system/${TIMER}" ]; then

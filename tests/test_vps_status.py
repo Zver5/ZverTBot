@@ -13,6 +13,7 @@ def test_empty_status_has_public_structure():
         "connections": [],
         "awg": {"clients": []},
         "xray": {"clients": []},
+        "hysteria": {"clients": []},
         "updated_at": None,
     }
 
@@ -87,6 +88,17 @@ def test_build_status_maps_current_stats():
                 "total": "600 B",
             }
         ],
+        "hysteria_clients": [
+            {
+                "name": "hysteria",
+                "online": False,
+                "online_devices": 0,
+                "downlink": 4503263,
+                "uplink": 1095884,
+                "total_bytes": 5599147,
+                "last_seen": "2026-12-10T23:35:34",
+            }
+        ],
         "connections": [
             {
                 "type": "HA-Tunnel",
@@ -122,6 +134,11 @@ def test_build_status_maps_current_stats():
     assert result["xray"]["clients"][0]["name"] == "Work"
     assert result["xray"]["clients"][0]["downlink"] == 500
     assert result["xray"]["clients"][0]["uplink"] == 100
+    assert result["hysteria"]["clients"][0]["name"] == "hysteria"
+    assert result["hysteria"]["clients"][0]["downlink"] == 4503263
+    assert result["hysteria"]["clients"][0]["uplink"] == 1095884
+    assert result["hysteria"]["clients"][0]["total_bytes"] == 5599147
+    assert result["hysteria"]["clients"][0]["online_devices"] == 0
     assert "pubkey" not in result["awg"]["clients"][0]["geoip"]
     assert "lat" not in result["awg"]["clients"][0]["geoip"]
     assert result["connections"][0] == {

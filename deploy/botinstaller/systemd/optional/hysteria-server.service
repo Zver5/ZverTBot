@@ -1,0 +1,23 @@
+[Unit]
+Description=Hysteria 2 Server (managed by ZverTBot)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=hysteria
+Group=hysteria
+StateDirectory=hysteria
+StateDirectoryMode=0750
+ExecStart=/usr/local/bin/hysteria server -c /etc/hysteria/config.json
+Restart=on-failure
+RestartSec=3s
+LimitNOFILE=65535
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/hysteria
+
+[Install]
+WantedBy=multi-user.target

@@ -32,6 +32,12 @@ from services.awg.config_manager import (
     rename_peer_in_config,
 )
 from services.bindings import remove_client_from_all_bindings
+from services.hysteria.client_manager import (
+    hysteria_delete_user,
+    hysteria_rename_user,
+)
+from services.hysteria.config_manager import get_hysteria_users, load_hysteria_config
+from services.hysteria.link_generator import hysteria_get_link
 from services.xray.client_manager import reload_xray
 from services.xray.config_manager import (
     get_all_vless_clients,
@@ -63,6 +69,11 @@ def get_users_list(proto):
             users = []
     elif proto == "awg":
         users = list(load_awg_registry().keys())
+    elif proto == "hysteria":
+        try:
+            users = list(get_hysteria_users(load_hysteria_config()).keys())
+        except FileNotFoundError:
+            users = []
     return list(set(users))
 
 
@@ -70,18 +81,25 @@ def get_client_protocol(username: str) -> str | None:
     """Определить протокол клиента по его имени."""
     vless_users = set(get_users_list("vless"))
     awg_users = set(get_users_list("awg"))
+    hysteria_users = set(get_users_list("hysteria"))
 
-    in_vless = username in vless_users
-    in_awg = username in awg_users
-
-    if in_vless and in_awg:
-        raise ValueError(f"Клиент {username!r} одновременно присутствует в VLESS и AWG")
-
-    if in_vless:
-        return "vless"
-
-    if in_awg:
-        return "awg"
+    target = username.casefold()
+    protocols = [
+        proto
+        for proto, users in (
+            ("vless", vless_users),
+            ("awg", awg_users),
+            ("hysteria", hysteria_users),
+        )
+        if any(user.casefold() == target for user in users)
+    ]
+    if len(protocols) > 1:
+        raise ValueError(
+            f"Клиент {username!r} одновременно присутствует в протоколах: "
+            f"{', '.join(protocols)}"
+        )
+    if protocols:
+        return protocols[0]
 
     return None
 
@@ -104,6 +122,7 @@ def rename_client(old_name, new_name):
         try:
             from utils.validators import (
                 is_username_unique_awg,
+                is_username_unique_hysteria,
                 is_username_unique_vless,
             )
 
@@ -112,6 +131,11 @@ def rename_client(old_name, new_name):
 
             if not is_username_unique_awg(new_name):
                 return [f"❌ Имя {new_name} уже занято в AWG (без учёта регистра)"]
+
+            if not is_username_unique_hysteria(new_name):
+                return [
+                    f"❌ Имя {new_name} уже занято в Hysteria 2 (без учёта регистра)"
+                ]
 
         except Exception as e:
             return [f"❌ Ошибка проверки имени: {e}"]
@@ -124,6 +148,12 @@ def rename_client(old_name, new_name):
     xray_changed = False
     awg_changed = False
     awg_config_changed = False
+    hysteria_changed = False
+    hysteria_users = set()
+    try:
+        hysteria_users = set(get_users_list("hysteria"))
+    except Exception as e:
+        errors.append(f"Hysteria 2: {e}")
 
     original_xray = None
     original_awg = None
@@ -137,11 +167,13 @@ def rename_client(old_name, new_name):
     try:
         original_xray = copy.deepcopy(load_xray_config())
     except FileNotFoundError as e:
-        if original_awg is None or old_name not in original_awg:
+        if original_awg is None or (
+            old_name not in original_awg and old_name not in hysteria_users
+        ):
             errors.append(f"Xray: {e}")
         else:
             logger.debug(
-                "client.rename.xray_unavailable | awg_client=%s",
+                "client.rename.xray_unavailable | client=%s",
                 old_name,
             )
     except Exception as e:
@@ -207,6 +239,21 @@ def rename_client(old_name, new_name):
             errors.append(f"AWG: {e}")
             raise
 
+        # Hysteria 2
+        if old_name in hysteria_users:
+            try:
+                renamed, message = hysteria_rename_user(old_name, new_name)
+                if not renamed:
+                    raise RuntimeError(
+                        message
+                        or f"Не удалось переименовать клиента Hysteria 2 {old_name!r}"
+                    )
+                hysteria_changed = True
+                success = True
+            except Exception as e:
+                errors.append(f"Hysteria 2: {e}")
+                raise
+
         # bindings
         try:
             bindings = copy.deepcopy(original_bindings)
@@ -241,6 +288,16 @@ def rename_client(old_name, new_name):
                         )
             except Exception as rollback_error:
                 errors.append(f"rollback AWG: {rollback_error}")
+
+        if hysteria_changed:
+            try:
+                renamed, message = hysteria_rename_user(new_name, old_name)
+                if not renamed:
+                    raise RuntimeError(
+                        message or "Не удалось восстановить имя клиента Hysteria 2"
+                    )
+            except Exception as rollback_error:
+                errors.append(f"rollback Hysteria 2: {rollback_error}")
 
         if xray_changed:
             try:
@@ -284,6 +341,10 @@ def delete_client(username: str, proto: str) -> None:
         ok, message = awg_del_user(username)
         if not ok:
             raise RuntimeError(message)
+    elif proto == "hysteria":
+        ok, message = hysteria_delete_user(username)
+        if not ok:
+            raise RuntimeError(message)
     else:
         raise ValueError(f"Unknown protocol: {proto}")
 
@@ -317,6 +378,7 @@ def send_qr_or_conf(bot, chat_id, username, proto, config_only=False):
     )
     qr_path = qr_file.name
     qr_file.close()
+    post_qr_message = None
 
     try:
         if proto == "vless":
@@ -431,6 +493,34 @@ def send_qr_or_conf(bot, chat_id, username, proto, config_only=False):
                 "📱 Shadowrocket: Proxy + Настройки + Туннель + Все сети"
             )
 
+        elif proto == "hysteria":
+            link = hysteria_get_link(username)
+            if not link:
+                raise ValueError("Hysteria 2 link not found")
+            if config_only:
+                bot.send_message(
+                    chat_id,
+                    f"🔗 *Конфигурация Hysteria 2 — {escape_md(username)}*\n"
+                    f"```{link}```",
+                    parse_mode="Markdown",
+                )
+                return
+            subprocess.run(
+                ["qrencode", "-t", "png", "-o", qr_path, "-l", "L", "-s", "3", link],
+                check=True,
+            )
+            port = urlsplit(link).port
+            caption = (
+                f"🌊 *Hysteria 2 QR:* `{escape_md(username)}`\n"
+                f"🌐 Сервер: `{SERVER_IP}:{port}`\n"
+                "🔌 Транспорт: `UDP`\n"
+                f"🔹 SNI: `{SERVER_IP}`\n"
+                "🔗 Ссылка подключения отправлена следующим сообщением."
+            )
+            post_qr_message = (
+                f"🔗 *Ссылка Hysteria 2 — {escape_md(username)}*\n```{link}```"
+            )
+
         elif proto == "awg":
             conf = awg_get_config(username)
 
@@ -472,6 +562,13 @@ def send_qr_or_conf(bot, chat_id, username, proto, config_only=False):
                 chat_id,
                 photo,
                 caption=caption,
+                parse_mode="Markdown",
+            )
+
+        if post_qr_message is not None:
+            bot.send_message(
+                chat_id,
+                post_qr_message,
                 parse_mode="Markdown",
             )
 

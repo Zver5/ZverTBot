@@ -10,6 +10,7 @@ import pytest
 import handlers.admin.clients as clients_module
 from handlers.admin.clients import (
     handle_create_client_callback,
+    handle_hysteria_rotate_callback,
     handle_lists_delete_callback,
     handle_qr_config_callback,
     handle_search_callback,
@@ -911,3 +912,147 @@ def test_handle_qr_config_callback_returns_false_for_unknown_data(mock_bot, mock
     )
 
     assert result is False
+
+
+class TestHysteriaCredentialRotation:
+    def test_rotation_confirmation_screen(self, mock_bot, mock_call):
+        result = handle_hysteria_rotate_callback(
+            mock_bot, 111222, mock_call, "rotate_hysteria:alice"
+        )
+
+        assert result.text is None
+        text = mock_bot.edit_message_text.call_args.args[0]
+        assert "alice" in text
+        assert "Старая ссылка" in text
+
+        keyboard = mock_bot.edit_message_text.call_args.kwargs["reply_markup"]
+        buttons = [button for row in keyboard.keyboard for button in row]
+        callbacks = [button.callback_data for button in buttons]
+
+        assert "confirm_rotate_hysteria:alice" in callbacks
+        assert any("back" in callback.lower() for callback in callbacks)
+
+    def test_confirm_rotation_success(self, mock_bot, mock_call):
+        from unittest.mock import patch
+
+        def run_thread(target, daemon):
+            class FakeThread:
+                def start(self):
+                    target()
+
+            return FakeThread()
+
+        with (
+            patch(
+                "handlers.admin.clients.hysteria_rotate_credentials",
+                return_value=(True, "updated"),
+            ) as rotate,
+            patch(
+                "handlers.admin.clients.hysteria_get_link",
+                return_value="hysteria2://alice:NEW_SECRET@example.com:53743/",
+            ),
+            patch(
+                "handlers.admin.clients.send_qr_or_conf",
+            ) as send_qr,
+            patch(
+                "handlers.admin.clients.threading.Thread",
+                side_effect=run_thread,
+            ),
+            patch("handlers.admin.clients.log_action") as log_action,
+        ):
+            result = handle_hysteria_rotate_callback(
+                mock_bot,
+                111222,
+                mock_call,
+                "confirm_rotate_hysteria:alice",
+            )
+
+        assert result.text == "⏳ Обновляю пароль и ссылку..."
+        rotate.assert_called_once_with("alice")
+        send_qr.assert_called_once_with(
+            mock_bot,
+            111222,
+            "alice",
+            "hysteria",
+        )
+        assert "QR-код" in mock_bot.send_message.call_args.args[1]
+        log_action.assert_called_once()
+
+    def test_confirm_rotation_failure_does_not_send_link(self, mock_bot, mock_call):
+        from unittest.mock import patch
+
+        def run_thread(target, daemon):
+            class FakeThread:
+                def start(self):
+                    target()
+
+            return FakeThread()
+
+        with (
+            patch(
+                "handlers.admin.clients.hysteria_rotate_credentials",
+                return_value=(False, "internal error"),
+            ),
+            patch("handlers.admin.clients.hysteria_get_link") as get_link,
+            patch(
+                "handlers.admin.clients.threading.Thread",
+                side_effect=run_thread,
+            ),
+            patch("handlers.admin.clients.log_action"),
+        ):
+            handle_hysteria_rotate_callback(
+                mock_bot,
+                111222,
+                mock_call,
+                "confirm_rotate_hysteria:alice",
+            )
+
+        get_link.assert_not_called()
+        mock_bot.send_message.assert_not_called()
+        error_text = mock_bot.edit_message_text.call_args.args[0]
+        assert "Не удалось обновить данные" in error_text
+        assert "internal error" not in error_text
+
+    def test_link_generation_failure_shows_generic_error(self, mock_bot, mock_call):
+        from unittest.mock import patch
+
+        def run_thread(target, daemon):
+            class FakeThread:
+                def start(self):
+                    target()
+
+            return FakeThread()
+
+        with (
+            patch(
+                "handlers.admin.clients.hysteria_rotate_credentials",
+                return_value=(True, "updated"),
+            ),
+            patch(
+                "handlers.admin.clients.hysteria_get_link",
+                side_effect=RuntimeError("private secret must not leak"),
+            ),
+            patch(
+                "handlers.admin.clients.threading.Thread",
+                side_effect=run_thread,
+            ),
+            patch("handlers.admin.clients.log_action"),
+        ):
+            handle_hysteria_rotate_callback(
+                mock_bot,
+                111222,
+                mock_call,
+                "confirm_rotate_hysteria:alice",
+            )
+
+        mock_bot.send_message.assert_not_called()
+        error_text = mock_bot.edit_message_text.call_args.args[0]
+        assert "Пароль и секрет Salamander уже обновлены" in error_text
+        assert "Старая ссылка больше не работает" in error_text
+        assert "private secret" not in error_text
+
+    def test_invalid_rotation_username(self, mock_bot, mock_call):
+        result = handle_hysteria_rotate_callback(
+            mock_bot, 111222, mock_call, "rotate_hysteria:"
+        )
+        assert result.text == "❌ Некорректный клиент"

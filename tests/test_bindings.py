@@ -154,7 +154,7 @@ class TestHandleBindingsPart1Callback:
             ) as mock_remove_pending,
             patch(
                 "handlers.admin.bindings.get_users_list",
-                side_effect=[["client1", "client2"], ["client1", "client2"]],
+                return_value=["client1", "client2"],
             ),
         ):
             result = handle_bindings_part1_callback(
@@ -215,7 +215,11 @@ class TestHandleBindExistingCallback:
             ),
             patch(
                 "handlers.admin.bindings.get_users_list",
-                side_effect=[["client1", "client2"], ["client1", "client3"]],
+                side_effect=[
+                    ["client1", "client2"],
+                    ["client1", "client3"],
+                    ["hysteria_client"],
+                ],
             ),
         ):
             result = handle_bind_existing_callback(
@@ -238,6 +242,7 @@ class TestHandleBindExistingCallback:
 
         assert "do_bind_123_client2" in callbacks
         assert "do_bind_123_client3" in callbacks
+        assert "do_bind_123_hysteria_client" in callbacks
         assert "nav:back" in callbacks
 
     def test_bind_existing_limit_returns_response(self, mock_bot, mock_call):

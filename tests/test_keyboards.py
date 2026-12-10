@@ -307,3 +307,15 @@ def test_create_menu_without_protocols_shows_only_back():
     assert "add_awg" not in callbacks
     assert len(buttons) == 1
     assert buttons[0].text == "↩️ Назад"
+
+
+def test_ai_diagnosis_menu_includes_hysteria():
+    buttons = get_buttons(keyboards.ai_diagnosis_menu_kb())
+
+    callbacks = {button.callback_data for button in buttons}
+    texts = {button.text for button in buttons}
+
+    assert "ai_log_hysteria" in callbacks
+    assert "🌊 Hysteria 2" in texts
+    assert "ai_log_xray" in callbacks
+    assert "ai_server_health" in callbacks

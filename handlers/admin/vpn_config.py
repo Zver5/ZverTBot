@@ -46,7 +46,11 @@ _DRAFTS = TTLDict(ttl=1800)
 
 
 def _protocol_name(protocol: str) -> str:
-    return {"xray": "VLESS Reality", "awg": "AmneziaWG"}.get(protocol, protocol)
+    return {
+        "xray": "VLESS Reality",
+        "awg": "AmneziaWG",
+        "hysteria": "Hysteria 2",
+    }.get(protocol, protocol)
 
 
 def parse_custom_parameters(protocol: str, raw: str, base_params=None) -> dict:
@@ -61,6 +65,10 @@ def parse_custom_parameters(protocol: str, raw: str, base_params=None) -> dict:
         }
     elif protocol == "awg":
         defaults = {"port": AWG_DEFAULT_PORT, **AWG_DEFAULT_PARAMS}
+    elif protocol == "hysteria":
+        if raw.strip():
+            raise ValueError("Параметры Hysteria 2 генерируются автоматически")
+        return {}
     else:
         raise ValueError("Неизвестный протокол")
 
@@ -203,6 +211,8 @@ def _xray_inbound_defaults(inbound: dict) -> dict:
 
 def _initial_protocol_params(protocol: str, config_exists: bool) -> dict:
     """Загружает текущие параметры протокола для нового черновика."""
+    if protocol == "hysteria":
+        return {}
     if not config_exists:
         return parse_custom_parameters(protocol, "")
 
@@ -261,7 +271,122 @@ def _draft_key(chat_id, user_id):
     return str(chat_id), str(user_id)
 
 
+def _hysteria_current_summary() -> str:
+    """Показывает фактическое состояние установленной Hysteria 2."""
+    import subprocess
+
+    from config import SERVER_IP
+    from config.paths import HYSTERIA_CERT
+    from services.hysteria.certificate_manager import validate_ip_certificate
+    from services.hysteria.config_manager import (
+        get_hysteria_port,
+        get_hysteria_users,
+        load_hysteria_config,
+    )
+    from services.hysteria.runtime import is_hysteria_service_active
+    from services.vpn_config_status import get_hysteria_status
+
+    problems = []
+    config = None
+
+    try:
+        config = load_hysteria_config()
+    except Exception as exc:
+        problems.append(f"Ошибка чтения конфига: {exc}")
+
+    try:
+        status = get_hysteria_status()
+        problems.extend(status.problems)
+    except Exception as exc:
+        status = None
+        problems.append(f"Ошибка проверки конфигурации: {exc}")
+
+    try:
+        service_active = is_hysteria_service_active()
+    except Exception as exc:
+        service_active = False
+        problems.append(f"Ошибка проверки службы: {exc}")
+
+    try:
+        timer = subprocess.run(
+            ["systemctl", "is-active", "zvertbot-hysteria-cert-renew.timer"],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=10,
+        )
+        timer_active = timer.returncode == 0 and timer.stdout.strip() == "active"
+    except Exception:
+        timer_active = False
+
+    ip_text = str(SERVER_IP) if SERVER_IP else "не задан"
+    try:
+        port = get_hysteria_port(config) if config else None
+    except Exception as exc:
+        port = None
+        problems.append(f"Ошибка чтения UDP-порта: {exc}")
+
+    try:
+        users = get_hysteria_users(config) if config else {}
+    except Exception as exc:
+        users = {}
+        problems.append(f"Ошибка чтения списка клиентов: {exc}")
+
+    obfs = config.get("obfs", {}) if config else {}
+    salamander = obfs.get("salamander", {}) if isinstance(obfs, dict) else {}
+    salamander_enabled = isinstance(salamander, dict) and bool(
+        salamander.get("password")
+    )
+
+    try:
+        if SERVER_IP:
+            cert_ok, cert_text = validate_ip_certificate(HYSTERIA_CERT, SERVER_IP)
+        else:
+            cert_ok, cert_text = False, "SERVER_IP не задан"
+    except Exception as exc:
+        cert_ok, cert_text = False, str(exc)
+
+    if not cert_ok:
+        problems.append(f"TLS: {cert_text}")
+    if not service_active:
+        problems.append("Служба Hysteria 2 не активна")
+
+    working = bool(status and status.working and service_active and cert_ok)
+
+    lines = [
+        "🌊 <b>Hysteria 2 — текущее состояние</b>",
+        "",
+        f"Состояние: <b>{'Работает' if working else 'Есть проблемы'}</b>",
+        f"Публичный IP: <code>{escape(ip_text)}</code>",
+        f"UDP-порт: <code>{port if port is not None else 'не определён'}</code>",
+        f"TLS: <code>{'действителен' if cert_ok else 'ошибка'}</code>",
+        f"Сертификат: {escape(cert_text)}",
+        f"SNI: <code>{escape(ip_text)}</code>",
+        "Маскировка Salamander: "
+        f"<code>{'включена' if salamander_enabled else 'не настроена'}</code>",
+        f"Клиентов: <code>{len(users)}</code>",
+        "Автопродление сертификата: "
+        f"<code>{'активно' if timer_active else 'не активно'}</code>",
+    ]
+
+    if problems:
+        lines.extend(["", "<b>Замечания:</b>"])
+        lines.extend(f"• {escape(str(item))}" for item in dict.fromkeys(problems))
+
+    return "\n".join(lines)
+
+
 def _format_summary(protocol: str, params: dict) -> str:
+    if protocol == "hysteria":
+        return (
+            "🌊 <b>Hysteria 2 — параметры настройки</b>\n\n"
+            "Публичный IP: <code>SERVER_IP из .env</code>\n"
+            "UDP-порт: <code>случайный, 20000–60000</code>\n"
+            "TLS: <code>Let's Encrypt, IP-сертификат</code>\n"
+            "SNI: <code>публичный IP VPS</code>\n"
+            "Маскировка: <code>Salamander</code>\n"
+            "Автопродление сертификата: <code>включено</code>\n"
+        )
     if protocol == "xray":
         return (
             "⚡ <b>VLESS Reality — параметры настройки</b>\n\n"
@@ -316,7 +441,22 @@ def _edit(bot, cid, message_id, text, keyboard):
 
 
 def _parameter_text(protocol, params, error=None):
-    if protocol == "xray":
+    if protocol == "hysteria":
+        values = (
+            "IP=автоматически из SERVER_IP\n"
+            "UDP-порт=случайный 20000–60000\n"
+            "SNI=IP VPS\n"
+            "TLS=Let's Encrypt IP certificate\n"
+            "Obfs=Salamander"
+        )
+        explanation = (
+            "Hysteria 2 будет настроена автоматически.\n\n"
+            "Перед выпуском сертификата проверяется доступность TCP/80. "
+            "Сертификат Let's Encrypt выпускается непосредственно на публичный "
+            "IPv4 сервера. Для клиентов будет сформирован SNI, равный IP VPS.\n\n"
+            "UDP-порт и секреты генерируются автоматически; Salamander включена."
+        )
+    elif protocol == "xray":
         values = (
             f"port={params['port']}\n"
             f"sni={params['sni']}\n"
@@ -349,7 +489,7 @@ def _parameter_text(protocol, params, error=None):
             "<code>xtls-rprx-vision</code> (можно указать <code>vision</code>) "
             "или <code>none</code> (без Flow)." + selection_help
         )
-    else:
+    elif protocol == "awg":
         values = f"port={params['port']}\n" + "\n".join(
             f"{key}={params[key]}"
             for key in (
@@ -371,6 +511,15 @@ def _parameter_text(protocol, params, error=None):
         )
 
     error_text = f"❌ <b>{escape(error)}</b>\n\n" if error else ""
+    if protocol == "hysteria":
+        return (
+            f"⚙️ <b>Настройка {_protocol_name(protocol)}</b>\n\n"
+            f"{error_text}{explanation}\n\n"
+            f"<b>Параметры:</b>\n<pre>{escape(values)}</pre>\n"
+            "Параметры будут сгенерированы автоматически.\n"
+            "Нажми «Далее», чтобы проверить и подтвердить настройку."
+        )
+
     return (
         f"⚙️ <b>Настройка {_protocol_name(protocol)}</b>\n\n"
         f"{error_text}"
@@ -402,14 +551,19 @@ def _render_params_screen(bot, cid, message_id):
     _SCREEN_MESSAGES[str(cid)] = message_id
     error = _SCREEN_ERRORS.pop(str(cid), None)
     bot.clear_step_handler_by_chat_id(cid)
-    bot.register_next_step_handler_by_chat_id(cid, _handle_custom_input)
+    if draft["protocol"] != "hysteria":
+        bot.register_next_step_handler_by_chat_id(cid, _handle_custom_input)
 
     return _edit(
         bot,
         cid,
         message_id,
-        _parameter_text(draft["protocol"], draft["params"], error),
-        vpn_config_params_kb(draft["protocol"]),
+        (
+            _hysteria_current_summary()
+            if draft["protocol"] == "hysteria" and draft["config_exists"]
+            else _parameter_text(draft["protocol"], draft["params"], error)
+        ),
+        vpn_config_params_kb(draft["protocol"], existing=draft["config_exists"]),
     )
 
 
@@ -438,7 +592,11 @@ def _render_confirm_screen(bot, cid, message_id):
         bot,
         cid,
         message_id,
-        _format_summary(protocol, draft["params"])
+        (
+            _hysteria_current_summary()
+            if protocol == "hysteria" and replacing
+            else _format_summary(protocol, draft["params"])
+        )
         + warning
         + "\n\nПроверь параметры перед запуском настройки.",
         vpn_config_confirm_kb(protocol, replacing=replacing),
@@ -676,17 +834,40 @@ def handle_vpn_config_callback(bot, cid, call, data):
             result = setup_xray_server(**params)
         elif protocol == "awg":
             result = setup_awg_server(**params)
+        elif protocol == "hysteria":
+            from services.hysteria.installer import setup_hysteria_server
+
+            result = setup_hysteria_server()
         else:
             bot.answer_callback_query(call.id, "Неизвестный протокол", show_alert=True)
             return True
 
         _DRAFTS.pop(key, None)
         _ACTIVE_USERS.pop(str(cid), None)
-        _RESULTS[str(cid)] = (
-            f"{'✅' if result.created else 'ℹ️'} "
-            f"<b>{_protocol_name(protocol)}</b>\n\n"
-            f"{escape(str(result.message))}"
-        )
+        result_message = str(result.message)
+        link_marker = "\nСсылка подключения: "
+        if protocol == "hysteria" and link_marker in result_message:
+            plain_message, connection_link = result_message.rsplit(link_marker, 1)
+            formatted_message = (
+                f"{escape(plain_message)}"
+                "\n\n<b>Ссылка подключения (нажмите и удерживайте):</b>"
+                f"\n<pre><code>{escape(connection_link.strip())}</code></pre>"
+            )
+        else:
+            formatted_message = escape(result_message)
+
+        if protocol == "hysteria":
+            result_header = (
+                "<b>Hysteria 2 успешно настроена!</b>\n\n"
+                "Сервер готов к подключению.\n\n"
+            )
+        else:
+            result_header = (
+                f"{'✅' if result.created else 'ℹ️'} "
+                f"<b>{_protocol_name(protocol)}</b>\n\n"
+            )
+
+        _RESULTS[str(cid)] = f"{result_header}{formatted_message}"
 
         navigation.replace(cid, ADMIN_VPN_CONFIG_RESULT)
         navigation.render(ADMIN_VPN_CONFIG_RESULT, bot, cid, message_id)

@@ -1274,7 +1274,7 @@ def test_setup_xray_server_replaces_only_installer_template(
     candidate = {
         "inbounds": [
             _valid_vless_inbound(
-                2096, "new-uuid", "default", "speed.cloudflare.com", "new-key"
+                2096, "new-uuid", "xray", "speed.cloudflare.com", "new-key"
             )
         ]
     }

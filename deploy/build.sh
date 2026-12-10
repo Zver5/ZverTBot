@@ -114,6 +114,7 @@ rsync -a \
 --exclude="logs/*" \
 --exclude="*.log" \
 --exclude="*.bak" \
+--exclude="*.bak-*" \
 --exclude="*.backup" \
 --exclude="*.backup_*" \
 --exclude="*.before*" \

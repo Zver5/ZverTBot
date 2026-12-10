@@ -533,3 +533,64 @@ def test_confirm_requires_explicit_inbound_selection(monkeypatch):
     assert handler._DRAFTS[("501", "77")]["params"]["inbound_port"] is None
     assert bot.answers[-1][1].get("show_alert") is True
     assert "выбери inbound" in bot.answers[-1][0][1].lower()
+
+
+def test_hysteria_existing_config_shows_current_status(monkeypatch):
+    setup_admin(monkeypatch, exists=True, protocols=["hysteria"])
+    bot = FakeBot()
+
+    monkeypatch.setattr(
+        handler,
+        "_hysteria_current_summary",
+        lambda: "Hysteria 2 — текущее состояние\\nUDP-порт: 53743",
+    )
+
+    select_protocol(bot, "hysteria")
+    handler._render_params_screen(bot, 501, 123)
+
+    assert bot.edits
+    message = bot.edits[-1][1]["text"]
+    keyboard = bot.edits[-1][1]["reply_markup"]
+
+    assert "текущее состояние" in message
+    assert "53743" in message
+    assert keyboard.keyboard[0][0].text == "⚙️ Перенастроить Hysteria 2"
+
+
+def test_hysteria_existing_config_review_does_not_run_setup(monkeypatch):
+    nav = setup_admin(monkeypatch, exists=True, protocols=["hysteria"])
+    bot = FakeBot()
+    setup_calls = []
+
+    monkeypatch.setattr(
+        handler,
+        "_hysteria_current_summary",
+        lambda: "Hysteria 2 — текущее состояние",
+    )
+
+    import services.hysteria.installer as installer
+
+    monkeypatch.setattr(
+        installer,
+        "setup_hysteria_server",
+        lambda: setup_calls.append("called"),
+    )
+
+    select_protocol(bot, "hysteria")
+
+    handled = handler.handle_vpn_config_callback(
+        bot, 501, make_call(), "vpn_config:review:hysteria"
+    )
+
+    assert handled is True
+    assert ("go", 501, handler.ADMIN_VPN_CONFIG_CONFIRM) in nav.calls
+    assert any(call[0] == "render" for call in nav.calls)
+    assert setup_calls == []
+
+    handler._render_confirm_screen(bot, 501, 123)
+    message = bot.edits[-1][1]["text"]
+
+    assert "текущее состояние" in message
+    assert "конфигурация уже существует" in message.lower()
+    assert "сохранением ключей" in message.lower()
+    assert setup_calls == []

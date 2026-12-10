@@ -203,7 +203,7 @@ def _build_xray_config(
                         {
                             "id": _generate_uuid(),
                             "flow": flow,
-                            "email": "default",
+                            "email": "xray",
                             "level": 0,
                         }
                     ],

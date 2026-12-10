@@ -6,9 +6,16 @@ import shutil
 import subprocess
 from dataclasses import dataclass
 
-from config.paths import AWG_CONF, XRAY_CONF
+from config import SERVER_IP
+from config.paths import AWG_CONF, HYSTERIA_CERT, HYSTERIA_CONF, XRAY_CONF
 from services.awg.config_manager import get_awg_readiness
 from services.awg.runtime import is_awg_installed
+from services.hysteria.certificate_manager import validate_ip_certificate
+from services.hysteria.config_manager import (
+    load_hysteria_config,
+    validate_hysteria_config,
+)
+from services.hysteria.runtime import is_hysteria_installed
 from services.xray.config_manager import get_xray_readiness, load_xray_config
 
 
@@ -35,6 +42,9 @@ def get_installed_protocols() -> list[str]:
 
     if is_awg_installed():
         installed.append("awg")
+
+    if is_hysteria_installed():
+        installed.append("hysteria")
 
     return installed
 
@@ -115,11 +125,34 @@ def get_awg_status() -> VpnConfigStatus:
         return VpnConfigStatus("awg", True, False, (str(exc),))
 
 
+def get_hysteria_status() -> VpnConfigStatus:
+    if not is_hysteria_installed():
+        return VpnConfigStatus("hysteria", False, False, ("Hysteria 2 не установлена",))
+    if not HYSTERIA_CONF.is_file():
+        return VpnConfigStatus(
+            "hysteria", True, False, ("Конфиг Hysteria 2 не найден",)
+        )
+    try:
+        config = load_hysteria_config()
+        ready, problems = validate_hysteria_config(config)
+        if ready:
+            cert_ready, cert_problem = validate_ip_certificate(
+                HYSTERIA_CERT, SERVER_IP or ""
+            )
+            if not cert_ready:
+                ready = False
+                problems.append(f"TLS-сертификат: {cert_problem}")
+        return VpnConfigStatus("hysteria", True, ready, tuple(problems))
+    except Exception as exc:
+        return VpnConfigStatus("hysteria", True, False, (str(exc),))
+
+
 def get_vpn_config_status() -> dict[str, VpnConfigStatus]:
-    """Возвращает состояние Xray и AWG."""
+    """Возвращает состояние Xray, AWG и Hysteria 2."""
     return {
         "xray": get_xray_status(),
         "awg": get_awg_status(),
+        "hysteria": get_hysteria_status(),
     }
 
 
@@ -138,6 +171,7 @@ def get_initial_setup_protocols() -> list[str]:
     config_paths = {
         "xray": XRAY_CONF,
         "awg": AWG_CONF,
+        "hysteria": HYSTERIA_CONF,
     }
     return [
         protocol
@@ -161,7 +195,7 @@ def get_configurable_protocols() -> list[str]:
 
 def protocol_config_exists(protocol: str) -> bool:
     """Проверяет наличие конфига, включая битую символьную ссылку."""
-    paths = {"xray": XRAY_CONF, "awg": AWG_CONF}
+    paths = {"xray": XRAY_CONF, "awg": AWG_CONF, "hysteria": HYSTERIA_CONF}
     path = paths.get(protocol)
     return bool(path and (path.exists() or path.is_symlink()))
 

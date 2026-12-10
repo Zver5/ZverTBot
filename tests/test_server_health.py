@@ -2,6 +2,8 @@
 Тесты services.server_health.
 """
 
+from types import SimpleNamespace
+
 from services import server_health
 
 
@@ -224,3 +226,25 @@ def test_collect_monitoring_facts_hides_check_exception_details(monkeypatch):
     assert server_health.collect_monitoring_facts() == (
         "MONITORING FACT | checks unavailable"
     )
+
+
+def test_collect_hysteria_monitoring_facts(monkeypatch):
+    monkeypatch.setattr(
+        server_health,
+        "check_all",
+        lambda: [
+            SimpleNamespace(
+                name="hysteria",
+                category="optional",
+                healthy=True,
+                details="Hysteria service active",
+                failure=None,
+            )
+        ],
+    )
+
+    result = server_health.collect_monitoring_facts_for_service("hysteria")
+
+    assert "MONITORING FACT | hysteria" in result
+    assert "status=OK" in result
+    assert "Hysteria service active" in result

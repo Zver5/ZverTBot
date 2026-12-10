@@ -43,8 +43,19 @@ def test_required_optional_templates():
         "xray-traffic.timer",
         "zvertbot-backup.service",
         "zvertbot-backup.timer",
+        "hysteria-server.service",
+        "zvertbot-hysteria-cert-renew.service",
+        "zvertbot-hysteria-cert-renew.timer",
     ]
 
     missing = [x for x in required if not (optional / x).exists()]
 
     assert not missing, f"Missing optional templates: {missing}"
+
+
+def test_hysteria_is_an_explicit_optional_installer_component():
+    install_script = (BOTINSTALLER / "install.sh").read_text(encoding="utf-8")
+
+    assert "-hysteria" in install_script
+    assert "INSTALL_HYSTERIA=true" in install_script
+    assert '"$INSTALL_HYSTERIA" = true' in install_script

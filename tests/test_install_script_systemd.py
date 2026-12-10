@@ -58,11 +58,12 @@ def test_traffic_collector_is_enabled_for_xray_or_awg():
 
     assert (
         'if [[ "$name" == xray-traffic.* && "$INSTALL_XRAY" != true '
-        '&& "$INSTALL_AWG" != true ]]; then' in optional_block
+        '&& "$INSTALL_AWG" != true && "$INSTALL_HYSTERIA" != true ]]; then'
+        in optional_block
     )
     assert (
-        'if [ "$INSTALL_XRAY" = true ] || [ "$INSTALL_AWG" = true ]; then'
-        in optional_block
+        'if [ "$INSTALL_XRAY" = true ] || [ "$INSTALL_AWG" = true ] '
+        '|| [ "$INSTALL_HYSTERIA" = true ]; then' in optional_block
     )
     assert (
         'OPTIONAL_SERVICES="xray-traffic.timer\n${OPTIONAL_SERVICES}"' in optional_block
@@ -81,8 +82,8 @@ def test_traffic_collector_is_enabled_for_xray_or_awg():
     assert 'verify_pass "xray-traffic.timer" "enabled"' in verification
     assert 'verify_fail "xray-traffic.timer" "disabled"' in verification
     assert (
-        'if [ "$INSTALL_XRAY" = true ] || [ "$INSTALL_AWG" = true ]; then'
-        in verification
+        'if [ "$INSTALL_XRAY" = true ] || [ "$INSTALL_AWG" = true ] '
+        '|| [ "$INSTALL_HYSTERIA" = true ]; then' in verification
     )
 
 
@@ -180,6 +181,18 @@ def test_xray_telemetry_migration_runs_after_venv_creation():
     service_pos = INSTALL.index("\ncreate_service\n", migration_pos)
 
     assert venv_pos < migration_pos < service_pos
+
+
+def test_all_flag_enables_all_components_and_default_settings():
+    start = INSTALL.index("        -all)")
+    end = INSTALL.index("        -xray)", start)
+    all_block = INSTALL[start:end]
+    assert "INSTALL_XRAY=true" in all_block
+    assert "INSTALL_AWG=true" in all_block
+    assert "INSTALL_HYSTERIA=true" in all_block
+    assert "SET_MOSCOW_TIMEZONE=true" in all_block
+    assert "SET_ROOT_BASHRC2=true" in all_block
+    assert "SET_ROOT_BASHRC1=true" not in all_block
 
 
 def test_moscow_timezone_flag_is_optional_and_supported():

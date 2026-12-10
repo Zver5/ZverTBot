@@ -28,10 +28,11 @@ from utils.notifications import log_action
 
 
 def _get_all_users():
-    """Возвращает уникальный отсортированный список клиентов VLESS и AWG."""
+    """Возвращает уникальный отсортированный список клиентов всех протоколов."""
     users_vless = get_users_list("vless")
     users_awg = get_users_list("awg")
-    return sorted(set(users_vless) | set(users_awg))
+    users_hysteria = get_users_list("hysteria")
+    return sorted(set(users_vless) | set(users_awg) | set(users_hysteria))
 
 
 def _get_bound_users(bindings):

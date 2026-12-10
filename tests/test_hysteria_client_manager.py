@@ -1,0 +1,140 @@
+from copy import deepcopy
+
+from services.hysteria import client_manager as manager
+
+
+def sample_config():
+    return {
+        "listen": "0.0.0.0:26882",
+        "tls": {"cert": "/cert.pem", "key": "/key.pem", "sniGuard": "dns-san"},
+        "auth": {"type": "userpass", "userpass": {"alice": "secret"}},
+        "obfs": {"type": "salamander", "salamander": {"password": "obfs"}},
+        "trafficStats": {"listen": "127.0.0.1:9999", "secret": "stats"},
+    }
+
+
+def setup_manager(monkeypatch):
+    state = {"config": sample_config(), "restarts": 0}
+
+    def load():
+        return deepcopy(state["config"])
+
+    def save(config):
+        state["config"] = deepcopy(config)
+
+    def restart():
+        state["restarts"] += 1
+
+    monkeypatch.setattr(manager, "load_hysteria_config", load)
+    monkeypatch.setattr(manager, "save_hysteria_config", save)
+    monkeypatch.setattr(manager, "_restart_service", restart)
+    monkeypatch.setattr(manager, "is_username_unique_vless", lambda _username: True)
+    monkeypatch.setattr(manager, "is_username_unique_awg", lambda _username: True)
+    monkeypatch.setattr(manager, "is_username_unique_hysteria", lambda _username: True)
+    return state
+
+
+def test_add_user_creates_password_and_restarts(monkeypatch):
+    state = setup_manager(monkeypatch)
+
+    ok, password = manager.hysteria_add_user("bob")
+
+    assert ok
+    assert password
+    assert state["config"]["auth"]["userpass"]["bob"] == password
+    assert state["restarts"] == 1
+
+
+def test_add_user_rejects_case_insensitive_duplicate(monkeypatch):
+    state = setup_manager(monkeypatch)
+
+    ok, message = manager.hysteria_add_user("ALICE")
+
+    assert not ok
+    assert "уже существует" in message
+    assert state["restarts"] == 0
+
+
+def test_rotate_credentials_changes_user_and_salamander_passwords(monkeypatch):
+    state = setup_manager(monkeypatch)
+    original_user_password = state["config"]["auth"]["userpass"]["alice"]
+    original_obfs_password = state["config"]["obfs"]["salamander"]["password"]
+
+    ok, message = manager.hysteria_rotate_credentials("alice")
+
+    assert ok
+    assert message == "Пароль клиента и секрет Salamander обновлены"
+    assert state["config"]["auth"]["userpass"]["alice"] != original_user_password
+    assert state["config"]["obfs"]["salamander"]["password"] != original_obfs_password
+    assert state["restarts"] == 1
+
+
+def test_rotate_credentials_rolls_back_after_restart_failure(monkeypatch):
+    state = setup_manager(monkeypatch)
+    original = deepcopy(state["config"])
+    calls = {"count": 0}
+
+    def restart():
+        calls["count"] += 1
+        if calls["count"] == 1:
+            raise RuntimeError("restart failed")
+
+    monkeypatch.setattr(manager, "_restart_service", restart)
+
+    ok, message = manager.hysteria_rotate_credentials("alice")
+
+    assert not ok
+    assert "restart failed" in message
+    assert state["config"] == original
+    assert calls["count"] == 2
+
+
+def test_delete_user_removes_password(monkeypatch):
+    state = setup_manager(monkeypatch)
+
+    ok, message = manager.hysteria_delete_user("alice")
+
+    assert ok
+    assert message == "Клиент удалён"
+    assert state["config"]["auth"]["userpass"] == {}
+    assert state["restarts"] == 1
+
+
+def test_rename_user_preserves_password(monkeypatch):
+    state = setup_manager(monkeypatch)
+
+    assert manager.hysteria_rename_user("alice", "alice_new")
+
+    assert state["config"]["auth"]["userpass"] == {"alice_new": "secret"}
+    assert state["restarts"] == 1
+
+
+def test_failed_restart_restores_previous_config(monkeypatch):
+    state = setup_manager(monkeypatch)
+    original = deepcopy(state["config"])
+    calls = {"count": 0}
+
+    def restart():
+        calls["count"] += 1
+        if calls["count"] == 1:
+            raise RuntimeError("restart failed")
+
+    monkeypatch.setattr(manager, "_restart_service", restart)
+
+    ok, message = manager.hysteria_add_user("bob")
+
+    assert not ok
+    assert "restart failed" in message
+    assert state["config"] == original
+    assert calls["count"] == 2
+
+
+def test_add_user_rejects_name_used_by_another_protocol(monkeypatch):
+    state = setup_manager(monkeypatch)
+    monkeypatch.setattr(manager, "is_username_unique_vless", lambda _username: False)
+
+    ok, message = manager.hysteria_add_user("bob")
+
+    assert not ok
+    assert "занято в VLESS" in message
+    assert "bob" not in state["config"]["auth"]["userpass"]

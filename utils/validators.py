@@ -9,7 +9,7 @@ import json
 import os
 import re
 
-from config.paths import AWG_USERS_JSON, XRAY_CONF
+from config.paths import AWG_USERS_JSON, HYSTERIA_CONF, XRAY_CONF
 
 
 def validate_username(username: str) -> bool:
@@ -70,5 +70,25 @@ def is_username_unique_awg(username: str, registry_path: str = AWG_USERS_JSON) -
         with open(registry_path, encoding="utf-8") as f:
             registry = json.load(f)
         return not any(k.lower() == username.lower() for k in registry)
+    except Exception:
+        return False
+
+
+def is_username_unique_hysteria(
+    username: str, config_path: str | os.PathLike = HYSTERIA_CONF
+) -> bool:
+    """Проверяет уникальность имени клиента Hysteria 2 (case-insensitive)."""
+    try:
+        if not os.path.exists(config_path):
+            return True
+        with open(config_path, encoding="utf-8") as file:
+            config = json.load(file)
+        users = config.get("auth", {}).get("userpass", {})
+        if not isinstance(users, dict):
+            return False
+        return not any(
+            isinstance(name, str) and name.casefold() == username.casefold()
+            for name in users
+        )
     except Exception:
         return False

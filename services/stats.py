@@ -17,6 +17,7 @@ from core.navigation import NAV_BACK_CALLBACK, NAV_HOME_CALLBACK
 from data.storage import load_awg_registry, load_stats
 from data.traffic import get_client_traffic, load_usage
 from services.awg.runtime import get_runtime_peers
+from services.hysteria.stats import get_hysteria_online
 from services.vps_status_source import load_prepared_vps_payload
 from utils.helpers import escape_md, fmt_traffic
 from utils.logger import logger
@@ -110,7 +111,43 @@ def _build_status_text():
         procs = data.get("processes", 0)
 
         svc_dict = data.get("services", {})
-        svc_lines = []
+        service_groups = [
+            (
+                "🔐 *VPN*",
+                lambda name: (
+                    name in {"xray.service", "hysteria-server.service", "xray"}
+                    or name.startswith("awg-quick@")
+                    or name == "awg"
+                ),
+            ),
+            (
+                "⚙️ *Служебные*",
+                lambda name: (
+                    name
+                    in {
+                        "stats-http.service",
+                        "zvertbot.service",
+                        "zvertbot-vps-monitor.service",
+                        "stats-http",
+                        "zvertbot",
+                        "zvertbot-vps-monitor",
+                    }
+                ),
+            ),
+            (
+                "🛡 *Безопасность*",
+                lambda name: (
+                    name
+                    in {
+                        "fail2ban.service",
+                        "fail2ban",
+                    }
+                ),
+            ),
+        ]
+
+        grouped_services = {title: [] for title, _ in service_groups}
+        other_services = []
 
         for service, service_data in svc_dict.items():
             if isinstance(service_data, dict):
@@ -130,14 +167,37 @@ def _build_status_text():
                 icon = "⚪"
                 status = "не установлен"
 
-            svc_lines.append(f"{icon} {BT}{service}{BT} · {status}")
+            display_name = {
+                "xray": "xray.service",
+                "awg": "awg-quick@awg0.service",
+            }.get(service, service)
+
+            line = f"{icon} {BT}{display_name}{BT} · {status}"
+
+            for title, matches in service_groups:
+                if matches(service):
+                    grouped_services[title].append(line)
+                    break
+            else:
+                other_services.append(line)
+
+        svc_sections = []
+        for title, _ in service_groups:
+            lines = grouped_services[title]
+            if lines:
+                svc_sections.append(title + NL + NL.join(lines))
+
+        if other_services:
+            svc_sections.append("🔧 *Другие службы*" + NL + NL.join(other_services))
+
+        services_section = (NL + NL).join(svc_sections)
 
         external_lines = _build_external_monitor_lines()
 
         external_section = ""
         if external_lines:
             external_section = (
-                f"{NL}{NL}🌐 *ВНЕШНИЕ СЕРВИСЫ*{NL}{NL}{NL.join(external_lines)}"
+                f"{NL}{NL}🌐 *ВНЕШНИЕ СЕРВИСЫ*{NL}{NL.join(external_lines)}"
             )
 
         return (
@@ -147,11 +207,10 @@ def _build_status_text():
             f"🌡 *CPU* · {BT}{cpu_pct}{BT}{NL}"
             f"💾 *RAM* · {BT}{ram_pct}{BT}{NL}"
             f"🔄 *Swap* · {BT}{swap_used_mb} MB ({swap_pct}){BT}{NL}"
-            f"⌚ *Процессы* · {BT}{procs}{BT}{NL}"
+            f"⌚️ *Процессы* · {BT}{procs}{BT}{NL}"
             f"💿 *Disk* · {BT}{disk_pct}{BT}{NL}"
             f"📈 *Трафик* · {traffic}{NL}{NL}"
-            f"🔹 *СЛУЖБЫ*{NL}"
-            f"{NL.join(svc_lines)}"
+            f"{services_section}"
             f"{external_section}"
         )
     except Exception as e:
@@ -246,9 +305,11 @@ def get_bot_stats_text():
             "nav:clients_manage": "👥 Управление клиентами",
             "nav:clients_vless": "⚡ Клиенты VLESS",
             "nav:clients_awg": "🛡️ Клиенты AWG",
+            "nav:clients_hysteria": "🌊 Клиенты Hysteria 2",
             "nav:clients_rename": "✏️ Переименование клиента",
             "nav:clients_search_vless": "🔍 Поиск VLESS-клиента",
             "nav:clients_search_awg": "🔍 Поиск AWG-клиента",
+            "nav:clients_search_hysteria": "🔍 Поиск Hysteria-клиента",
             "nav:create": "➕ Создание конфигурации",
             "nav:vpn_config": "🔐 VPN-конфигурация",
             "nav:system": "⚙️ Система",
@@ -409,6 +470,31 @@ def get_client_stats_text(username, proto):
         total = client.get("total", 0)
         return (
             f"📊 *Статистика: {escape_md(username)}*{NL}"
+            f"⬆️ Отправлено: {BT}{fmt_traffic(up)}{BT}{NL}"
+            f"⬇️ Получено: {BT}{fmt_traffic(down)}{BT}{NL}"
+            f"🔹 Итого: {BT}{fmt_traffic(total)}{BT}"
+        )
+    elif proto == "hysteria":
+        data = load_usage()
+        if not data:
+            return "⏳ Ожидание сбора..."
+        client = data.get("clients", {}).get(username)
+        if client is None:
+            return f"⏳ Сбор данных... ({data.get('updated', 'N/A').split('T')[0]})"
+        up = client.get("uplink", 0)
+        down = client.get("downlink", 0)
+        total = client.get("total", 0)
+        online = get_hysteria_online()
+        if online is None:
+            status = "⚪ Статус подключения недоступен"
+        elif username in online:
+            devices = online[username]
+            status = f"✅ Активен · устройств: {devices}"
+        else:
+            status = "⚫ Оффлайн"
+        return (
+            f"📊 *Статистика: {escape_md(username)}*{NL}"
+            f"🔹 Статус: {status}{NL}"
             f"⬆️ Отправлено: {BT}{fmt_traffic(up)}{BT}{NL}"
             f"⬇️ Получено: {BT}{fmt_traffic(down)}{BT}{NL}"
             f"🔹 Итого: {BT}{fmt_traffic(total)}{BT}"

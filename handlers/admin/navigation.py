@@ -12,6 +12,7 @@ from core.navigation import (
     NAV_BACKUPS_CALLBACK,
     NAV_CLIENTS_AWG_CALLBACK,
     NAV_CLIENTS_CALLBACK,
+    NAV_CLIENTS_HYSTERIA_CALLBACK,
     NAV_CLIENTS_MANAGE_CALLBACK,
     NAV_CLIENTS_RENAME_CALLBACK,
     NAV_CLIENTS_VLESS_CALLBACK,
@@ -45,6 +46,7 @@ from ui.screens import (
     ADMIN_BACKUPS,
     ADMIN_CLIENTS,
     ADMIN_CLIENTS_AWG,
+    ADMIN_CLIENTS_HYSTERIA,
     ADMIN_CLIENTS_MANAGE,
     ADMIN_CLIENTS_RENAME,
     ADMIN_CLIENTS_VLESS,
@@ -319,6 +321,7 @@ def handle_navigation_callback(bot, cid, call, data):
         NAV_CLIENTS_MANAGE_CALLBACK: ADMIN_CLIENTS_MANAGE,
         NAV_CLIENTS_VLESS_CALLBACK: ADMIN_CLIENTS_VLESS,
         NAV_CLIENTS_AWG_CALLBACK: ADMIN_CLIENTS_AWG,
+        NAV_CLIENTS_HYSTERIA_CALLBACK: ADMIN_CLIENTS_HYSTERIA,
         NAV_CLIENTS_RENAME_CALLBACK: ADMIN_CLIENTS_RENAME,
         NAV_MANAGE_CALLBACK: ADMIN_MANAGE,
         NAV_SYSTEM_CALLBACK: ADMIN_SYSTEM,
@@ -336,10 +339,16 @@ def handle_navigation_callback(bot, cid, call, data):
     required_protocol = {
         NAV_CLIENTS_VLESS_CALLBACK: "xray",
         NAV_CLIENTS_AWG_CALLBACK: "awg",
+        NAV_CLIENTS_HYSTERIA_CALLBACK: "hysteria",
     }.get(data)
 
     if required_protocol and required_protocol not in get_installed_protocols():
-        missing = "Xray" if required_protocol == "xray" else "AmneziaWG"
+        protocol_names = {
+            "xray": "Xray",
+            "awg": "AmneziaWG",
+            "hysteria": "Hysteria 2",
+        }
+        missing = protocol_names[required_protocol]
         return CallbackResponse(
             f"❌ {missing} не установлен.",
             show_alert=True,

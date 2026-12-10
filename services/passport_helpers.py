@@ -16,9 +16,10 @@ def traffic_timer_status(
     awg_installed,
     timer_enabled,
     timer_active,
+    hysteria_installed=False,
 ):
     """Определяет статус сборщика трафика с учетом установленных протоколов."""
-    if not (xray_installed or awg_installed):
+    if not (xray_installed or awg_installed or hysteria_installed):
         return "skip"
 
     if timer_enabled and timer_active:

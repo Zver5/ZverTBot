@@ -6,7 +6,7 @@
 ![License](https://img.shields.io/badge/license-MIT-green)
 ![Tests](https://img.shields.io/badge/tests-pytest-blue)
 
-**ZverTBot** предоставляет единый Telegram-интерфейс для управления VPN-клиентами и серверными сервисами на базе **Xray / VLESS** и **AmneziaWG**.
+**ZverTBot** предоставляет единый Telegram-интерфейс для управления VPN-клиентами и серверными сервисами на базе **Xray / VLESS**, **AmneziaWG** и **Hysteria 2**.
 
 Проект объединяет управление VPN-клиентами, привязку Telegram-пользователей, мониторинг сервисов, сетевую диагностику, статистику, резервное копирование и анализ логов.
 
@@ -19,10 +19,12 @@
 
 - **Xray / VLESS**
 - **AmneziaWG**
+- **Hysteria 2** — TLS с IP-сертификатом Let's Encrypt, Salamander и случайным UDP-портом
 - создание и удаление VPN-клиентов
 - управление клиентскими конфигурациями
 - мастер создания и перенастройки серверных VPN-конфигураций
 - автоматическая загрузка действующих параметров Xray / VLESS и AmneziaWG при перенастройке
+- автоматическое получение и продление короткоживущего IP-сертификата для Hysteria 2
 - для VLESS Reality используются текущие порт, SNI, Reality dest и Flow из активного конфига
 - защита от неоднозначной перенастройки VLESS: несколько inbound или разные Flow клиентов приводят к отказу вместо подстановки неверных значений
 - генерация QR-кодов
@@ -33,7 +35,7 @@
 ### Мониторинг и диагностика
 
 - контроль состояния системных сервисов
-- мониторинг Xray и AmneziaWG
+- мониторинг Xray, AmneziaWG и Hysteria 2
 - просмотр логов сервисов
 - диагностика сетевых соединений
 - сетевые инструменты
@@ -56,9 +58,9 @@
 
 - канонический VPS Status через `/vps-status.json`
 - мониторинг CPU, RAM, дисков и системных сервисов
-- мониторинг Xray и AmneziaWG
+- мониторинг Xray, AmneziaWG и Hysteria 2
 - состояние VPN-клиентов и сетевых подключений
-- накопительный трафик Xray и VPN
+- накопительный трафик Xray, AmneziaWG и Hysteria 2
 - GeoIP-информация по подключениям
 - backup и Fail2Ban
 - получение данных через существующий локальный SSH-туннель
@@ -104,7 +106,7 @@ Telegram-интерфейс и контур мониторинга Home Assistan
                  │                               │
         ┌────────┼────────┐                      ▼
         ▼        ▼        ▼                 JSON State
-      Xray      AWG     System                  │
+      Xray      AWG   Hysteria  System            │
         │        │        │                     ▼
         └────────┼────────┘                 stats-http
                  │                               │
@@ -145,6 +147,7 @@ Telegram-интерфейс и контур мониторинга Home Assistan
 - Telegram Bot API
 - Xray / VLESS — при использовании
 - AmneziaWG — при использовании
+- Hysteria 2 — при использовании (Certbot 5.4+ для IP-сертификатов)
 
 Дополнительные сервисы и интеграции включаются по необходимости.
 
@@ -170,17 +173,29 @@ Telegram-интерфейс и контур мониторинга Home Assistan
 
     sudo ./install.sh -xray
     sudo ./install.sh -awg
+    sudo ./install.sh -hysteria
 
-Можно передать оба параметра одновременно:
+Можно передать несколько параметров одновременно:
 
     sudo ./install.sh -xray -awg
+    sudo ./install.sh -xray -awg -hysteria
+
+Для полной установки всех компонентов и дополнительных настроек:
+
+    sudo ./install.sh -all
+
+Ключ включает Xray, AmneziaWG, Hysteria 2, часовой пояс `Europe/Moscow`
+и оформление терминала root по варианту `-bashrc2`.
+Отдельные параметры по-прежнему можно применять независимо.
+
 
 Для установки часового пояса Europe/Moscow добавьте ключ `-tm`:
 
     sudo ./install.sh -tm
     sudo ./install.sh -xray -tm
     sudo ./install.sh -awg -tm
-    sudo ./install.sh -xray -awg -tm
+    sudo ./install.sh -hysteria -tm
+    sudo ./install.sh -xray -awg -hysteria -tm
 
 Без ключа `-tm` текущий часовой пояс сервера не изменяется.
 

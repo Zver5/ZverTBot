@@ -1,4 +1,5 @@
 import json
+import subprocess
 from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
@@ -46,6 +47,7 @@ def test_monitoring_classification_is_fixed():
         "backup_cloud",
         "xray",
         "awg",
+        "hysteria",
         "ssh",
         "fail2ban",
     }
@@ -64,6 +66,7 @@ def test_monitoring_classification_is_fixed():
         ("backup_cloud", MonitorCategory.OPTIONAL),
         ("xray", MonitorCategory.OPTIONAL),
         ("awg", MonitorCategory.OPTIONAL),
+        ("hysteria", MonitorCategory.OPTIONAL),
         ("ssh", MonitorCategory.OPTIONAL),
         ("fail2ban", MonitorCategory.OPTIONAL),
         ("xray-traffic-collect", MonitorCategory.DATA_COLLECTOR),
@@ -770,6 +773,7 @@ def test_fail2ban_client_failure_is_down(mock_systemctl):
 @patch("services.vps_monitor.check_fail2ban")
 @patch("services.vps_monitor.check_ssh")
 @patch("services.vps_monitor.check_awg_service")
+@patch("services.vps_monitor.check_hysteria")
 @patch("services.vps_monitor.check_xray")
 @patch("services.vps_monitor.check_backup_cloud")
 @patch("services.vps_monitor.check_backup")
@@ -781,6 +785,7 @@ def test_check_all_contains_only_monitoring_targets(
     mock_backup,
     mock_backup_cloud,
     mock_xray,
+    mock_hysteria,
     mock_awg,
     mock_ssh,
     mock_fail2ban,
@@ -824,6 +829,11 @@ def test_check_all_contains_only_monitoring_targets(
         category=MonitorCategory.OPTIONAL,
         healthy=True,
     )
+    mock_hysteria.return_value = MonitorResult(
+        name="hysteria",
+        category=MonitorCategory.OPTIONAL,
+        healthy=True,
+    )
     mock_ssh.return_value = MonitorResult(
         name="ssh",
         category=MonitorCategory.OPTIONAL,
@@ -857,6 +867,7 @@ def test_check_all_contains_only_monitoring_targets(
         "backup_cloud",
         "xray",
         "awg",
+        "hysteria",
         "ssh",
         "fail2ban",
         "home_assistant",
@@ -1144,3 +1155,48 @@ def test_backup_cloud_missing_status_waits_for_first_backup(monkeypatch, tmp_pat
     assert result.skipped is True
     assert result.failure is None
     assert result.details == "waiting for first cloud backup"
+
+
+@patch(
+    "services.vps_monitor.validate_ip_certificate",
+    return_value=(True, "Сертификат действителен ещё 12 ч."),
+)
+@patch("services.vps_monitor.validate_hysteria_config", return_value=(True, []))
+@patch(
+    "services.vps_monitor.load_hysteria_config",
+    return_value={"listen": "0.0.0.0:26882"},
+)
+@patch("services.vps_monitor._systemctl")
+@patch("services.vps_monitor.check_long_running_service")
+@patch("services.vps_monitor.is_hysteria_installed", return_value=True)
+def test_hysteria_monitor_warns_before_certificate_expiry(
+    mock_installed,
+    mock_service,
+    mock_systemctl,
+    _mock_config,
+    _mock_validate,
+    _mock_cert,
+    monkeypatch,
+    tmp_path,
+):
+    from services.vps_monitor import MonitorFailure, check_hysteria
+
+    mock_service.return_value = MonitorResult(
+        name="hysteria-server", category=MonitorCategory.OPTIONAL, healthy=True
+    )
+
+    def systemctl_result(*args):
+        output = "enabled\n" if args[0] == "is-enabled" else "active\n"
+        return subprocess.CompletedProcess(["systemctl", *args], 0, output, "")
+
+    mock_systemctl.side_effect = systemctl_result
+    hysteria_conf = tmp_path / "hysteria.json"
+    hysteria_conf.write_text("{}", encoding="utf-8")
+    monkeypatch.setattr("services.vps_monitor.HYSTERIA_CONF", hysteria_conf)
+    monkeypatch.setattr("services.vps_monitor.get_hysteria_port", lambda _config: 26882)
+
+    result = check_hysteria()
+
+    assert not result.healthy
+    assert result.failure == MonitorFailure.CONFIG_FAILED
+    assert "expires in 12h" in result.details

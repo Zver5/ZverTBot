@@ -29,8 +29,14 @@ if str(INSTALL_DIR) not in sys.path:
 
 import unicodedata  # noqa: E402
 
-from config.paths import AWG_DEFAULT_CONF, XRAY_CONF  # noqa: E402
-from config.secrets import HA_TUNNEL_IP  # noqa: E402
+from config.paths import AWG_DEFAULT_CONF, HYSTERIA_CERT, HYSTERIA_CONF, XRAY_CONF  # noqa: E402
+from config.secrets import HA_TUNNEL_IP, SERVER_IP  # noqa: E402
+from services.hysteria.certificate_manager import validate_ip_certificate  # noqa: E402
+from services.hysteria.config_manager import (  # noqa: E402
+    get_hysteria_port,
+    load_hysteria_config,
+    validate_hysteria_config,
+)
 from services.passport_helpers import (  # noqa: E402
     is_awg_installed,
     is_xray_installed,
@@ -46,7 +52,7 @@ from services.xray.config_manager import load_xray_config  # noqa: E402
 # - systemd-сервисы и таймеры;
 # - сетевые порты и политика доступа;
 # - SSH и системная безопасность;
-# - Xray / AmneziaWG;
+# - Xray / AmneziaWG / Hysteria 2;
 # - HASS data pipeline;
 # - конфигурация облачного бэкапа.
 #
@@ -343,6 +349,9 @@ timers = [
 for t in timers:
     check_enabled_active_unit(t, "АКТИВЕН")
 
+if shutil.which("hysteria"):
+    check_enabled_active_unit("zvertbot-hysteria-cert-renew.timer", "АКТИВЕН")
+
 # Сборщик статистики нужен, если установлен хотя бы один VPN-протокол.
 timer_xray_installed = is_xray_installed(
     shutil.which("xray"),
@@ -362,10 +371,11 @@ traffic_status = traffic_timer_status(
     timer_awg_installed,
     traffic_timer_enabled == "enabled",
     traffic_timer_active == "active",
+    shutil.which("hysteria") is not None,
 )
 
 if traffic_status == "skip":
-    info("xray-traffic.timer          НЕ ТРЕБУЕТСЯ (Xray/AWG не установлены)")
+    info("xray-traffic.timer          НЕ ТРЕБУЕТСЯ (VPN-протоколы не установлены)")
 elif traffic_status == "ok":
     ok("xray-traffic.timer          ВКЛ + АКТИВЕН")
 else:
@@ -990,6 +1000,52 @@ else:
                 )
 
 
+section("🌊 HYSTERIA 2")
+
+hysteria_binary = shutil.which("hysteria")
+hysteria_unit = run(["systemctl", "cat", "hysteria-server.service"])
+hysteria_installed = bool(hysteria_binary or hysteria_unit)
+
+if not hysteria_installed:
+    info("Hysteria 2                 НЕ УСТАНОВЛЕНА")
+else:
+    if hysteria_binary:
+        ok("Hysteria binary            НАЙДЕН")
+    else:
+        fail("Hysteria binary            НЕ НАЙДЕН")
+
+    if HYSTERIA_CONF.is_file():
+        try:
+            hysteria_config = load_hysteria_config()
+            ready, problems = validate_hysteria_config(hysteria_config)
+            if ready:
+                ok(
+                    f"Hysteria config            UDP/"
+                    f"{get_hysteria_port(hysteria_config)}"
+                )
+                cert_ok, cert_message = validate_ip_certificate(
+                    HYSTERIA_CERT, SERVER_IP or ""
+                )
+                if cert_ok:
+                    ok(f"Hysteria IP certificate    {cert_message}")
+                else:
+                    fail(f"Hysteria IP certificate    {cert_message}")
+            else:
+                fail("Hysteria config            НЕКОРРЕКТНА")
+                for problem in problems:
+                    print(f"{YELLOW}   {problem}{RESET}")
+        except Exception as exc:
+            fail(f"Hysteria config            ОШИБКА: {exc}")
+    else:
+        warn(f"Hysteria config            НЕ НАЙДЕН: {HYSTERIA_CONF}")
+
+    hysteria_service_state = run(["systemctl", "is-active", "hysteria-server.service"])
+    if hysteria_service_state == "active":
+        ok("Hysteria service           РАБОТАЕТ")
+    else:
+        warn(f"Hysteria service           {hysteria_service_state or 'НЕ АКТИВНА'}")
+
+
 # ============================================================
 # КОНВЕЙЕР ДАННЫХ HASS
 # ============================================================
@@ -1053,6 +1109,12 @@ if isinstance(vps_status, dict):
         ok(f"AWG клиентов               {len(awg_clients)}")
     else:
         warn("AWG клиентов               ДАННЫЕ НЕКОРРЕКТНЫ")
+
+    hysteria_clients = vps_status.get("hysteria_clients")
+    if isinstance(hysteria_clients, list):
+        ok(f"Hysteria клиентов          {len(hysteria_clients)}")
+    else:
+        warn("Hysteria клиентов          ДАННЫЕ НЕКОРРЕКТНЫ")
 
     xray = vps_status.get("xray")
     xray_clients = xray.get("clients") if isinstance(xray, dict) else None

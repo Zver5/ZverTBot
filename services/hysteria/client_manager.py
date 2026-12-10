@@ -1,0 +1,152 @@
+"""Hysteria 2 user management with rollback on failed service restart."""
+
+from __future__ import annotations
+
+import secrets
+import subprocess
+from copy import deepcopy
+
+from services.hysteria.config_manager import (
+    get_hysteria_users,
+    load_hysteria_config,
+    save_hysteria_config,
+)
+from utils.client_operation_lock import client_operation_lock
+from utils.validators import (
+    is_username_unique_awg,
+    is_username_unique_hysteria,
+    is_username_unique_vless,
+)
+
+SERVICE_NAME = "hysteria-server.service"
+
+
+def _restart_service() -> None:
+    result = subprocess.run(
+        ["systemctl", "restart", SERVICE_NAME],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+    )
+    if result.returncode:
+        raise RuntimeError(
+            result.stderr.strip()
+            or result.stdout.strip()
+            or "Не удалось перезапустить Hysteria 2"
+        )
+
+
+def _apply(config: dict, previous: dict) -> None:
+    save_hysteria_config(config)
+    try:
+        _restart_service()
+    except Exception:
+        save_hysteria_config(previous)
+        try:
+            _restart_service()
+        except Exception as rollback_error:
+            raise RuntimeError(
+                f"Изменение не применено; ошибка отката службы: {rollback_error}"
+            )
+        raise
+
+
+def _valid_username(username: str) -> bool:
+    return bool(username) and all(
+        ch.isascii() and (ch.isalnum() or ch in "_-") for ch in username
+    )
+
+
+@client_operation_lock
+def hysteria_add_user(username: str) -> tuple[bool, str]:
+    if not _valid_username(username):
+        return False, "Имя клиента: только латиница, цифры, _ и -"
+    try:
+        if not is_username_unique_vless(username):
+            return False, f"Имя {username} уже занято в VLESS (без учёта регистра)"
+        if not is_username_unique_awg(username):
+            return False, f"Имя {username} уже занято в AWG (без учёта регистра)"
+        if not is_username_unique_hysteria(username):
+            return False, f"Имя {username} уже занято в Hysteria 2 (без учёта регистра)"
+        config = load_hysteria_config()
+        previous = deepcopy(config)
+        users = get_hysteria_users(config)
+        if any(name.casefold() == username.casefold() for name in users):
+            return False, f"Клиент {username} уже существует"
+        password = secrets.token_urlsafe(24)
+        config["auth"]["userpass"][username] = password
+        _apply(config, previous)
+        return True, password
+    except Exception as exc:
+        return False, str(exc)
+
+
+@client_operation_lock
+def hysteria_rotate_credentials(username: str) -> tuple[bool, str]:
+    """Rotate a user's password and Salamander secret atomically."""
+    try:
+        config = load_hysteria_config()
+        previous = deepcopy(config)
+        users = get_hysteria_users(config)
+        actual = next(
+            (name for name in users if name.casefold() == username.casefold()),
+            None,
+        )
+        if actual is None:
+            return False, f"Клиент {username} не найден"
+
+        auth = config.get("auth")
+        obfs = config.get("obfs")
+        salamander = obfs.get("salamander") if isinstance(obfs, dict) else None
+        if not isinstance(auth, dict) or not isinstance(auth.get("userpass"), dict):
+            return False, "Некорректная конфигурация авторизации Hysteria"
+        if not isinstance(salamander, dict):
+            return False, "Некорректная конфигурация Salamander"
+
+        auth["userpass"][actual] = secrets.token_urlsafe(32)
+        salamander["password"] = secrets.token_urlsafe(32)
+        _apply(config, previous)
+        return True, "Пароль клиента и секрет Salamander обновлены"
+    except Exception as exc:
+        return False, str(exc)
+
+
+@client_operation_lock
+def hysteria_delete_user(username: str) -> tuple[bool, str]:
+    try:
+        config = load_hysteria_config()
+        previous = deepcopy(config)
+        users = get_hysteria_users(config)
+        actual = next(
+            (name for name in users if name.casefold() == username.casefold()),
+            None,
+        )
+        if actual is None:
+            return False, f"Клиент {username} не найден"
+        del config["auth"]["userpass"][actual]
+        _apply(config, previous)
+        return True, "Клиент удалён"
+    except Exception as exc:
+        return False, str(exc)
+
+
+@client_operation_lock
+def hysteria_rename_user(old_name: str, new_name: str) -> bool:
+    if not _valid_username(new_name):
+        raise ValueError("Имя клиента: только латиница, цифры, _ и -")
+    config = load_hysteria_config()
+    previous = deepcopy(config)
+    users = get_hysteria_users(config)
+    actual = next(
+        (name for name in users if name.casefold() == old_name.casefold()),
+        None,
+    )
+    if actual is None:
+        return False
+    if any(name.casefold() == new_name.casefold() for name in users if name != actual):
+        raise ValueError(f"Клиент {new_name} уже существует")
+    password = config["auth"]["userpass"].pop(actual)
+    config["auth"]["userpass"][new_name] = password
+    _apply(config, previous)
+    return True

@@ -173,17 +173,28 @@ ZVERTBOT_PROMPT
 
 INSTALL_XRAY=false
 INSTALL_AWG=false
+INSTALL_HYSTERIA=false
 SET_MOSCOW_TIMEZONE=false
 SET_ROOT_BASHRC1=false
 SET_ROOT_BASHRC2=false
 
 for arg in "$@"; do
     case "$arg" in
+        -all)
+            INSTALL_XRAY=true
+            INSTALL_AWG=true
+            INSTALL_HYSTERIA=true
+            SET_MOSCOW_TIMEZONE=true
+            SET_ROOT_BASHRC2=true
+            ;;
         -xray)
             INSTALL_XRAY=true
             ;;
         -awg)
             INSTALL_AWG=true
+            ;;
+        -hysteria)
+            INSTALL_HYSTERIA=true
             ;;
         -tm)
             SET_MOSCOW_TIMEZONE=true
@@ -679,6 +690,60 @@ install_rclone() {
     else
         ok "rclone installed"
     fi
+}
+
+
+install_hysteria() {
+    info "Installing Hysteria 2"
+
+    local machine arch binary_url temp_binary
+    machine="$(uname -m)"
+    case "$machine" in
+        x86_64|amd64) arch="amd64" ;;
+        aarch64|arm64) arch="arm64" ;;
+        armv7l|armv7) arch="arm" ;;
+        i386|i686) arch="386" ;;
+        *) fail "Unsupported Hysteria architecture: $machine" ;;
+    esac
+
+    binary_url="https://download.hysteria.network/app/latest/hysteria-linux-${arch}"
+    temp_binary="$(mktemp /tmp/hysteria.XXXXXX)"
+    if ! curl -fL --retry 3 --connect-timeout 15 --max-time 180 \
+        "$binary_url" -o "$temp_binary"; then
+        rm -f "$temp_binary"
+        fail "Hysteria 2 binary download failed"
+    fi
+    chmod 0755 "$temp_binary"
+    if ! "$temp_binary" version >/dev/null 2>&1; then
+        rm -f "$temp_binary"
+        fail "Downloaded Hysteria binary failed its version check"
+    fi
+    install -o root -g root -m 0755 "$temp_binary" /usr/local/bin/hysteria
+    rm -f "$temp_binary"
+    ok "Hysteria 2 binary installed: $(/usr/local/bin/hysteria version 2>&1 | head -1)"
+
+    if ! getent group hysteria >/dev/null 2>&1; then
+        groupadd --system hysteria
+    fi
+    if ! id hysteria >/dev/null 2>&1; then
+        useradd --system --gid hysteria --home-dir /var/lib/hysteria \
+            --shell /usr/sbin/nologin hysteria
+    fi
+    install -d -o root -g hysteria -m 0750 /etc/hysteria /etc/hysteria/certs
+    install -d -o hysteria -g hysteria -m 0750 /var/lib/hysteria
+
+    info "Installing Certbot 5.4+ in an isolated virtual environment"
+    if [ ! -x /opt/zvertbot-certbot/bin/certbot ]; then
+        python3 -m venv /opt/zvertbot-certbot
+    fi
+    if ! /opt/zvertbot-certbot/bin/pip install --upgrade 'certbot>=5.4'; then
+        fail "Certbot 5.4+ installation failed"
+    fi
+    CERTBOT_VERSION="$(/opt/zvertbot-certbot/bin/certbot --version 2>/dev/null | awk '{print $2}')"
+    if [ -z "$CERTBOT_VERSION" ] || [ "$(printf '%s\n' 5.4 "$CERTBOT_VERSION" | sort -V | head -1)" != "5.4" ]; then
+        fail "Certbot version 5.4 or newer is required for IP certificates (found: ${CERTBOT_VERSION:-unknown})"
+    fi
+    ok "Hysteria 2 and Certbot runtime installed"
 }
 
 
@@ -1342,7 +1407,10 @@ zvertbot-vps-monitor.service
 
             name=$(basename "$file")
 
-            if [[ "$name" == xray-traffic.* && "$INSTALL_XRAY" != true && "$INSTALL_AWG" != true ]]; then
+            if [[ "$name" == xray-traffic.* && "$INSTALL_XRAY" != true && "$INSTALL_AWG" != true && "$INSTALL_HYSTERIA" != true ]]; then
+                continue
+            fi
+            if [[ ( "$name" == hysteria-* || "$name" == zvertbot-hysteria-cert-renew.* ) && "$INSTALL_HYSTERIA" != true ]]; then
                 continue
             fi
 
@@ -1360,8 +1428,12 @@ zvertbot-vps-monitor.service
 zvertbot-backup.timer
 "
 
-        if [ "$INSTALL_XRAY" = true ] || [ "$INSTALL_AWG" = true ]; then
+        if [ "$INSTALL_XRAY" = true ] || [ "$INSTALL_AWG" = true ] || [ "$INSTALL_HYSTERIA" = true ]; then
             OPTIONAL_SERVICES="xray-traffic.timer
+${OPTIONAL_SERVICES}"
+        fi
+        if [ "$INSTALL_HYSTERIA" = true ]; then
+            OPTIONAL_SERVICES="zvertbot-hysteria-cert-renew.timer
 ${OPTIONAL_SERVICES}"
         fi
 
@@ -1564,7 +1636,7 @@ verify_install() {
         verify_skip "Xray" "not requested"
     fi
 
-    if [ "$INSTALL_XRAY" = true ] || [ "$INSTALL_AWG" = true ]; then
+    if [ "$INSTALL_XRAY" = true ] || [ "$INSTALL_AWG" = true ] || [ "$INSTALL_HYSTERIA" = true ]; then
         if systemctl is-enabled --quiet xray-traffic.timer 2>/dev/null; then
             verify_pass "xray-traffic.timer" "enabled"
         else
@@ -1588,6 +1660,46 @@ verify_install() {
 
     else
         verify_skip "AmneziaWG" "not requested"
+    fi
+
+    if [ "$INSTALL_HYSTERIA" = true ]; then
+        if command -v hysteria >/dev/null 2>&1; then
+            verify_pass "Hysteria 2 binary" "$(hysteria version 2>&1 | head -1)"
+        else
+            verify_fail "Hysteria 2 binary" "not installed"
+        fi
+
+        if [ -x /opt/zvertbot-certbot/bin/certbot ]; then
+            CERTBOT_VERSION="$(/opt/zvertbot-certbot/bin/certbot --version 2>/dev/null | awk '{print $2}')"
+            CERTBOT_MINIMUM="$(printf '%s\n' 5.4 "$CERTBOT_VERSION" | sort -V | head -1)"
+            if [ -n "$CERTBOT_VERSION" ] && [ "$CERTBOT_MINIMUM" = "5.4" ]; then
+                verify_pass "Certbot version" "$CERTBOT_VERSION"
+            else
+                verify_fail "Certbot version" "expected >=5.4, got ${CERTBOT_VERSION:-unknown}"
+            fi
+        else
+            verify_fail "Certbot runtime" "not installed"
+        fi
+
+        if id hysteria >/dev/null 2>&1; then
+            verify_pass "Hysteria service user" "created"
+        else
+            verify_fail "Hysteria service user" "missing"
+        fi
+
+        if [ -f /etc/systemd/system/hysteria-server.service ]; then
+            verify_pass "hysteria-server.service" "installed; activation waits for VPN setup"
+        else
+            verify_fail "hysteria-server.service" "unit missing"
+        fi
+
+        if systemctl is-enabled --quiet zvertbot-hysteria-cert-renew.timer 2>/dev/null; then
+            verify_pass "Hysteria cert timer" "enabled"
+        else
+            verify_fail "Hysteria cert timer" "disabled"
+        fi
+    else
+        verify_skip "Hysteria 2" "not requested"
     fi
 
     echo
@@ -1711,6 +1823,9 @@ if [ "$INSTALL_AWG" = true ]; then
     install_awg
 fi
 
+if [ "$INSTALL_HYSTERIA" = true ]; then
+    install_hysteria
+fi
 
 create_env
 enable_ip_forwarding

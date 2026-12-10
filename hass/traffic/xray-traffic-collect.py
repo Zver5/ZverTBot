@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-# xray-traffic-collect.py — v7.0 (Cumulative: Xray VLESS + AmneziaWG)
+# xray-traffic-collect.py — v8.0 (Cumulative: Xray VLESS + AmneziaWG + Hysteria 2)
 import importlib.util
 import json
 import os
-import re
 from datetime import datetime
 from pathlib import Path
 
@@ -24,8 +23,13 @@ spec.loader.exec_module(paths)
 TRAFFIC_DIR = paths.TRAFFIC_DIR
 DATA_DIR = paths.DATA_DIR
 USAGE_JSON = paths.USAGE_JSON
+OUT = USAGE_JSON
+API = "127.0.0.1:10085"
+_XRAY_CHANNEL = None
 ARCHIVE_JSON = paths.ARCHIVE_JSON
 AWG_USERS_JSON = paths.AWG_USERS_JSON
+HYSTERIA_CONF = paths.HYSTERIA_CONF
+XRAY_CONF = paths.XRAY_CONF
 
 from services.xray.config_manager import (  # noqa: E402
     get_vless_client_names,
@@ -34,44 +38,79 @@ from services.xray.config_manager import (  # noqa: E402
 )
 
 
+def log(message: str) -> None:
+    logger.info(message)
+
+
 def get_xray_clients_from_config(cfg):
     """Возвращает уникальных VLESS-клиентов, сгруппированных по UUID."""
     return get_vless_clients(cfg)
 
 
 def sync_and_archive(data):
-    """Синхронизирует usage.json с реальными конфигами и архивирует удаленных"""
+    """Sync configured VPN users and archive removed users."""
     try:
         active_users = set()
-        xray_config_loaded = False
+        hysteria_users = set()
+        awg_users = set()
 
-        # Собираем активных Xray
+        # A missing config means the protocol is not configured on this VPS.
+        # A present but unreadable config blocks archiving to avoid false deletions.
+        xray_config_loaded = False
+        awg_config_loaded = not AWG_USERS_JSON.exists()
+        hysteria_config_loaded = not HYSTERIA_CONF.exists()
+
         try:
             active_users.update(get_vless_client_names(load_xray_config()))
             xray_config_loaded = True
+        except FileNotFoundError as exc:
+            xray_config_loaded = not XRAY_CONF.exists()
+            if not xray_config_loaded:
+                logger.warning("xray_traffic.config.load_failed | error=%s", exc)
         except (OSError, ValueError) as exc:
             logger.warning("xray_traffic.config.load_failed | error=%s", exc)
 
-        # Собираем активных AWG
-        if AWG_USERS_JSON.exists():
-            with open(AWG_USERS_JSON) as f:
-                for name in json.load(f):
-                    active_users.add(name)
+        if HYSTERIA_CONF.is_file():
+            try:
+                with open(HYSTERIA_CONF, encoding="utf-8") as hysteria_file:
+                    hysteria_config = json.load(hysteria_file)
+                auth = hysteria_config.get("auth", {})
+                users = auth.get("userpass", {}) if isinstance(auth, dict) else {}
+                if not isinstance(users, dict):
+                    raise ValueError("Hysteria auth.userpass must be an object")
+                hysteria_users = {name for name in users if isinstance(name, str)}
+                active_users.update(hysteria_users)
+                hysteria_config_loaded = True
+            except Exception as exc:
+                logger.warning("hysteria_traffic.config.load_failed | error=%s", exc)
+
+        if AWG_USERS_JSON.is_file():
+            try:
+                with open(AWG_USERS_JSON, encoding="utf-8") as awg_users_file:
+                    loaded_awg_users = json.load(awg_users_file)
+                if not isinstance(loaded_awg_users, dict):
+                    raise ValueError("AWG users registry must be an object")
+                awg_users = {name for name in loaded_awg_users if isinstance(name, str)}
+                active_users.update(awg_users)
+                awg_config_loaded = True
+            except Exception as exc:
+                logger.warning("awg_traffic.registry.load_failed | error=%s", exc)
 
         clients = data.get("clients", {})
         archive_file = ARCHIVE_JSON
+        sources_loaded = (
+            xray_config_loaded and awg_config_loaded and hysteria_config_loaded
+        )
 
-        # Переносим "призраков" в архив
-        # Не архивируем клиентов, если не удалось прочитать конфиг Xray.
-        # Иначе временная ошибка конфигурации выглядит как удаление всех VLESS.
+        # Do not archive anyone while a present protocol config is unreadable.
         ghosts = (
-            [n for n in list(clients.keys()) if n not in active_users]
-            if xray_config_loaded
+            [name for name in list(clients.keys()) if name not in active_users]
+            if sources_loaded
             else []
         )
         if ghosts:
             if os.path.exists(archive_file):
-                with open(archive_file) as archive_file_obj:
+                with open(archive_file, encoding="utf-8") as archive_file_obj:
                     archive = json.load(archive_file_obj)
             else:
                 archive = {}
@@ -81,133 +120,181 @@ def sync_and_archive(data):
             content = json.dumps(archive, indent=2)
             atomic_write(archive_file, content)
 
-        # Добавляем новичков, которых нет в stats
+        # Add clients missing from usage.json and retain their protocol label.
         for user in active_users:
             if user not in clients:
-                proto = "vless"
-                if AWG_USERS_JSON.exists():
-                    with open(AWG_USERS_JSON) as awg_users_file:
-                        awg_users = json.load(awg_users_file)
-                    if user in awg_users:
-                        proto = "awg"
+                proto = (
+                    "hysteria"
+                    if user in hysteria_users
+                    else "awg"
+                    if user in awg_users
+                    else "vless"
+                )
                 clients[user] = {
                     "uplink": 0,
                     "downlink": 0,
                     "total": 0,
                     "_snap_up": 0,
                     "_snap_down": 0,
+                    "_delta": 0,
+                    "last_seen": "never",
                     "proto": proto,
                 }
-                print(f"🆕 {user} добавлен в мониторинг ({proto})")
 
-        data["clients"] = clients
     except Exception as e:
-        print(f"Ошибка sync_and_archive: {e}")
-
-
-API = "127.0.0.1:10085"
-OUT = USAGE_JSON
-LOG = str(paths.XRAY_TRAFFIC_LOG)
-AWG_REGISTRY = AWG_USERS_JSON
-
-
-def log(msg):
-    with open(LOG, "a") as f:
-        f.write(f"[{datetime.now().isoformat()}] {msg}\n")
-
-
-_XRAY_CHANNEL = None
-
-
-def query_xray_stat(name):
-    global _XRAY_CHANNEL
-
-    ch = _XRAY_CHANNEL
-    owns_channel = ch is None
-
-    try:
-        if owns_channel:
-            ch = grpc.insecure_channel(API)
-
-        method = "/v2ray.core.app.stats.command.StatsService/QueryStats"
-        req = b"\x0a" + bytes([len(name)]) + name.encode() + b"\x10\x00"
-        resp = ch.unary_unary(method)(req, timeout=2)
-        m = re.search(rb"\x10([\x80-\xff]*[\x00-\x7f])", resp)
-        if m:
-            val, shift = 0, 0
-            for b in m.group(1):
-                val |= (b & 0x7F) << shift
-                shift += 7
-                if not (b & 0x80):
-                    break
-            return val
-        return 0
-    except grpc.RpcError as e:
-        if e.code() == grpc.StatusCode.DEADLINE_EXCEEDED:
-            logger.warning("xray_traffic.query.timeout | name=%s", name)
-        else:
-            logger.exception("xray_traffic.query.failed | error=%s", e)
-        return None
-    except Exception as e:
-        logger.exception("xray_traffic.query.failed | error=%s", e)
-        return None
-    finally:
-        if owns_channel and ch is not None:
-            ch.close()
-
-
-def parse_size(s):
-    if not s:
-        return 0
-    s = s.strip().lower()
-    for w in ["received", "sent"]:
-        s = s.replace(w, "")
-    s = s.strip()
-    units = {"gib": 1024**3, "mib": 1024**2, "kib": 1024, "b": 1}
-    for u, mult in units.items():
-        if u in s:
-            try:
-                return int(float(s.replace(u, "").strip()) * mult)
-            except Exception as e:
-                logger.exception("xray_traffic.parse_size.failed | error=%s", e)
-                return 0
-    try:
-        return int(float(s))
-    except Exception as e:
-        logger.exception("xray_traffic.parse_size.convert_failed | error=%s", e)
-        return 0
+        logger.exception("sync_and_archive error: %s", e)
 
 
 def get_awg_raw_stats():
+    """Return cumulative AWG peer counters keyed by ZverTBot username."""
+    if not AWG_USERS_JSON.is_file():
+        return {}
     try:
+        with open(AWG_USERS_JSON, encoding="utf-8") as awg_users_file:
+            registry = json.load(awg_users_file)
+        if not isinstance(registry, dict):
+            raise ValueError("AWG users registry must be an object")
         from services.awg.runtime import get_runtime_peers
 
-        runtime_peers = get_runtime_peers()
-
-        if os.path.exists(AWG_REGISTRY):
-            with open(AWG_REGISTRY) as registry_file:
-                registry = json.load(registry_file)
-        else:
-            registry = {}
-
-        by_ip = {
-            peer.allowed_ip: peer for peer in runtime_peers.values() if peer.allowed_ip
-        }
-
+        peers = get_runtime_peers()
         result = {}
-        for name, data in registry.items():
-            ip = data.get("ip")
-            peer = by_ip.get(ip)
-
-            result[name] = {
-                "up": peer.rx_bytes if peer else 0,
-                "down": peer.tx_bytes if peer else 0,
+        for username, client in registry.items():
+            if not isinstance(username, str) or not isinstance(client, dict):
+                continue
+            public_key = client.get("pubkey")
+            peer = peers.get(public_key) if isinstance(public_key, str) else None
+            if peer is None:
+                continue
+            result[username] = {
+                "up": max(0, int(peer.rx_bytes)),
+                "down": max(0, int(peer.tx_bytes)),
             }
-
         return result
-    except Exception as e:
-        log(f"AWG parse err: {e}")
+    except Exception as exc:
+        logger.warning("awg_traffic.stats.load_failed | error=%s", exc)
         return {}
+
+
+def get_hysteria_raw_stats():
+    """Read cumulative Hysteria counters; do not clear them before saving."""
+    if not HYSTERIA_CONF.is_file():
+        return {}
+    try:
+        from services.hysteria.stats import get_hysteria_traffic
+
+        stats = get_hysteria_traffic()
+        if stats is None:
+            log("Hysteria Traffic Stats API unavailable; retaining previous snapshots")
+            return None
+        with open(HYSTERIA_CONF, encoding="utf-8") as hysteria_file:
+            config = json.load(hysteria_file)
+        auth = config.get("auth", {})
+        users = auth.get("userpass", {}) if isinstance(auth, dict) else {}
+        if isinstance(users, dict):
+            for username in users:
+                if isinstance(username, str):
+                    stats.setdefault(username, {"tx": 0, "rx": 0})
+        return stats
+    except Exception as exc:
+        log(f"Hysteria stats error: {exc}")
+        return None
+
+
+def _encode_varint(value: int) -> bytes:
+    output = bytearray()
+    while value > 0x7F:
+        output.append((value & 0x7F) | 0x80)
+        value >>= 7
+    output.append(value)
+    return bytes(output)
+
+
+def _decode_varint(data: bytes, offset: int) -> tuple[int, int]:
+    value = 0
+    shift = 0
+    while offset < len(data):
+        byte = data[offset]
+        offset += 1
+        value |= (byte & 0x7F) << shift
+        if byte < 0x80:
+            return value, offset
+        shift += 7
+        if shift >= 70:
+            break
+    raise ValueError("Invalid protobuf varint")
+
+
+def _serialize_get_stats_request(request: dict) -> bytes:
+    name = str(request.get("name", "")).encode("utf-8")
+    payload = b"\x0a" + _encode_varint(len(name)) + name
+    if request.get("reset"):
+        payload += b"\x10\x01"
+    return payload
+
+
+def _parse_stat_value(payload: bytes) -> int | None:
+    offset = 0
+    while offset < len(payload):
+        tag, offset = _decode_varint(payload, offset)
+        field_number = tag >> 3
+        wire_type = tag & 0x07
+        if wire_type == 0:
+            value, offset = _decode_varint(payload, offset)
+            if field_number == 2:
+                return value
+        elif wire_type == 1:
+            offset += 8
+        elif wire_type == 2:
+            length, offset = _decode_varint(payload, offset)
+            offset += length
+        elif wire_type == 5:
+            offset += 4
+        else:
+            raise ValueError("Unsupported protobuf wire type")
+    return None
+
+
+def _deserialize_get_stats_response(payload: bytes) -> int | None:
+    offset = 0
+    while offset < len(payload):
+        tag, offset = _decode_varint(payload, offset)
+        field_number = tag >> 3
+        wire_type = tag & 0x07
+        if wire_type == 2:
+            length, offset = _decode_varint(payload, offset)
+            value = payload[offset : offset + length]
+            offset += length
+            if field_number == 1:
+                return _parse_stat_value(value)
+        elif wire_type == 0:
+            _, offset = _decode_varint(payload, offset)
+        elif wire_type == 1:
+            offset += 8
+        elif wire_type == 5:
+            offset += 4
+        else:
+            raise ValueError("Unsupported protobuf wire type")
+    return None
+
+
+def query_xray_stat(name: str) -> int | None:
+    """Query one Xray StatsService counter through its local gRPC API."""
+    if _XRAY_CHANNEL is None:
+        return None
+    try:
+        call = _XRAY_CHANNEL.unary_unary(
+            "/xray.app.stats.command.StatsService/GetStats",
+            request_serializer=_serialize_get_stats_request,
+            response_deserializer=_deserialize_get_stats_response,
+        )
+        return call({"name": name, "reset": False}, timeout=3)
+    except (grpc.RpcError, OSError, ValueError) as exc:
+        logger.warning(
+            "xray_traffic.stats.query_failed | name=%s | error=%s",
+            name,
+            exc,
+        )
+        return None
 
 
 def get_xray_last_ips():
@@ -342,10 +429,45 @@ def collect():
             f"total={total_up}/{total_dn}"
         )
 
+    hysteria = get_hysteria_raw_stats()
+    if hysteria is not None:
+        for username, stat in hysteria.items():
+            # TrafficLogger uses server-remote perspective:
+            # tx=client upload, rx=client download.
+            r_up = stat["tx"]
+            r_dn = stat["rx"]
+            history = old_cl.get(username, {})
+            old_up = history.get("uplink", 0)
+            old_dn = history.get("downlink", 0)
+            snap_up = history.get("_snap_up", r_up)
+            snap_dn = history.get("_snap_down", r_dn)
+            delta_up = r_up - snap_up if r_up >= snap_up else r_up
+            delta_dn = r_dn - snap_dn if r_dn >= snap_dn else r_dn
+            total_up = old_up + delta_up
+            total_dn = old_dn + delta_dn
+            delta = delta_up + delta_dn
+            client_data = {
+                "uplink": total_up,
+                "downlink": total_dn,
+                "total": total_up + total_dn,
+                "_snap_up": r_up,
+                "_snap_down": r_dn,
+                "_delta": delta,
+                "proto": "hysteria",
+            }
+            client_data["last_seen"] = (
+                ts if delta > 100 else history.get("last_seen", "never")
+            )
+            new["clients"][username] = client_data
+            log(
+                f"Hysteria {username}: raw={r_up}/{r_dn} "
+                f"delta={delta_up}/{delta_dn} total={total_up}/{total_dn}"
+            )
+
     sync_and_archive(new)
     content = json.dumps(new, indent=2)
     atomic_write(OUT, content)
-    log("✓ v7.0 saved")
+    log("✓ v8.0 saved")
 
 
 if __name__ == "__main__":

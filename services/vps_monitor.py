@@ -2,7 +2,7 @@
 
 Monitoring classification:
 CRITICAL: zvertbot, stats-http
-OPTIONAL: backup, xray, awg, ssh, fail2ban
+OPTIONAL: backup, xray, awg, hysteria, ssh, fail2ban
 DATA COLLECTORS: xray-traffic-collect, geoip-collect
 """
 
@@ -17,11 +17,13 @@ from enum import StrEnum
 from urllib.error import URLError
 from urllib.request import urlopen
 
-from config import HA_MONITOR_URL, QNAP_MONITOR_URL
+from config import HA_MONITOR_URL, QNAP_MONITOR_URL, SERVER_IP
 from config.paths import (
     BACKUP_REMOTE,
     BACKUP_ROOT_DIR,
     DATA_DIR,
+    HYSTERIA_CERT,
+    HYSTERIA_CONF,
     RCLONE_STATUS_JSON,
 )
 from services.awg.runtime import (
@@ -29,6 +31,13 @@ from services.awg.runtime import (
     get_listening_port,
     is_awg_installed,
 )
+from services.hysteria.certificate_manager import validate_ip_certificate
+from services.hysteria.config_manager import (
+    get_hysteria_port,
+    load_hysteria_config,
+    validate_hysteria_config,
+)
+from services.hysteria.runtime import is_hysteria_installed
 from services.xray.config_manager import load_xray_config
 from utils.service_control import run_systemctl
 
@@ -78,7 +87,7 @@ class StateTransition:
 CRITICAL_COMPONENTS = frozenset({"zvertbot", "stats-http"})
 
 OPTIONAL_COMPONENTS = frozenset(
-    {"backup", "backup_cloud", "xray", "awg", "ssh", "fail2ban"}
+    {"backup", "backup_cloud", "xray", "awg", "hysteria", "ssh", "fail2ban"}
 )
 
 DATA_COLLECTORS = frozenset({"xray-traffic-collect", "geoip-collect"})
@@ -389,6 +398,100 @@ def check_xray() -> MonitorResult:
         details=f"active; TCP {port} unreachable",
         failure=MonitorFailure.TCP_FAILED,
     )
+
+
+def check_hysteria() -> MonitorResult:
+    """Check Hysteria 2 service, configured UDP endpoint and IP certificate."""
+    if not is_hysteria_installed():
+        return MonitorResult(
+            name="hysteria",
+            category=MonitorCategory.OPTIONAL,
+            healthy=False,
+            details="Hysteria 2 not installed",
+            skipped=True,
+        )
+    if not HYSTERIA_CONF.is_file():
+        return MonitorResult(
+            name="hysteria",
+            category=MonitorCategory.OPTIONAL,
+            healthy=False,
+            details="Hysteria 2 installed but not configured",
+            skipped=True,
+        )
+
+    service = check_long_running_service("hysteria-server", MonitorCategory.OPTIONAL)
+    if not service.healthy:
+        return MonitorResult(
+            name="hysteria",
+            category=MonitorCategory.OPTIONAL,
+            healthy=False,
+            details=service.details,
+            failure=service.failure,
+        )
+
+    renew_timer = _systemctl("is-active", "zvertbot-hysteria-cert-renew.timer")
+    renew_enabled = _systemctl("is-enabled", "zvertbot-hysteria-cert-renew.timer")
+    if (
+        renew_timer.returncode != 0
+        or renew_timer.stdout.strip() != "active"
+        or renew_enabled.returncode != 0
+        or renew_enabled.stdout.strip() != "enabled"
+    ):
+        return MonitorResult(
+            name="hysteria",
+            category=MonitorCategory.OPTIONAL,
+            healthy=False,
+            details="Hysteria service active; certificate renewal timer is not active",
+            failure=MonitorFailure.CONFIG_FAILED,
+        )
+
+    try:
+        config = load_hysteria_config(HYSTERIA_CONF)
+        ready, problems = validate_hysteria_config(config)
+        if not ready:
+            return MonitorResult(
+                name="hysteria",
+                category=MonitorCategory.OPTIONAL,
+                healthy=False,
+                details="; ".join(problems),
+                failure=MonitorFailure.CONFIG_FAILED,
+            )
+        port = get_hysteria_port(config)
+        cert_ok, cert_message = validate_ip_certificate(HYSTERIA_CERT, SERVER_IP or "")
+        if not cert_ok:
+            return MonitorResult(
+                name="hysteria",
+                category=MonitorCategory.OPTIONAL,
+                healthy=False,
+                details=f"active; UDP/{port}; TLS certificate: {cert_message}",
+                failure=MonitorFailure.CONFIG_FAILED,
+            )
+        if "действителен ещё " in cert_message:
+            remaining = cert_message.split("действителен ещё ", 1)[1].split(" ч.", 1)[0]
+            if remaining.isdigit() and int(remaining) <= 24:
+                return MonitorResult(
+                    name="hysteria",
+                    category=MonitorCategory.OPTIONAL,
+                    healthy=False,
+                    details=(
+                        f"active; UDP/{port}; TLS certificate expires in {remaining}h"
+                    ),
+                    failure=MonitorFailure.CONFIG_FAILED,
+                )
+        return MonitorResult(
+            name="hysteria",
+            category=MonitorCategory.OPTIONAL,
+            healthy=True,
+            details=f"active; UDP/{port}; {cert_message}",
+        )
+    except Exception as exc:
+        return MonitorResult(
+            name="hysteria",
+            category=MonitorCategory.OPTIONAL,
+            healthy=False,
+            details=f"Hysteria check failed: {exc}",
+            failure=MonitorFailure.CONFIG_FAILED,
+        )
 
 
 def check_awg_service(
@@ -856,6 +959,7 @@ def check_all() -> list[MonitorResult]:
         check_backup_cloud(),
         check_xray(),
         check_awg_service(),
+        check_hysteria(),
         check_ssh(),
         check_fail2ban(),
         *check_external_monitors(),

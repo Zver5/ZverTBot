@@ -50,9 +50,11 @@ NAV_CALLBACK_CONSTANTS = {
     "NAV_CLIENTS_MANAGE_CALLBACK": "nav:clients_manage",
     "NAV_CLIENTS_VLESS_CALLBACK": "nav:clients_vless",
     "NAV_CLIENTS_AWG_CALLBACK": "nav:clients_awg",
+    "NAV_CLIENTS_HYSTERIA_CALLBACK": "nav:clients_hysteria",
     "NAV_CLIENTS_RENAME_CALLBACK": "nav:clients_rename",
     "NAV_CLIENTS_SEARCH_VLESS_CALLBACK": "nav:clients_search_vless",
     "NAV_CLIENTS_SEARCH_AWG_CALLBACK": "nav:clients_search_awg",
+    "NAV_CLIENTS_SEARCH_HYSTERIA_CALLBACK": "nav:clients_search_hysteria",
     "NAV_VPN_CONFIG_CALLBACK": "nav:vpn_config",
     "PROCESS_MENU_CALLBACK": "processes_menu",
     "PROCESS_TOP_CALLBACK": "processes_top",
@@ -132,6 +134,16 @@ def _normalize_callback(node: ast.AST) -> str | None:
         value = value.split("{", 1)[0]
 
     return value
+
+
+def _expand_callback_candidates(node: ast.AST) -> list[ast.AST]:
+    """Рекурсивно раскрывает все ветки условного callback-выражения."""
+    if isinstance(node, ast.IfExp):
+        return _expand_callback_candidates(node.body) + _expand_callback_candidates(
+            node.orelse
+        )
+
+    return [node]
 
 
 def _build_parameter_values(tree):
@@ -303,11 +315,7 @@ def _find_callback_data():
             if callback_node is None:
                 continue
 
-            callback_nodes = (
-                [callback_node.body, callback_node.orelse]
-                if isinstance(callback_node, ast.IfExp)
-                else [callback_node]
-            )
+            callback_nodes = _expand_callback_candidates(callback_node)
 
             for candidate in callback_nodes:
                 normalized = _normalize_callback(candidate)

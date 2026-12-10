@@ -183,3 +183,18 @@ def test_is_username_unique_awg_returns_false_on_invalid_registry(tmp_path):
     registry_path.write_text("{invalid json", encoding="utf-8")
 
     assert is_username_unique_awg("Alice", str(registry_path)) is False
+
+
+def test_is_username_unique_hysteria_checks_case_insensitive_match(tmp_path):
+    import json
+
+    from utils.validators import is_username_unique_hysteria
+
+    config_path = tmp_path / "hysteria.json"
+    config_path.write_text(
+        json.dumps({"auth": {"userpass": {"alice": "secret"}}}),
+        encoding="utf-8",
+    )
+
+    assert is_username_unique_hysteria("ALICE", config_path) is False
+    assert is_username_unique_hysteria("bob", config_path) is True

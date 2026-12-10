@@ -206,7 +206,7 @@ def _run_weekly_report(cid, message_id):
         text = "📊 *ОТЧЁТ ПО ТРАФИКУ*\n"
         text += "━━━━━━━━━━━━━━━━━━━━\n"
         text += f"🗓 Обновлено: `{data.get('updated', 'N/A').split('T')[0]}`\n"
-        text += f"🌐 Общий трафик Xray и AWG: `{fmt_traffic(total_server_traffic)}`\n"
+        text += f"🌐 Общий трафик сервера: `{fmt_traffic(total_server_traffic)}`\n"
         text += "\n🏆 *ТОП-7 КЛИЕНТОВ*\n"
         text += "━━━━━━━━━━━━━━━━━━━━\n"
         for i, (name, stats) in enumerate(top_7, 1):
@@ -407,6 +407,8 @@ def handle_management_part1_callback(bot, cid, call, data):
         "log_xray": ("xray", "Xray"),
         "restart_awg": ("awg", "AWG"),
         "log_awg": ("awg", "AWG"),
+        "restart_hysteria": ("hysteria", "Hysteria 2"),
+        "log_hysteria": ("hysteria", "Hysteria 2"),
     }
     protocol_action = protocol_actions.get(data)
     if protocol_action:
@@ -418,6 +420,7 @@ def handle_management_part1_callback(bot, cid, call, data):
         srv_data = {
             "restart_xray": ("xray", "Xray"),
             "restart_awg": ("awg-quick@awg0", "AWG"),
+            "restart_hysteria": ("hysteria-server", "Hysteria 2"),
             "restart_bot": ("zvertbot", "Бот"),
         }
         if data in srv_data:

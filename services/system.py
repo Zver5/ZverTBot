@@ -197,7 +197,11 @@ def get_service_logs(service_name):
         except Exception as e:
             return f"❌ Ошибка AWG: {str(e)[:150]}"
 
-    services = {"xray": "xray", "bot": "zvertbot"}
+    services = {
+        "xray": "xray",
+        "hysteria": "hysteria-server",
+        "bot": "zvertbot",
+    }
 
     unit = services.get(service)
 
@@ -210,6 +214,10 @@ def get_service_logs(service_name):
             + ", "
             + BT
             + "awg"
+            + BT
+            + ", "
+            + BT
+            + "hysteria"
             + BT
             + ", "
             + BT

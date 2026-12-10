@@ -1,0 +1,8 @@
+[Unit]
+Description=Renew Let's Encrypt IP certificate for Hysteria 2
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/zvertbot-certbot/bin/certbot renew --quiet --deploy-hook /opt/ZverTBot/scripts/hysteria-cert-deploy.sh

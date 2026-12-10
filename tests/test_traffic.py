@@ -612,3 +612,28 @@ def test_collect_awg_only_creates_and_updates_usage_without_xray(
     assert client["total"] == 100
     assert client["_snap_up"] == 160
     assert client["_snap_down"] == 300
+
+
+def test_xray_stats_protobuf_request_and_response_serialization():
+    import importlib.util
+    from pathlib import Path
+
+    path = Path(__file__).resolve().parents[1] / "hass/traffic/xray-traffic-collect.py"
+    spec = importlib.util.spec_from_file_location(
+        "xray_traffic_collect_proto_test", path
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    request = module._serialize_get_stats_request(
+        {"name": "user>>>alice>>>traffic>>>uplink", "reset": False}
+    )
+    assert request.startswith(b"\x0a")
+    assert b"user>>>alice>>>traffic>>>uplink" in request
+
+    stat_name = b"user>>>alice>>>traffic>>>uplink"
+    stat = b"\x0a" + module._encode_varint(len(stat_name)) + stat_name
+    stat += b"\x10" + module._encode_varint(123456)
+    response = b"\x0a" + module._encode_varint(len(stat)) + stat
+
+    assert module._deserialize_get_stats_response(response) == 123456

@@ -16,6 +16,7 @@ class VPSStatus:
     connections: list[dict[str, Any]] = field(default_factory=list)
     awg_clients: list[dict[str, Any]] = field(default_factory=list)
     xray_clients: list[dict[str, Any]] = field(default_factory=list)
+    hysteria_clients: list[dict[str, Any]] = field(default_factory=list)
     updated_at: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
@@ -34,6 +35,9 @@ class VPSStatus:
             },
             "xray": {
                 "clients": self.xray_clients,
+            },
+            "hysteria": {
+                "clients": self.hysteria_clients,
             },
             "updated_at": self.updated_at,
         }
@@ -84,6 +88,7 @@ def build_vps_status(raw: dict[str, Any]) -> VPSStatus:
         connections=_public_connections(raw.get("connections")),
         awg_clients=_public_clients(raw.get("awg_clients")),
         xray_clients=_public_clients(raw.get("xray_clients")),
+        hysteria_clients=_public_clients(raw.get("hysteria_clients")),
         updated_at=raw.get("vps_stats_last_check"),
     )
 
@@ -115,6 +120,7 @@ def _public_clients(value: Any) -> list[dict[str, Any]]:
                 "uplink",
                 "total",
                 "total_bytes",
+                "online_devices",
             )
             if key in client
         }

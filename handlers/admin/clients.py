@@ -2,6 +2,7 @@
 Обработчики работы с клиентами: списки, поиск, создание, QR, переименование.
 """
 
+import html
 import os
 import subprocess
 import threading
@@ -15,6 +16,7 @@ from core.callback_response import CallbackResponse
 from core.navigation import (
     NAV_BACK_CALLBACK,
     NAV_CLIENTS_SEARCH_AWG_CALLBACK,
+    NAV_CLIENTS_SEARCH_HYSTERIA_CALLBACK,
     NAV_CLIENTS_SEARCH_VLESS_CALLBACK,
     navigation,
 )
@@ -25,6 +27,8 @@ from services.client_service import (
     rename_client,
     send_qr_or_conf,
 )
+from services.hysteria.client_manager import hysteria_rotate_credentials
+from services.hysteria.link_generator import hysteria_get_link
 from services.vpn_config_status import get_installed_protocols
 from services.xray.config_manager import (
     get_vless_inbounds,
@@ -121,6 +125,141 @@ def handle_lists_delete_callback(bot, cid, call, data):
     return False
 
 
+@handle_errors("Ошибка в handle_hysteria_rotate_callback")
+def handle_hysteria_rotate_callback(bot, cid, call, data):
+    """Подтверждение и безопасная ротация учётных данных Hysteria."""
+
+    if data.startswith("rotate_hysteria:"):
+        username = data[len("rotate_hysteria:") :]
+
+        if not username or ":" in username:
+            return CallbackResponse("❌ Некорректный клиент")
+
+        kb = types.InlineKeyboardMarkup(row_width=1)
+        kb.add(
+            types.InlineKeyboardButton(
+                "✅ Подтвердить ротацию",
+                callback_data=f"confirm_rotate_hysteria:{username}",
+            )
+        )
+        kb.add(
+            types.InlineKeyboardButton(
+                "↩️ Назад",
+                callback_data=NAV_BACK_CALLBACK,
+            )
+        )
+
+        bot.edit_message_text(
+            (
+                f"⚠️ Обновить пароль и ссылку клиента "
+                f"<b>{html.escape(username)}</b>?\n\n"
+                "Старая ссылка после операции перестанет работать."
+            ),
+            cid,
+            call.message.message_id,
+            parse_mode="HTML",
+            reply_markup=kb,
+        )
+        return CallbackResponse()
+
+    if data.startswith("confirm_rotate_hysteria:"):
+        username = data[len("confirm_rotate_hysteria:") :]
+
+        if not username or ":" in username:
+            return CallbackResponse("❌ Некорректный клиент")
+
+        callback_response = CallbackResponse("⏳ Обновляю пароль и ссылку...")
+
+        bot.edit_message_text(
+            f"⏳ Обновляю данные клиента <b>{html.escape(username)}</b>...",
+            cid,
+            call.message.message_id,
+            parse_mode="HTML",
+        )
+
+        def rotate_client():
+            rotation_applied = False
+            try:
+                success, _message = hysteria_rotate_credentials(username)
+
+                if not success:
+                    log_action(
+                        "HYSTERIA ROTATION",
+                        username,
+                        "FAILED",
+                        "Credential rotation failed",
+                    )
+                    bot.edit_message_text(
+                        "❌ Не удалось обновить данные клиента. "
+                        "Существующие настройки сохранены.",
+                        cid,
+                        call.message.message_id,
+                    )
+                    return
+
+                rotation_applied = True
+                link = hysteria_get_link(username)
+                if not link:
+                    raise RuntimeError("Link generation failed")
+
+                bot.send_message(
+                    cid,
+                    (
+                        f"✅ Секреты обновлены для клиента "
+                        f"<b>{html.escape(username)}</b>.\n"
+                        "Отправляю новую ссылку и QR-код подключения."
+                    ),
+                    parse_mode="HTML",
+                )
+                send_qr_or_conf(bot, cid, username, "hysteria")
+
+                log_action(
+                    "HYSTERIA ROTATION",
+                    username,
+                    "SUCCESS",
+                    "Credentials rotated",
+                )
+
+                bot.edit_message_text(
+                    f"✅ Данные клиента <b>{html.escape(username)}</b> обновлены.",
+                    cid,
+                    call.message.message_id,
+                    parse_mode="HTML",
+                )
+
+            except Exception:
+                logger.exception(
+                    "hysteria.rotation.failed | username=%s",
+                    username,
+                )
+                if rotation_applied:
+                    error_text = (
+                        "⚠️ Пароль и секрет Salamander уже обновлены, "
+                        "но новую ссылку не удалось получить или отправить. "
+                        "Старая ссылка больше не работает. "
+                        "Повторно запроси конфигурацию клиента."
+                    )
+                else:
+                    error_text = (
+                        "❌ Ошибка при обновлении данных Hysteria. "
+                        "Проверь состояние службы и клиента."
+                    )
+                bot.edit_message_text(
+                    error_text,
+                    cid,
+                    call.message.message_id,
+                )
+
+        threading.Thread(
+            target=rotate_client,
+            daemon=True,
+        ).start()
+
+        return callback_response
+
+    return False
+
+
 def render_protocol_screen(bot, cid, message_id, proto):
     """Отрисовать список клиентов выбранного протокола."""
     try:
@@ -167,11 +306,21 @@ def _render_awg_screen(bot, cid, message_id):
     )
 
 
+def _render_hysteria_screen(bot, cid, message_id):
+    return render_protocol_screen(
+        bot,
+        cid,
+        message_id,
+        "hysteria",
+    )
+
+
 def handle_search_callback(bot, cid, call, data):
     """Обрабатывает поиск клиентов через навигационный callback."""
     search_protocols = {
         NAV_CLIENTS_SEARCH_VLESS_CALLBACK: "vless",
         NAV_CLIENTS_SEARCH_AWG_CALLBACK: "awg",
+        NAV_CLIENTS_SEARCH_HYSTERIA_CALLBACK: "hysteria",
     }
 
     proto = search_protocols.get(data)
@@ -236,12 +385,25 @@ def process_search_input(message, proto):
 
 def handle_create_client_callback(bot, cid, call, data):
     """Обрабатывает создание клиентов: add_vless, add_awg"""
-    if data in ["add_vless", "add_awg"]:
-        protocol_key = "xray" if data == "add_vless" else "awg"
-        proto = "VLESS" if data == "add_vless" else "AmneziaWG"
+    if data in ["add_vless", "add_awg", "add_hysteria"]:
+        protocol_key = {
+            "add_vless": "xray",
+            "add_awg": "awg",
+            "add_hysteria": "hysteria",
+        }[data]
+        proto = {
+            "add_vless": "VLESS",
+            "add_awg": "AmneziaWG",
+            "add_hysteria": "Hysteria 2",
+        }[data]
 
         if protocol_key not in get_installed_protocols():
-            missing = "Xray" if protocol_key == "xray" else "AmneziaWG"
+            protocol_names = {
+                "xray": "Xray",
+                "awg": "AmneziaWG",
+                "hysteria": "Hysteria 2",
+            }
+            missing = protocol_names[protocol_key]
             return CallbackResponse(
                 f"❌ {missing} не установлен.",
                 show_alert=True,
@@ -302,6 +464,14 @@ def handle_add_input(message, add_type):
         from services.awg.client_manager import awg_add_user
 
         proto, ok, res = "awg", *awg_add_user(username)
+    elif add_type == "add_hysteria":
+        logger.info(
+            "admin_clients.add.started | protocol=hysteria | username=%s",
+            username,
+        )
+        from services.hysteria.client_manager import hysteria_add_user
+
+        proto, ok, res = "hysteria", *hysteria_add_user(username)
     else:
         safe_delete(bot, cid, progress_msg.message_id)
         bot.send_message(
@@ -395,7 +565,12 @@ def process_rename_menu(message):
 
     users_vless = get_users_list("vless")
     users_awg = get_users_list("awg")
-    if old_name not in users_vless and old_name not in users_awg:
+    users_hysteria = get_users_list("hysteria")
+    if (
+        old_name not in users_vless
+        and old_name not in users_awg
+        and old_name not in users_hysteria
+    ):
         error = f"❌ Клиент `{old_name}` не найден"
         if input_message_id is not None:
             _render_rename_screen(bot, cid, input_message_id, error)
@@ -403,8 +578,10 @@ def process_rename_menu(message):
             bot.reply_to(message, error, parse_mode="Markdown")
         bot.register_next_step_handler_by_chat_id(cid, process_rename_menu)
         return
-    if any(new_name.lower() == u.lower() for u in users_vless) or any(
-        new_name.lower() == u.lower() for u in users_awg
+    if (
+        any(new_name.lower() == u.lower() for u in users_vless)
+        or any(new_name.lower() == u.lower() for u in users_awg)
+        or any(new_name.lower() == u.lower() for u in users_hysteria)
     ):
         error = f"❌ Имя `{new_name}` уже занято (без учёта регистра)"
         if input_message_id is not None:
@@ -538,7 +715,7 @@ def handle_qr_config_callback(bot, cid, call, data):
 
         _, proto, username = parts
 
-        if proto not in ("vless", "awg"):
+        if proto not in ("vless", "awg", "hysteria"):
             return CallbackResponse("❌ Неизвестный протокол")
 
         callback_response = CallbackResponse(f"📤 Отправляю для {username}")
@@ -563,7 +740,7 @@ def handle_qr_config_callback(bot, cid, call, data):
 
         _, proto, username = parts
 
-        if proto not in ("vless", "awg"):
+        if proto not in ("vless", "awg", "hysteria"):
             return CallbackResponse("❌ Неизвестный протокол")
 
         callback_response = CallbackResponse(f"📄 Отправляю конфиг для {username}")

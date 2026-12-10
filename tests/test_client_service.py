@@ -306,6 +306,44 @@ def test_send_qr_or_conf_vless_success():
         bot.send_photo.assert_called_once()
 
 
+def test_send_qr_or_conf_hysteria_sends_qr_before_link(monkeypatch):
+    bot = Mock()
+    link = (
+        "hysteria2://user:pass@1.2.3.4:53743/"
+        "?obfs=salamander&obfs-password=secret&sni=1.2.3.4&insecure=0#user"
+    )
+
+    qr_file = Mock()
+    qr_file.name = "/tmp/qr_hysteria_order_test.png"
+
+    monkeypatch.setattr(cs, "SERVER_IP", "1.2.3.4")
+
+    with (
+        patch("services.client_service.hysteria_get_link", return_value=link),
+        patch(
+            "services.client_service.tempfile.NamedTemporaryFile", return_value=qr_file
+        ),
+        patch("services.client_service.subprocess.run"),
+        patch("services.client_service.open", mock_open(read_data=b"qr")),
+        patch("services.client_service.os.path.exists", return_value=False),
+    ):
+        cs.send_qr_or_conf(bot, 100, "user", "hysteria")
+
+    assert [item[0] for item in bot.method_calls] == [
+        "send_photo",
+        "send_message",
+    ]
+
+    caption = bot.send_photo.call_args.kwargs["caption"]
+    assert "Сервер: `1.2.3.4:53743`" in caption
+    assert "Транспорт: `UDP`" in caption
+    assert "SNI: `1.2.3.4`" in caption
+    assert "Поток:" not in caption
+
+    link_message = bot.send_message.call_args.args[1]
+    assert "hysteria2://" in link_message
+
+
 def test_send_qr_or_conf_vless_no_link():
     bot = Mock()
 

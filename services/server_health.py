@@ -145,6 +145,7 @@ SERVICE_MONITOR_NAMES = {
     "bot": "zvertbot",
     "xray": "xray",
     "awg": "awg",
+    "hysteria": "hysteria",
 }
 
 
