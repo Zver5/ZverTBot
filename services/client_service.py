@@ -514,11 +514,12 @@ def send_qr_or_conf(bot, chat_id, username, proto, config_only=False):
                 f"🌊 *Hysteria 2 QR:* `{escape_md(username)}`\n"
                 f"🌐 Сервер: `{SERVER_IP}:{port}`\n"
                 "🔌 Транспорт: `UDP`\n"
-                f"🔹 SNI: `{SERVER_IP}`\n"
-                "🔗 Ссылка подключения отправлена следующим сообщением."
+                f"🔹 SNI: `{SERVER_IP}`"
             )
             post_qr_message = (
-                f"🔗 *Ссылка Hysteria 2 — {escape_md(username)}*\n```{link}```"
+                f"🔗 *Конфигурация для: {escape_md(username)}*\n"
+                f"*📱 Hysteria 2 · порт: {port}*\n"
+                f"```{link}```"
             )
 
         elif proto == "awg":

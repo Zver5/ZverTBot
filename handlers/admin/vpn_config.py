@@ -8,6 +8,7 @@ from core.access import is_admin
 from core.bot import bot as telegram_bot
 from core.navigation import navigation
 from services.awg.config_manager import get_awg_interface_params
+from services.client_service import send_qr_or_conf
 from services.vpn_config_status import (
     get_configurable_protocols,
     protocol_config_exists,
@@ -847,12 +848,8 @@ def handle_vpn_config_callback(bot, cid, call, data):
         result_message = str(result.message)
         link_marker = "\nСсылка подключения: "
         if protocol == "hysteria" and link_marker in result_message:
-            plain_message, connection_link = result_message.rsplit(link_marker, 1)
-            formatted_message = (
-                f"{escape(plain_message)}"
-                "\n\n<b>Ссылка подключения (нажмите и удерживайте):</b>"
-                f"\n<pre><code>{escape(connection_link.strip())}</code></pre>"
-            )
+            plain_message, _ = result_message.rsplit(link_marker, 1)
+            formatted_message = escape(plain_message)
         else:
             formatted_message = escape(result_message)
 
@@ -872,6 +869,16 @@ def handle_vpn_config_callback(bot, cid, call, data):
         navigation.replace(cid, ADMIN_VPN_CONFIG_RESULT)
         navigation.render(ADMIN_VPN_CONFIG_RESULT, bot, cid, message_id)
         bot.answer_callback_query(call.id)
+
+        if protocol == "hysteria" and result.created:
+            try:
+                send_qr_or_conf(bot, cid, "hysteria", "hysteria")
+            except Exception as exc:
+                bot.send_message(
+                    cid,
+                    "⚠️ Не удалось отправить QR и ссылку Hysteria 2: "
+                    f"{escape(str(exc))}",
+                )
         return True
 
     return True

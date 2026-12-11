@@ -19,8 +19,8 @@ def test_hysteria_get_link_includes_ip_sni_auth_and_salamander(monkeypatch):
     assert parsed.scheme == "hysteria2"
     assert parsed.hostname == "203.0.113.10"
     assert parsed.port == 26882
-    assert parsed.username == "alice"
-    assert unquote(parsed.password) == "secret:with/symbols"
+    assert unquote(parsed.username) == "alice:secret:with/symbols"
+    assert parsed.password is None
     assert query == {
         "obfs": ["salamander"],
         "obfs-password": ["obfs secret"],

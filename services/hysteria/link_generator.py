@@ -29,7 +29,7 @@ def hysteria_get_link(username: str) -> str:
         raise ValueError("Не найден пароль Salamander")
     if not SERVER_IP:
         raise ValueError("SERVER_IP не задан в .env")
-    auth = f"{quote(actual, safe='')}:{quote(users[actual], safe='')}"
+    auth = quote(f"{actual}:{users[actual]}", safe="")
     query = urlencode(
         {
             "obfs": "salamander",

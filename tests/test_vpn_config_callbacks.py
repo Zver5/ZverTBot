@@ -535,6 +535,51 @@ def test_confirm_requires_explicit_inbound_selection(monkeypatch):
     assert "выбери inbound" in bot.answers[-1][0][1].lower()
 
 
+@pytest.mark.parametrize("created", [True, False])
+def test_hysteria_confirm_sends_qr_only_on_first_setup(monkeypatch, created):
+    nav = setup_admin(monkeypatch, exists=False, protocols=["hysteria"])
+    bot = FakeBot()
+    setup_calls = []
+    qr_calls = []
+
+    import services.hysteria.installer as installer
+
+    monkeypatch.setattr(
+        installer,
+        "setup_hysteria_server",
+        lambda: (
+            setup_calls.append("called")
+            or SimpleNamespace(
+                created=created,
+                message="Первый клиент создан: hysteria\n"
+                "Ссылка подключения: hysteria2://example",
+            )
+        ),
+    )
+    monkeypatch.setattr(
+        handler,
+        "send_qr_or_conf",
+        lambda *args, **kwargs: qr_calls.append((args, kwargs)),
+    )
+
+    select_protocol(bot, "hysteria")
+    handled = handler.handle_vpn_config_callback(
+        bot, 501, make_call(), "vpn_config:confirm:hysteria"
+    )
+
+    assert handled is True
+    assert setup_calls == ["called"]
+    if created:
+        assert qr_calls == [((bot, 501, "hysteria", "hysteria"), {})]
+    else:
+        assert qr_calls == []
+
+    result = handler._RESULTS["501"]
+    assert "Ссылка подключения:" not in result
+    assert "hysteria2://" not in result
+    assert ("replace", 501, handler.ADMIN_VPN_CONFIG_RESULT) in nav.calls
+
+
 def test_hysteria_existing_config_shows_current_status(monkeypatch):
     setup_admin(monkeypatch, exists=True, protocols=["hysteria"])
     bot = FakeBot()
