@@ -190,10 +190,16 @@ def test_setup_xray_server_creates_config_and_starts_new_service(
 
     monkeypatch.setattr(vpn_server_setup, "XRAY_CONF", config_path)
     monkeypatch.setattr(xray_config_manager, "XRAY_CONF", config_path)
+    build_calls = []
+    monkeypatch.setattr(
+        vpn_server_setup,
+        "_get_available_xray_port",
+        lambda: 8443,
+    )
     monkeypatch.setattr(
         vpn_server_setup,
         "_build_xray_config",
-        lambda **kwargs: candidate,
+        lambda **kwargs: build_calls.append(kwargs) or candidate,
     )
     monkeypatch.setattr(vpn_server_setup, "validate_xray_config", lambda config: True)
     monkeypatch.setattr(
@@ -220,9 +226,10 @@ def test_setup_xray_server_creates_config_and_starts_new_service(
         ),
     )
 
-    result = vpn_server_setup.setup_xray_server(port=8443)
+    result = vpn_server_setup.setup_xray_server()
 
     assert result.created is True
+    assert build_calls[0]["port"] == 8443
     assert json.loads(config_path.read_text(encoding="utf-8")) == candidate
     assert config_path.stat().st_mode & 0o777 == 0o644
     assert mock_xray_firewall_transaction.commit_calls == 1
@@ -1270,11 +1277,19 @@ def test_setup_xray_server_replaces_only_installer_template(
         / "deploy/botinstaller/examples/xray.config.example.json"
     )
     template = json.loads(template_path.read_text(encoding="utf-8"))
+    dynamic_port = 38471
+    for inbound in template["inbounds"]:
+        if inbound.get("protocol") == "vless" and inbound["port"] != 443:
+            inbound["port"] = dynamic_port
     config_path.write_text(json.dumps(template), encoding="utf-8")
     candidate = {
         "inbounds": [
             _valid_vless_inbound(
-                2096, "new-uuid", "xray", "speed.cloudflare.com", "new-key"
+                dynamic_port,
+                "new-uuid",
+                "xray",
+                "speed.cloudflare.com",
+                "new-key",
             )
         ]
     }
@@ -1303,7 +1318,7 @@ def test_setup_xray_server_replaces_only_installer_template(
     )
     monkeypatch.setattr(vpn_server_setup, "run_systemctl", lambda *args, **kwargs: None)
     monkeypatch.setattr(
-        vpn_server_setup, "_is_tcp_port_listening", lambda port: port == 2096
+        vpn_server_setup, "_is_tcp_port_listening", lambda port: port == dynamic_port
     )
     monkeypatch.setattr(
         vpn_server_setup,
@@ -1320,7 +1335,7 @@ def test_setup_xray_server_replaces_only_installer_template(
         for inbound in updated["inbounds"]
         if inbound.get("protocol") == "vless"
     ]
-    assert ports == [2096]
+    assert ports == [dynamic_port]
     assert len(list(tmp_path.glob("config.json.bak-*"))) == 1
     assert mock_xray_firewall_transaction.commit_calls == 1
 

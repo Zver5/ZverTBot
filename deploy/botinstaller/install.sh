@@ -566,13 +566,81 @@ install_xray() {
     XRAY_DEFAULT_CONF="/usr/local/etc/xray/config.json"
     XRAY_EXAMPLE="${INSTALL_DIR}/deploy/botinstaller/examples/xray.config.example.json"
 
+    XRAY_CONFIG_CREATED=false
+
     if [ ! -f "$XRAY_DEFAULT_CONF" ] && [ -f "$XRAY_EXAMPLE" ]; then
         mkdir -p "$(dirname "$XRAY_DEFAULT_CONF")"
         install -m 644 "$XRAY_EXAMPLE" "$XRAY_DEFAULT_CONF"
+        XRAY_CONFIG_CREATED=true
         ok "Xray example config installed: $XRAY_DEFAULT_CONF"
     elif [ "$(tr -d '[:space:]' < "$XRAY_DEFAULT_CONF")" = "{}" ] && [ -f "$XRAY_EXAMPLE" ]; then
         install -m 644 "$XRAY_EXAMPLE" "$XRAY_DEFAULT_CONF"
+        XRAY_CONFIG_CREATED=true
         ok "Empty Xray config replaced with example: $XRAY_DEFAULT_CONF"
+    fi
+
+    if [ "$XRAY_CONFIG_CREATED" = true ]; then
+        if ! python3 - "$XRAY_DEFAULT_CONF" <<'PYXRAY'
+import json
+import os
+import socket
+import stat
+import sys
+import tempfile
+from pathlib import Path
+
+path = Path(sys.argv[1])
+config = json.loads(path.read_text(encoding="utf-8"))
+inbounds = config.get("inbounds")
+
+if not isinstance(inbounds, list):
+    raise SystemExit("Invalid Xray template: inbounds must be a list")
+
+vless = [
+    item for item in inbounds
+    if isinstance(item, dict) and item.get("protocol") == "vless"
+]
+ports = [item.get("port") for item in vless]
+
+if len(vless) != 2 or set(ports) != {443, 2096}:
+    raise SystemExit("Invalid Xray installer template: expected ports 443 and 2096")
+
+for _ in range(10):
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.bind(("0.0.0.0", 0))
+        selected_port = sock.getsockname()[1]
+    if selected_port != 443:
+        break
+else:
+    raise SystemExit("Could not allocate a non-443 Xray port")
+
+for inbound in vless:
+    if inbound["port"] == 2096:
+        inbound["port"] = selected_port
+
+mode = stat.S_IMODE(path.stat().st_mode)
+fd, temporary = tempfile.mkstemp(prefix=".xray-config-", dir=path.parent)
+
+try:
+    with os.fdopen(fd, "w", encoding="utf-8") as stream:
+        json.dump(config, stream, indent=2)
+        stream.write("\n")
+        stream.flush()
+        os.fsync(stream.fileno())
+    os.chmod(temporary, mode)
+    os.replace(temporary, path)
+except Exception:
+    try:
+        os.unlink(temporary)
+    except FileNotFoundError:
+        pass
+    raise
+
+print(f"Xray Reality port selected: {selected_port}")
+PYXRAY
+        then
+            fail "Could not assign a dynamic port to the new Xray config"
+        fi
     fi
 
     if ! id xray >/dev/null 2>&1; then

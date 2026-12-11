@@ -113,6 +113,32 @@ def test_protocol_selection_creates_default_draft(monkeypatch):
     assert ("go", 501, handler.ADMIN_VPN_CONFIG_PARAMS) in nav.calls
 
 
+def test_xray_selection_uses_dynamic_port_from_installer_template(monkeypatch):
+    import json
+    from pathlib import Path
+
+    setup_admin(monkeypatch, exists=True)
+    template_path = (
+        Path(__file__).resolve().parents[1]
+        / "deploy/botinstaller/examples/xray.config.example.json"
+    )
+    config = json.loads(template_path.read_text(encoding="utf-8"))
+    dynamic_port = 38471
+
+    for inbound in config["inbounds"]:
+        if inbound.get("protocol") == "vless" and inbound["port"] != 443:
+            inbound["port"] = dynamic_port
+
+    monkeypatch.setattr(handler, "load_xray_config", lambda: config)
+
+    params = handler._initial_protocol_params("xray", True)
+
+    assert params["port"] == dynamic_port
+    assert params["sni"] == handler.XRAY_DEFAULT_SNI
+    assert params["dest"] == handler.XRAY_DEFAULT_DEST
+    assert params["flow"] == "xtls-rprx-vision"
+
+
 def test_xray_selection_loads_existing_inbound_parameters(monkeypatch):
     setup_admin(monkeypatch, exists=True)
 
@@ -394,11 +420,72 @@ def test_confirm_aborts_if_config_state_changed(monkeypatch):
     )
 
 
+def test_xray_reconfigure_does_not_send_qr_or_link(monkeypatch):
+    nav = setup_admin(monkeypatch, exists=True, protocols=["xray"])
+    bot = FakeBot()
+    setup_calls = []
+    qr_calls = []
+
+    config = {
+        "inbounds": [
+            {
+                "protocol": "vless",
+                "port": 8443,
+                "settings": {
+                    "clients": [
+                        {"id": "one", "email": "one", "flow": "xtls-rprx-vision"}
+                    ],
+                },
+                "streamSettings": {
+                    "network": "tcp",
+                    "security": "reality",
+                    "realitySettings": {
+                        "dest": "example.org:443",
+                        "serverNames": ["example.org"],
+                    },
+                },
+            }
+        ],
+    }
+    monkeypatch.setattr(handler, "load_xray_config", lambda: config)
+    monkeypatch.setattr(
+        handler,
+        "setup_xray_server",
+        lambda **params: (
+            setup_calls.append(params)
+            or SimpleNamespace(created=True, message="Existing VLESS updated")
+        ),
+    )
+    monkeypatch.setattr(
+        handler,
+        "send_qr_or_conf",
+        lambda *args, **kwargs: qr_calls.append((args, kwargs)),
+    )
+
+    select_protocol(bot, "xray")
+    handler.handle_vpn_config_callback(bot, 501, make_call(), "vpn_config:confirm:xray")
+
+    assert len(setup_calls) == 1
+    assert setup_calls[0]["port"] == 8443
+    assert setup_calls[0]["inbound_port"] == 8443
+    assert qr_calls == []
+    assert handler._RESULTS["501"] == (
+        "✅ <b>VLESS Reality</b>\n\nExisting VLESS updated"
+    )
+    assert ("replace", 501, handler.ADMIN_VPN_CONFIG_RESULT) in nav.calls
+
+
 def test_confirm_runs_setup_with_edited_parameters(monkeypatch):
     nav = setup_admin(monkeypatch)
     bot = FakeBot()
     calls = []
+    qr_calls = []
 
+    monkeypatch.setattr(
+        handler,
+        "send_qr_or_conf",
+        lambda *args, **kwargs: qr_calls.append((args, kwargs)),
+    )
     monkeypatch.setattr(
         handler,
         "setup_xray_server",
@@ -418,6 +505,10 @@ def test_confirm_runs_setup_with_edited_parameters(monkeypatch):
     assert len(calls) == 1
     assert calls[0]["port"] == 8443
     assert calls[0]["sni"] == "example.org"
+    assert qr_calls == [
+        ((bot, 501, "xray", "vless"), {}),
+        ((bot, 501, "xray", "vless"), {"config_only": True}),
+    ]
     assert handler._DRAFTS.get(("501", "77")) is None
     assert ("replace", 501, handler.ADMIN_VPN_CONFIG_RESULT) in nav.calls
 
@@ -577,6 +668,90 @@ def test_hysteria_confirm_sends_qr_only_on_first_setup(monkeypatch, created):
     result = handler._RESULTS["501"]
     assert "Ссылка подключения:" not in result
     assert "hysteria2://" not in result
+    assert ("replace", 501, handler.ADMIN_VPN_CONFIG_RESULT) in nav.calls
+
+
+def test_xray_confirm_sends_qr_then_link_only_on_first_setup(monkeypatch):
+    nav = setup_admin(monkeypatch, exists=False, protocols=["xray"])
+    bot = FakeBot()
+    setup_calls = []
+    qr_calls = []
+
+    monkeypatch.setattr(
+        handler,
+        "setup_xray_server",
+        lambda **params: (
+            setup_calls.append(params)
+            or SimpleNamespace(
+                created=True,
+                message="Xray config создан: /usr/local/etc/xray/config.json",
+            )
+        ),
+    )
+    monkeypatch.setattr(
+        handler,
+        "send_qr_or_conf",
+        lambda *args, **kwargs: qr_calls.append((args, kwargs)),
+    )
+
+    select_protocol(bot, "xray")
+    handler.handle_vpn_config_callback(bot, 501, make_call(), "vpn_config:confirm:xray")
+
+    assert len(setup_calls) == 1
+    assert qr_calls == [
+        ((bot, 501, "xray", "vless"), {}),
+        ((bot, 501, "xray", "vless"), {"config_only": True}),
+    ]
+    result = handler._RESULTS["501"]
+    assert result == "✅ <b>VLESS Reality</b>\n\n"
+    assert "/usr/local/etc/xray/config.json" not in result
+    assert ("replace", 501, handler.ADMIN_VPN_CONFIG_RESULT) in nav.calls
+
+
+def test_xray_installer_template_is_treated_as_first_setup(monkeypatch):
+    import json
+    from pathlib import Path
+
+    nav = setup_admin(monkeypatch, exists=True, protocols=["xray"])
+    bot = FakeBot()
+    setup_calls = []
+    qr_calls = []
+
+    template_path = (
+        Path(__file__).resolve().parents[1]
+        / "deploy/botinstaller/examples/xray.config.example.json"
+    )
+    template = json.loads(template_path.read_text(encoding="utf-8"))
+    dynamic_port = 38471
+    for inbound in template["inbounds"]:
+        if inbound.get("protocol") == "vless" and inbound["port"] != 443:
+            inbound["port"] = dynamic_port
+
+    monkeypatch.setattr(handler, "load_xray_config", lambda: template)
+    monkeypatch.setattr(
+        handler,
+        "setup_xray_server",
+        lambda **params: (
+            setup_calls.append(params)
+            or SimpleNamespace(created=True, message="Xray config создан")
+        ),
+    )
+    monkeypatch.setattr(
+        handler,
+        "send_qr_or_conf",
+        lambda *args, **kwargs: qr_calls.append((args, kwargs)),
+    )
+
+    select_protocol(bot, "xray")
+    handler.handle_vpn_config_callback(bot, 501, make_call(), "vpn_config:confirm:xray")
+
+    assert len(setup_calls) == 1
+    assert setup_calls[0]["port"] == dynamic_port
+    assert qr_calls == [
+        ((bot, 501, "xray", "vless"), {}),
+        ((bot, 501, "xray", "vless"), {"config_only": True}),
+    ]
+    assert "Xray config создан" not in handler._RESULTS["501"]
     assert ("replace", 501, handler.ADMIN_VPN_CONFIG_RESULT) in nav.calls
 
 

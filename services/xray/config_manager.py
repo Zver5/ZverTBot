@@ -236,7 +236,12 @@ def is_xray_example_template(config: dict) -> bool:
     }:
         return False
 
-    if {item.get("port") for item in vless_inbounds} != {443, 2096}:
+    ports = [item.get("port") for item in vless_inbounds]
+    if (
+        any(type(port) is not int or not 1 <= port <= 65535 for port in ports)
+        or len(set(ports)) != 2
+        or 443 not in ports
+    ):
         return False
 
     for inbound in vless_inbounds:

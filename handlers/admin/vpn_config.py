@@ -220,9 +220,20 @@ def _initial_protocol_params(protocol: str, config_exists: bool) -> dict:
     if protocol == "xray":
         config = load_xray_config()
         if is_xray_example_template(config):
-            # Штатный установочный шаблон не является рабочим конфигом;
-            # мастер должен предложить настройки новой одиночной точки входа.
-            return parse_custom_parameters("xray", "")
+            # Штатный шаблон не является рабочим конфигом.
+            # Сохраняем назначенный установщиком порт второй VLESS-точки.
+            template_ports = [
+                inbound.get("port")
+                for inbound in get_vless_inbounds(config)
+                if type(inbound.get("port")) is int and inbound.get("port") != 443
+            ]
+            if len(template_ports) != 1:
+                raise ValueError(
+                    "В установочном Xray-шаблоне не найден уникальный порт."
+                )
+            params = parse_custom_parameters("xray", "")
+            params["port"] = template_ports[0]
+            return params
 
         inbounds = get_vless_inbounds(config)
         if not inbounds:
@@ -831,6 +842,10 @@ def handle_vpn_config_callback(bot, cid, call, data):
             for name, value in draft["params"].items()
             if name != "available_inbound_ports"
         }
+        first_xray_setup = protocol == "xray" and (
+            not draft.get("config_exists")
+            or is_xray_example_template(load_xray_config())
+        )
         if protocol == "xray":
             result = setup_xray_server(**params)
         elif protocol == "awg":
@@ -847,7 +862,9 @@ def handle_vpn_config_callback(bot, cid, call, data):
         _ACTIVE_USERS.pop(str(cid), None)
         result_message = str(result.message)
         link_marker = "\nСсылка подключения: "
-        if protocol == "hysteria" and link_marker in result_message:
+        if first_xray_setup:
+            formatted_message = ""
+        elif protocol == "hysteria" and link_marker in result_message:
             plain_message, _ = result_message.rsplit(link_marker, 1)
             formatted_message = escape(plain_message)
         else:
@@ -878,6 +895,15 @@ def handle_vpn_config_callback(bot, cid, call, data):
                     cid,
                     "⚠️ Не удалось отправить QR и ссылку Hysteria 2: "
                     f"{escape(str(exc))}",
+                )
+        elif first_xray_setup:
+            try:
+                send_qr_or_conf(bot, cid, "xray", "vless")
+                send_qr_or_conf(bot, cid, "xray", "vless", config_only=True)
+            except Exception as exc:
+                bot.send_message(
+                    cid,
+                    f"⚠️ Не удалось отправить QR или ссылку VLESS: {escape(str(exc))}",
                 )
         return True
 

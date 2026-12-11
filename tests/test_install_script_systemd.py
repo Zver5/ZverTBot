@@ -135,6 +135,19 @@ def test_install_script_reports_sysctl_apply_failure():
     assert "|| true" not in enable_ip_forwarding
 
 
+def test_xray_dynamic_port_is_assigned_only_to_new_installer_config():
+    start = INSTALL.index("install_xray()")
+    end = INSTALL.index("\n}\n", start) + 3
+    function = INSTALL[start:end]
+
+    assert "XRAY_CONFIG_CREATED=false" in function
+    assert function.count("XRAY_CONFIG_CREATED=true") == 2
+    assert 'if [ "$XRAY_CONFIG_CREATED" = true ]; then' in function
+    assert 'sock.bind(("0.0.0.0", 0))' in function
+    assert "os.replace(temporary, path)" in function
+    assert "Xray Reality port selected:" in function
+
+
 def test_xray_access_log_permissions_are_managed_by_installer():
     start = INSTALL.index("install_xray()")
     end = INSTALL.index("\n}\n", start) + 3

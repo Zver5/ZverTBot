@@ -181,6 +181,47 @@ def test_is_xray_example_template_matches_installer_template():
     assert cm.is_xray_example_template(template) is True
 
 
+def test_is_xray_example_template_accepts_dynamic_port():
+    import json
+    from pathlib import Path
+
+    template_path = (
+        Path(__file__).resolve().parents[1]
+        / "deploy/botinstaller/examples/xray.config.example.json"
+    )
+    template = json.loads(template_path.read_text(encoding="utf-8"))
+    dynamic_port = 38471
+
+    for inbound in template["inbounds"]:
+        if inbound.get("protocol") == "vless" and inbound["port"] != 443:
+            inbound["port"] = dynamic_port
+
+    assert cm.is_xray_example_template(template) is True
+
+
+def test_is_xray_example_template_rejects_duplicate_or_invalid_ports():
+    import json
+    from pathlib import Path
+
+    template_path = (
+        Path(__file__).resolve().parents[1]
+        / "deploy/botinstaller/examples/xray.config.example.json"
+    )
+    original = json.loads(template_path.read_text(encoding="utf-8"))
+
+    duplicate = json.loads(json.dumps(original))
+    for inbound in duplicate["inbounds"]:
+        if inbound.get("protocol") == "vless" and inbound["port"] != 443:
+            inbound["port"] = 443
+    assert cm.is_xray_example_template(duplicate) is False
+
+    invalid = json.loads(json.dumps(original))
+    for inbound in invalid["inbounds"]:
+        if inbound.get("protocol") == "vless" and inbound["port"] != 443:
+            inbound["port"] = 70000
+    assert cm.is_xray_example_template(invalid) is False
+
+
 def test_is_xray_example_template_does_not_match_custom_config():
     import json
     from pathlib import Path

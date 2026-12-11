@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import re
 import shutil
+import socket
 import subprocess
 import tempfile
 from dataclasses import dataclass
@@ -810,6 +811,13 @@ def _apply_awg_transaction(candidate: str, *, existed: bool) -> str | None:
     return str(backup) if backup else None
 
 
+def _get_available_xray_port() -> int:
+    """Возвращает свободный TCP-порт, выбранный ОС."""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.bind(("0.0.0.0", 0))
+        return int(sock.getsockname()[1])
+
+
 @client_operation_lock
 def setup_xray_server(
     *,
@@ -833,6 +841,10 @@ def setup_xray_server(
                 False,
                 "Первичная настройка отменена: конфигурация уже существует",
             )
+        if not existed and port == XRAY_DEFAULT_PORT:
+            port = _get_available_xray_port()
+            _validate_xray_parameters(port, sni, dest, flow)
+
         if XRAY_CONF.is_symlink():
             raise ValueError("Перенастройка символьной ссылки запрещена")
 
