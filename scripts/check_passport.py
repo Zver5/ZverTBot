@@ -670,19 +670,43 @@ for item in XRAY_PASSPORT["reality"]:
             )
         )
 
+udp_services = [
+    (
+        port,
+        "UDP",
+        iface,
+        "🌐 WORLD · AmneziaWG",
+        "world",
+    )
+    for iface, port in discover_udp_ports()
+]
+
+# Hysteria 2: UDP-порт берём из проверенной конфигурации.
+try:
+    if HYSTERIA_CONF.is_file():
+        hysteria_config = load_hysteria_config()
+        hysteria_ready, _ = validate_hysteria_config(hysteria_config)
+        if hysteria_ready:
+            hysteria_port = get_hysteria_port(hysteria_config)
+            if hysteria_port and not any(
+                port == hysteria_port and proto == "UDP"
+                for port, proto, *_ in udp_services
+            ):
+                udp_services.append(
+                    (
+                        hysteria_port,
+                        "UDP",
+                        "hysteria",
+                        "🌐 WORLD · Hysteria 2",
+                        "world",
+                    )
+                )
+except Exception:
+    pass
+
 print_port_table(
     "🔴 ВНЕШНИЙ ДОСТУП",
-    tcp_services
-    + [
-        (
-            port,
-            "UDP",
-            iface,
-            "🌐 WORLD · AmneziaWG",
-            "world",
-        )
-        for iface, port in discover_udp_ports()
-    ],
+    tcp_services + udp_services,
 )
 
 
@@ -1110,7 +1134,10 @@ if isinstance(vps_status, dict):
     else:
         warn("AWG клиентов               ДАННЫЕ НЕКОРРЕКТНЫ")
 
-    hysteria_clients = vps_status.get("hysteria_clients")
+    hysteria = vps_status.get("hysteria")
+    hysteria_clients = hysteria.get("clients") if isinstance(hysteria, dict) else None
+    if not isinstance(hysteria_clients, list):
+        hysteria_clients = vps_status.get("hysteria_clients")
     if isinstance(hysteria_clients, list):
         ok(f"Hysteria клиентов          {len(hysteria_clients)}")
     else:
