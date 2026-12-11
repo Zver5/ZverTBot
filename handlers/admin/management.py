@@ -422,6 +422,8 @@ def handle_management_part1_callback(bot, cid, call, data):
             "restart_awg": ("awg-quick@awg0", "AWG"),
             "restart_hysteria": ("hysteria-server", "Hysteria 2"),
             "restart_bot": ("zvertbot", "Бот"),
+            "restart_stats_http": ("stats-http.service", "Stats HTTP"),
+            "restart_vps_monitor": ("zvertbot-vps-monitor.service", "VPS Monitor"),
         }
         if data in srv_data:
             srv, name = srv_data[data]

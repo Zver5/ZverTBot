@@ -633,7 +633,12 @@ def show_history_action(bot, cid, mid=None):
                     act = "ОТВЯЗАН КЛИЕНТ"
 
                 text += f"\n🕐 {html.escape(str(entry.get('time', '')))}\n"
-                target = html.escape(str(entry.get("target", "")))
+                target_value = str(entry.get("target", ""))
+                target_names = {
+                    "Stats HTTP": "Служба статистики HTTP",
+                    "VPS Monitor": "Мониторинг VPS",
+                }
+                target = html.escape(target_names.get(target_value, target_value))
                 text += f"🎯 Цель: <code>{target}</code>\n"
                 text += f"{icon} <b>Действие:</b> {html.escape(str(act))}\n"
 

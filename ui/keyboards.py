@@ -286,6 +286,15 @@ def system_menu_kb():
         )
 
     kb.add(
+        types.InlineKeyboardButton(
+            "🔁 📊 Рестарт Stats HTTP", callback_data="restart_stats_http"
+        ),
+        types.InlineKeyboardButton(
+            "🔁 🖥️ Рестарт VPS Monitor", callback_data="restart_vps_monitor"
+        ),
+    )
+
+    kb.add(
         types.InlineKeyboardButton("📊 Процессы", callback_data=PROCESS_MENU_CALLBACK),
         types.InlineKeyboardButton(
             "🤖 AI-диагностика",

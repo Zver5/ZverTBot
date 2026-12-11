@@ -1119,6 +1119,7 @@ values = {
     "HASS_FLAG": hass_flag,
     "XRAY_CONF": xray_conf,
     "AWG_CONF": awg_conf,
+    "BACKUP_ROOT_DIR": f"VPS_{server_ip}" if server_ip else "VPS",
 }
 
 lines = text.splitlines()

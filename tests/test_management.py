@@ -105,6 +105,36 @@ class TestHandleManagementPart1Callback:
                 mock_call.message.message_id,
             )
 
+    def test_restart_stats_http_returns_true(self, mock_bot, mock_call):
+        with patch("handlers.admin.management._run_service_restart") as mock_restart:
+            result = handle_management_part1_callback(
+                mock_bot, 111222, mock_call, "restart_stats_http"
+            )
+
+        assert result.text == "Перезапуск Stats HTTP..."
+        assert result.show_alert is False
+        mock_restart.assert_called_once_with(
+            "stats-http.service",
+            "Stats HTTP",
+            111222,
+            mock_call.message.message_id,
+        )
+
+    def test_restart_vps_monitor_returns_true(self, mock_bot, mock_call):
+        with patch("handlers.admin.management._run_service_restart") as mock_restart:
+            result = handle_management_part1_callback(
+                mock_bot, 111222, mock_call, "restart_vps_monitor"
+            )
+
+        assert result.text == "Перезапуск VPS Monitor..."
+        assert result.show_alert is False
+        mock_restart.assert_called_once_with(
+            "zvertbot-vps-monitor.service",
+            "VPS Monitor",
+            111222,
+            mock_call.message.message_id,
+        )
+
     def test_restart_bot_returns_true(self, mock_bot, mock_call):
         """Тест: data='restart_bot' возвращает True"""
         with (

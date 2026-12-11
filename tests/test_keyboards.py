@@ -77,6 +77,8 @@ def test_system_menu_required_buttons():
 
     required = {
         "restart_bot",
+        "restart_stats_http",
+        "restart_vps_monitor",
         "restart_awg",
         "restart_xray",
         "log_bot",

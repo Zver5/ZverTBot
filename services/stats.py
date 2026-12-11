@@ -230,6 +230,8 @@ def get_bot_stats_text():
         "restart_xray": "🔁 Перезапуск Xray",
         "restart_awg": "🔁 Перезапуск AWG",
         "restart_bot": "🔁 Перезапуск бота",
+        "restart_stats_http": "🔁 Перезапуск статистики HTTP",
+        "restart_vps_monitor": "🔁 Перезапуск мониторинга VPS",
         "log_xray": "📜 Лог Xray",
         "log_awg": "📜 Лог AWG",
         "log_bot": "📜 Лог бота",

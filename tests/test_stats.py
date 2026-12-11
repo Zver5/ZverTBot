@@ -87,3 +87,18 @@ def test_bot_stats_localizes_legacy_and_navigation_actions(mock_load):
     assert "Nav:" not in text
     assert "Test:" not in text
     assert "/Start" not in text
+
+
+@patch("services.stats.load_stats")
+def test_bot_stats_localizes_new_service_restart_actions(mock_load):
+    mock_load.return_value = {
+        "commands": {
+            "restart_stats_http": 2,
+            "restart_vps_monitor": 1,
+        },
+        "total_commands": 3,
+        "start_date": "2026-12-11 12:00:00",
+    }
+    text = get_bot_stats_text()
+    assert "🔁 Перезапуск статистики HTTP" in text
+    assert "🔁 Перезапуск мониторинга VPS" in text

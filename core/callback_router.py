@@ -389,6 +389,16 @@ CALLBACK_ROUTES = (
         handle_management_part1_callback,
         CallbackAccess.ADMIN,
     ),
+    CallbackRoute(
+        "restart_stats_http",
+        handle_management_part1_callback,
+        CallbackAccess.ADMIN,
+    ),
+    CallbackRoute(
+        "restart_vps_monitor",
+        handle_management_part1_callback,
+        CallbackAccess.ADMIN,
+    ),
     # ------------------------------------------------------
     # AI Diagnostics
     # ------------------------------------------------------
