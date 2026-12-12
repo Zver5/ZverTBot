@@ -139,6 +139,16 @@ def get_xray_online_ips():
         return {}
 
 
+def get_hysteria_last_ips():
+    try:
+        from services.hysteria.access_log import get_last_client_ips
+
+        return get_last_client_ips(500)
+    except Exception as exc:
+        logger.warning("vps_stats.hysteria_access_log.read_failed | error=%s", exc)
+        return {}
+
+
 def fmt_hs(raw):
     if not raw or "never" in raw.lower():
         return "never"
@@ -540,6 +550,7 @@ def collect_stats():
         auth = hysteria_config.get("auth", {})
         hysteria_users = auth.get("userpass", {}) if isinstance(auth, dict) else {}
         online_users = get_hysteria_online()
+        hysteria_ips = get_hysteria_last_ips()
         if isinstance(hysteria_users, dict):
             for name in hysteria_users:
                 if not isinstance(name, str):
@@ -558,8 +569,8 @@ def collect_stats():
                 hysteria_clients.append(
                     {
                         "name": name,
-                        "ip": "",
-                        "last_ip": "",
+                        "ip": hysteria_ips.get(name, "") if is_online else "",
+                        "last_ip": hysteria_ips.get(name, ""),
                         "endpoint": "active" if is_online else "offline",
                         "rx": fmt_size(downlink),
                         "tx": fmt_size(uplink),
@@ -571,7 +582,7 @@ def collect_stats():
                         "online_devices": online_count,
                         "hs": "active" if is_online else "offline",
                         "last_seen": last_seen,
-                        "geoip": {},
+                        "geoip": geoip_data.get(name, {}),
                     }
                 )
     except FileNotFoundError:

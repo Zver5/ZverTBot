@@ -157,6 +157,17 @@ def get_xray_clients_from_log() -> dict[str, str]:
         return {}
 
 
+def get_hysteria_clients_from_log() -> dict[str, str]:
+    """Return the last known IP for each Hysteria client."""
+    try:
+        from services.hysteria.access_log import get_last_client_ips
+
+        return get_last_client_ips(5000)
+    except Exception as exc:
+        logger.error("geoip.hysteria.log_parse_failed | error=%s", exc)
+        return {}
+
+
 def load_asn_types() -> dict[str, dict[str, Any]]:
     data = load_json(ASN_DB_PATH, {})
 
@@ -388,6 +399,7 @@ def main() -> None:
     awg_users_map = get_awg_users_map()
     awg_peers = get_awg_peers()
     xray_clients = get_xray_clients_from_log()
+    hysteria_clients = get_hysteria_clients_from_log()
 
     city_db = maxminddb.open_database(str(GEOIP_CITY_DB))
     asn_db = maxminddb.open_database(str(GEOIP_ASN_DB))
@@ -455,6 +467,33 @@ def main() -> None:
             updated_count += 1
 
         # ============================================================
+        # HYSTERIA
+        # ============================================================
+
+        for username, ip in hysteria_clients.items():
+            old = geoip_data.get(username, {})
+
+            if old.get("ip") == ip:
+                continue
+
+            info = classify_ip(
+                ip,
+                city_db,
+                asn_db,
+                cache,
+            )
+
+            geoip_data[username] = build_client_record(
+                old=old,
+                ip=ip,
+                protocol="hysteria",
+                pubkey=None,
+                info=info,
+            )
+
+            updated_count += 1
+
+        # ============================================================
         # APPLY GEOIP LOCATION ACCURACY
         # ============================================================
         #
@@ -472,7 +511,7 @@ def main() -> None:
             if not isinstance(_record, dict):
                 continue
 
-            if _record.get("protocol") not in ("awg", "xray"):
+            if _record.get("protocol") not in ("awg", "xray", "hysteria"):
                 continue
 
             _type = str(_record.get("type", "")).lower()
@@ -500,7 +539,7 @@ def main() -> None:
             if not isinstance(record, dict):
                 continue
 
-            if record.get("protocol") not in ("awg", "xray"):
+            if record.get("protocol") not in ("awg", "xray", "hysteria"):
                 continue
 
             if apply_asn_classification(record, asn_types):
