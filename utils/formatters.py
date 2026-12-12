@@ -46,9 +46,12 @@ def get_help_text():
         f"🐺 {BOT_NAME}: v{BOT_VERSION}",
         "",
         f"🌐 VPS: `{SERVER_IP}` {SERVER_FLAG}",
-        f"🏠 HASS: `{HA_TUNNEL_IP}` {HASS_FLAG}",
-        f"🔗 WAN-интерфейс: `{interface}`",
     ]
+
+    if HA_TUNNEL_IP:
+        lines.append(f"🏠 HASS: `{HA_TUNNEL_IP}` {HASS_FLAG}")
+
+    lines.append(f"🔗 WAN-интерфейс: `{interface}`")
 
     cheburcheck_status = _get_cheburcheck_status()
     if cheburcheck_status:

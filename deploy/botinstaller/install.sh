@@ -979,6 +979,14 @@ create_env() {
     read -p "HA_TUNNEL_IP (optional, Enter to skip): " HA_TUNNEL_IP
     HA_TUNNEL_IP=${HA_TUNNEL_IP:-}
 
+    HA_MONITOR_URL=""
+    if [[ -n "$HA_TUNNEL_IP" ]]; then
+        if ! python3 -c 'import ipaddress, sys; ipaddress.IPv4Address(sys.argv[1])' "$HA_TUNNEL_IP" >/dev/null 2>&1; then
+            fail "HA_TUNNEL_IP must be a valid IPv4 address"
+            return 1
+        fi
+        HA_MONITOR_URL="${HA_TUNNEL_IP}:8123"
+    fi
 
     HASS_FLAG="🌍"
 
@@ -1089,6 +1097,7 @@ create_env() {
         "$SERVER_IP" \
         "$SERVER_FLAG" \
         "$HA_TUNNEL_IP" \
+        "$HA_MONITOR_URL" \
         "$HASS_FLAG" \
         "$XRAY_CONF" \
         "$AWG_CONF" <<'PYENV'
@@ -1102,6 +1111,7 @@ from pathlib import Path
     server_ip,
     server_flag,
     ha_tunnel_ip,
+    ha_monitor_url,
     hass_flag,
     xray_conf,
     awg_conf,
@@ -1116,6 +1126,7 @@ values = {
     "SERVER_IP": server_ip,
     "SERVER_FLAG": server_flag,
     "HA_TUNNEL_IP": ha_tunnel_ip,
+    "HA_MONITOR_URL": ha_monitor_url,
     "HASS_FLAG": hass_flag,
     "XRAY_CONF": xray_conf,
     "AWG_CONF": awg_conf,
