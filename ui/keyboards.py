@@ -45,6 +45,7 @@ from core.navigation import (
     SYSTEM_SERVICE_XRAY_CALLBACK,
     SYSTEM_SERVICES_CALLBACK,
 )
+from services.client_service import get_users_list
 from services.update_checker import get_update_info
 from services.vpn_config_status import (
     get_configurable_protocols,
@@ -55,9 +56,15 @@ from services.xray.link_generator import xray_get_ports
 
 def main_menu_kb():
     kb = types.InlineKeyboardMarkup(row_width=2)
+    total_clients = sum(
+        len(get_users_list(proto)) for proto in ("vless", "awg", "hysteria")
+    )
 
     kb.add(
-        types.InlineKeyboardButton("👥 Клиенты", callback_data=NAV_CLIENTS_CALLBACK),
+        types.InlineKeyboardButton(
+            f"👥 Клиенты ({total_clients})",
+            callback_data=NAV_CLIENTS_CALLBACK,
+        ),
         types.InlineKeyboardButton("📋 Статус", callback_data="status"),
     )
 

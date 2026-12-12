@@ -226,6 +226,50 @@ def test_client_account_kb_awg():
     ]
 
 
+def test_main_menu_shows_total_clients_count(monkeypatch):
+    clients = {
+        "vless": ["alice", "bob"],
+        "awg": ["carol"],
+        "hysteria": ["dave", "eve"],
+    }
+    calls = []
+
+    def fake_get_users_list(proto):
+        calls.append(proto)
+        return clients[proto]
+
+    monkeypatch.setattr(keyboards, "get_users_list", fake_get_users_list)
+    monkeypatch.setattr(
+        keyboards,
+        "get_update_info",
+        lambda: {"available_version": None},
+    )
+
+    buttons = get_buttons(keyboards.main_menu_kb())
+    client_button = next(
+        b for b in buttons if b.callback_data == keyboards.NAV_CLIENTS_CALLBACK
+    )
+
+    assert client_button.text == "👥 Клиенты (5)"
+    assert calls == ["vless", "awg", "hysteria"]
+
+
+def test_main_menu_shows_zero_clients_count(monkeypatch):
+    monkeypatch.setattr(keyboards, "get_users_list", lambda proto: [])
+    monkeypatch.setattr(
+        keyboards,
+        "get_update_info",
+        lambda: {"available_version": None},
+    )
+
+    buttons = get_buttons(keyboards.main_menu_kb())
+    client_button = next(
+        b for b in buttons if b.callback_data == keyboards.NAV_CLIENTS_CALLBACK
+    )
+
+    assert client_button.text == "👥 Клиенты (0)"
+
+
 def test_main_menu_hides_update_button_without_update(monkeypatch):
     monkeypatch.setattr(
         keyboards,
