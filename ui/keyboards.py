@@ -37,6 +37,13 @@ from core.navigation import (
     PROCESS_MENU_CALLBACK,
     PROCESS_SEARCH_CALLBACK,
     PROCESS_TOP_CALLBACK,
+    SYSTEM_SERVICE_AWG_CALLBACK,
+    SYSTEM_SERVICE_BOT_CALLBACK,
+    SYSTEM_SERVICE_HYSTERIA_CALLBACK,
+    SYSTEM_SERVICE_STATS_HTTP_CALLBACK,
+    SYSTEM_SERVICE_VPS_MONITOR_CALLBACK,
+    SYSTEM_SERVICE_XRAY_CALLBACK,
+    SYSTEM_SERVICES_CALLBACK,
 )
 from services.update_checker import get_update_info
 from services.vpn_config_status import (
@@ -51,7 +58,7 @@ def main_menu_kb():
 
     kb.add(
         types.InlineKeyboardButton("👥 Клиенты", callback_data=NAV_CLIENTS_CALLBACK),
-        types.InlineKeyboardButton("🖥 Статус", callback_data="status"),
+        types.InlineKeyboardButton("📋 Статус", callback_data="status"),
     )
 
     kb.add(
@@ -60,7 +67,7 @@ def main_menu_kb():
             callback_data=NAV_MANAGE_CALLBACK,
         ),
         types.InlineKeyboardButton(
-            "🔧 Службы",
+            "🖥 VPS",
             callback_data=NAV_SYSTEM_CALLBACK,
         ),
     )
@@ -142,10 +149,10 @@ def create_menu_kb():
             types.InlineKeyboardButton("🌊 Hysteria 2", callback_data="add_hysteria")
         )
 
-    if protocol_buttons:
-        kb.add(*protocol_buttons)
-
-    kb.add(types.InlineKeyboardButton("↩️ Назад", callback_data=NAV_BACK_CALLBACK))
+    protocol_buttons.append(
+        types.InlineKeyboardButton("↩️ Назад", callback_data=NAV_BACK_CALLBACK)
+    )
+    kb.add(*protocol_buttons, row_width=2)
 
     return kb
 
@@ -210,15 +217,13 @@ def clients_manage_menu_kb():
             )
         )
 
-    if protocol_buttons:
-        kb.add(*protocol_buttons)
-
-    kb.add(
+    protocol_buttons.append(
         types.InlineKeyboardButton(
             "↩️ Назад",
             callback_data=NAV_BACK_CALLBACK,
         )
     )
+    kb.add(*protocol_buttons, row_width=2)
 
     return kb
 
@@ -253,60 +258,21 @@ def manage_menu_kb():
 
 
 def system_menu_kb():
-    """Подменю: Службы (все рестарты + логи + процессы + AI-диагностика)"""
+    """Главное подменю системы: службы, процессы, диагностика и очистка."""
     kb = types.InlineKeyboardMarkup(row_width=2)
-
     kb.add(
-        types.InlineKeyboardButton("🔁 Рестарт ZverTBot", callback_data="restart_bot"),
-        types.InlineKeyboardButton("📜 Логи ZverTBot", callback_data="log_bot"),
-    )
-
-    installed = set(get_installed_protocols())
-
-    if "awg" in installed:
-        kb.add(
-            types.InlineKeyboardButton("🔁 Рестарт AWG", callback_data="restart_awg"),
-            types.InlineKeyboardButton("📜 Логи AWG", callback_data="log_awg"),
-        )
-
-    if "xray" in installed:
-        kb.add(
-            types.InlineKeyboardButton("🔁 Рестарт Xray", callback_data="restart_xray"),
-            types.InlineKeyboardButton("📜 Логи Xray", callback_data="log_xray"),
-        )
-
-    if "hysteria" in installed:
-        kb.add(
-            types.InlineKeyboardButton(
-                "🔁 Рестарт Hysteria 2", callback_data="restart_hysteria"
-            ),
-            types.InlineKeyboardButton(
-                "📜 Логи Hysteria 2", callback_data="log_hysteria"
-            ),
-        )
-
-    kb.add(
-        types.InlineKeyboardButton(
-            "🔁 📊 Рестарт Stats HTTP", callback_data="restart_stats_http"
-        ),
-        types.InlineKeyboardButton(
-            "🔁 🖥️ Рестарт VPS Monitor", callback_data="restart_vps_monitor"
-        ),
-    )
-
-    kb.add(
+        types.InlineKeyboardButton("🛠 Службы", callback_data=SYSTEM_SERVICES_CALLBACK),
         types.InlineKeyboardButton("📊 Процессы", callback_data=PROCESS_MENU_CALLBACK),
-        types.InlineKeyboardButton(
-            "🤖 AI-диагностика",
-            callback_data=NAV_AI_LOGS_CALLBACK,
-        ),
     )
-
     kb.add(
+        types.InlineKeyboardButton(
+            "🤖 AI-диагностика", callback_data=NAV_AI_LOGS_CALLBACK
+        ),
         types.InlineKeyboardButton("🧹 Очистка диска", callback_data="confirm_cleanup"),
-        types.InlineKeyboardButton("🏠 Главное меню", callback_data=NAV_HOME_CALLBACK),
     )
-
+    kb.add(
+        types.InlineKeyboardButton("🏠 Главное меню", callback_data=NAV_HOME_CALLBACK)
+    )
     return kb
 
 
@@ -612,7 +578,7 @@ def client_accounts_kb(
         )
 
     if buttons:
-        kb.add(*buttons)
+        kb.add(*buttons, row_width=2)
 
     kb.add(
         types.InlineKeyboardButton("🆘 Создать тикет", callback_data="create_ticket"),
@@ -699,9 +665,6 @@ def ai_diagnosis_menu_kb():
 
     kb.add(
         types.InlineKeyboardButton("🖥 Сервер", callback_data="ai_server_health"),
-    )
-
-    kb.add(
         types.InlineKeyboardButton("↩️ Назад", callback_data=NAV_BACK_CALLBACK),
     )
 
@@ -728,15 +691,13 @@ def vpn_config_menu_kb(protocols=None):
             )
         )
 
-    if buttons:
-        kb.add(*buttons)
-
-    kb.add(
+    buttons.append(
         types.InlineKeyboardButton(
             "↩️ Назад",
             callback_data=NAV_BACK_CALLBACK,
         )
     )
+    kb.add(*buttons, row_width=2)
     return kb
 
 
@@ -791,3 +752,77 @@ def vpn_config_result_kb():
         )
     )
     return kb
+
+
+def system_services_menu_kb():
+    """Список основных служб и установленных VPN-служб."""
+    kb = types.InlineKeyboardMarkup(row_width=2)
+    buttons = [
+        types.InlineKeyboardButton("🤖 Бот", callback_data=SYSTEM_SERVICE_BOT_CALLBACK),
+        types.InlineKeyboardButton(
+            "📊 Stats HTTP", callback_data=SYSTEM_SERVICE_STATS_HTTP_CALLBACK
+        ),
+        types.InlineKeyboardButton(
+            "🖥 VPS Monitor", callback_data=SYSTEM_SERVICE_VPS_MONITOR_CALLBACK
+        ),
+    ]
+
+    installed = set(get_installed_protocols())
+    if "awg" in installed:
+        buttons.append(
+            types.InlineKeyboardButton(
+                "🛡 AmneziaWG", callback_data=SYSTEM_SERVICE_AWG_CALLBACK
+            )
+        )
+    if "xray" in installed:
+        buttons.append(
+            types.InlineKeyboardButton(
+                "🌐 Xray", callback_data=SYSTEM_SERVICE_XRAY_CALLBACK
+            )
+        )
+    if "hysteria" in installed:
+        buttons.append(
+            types.InlineKeyboardButton(
+                "🚀 Hysteria 2", callback_data=SYSTEM_SERVICE_HYSTERIA_CALLBACK
+            )
+        )
+
+    kb.add(*buttons, row_width=2)
+    kb.add(types.InlineKeyboardButton("↩️ Назад", callback_data=NAV_BACK_CALLBACK))
+    return kb
+
+
+def _system_service_actions_kb(restart_callback, log_callback):
+    kb = types.InlineKeyboardMarkup(row_width=2)
+    kb.add(
+        types.InlineKeyboardButton("🔁 Перезапустить", callback_data=restart_callback),
+        types.InlineKeyboardButton("📜 Просмотреть логи", callback_data=log_callback),
+    )
+    kb.add(
+        types.InlineKeyboardButton("↩️ К списку служб", callback_data=NAV_BACK_CALLBACK)
+    )
+    return kb
+
+
+def system_service_bot_kb():
+    return _system_service_actions_kb("restart_bot", "log_bot")
+
+
+def system_service_awg_kb():
+    return _system_service_actions_kb("restart_awg", "log_awg")
+
+
+def system_service_xray_kb():
+    return _system_service_actions_kb("restart_xray", "log_xray")
+
+
+def system_service_hysteria_kb():
+    return _system_service_actions_kb("restart_hysteria", "log_hysteria")
+
+
+def system_service_stats_http_kb():
+    return _system_service_actions_kb("restart_stats_http", "log_stats_http")
+
+
+def system_service_vps_monitor_kb():
+    return _system_service_actions_kb("restart_vps_monitor", "log_vps_monitor")

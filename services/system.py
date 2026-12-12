@@ -201,6 +201,8 @@ def get_service_logs(service_name):
         "xray": "xray",
         "hysteria": "hysteria-server",
         "bot": "zvertbot",
+        "stats_http": "stats-http.service",
+        "vps_monitor": "zvertbot-vps-monitor.service",
     }
 
     unit = services.get(service)

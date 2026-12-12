@@ -66,62 +66,43 @@ def test_manage_menu_required_buttons():
 
 
 def test_system_menu_required_buttons():
-    with patch(
-        "ui.keyboards.get_installed_protocols",
-        return_value=["xray", "awg"],
-    ):
-        kb = keyboards.system_menu_kb()
+    from ui import keyboards
 
-    buttons = get_buttons(kb)
-    callbacks = {b.callback_data for b in buttons}
+    menu = keyboards.system_menu_kb()
+    callbacks = {button.callback_data for row in menu.keyboard for button in row}
 
-    required = {
-        "restart_bot",
-        "restart_stats_http",
-        "restart_vps_monitor",
-        "restart_awg",
-        "restart_xray",
-        "log_bot",
-        "log_awg",
-        "log_xray",
-        "processes_menu",
-        "confirm_cleanup",
-        "nav:home",
-    }
-
-    assert required <= callbacks
+    assert "system_services" in callbacks
+    assert "processes_menu" in callbacks
+    assert "nav:ai_logs" in callbacks
+    assert "confirm_cleanup" in callbacks
+    assert "nav:home" in callbacks
 
 
-def test_system_menu_hides_uninstalled_protocols():
-    with patch(
-        "ui.keyboards.get_installed_protocols",
-        return_value=["xray"],
-    ):
-        kb = keyboards.system_menu_kb()
+def test_system_menu_hides_uninstalled_protocols(monkeypatch):
+    from ui import keyboards
 
-    callbacks = {b.callback_data for b in get_buttons(kb)}
+    monkeypatch.setattr(keyboards, "get_installed_protocols", lambda: ["awg"])
+    menu = keyboards.system_services_menu_kb()
+    callbacks = {button.callback_data for row in menu.keyboard for button in row}
 
-    assert "restart_xray" in callbacks
-    assert "log_xray" in callbacks
-    assert "restart_awg" not in callbacks
-    assert "log_awg" not in callbacks
+    assert "system_service:awg" in callbacks
+    assert "system_service:xray" not in callbacks
+    assert "system_service:hysteria" not in callbacks
 
 
-def test_system_menu_without_vpn_protocols():
-    with patch(
-        "ui.keyboards.get_installed_protocols",
-        return_value=[],
-    ):
-        kb = keyboards.system_menu_kb()
+def test_system_menu_without_vpn_protocols(monkeypatch):
+    from ui import keyboards
 
-    callbacks = {b.callback_data for b in get_buttons(kb)}
+    monkeypatch.setattr(keyboards, "get_installed_protocols", lambda: [])
+    menu = keyboards.system_services_menu_kb()
+    callbacks = {button.callback_data for row in menu.keyboard for button in row}
 
-    assert "restart_bot" in callbacks
-    assert "log_bot" in callbacks
-    assert "restart_awg" not in callbacks
-    assert "log_awg" not in callbacks
-    assert "restart_xray" not in callbacks
-    assert "log_xray" not in callbacks
+    assert "system_service:bot" in callbacks
+    assert "system_service:stats_http" in callbacks
+    assert "system_service:vps_monitor" in callbacks
+    assert "system_service:awg" not in callbacks
+    assert "system_service:xray" not in callbacks
+    assert "system_service:hysteria" not in callbacks
 
 
 def test_clients_manage_menu_kb():

@@ -43,6 +43,12 @@ from ui.keyboards import (
     log_close_kb,
     manage_menu_kb,  # noqa: F401 — имя патчится тестами
     system_menu_kb,
+    system_service_awg_kb,
+    system_service_bot_kb,
+    system_service_hysteria_kb,
+    system_service_stats_http_kb,
+    system_service_vps_monitor_kb,
+    system_service_xray_kb,
 )
 from ui.screens import ACTION_HISTORY, CLEANUP, SPEEDTEST
 from utils.error_handler import handle_errors
@@ -61,8 +67,23 @@ STATUS_AUTO_DELETE = 25
 # ---------- ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ ДЛЯ ЗАПУСКА В ПОТОКЕ ----------
 
 
+def _service_restart_keyboard(service):
+    """Возвращает клавиатуру экрана именно той службы, которую перезапускаем."""
+    factories = {
+        "xray": system_service_xray_kb,
+        "awg-quick@awg0": system_service_awg_kb,
+        "hysteria-server": system_service_hysteria_kb,
+        "zvertbot": system_service_bot_kb,
+        "stats-http.service": system_service_stats_http_kb,
+        "zvertbot-vps-monitor.service": system_service_vps_monitor_kb,
+    }
+    factory = factories.get(service)
+    return factory() if factory else system_menu_kb()
+
+
 def _run_service_restart(service, name, cid, message_id):
     """Перезапуск службы в фоне"""
+    service_menu_markup = _service_restart_keyboard(service)
     try:
         if not service_exists(service):
             safe_edit_message(
@@ -70,7 +91,7 @@ def _run_service_restart(service, name, cid, message_id):
                 f"⚠️ {name} не установлен.",
                 cid,
                 message_id,
-                reply_markup=system_menu_kb(),
+                reply_markup=service_menu_markup,
             )
             return
 
@@ -82,7 +103,7 @@ def _run_service_restart(service, name, cid, message_id):
             f"✅ {name} перезапущен!",
             cid,
             message_id,
-            reply_markup=system_menu_kb(),
+            reply_markup=service_menu_markup,
         )
     except subprocess.TimeoutExpired:
         safe_edit_message(
@@ -90,7 +111,7 @@ def _run_service_restart(service, name, cid, message_id):
             f"⚠️ Таймаут перезапуска {name}",
             cid,
             message_id,
-            reply_markup=system_menu_kb(),
+            reply_markup=service_menu_markup,
         )
     except Exception as e:
         log_action("ОШИБКА РЕСТАРТА", name, "ERROR", str(e))
@@ -100,7 +121,7 @@ def _run_service_restart(service, name, cid, message_id):
             f"❌ Ошибка перезапуска {name}: {str(e)[:150]}",
             cid,
             message_id,
-            reply_markup=system_menu_kb(),
+            reply_markup=service_menu_markup,
         )
 
 

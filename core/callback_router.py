@@ -60,6 +60,13 @@ from core.navigation import (
     PROCESS_TOP_CALLBACK,
     PROCESS_TOP_CPU_CALLBACK,
     PROCESS_TOP_RAM_CALLBACK,
+    SYSTEM_SERVICE_AWG_CALLBACK,
+    SYSTEM_SERVICE_BOT_CALLBACK,
+    SYSTEM_SERVICE_HYSTERIA_CALLBACK,
+    SYSTEM_SERVICE_STATS_HTTP_CALLBACK,
+    SYSTEM_SERVICE_VPS_MONITOR_CALLBACK,
+    SYSTEM_SERVICE_XRAY_CALLBACK,
+    SYSTEM_SERVICES_CALLBACK,
     VPN_CONFIG_CALLBACK_PREFIX,
 )
 from data.storage import record_stat_action
@@ -198,6 +205,41 @@ CALLBACK_ROUTES = (
     ),
     CallbackRoute(
         NAV_SYSTEM_CALLBACK,
+        handle_navigation_callback,
+        CallbackAccess.ADMIN,
+    ),
+    CallbackRoute(
+        SYSTEM_SERVICES_CALLBACK,
+        handle_navigation_callback,
+        CallbackAccess.ADMIN,
+    ),
+    CallbackRoute(
+        SYSTEM_SERVICE_BOT_CALLBACK,
+        handle_navigation_callback,
+        CallbackAccess.ADMIN,
+    ),
+    CallbackRoute(
+        SYSTEM_SERVICE_AWG_CALLBACK,
+        handle_navigation_callback,
+        CallbackAccess.ADMIN,
+    ),
+    CallbackRoute(
+        SYSTEM_SERVICE_XRAY_CALLBACK,
+        handle_navigation_callback,
+        CallbackAccess.ADMIN,
+    ),
+    CallbackRoute(
+        SYSTEM_SERVICE_HYSTERIA_CALLBACK,
+        handle_navigation_callback,
+        CallbackAccess.ADMIN,
+    ),
+    CallbackRoute(
+        SYSTEM_SERVICE_STATS_HTTP_CALLBACK,
+        handle_navigation_callback,
+        CallbackAccess.ADMIN,
+    ),
+    CallbackRoute(
+        SYSTEM_SERVICE_VPS_MONITOR_CALLBACK,
         handle_navigation_callback,
         CallbackAccess.ADMIN,
     ),
@@ -366,6 +408,16 @@ CALLBACK_ROUTES = (
     ),
     CallbackRoute(
         "log_hysteria",
+        handle_management_part1_callback,
+        CallbackAccess.ADMIN,
+    ),
+    CallbackRoute(
+        "log_stats_http",
+        handle_management_part1_callback,
+        CallbackAccess.ADMIN,
+    ),
+    CallbackRoute(
+        "log_vps_monitor",
         handle_management_part1_callback,
         CallbackAccess.ADMIN,
     ),

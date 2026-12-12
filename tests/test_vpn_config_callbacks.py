@@ -25,6 +25,11 @@ class FakeBot:
     def register_next_step_handler_by_chat_id(self, chat_id, callback):
         self.step_handler = (chat_id, callback)
 
+    def send_message(self, *args, **kwargs):
+        if not hasattr(self, "messages"):
+            self.messages = []
+        self.messages.append((args, kwargs))
+
 
 class FakeNavigation:
     def __init__(self):
@@ -814,3 +819,176 @@ def test_hysteria_existing_config_review_does_not_run_setup(monkeypatch):
     assert "конфигурация уже существует" in message.lower()
     assert "сохранением ключей" in message.lower()
     assert setup_calls == []
+
+
+# First AWG client creation after the initial server setup.
+def _prepare_awg_first_setup(
+    monkeypatch, tmp_path, *, registry=None, peers=None, private_key="", symlink=False
+):
+    config_path = tmp_path / "awg0.conf"
+    if private_key:
+        config_path.write_text(
+            "[Interface]\nPrivateKey = placeholder\n", encoding="utf-8"
+        )
+    monkeypatch.setattr(handler, "AWG_CONF", config_path)
+    monkeypatch.setattr(handler, "load_awg_registry", lambda: registry or {})
+    monkeypatch.setattr(handler, "get_awg_peers", lambda: peers or [])
+    monkeypatch.setattr(
+        handler, "load_awg_config", lambda: "[Interface]\nPrivateKey = placeholder\n"
+    )
+    monkeypatch.setattr(
+        handler, "parse_awg_interface", lambda _content: {"privatekey": private_key}
+    )
+    return config_path
+
+
+def _confirm_awg(bot):
+    return handler.handle_vpn_config_callback(
+        bot, 501, make_call(), "vpn_config:confirm:awg"
+    )
+
+
+def test_awg_first_setup_creates_and_sends_first_client(monkeypatch, tmp_path):
+    setup_admin(monkeypatch, exists=False, protocols=["awg"])
+    bot = FakeBot()
+    _prepare_awg_first_setup(monkeypatch, tmp_path)
+    monkeypatch.setattr(
+        handler,
+        "setup_awg_server",
+        lambda **_params: SimpleNamespace(created=True, message="AWG configured"),
+    )
+    created = []
+    sent = []
+    monkeypatch.setattr(
+        handler,
+        "awg_add_user",
+        lambda name: created.append(name) or (True, "10.66.66.2"),
+    )
+    monkeypatch.setattr(
+        handler, "send_qr_or_conf", lambda *args, **kwargs: sent.append((args, kwargs))
+    )
+
+    select_protocol(bot, "awg")
+    assert _confirm_awg(bot) is True
+
+    assert created == ["AWG"]
+    assert sent == [((bot, 501, "AWG", "awg"), {})]
+
+
+def test_awg_placeholder_with_existing_peer_does_not_create_client(
+    monkeypatch, tmp_path
+):
+    setup_admin(monkeypatch, exists=True, protocols=["awg"])
+    bot = FakeBot()
+    _prepare_awg_first_setup(
+        monkeypatch,
+        tmp_path,
+        peers=[SimpleNamespace(name="Existing")],
+        private_key="REPLACE_WITH_AWG_SERVER_PRIVATE_KEY",
+    )
+    monkeypatch.setattr(
+        handler,
+        "setup_awg_server",
+        lambda **_params: SimpleNamespace(created=True, message="AWG repaired"),
+    )
+    create = []
+    monkeypatch.setattr(
+        handler, "awg_add_user", lambda name: create.append(name) or (True, "ip")
+    )
+    monkeypatch.setattr(handler, "send_qr_or_conf", lambda *_args, **_kwargs: None)
+
+    select_protocol(bot, "awg")
+    _confirm_awg(bot)
+
+    assert create == []
+
+
+def test_awg_nonempty_registry_does_not_create_duplicate_client(monkeypatch, tmp_path):
+    setup_admin(monkeypatch, exists=False, protocols=["awg"])
+    bot = FakeBot()
+    _prepare_awg_first_setup(monkeypatch, tmp_path, registry={"Existing": {}})
+    monkeypatch.setattr(
+        handler,
+        "setup_awg_server",
+        lambda **_params: SimpleNamespace(created=True, message="AWG configured"),
+    )
+    create = []
+    monkeypatch.setattr(
+        handler, "awg_add_user", lambda name: create.append(name) or (True, "ip")
+    )
+    monkeypatch.setattr(handler, "send_qr_or_conf", lambda *_args, **_kwargs: None)
+
+    select_protocol(bot, "awg")
+    _confirm_awg(bot)
+
+    assert create == []
+
+
+def test_awg_first_client_failure_shows_manual_instruction(monkeypatch, tmp_path):
+    setup_admin(monkeypatch, exists=False, protocols=["awg"])
+    bot = FakeBot()
+    _prepare_awg_first_setup(monkeypatch, tmp_path)
+    monkeypatch.setattr(
+        handler,
+        "setup_awg_server",
+        lambda **_params: SimpleNamespace(created=True, message="AWG configured"),
+    )
+    monkeypatch.setattr(
+        handler, "awg_add_user", lambda _name: (False, "cannot allocate IP")
+    )
+
+    select_protocol(bot, "awg")
+    _confirm_awg(bot)
+
+    assert bot.messages
+    assert "создайте первого клиента вручную" in bot.messages[-1][0][1].lower()
+    assert "cannot allocate IP" in bot.messages[-1][0][1]
+
+
+def test_awg_qr_send_failure_warns_that_client_exists(monkeypatch, tmp_path):
+    setup_admin(monkeypatch, exists=False, protocols=["awg"])
+    bot = FakeBot()
+    _prepare_awg_first_setup(monkeypatch, tmp_path)
+    monkeypatch.setattr(
+        handler,
+        "setup_awg_server",
+        lambda **_params: SimpleNamespace(created=True, message="AWG configured"),
+    )
+    monkeypatch.setattr(handler, "awg_add_user", lambda _name: (True, "10.66.66.2"))
+    monkeypatch.setattr(
+        handler,
+        "send_qr_or_conf",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(
+            RuntimeError("telegram send failed")
+        ),
+    )
+
+    select_protocol(bot, "awg")
+    _confirm_awg(bot)
+
+    assert bot.messages
+    assert "клиент awg создан" in bot.messages[-1][0][1].lower()
+    assert "telegram send failed" in bot.messages[-1][0][1]
+
+
+def test_awg_existing_real_config_does_not_create_first_client(monkeypatch, tmp_path):
+    setup_admin(monkeypatch, exists=True, protocols=["awg"])
+    bot = FakeBot()
+    _prepare_awg_first_setup(
+        monkeypatch, tmp_path, private_key="REAL_SERVER_PRIVATE_KEY"
+    )
+    monkeypatch.setattr(
+        handler,
+        "setup_awg_server",
+        lambda **_params: SimpleNamespace(created=False, message="AWG updated"),
+    )
+    create = []
+    monkeypatch.setattr(
+        handler, "awg_add_user", lambda name: create.append(name) or (True, "ip")
+    )
+    monkeypatch.setattr(handler, "send_qr_or_conf", lambda *_args, **_kwargs: None)
+
+    select_protocol(bot, "awg")
+    _confirm_awg(bot)
+
+    assert create == []

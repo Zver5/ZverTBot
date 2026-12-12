@@ -23,6 +23,13 @@ from core.navigation import (
     NAV_SYSTEM_CALLBACK,
     NAV_UPDATE_CALLBACK,
     NAV_VPN_CONFIG_CALLBACK,
+    SYSTEM_SERVICE_AWG_CALLBACK,
+    SYSTEM_SERVICE_BOT_CALLBACK,
+    SYSTEM_SERVICE_HYSTERIA_CALLBACK,
+    SYSTEM_SERVICE_STATS_HTTP_CALLBACK,
+    SYSTEM_SERVICE_VPS_MONITOR_CALLBACK,
+    SYSTEM_SERVICE_XRAY_CALLBACK,
+    SYSTEM_SERVICES_CALLBACK,
     navigation,
 )
 from core.state import LAST_MAIN_MENU_MSGS
@@ -38,6 +45,13 @@ from ui.keyboards import (
     manage_menu_kb,
     network_menu_kb,
     system_menu_kb,
+    system_service_awg_kb,
+    system_service_bot_kb,
+    system_service_hysteria_kb,
+    system_service_stats_http_kb,
+    system_service_vps_monitor_kb,
+    system_service_xray_kb,
+    system_services_menu_kb,
     vpn_config_menu_kb,
 )
 from ui.screens import (
@@ -55,6 +69,13 @@ from ui.screens import (
     ADMIN_MANAGE,
     ADMIN_NETWORK,
     ADMIN_SYSTEM,
+    ADMIN_SYSTEM_SERVICE_AWG,
+    ADMIN_SYSTEM_SERVICE_BOT,
+    ADMIN_SYSTEM_SERVICE_HYSTERIA,
+    ADMIN_SYSTEM_SERVICE_STATS_HTTP,
+    ADMIN_SYSTEM_SERVICE_VPS_MONITOR,
+    ADMIN_SYSTEM_SERVICE_XRAY,
+    ADMIN_SYSTEM_SERVICES,
     ADMIN_UPDATE,
     ADMIN_VPN_CONFIG,
     BACKUP_HISTORY,
@@ -133,6 +154,34 @@ _STATIC_SCREENS = {
     ADMIN_SYSTEM: _render_static_screen(
         lambda: "🔧 *Система*",
         system_menu_kb,
+    ),
+    ADMIN_SYSTEM_SERVICES: _render_static_screen(
+        lambda: "🛠 *Службы*",
+        system_services_menu_kb,
+    ),
+    ADMIN_SYSTEM_SERVICE_BOT: _render_static_screen(
+        lambda: "🤖 *Бот*",
+        system_service_bot_kb,
+    ),
+    ADMIN_SYSTEM_SERVICE_AWG: _render_static_screen(
+        lambda: "🛡 *AmneziaWG*",
+        system_service_awg_kb,
+    ),
+    ADMIN_SYSTEM_SERVICE_XRAY: _render_static_screen(
+        lambda: "🌐 *Xray*",
+        system_service_xray_kb,
+    ),
+    ADMIN_SYSTEM_SERVICE_HYSTERIA: _render_static_screen(
+        lambda: "🚀 *Hysteria 2*",
+        system_service_hysteria_kb,
+    ),
+    ADMIN_SYSTEM_SERVICE_STATS_HTTP: _render_static_screen(
+        lambda: "📊 *Stats HTTP*",
+        system_service_stats_http_kb,
+    ),
+    ADMIN_SYSTEM_SERVICE_VPS_MONITOR: _render_static_screen(
+        lambda: "🖥 *VPS Monitor*",
+        system_service_vps_monitor_kb,
     ),
     ADMIN_NETWORK: _render_static_screen(
         lambda: "🌐 *Сетевые инструменты*",
@@ -325,6 +374,13 @@ def handle_navigation_callback(bot, cid, call, data):
         NAV_CLIENTS_RENAME_CALLBACK: ADMIN_CLIENTS_RENAME,
         NAV_MANAGE_CALLBACK: ADMIN_MANAGE,
         NAV_SYSTEM_CALLBACK: ADMIN_SYSTEM,
+        SYSTEM_SERVICES_CALLBACK: ADMIN_SYSTEM_SERVICES,
+        SYSTEM_SERVICE_BOT_CALLBACK: ADMIN_SYSTEM_SERVICE_BOT,
+        SYSTEM_SERVICE_AWG_CALLBACK: ADMIN_SYSTEM_SERVICE_AWG,
+        SYSTEM_SERVICE_XRAY_CALLBACK: ADMIN_SYSTEM_SERVICE_XRAY,
+        SYSTEM_SERVICE_HYSTERIA_CALLBACK: ADMIN_SYSTEM_SERVICE_HYSTERIA,
+        SYSTEM_SERVICE_STATS_HTTP_CALLBACK: ADMIN_SYSTEM_SERVICE_STATS_HTTP,
+        SYSTEM_SERVICE_VPS_MONITOR_CALLBACK: ADMIN_SYSTEM_SERVICE_VPS_MONITOR,
         NAV_UPDATE_CALLBACK: ADMIN_UPDATE,
         NAV_NETWORK_CALLBACK: ADMIN_NETWORK,
         NAV_ANALYTICS_CALLBACK: ADMIN_ANALYTICS,

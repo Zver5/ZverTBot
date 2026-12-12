@@ -4,10 +4,18 @@ from __future__ import annotations
 
 from html import escape
 
+from config.paths import AWG_CONF
 from core.access import is_admin
 from core.bot import bot as telegram_bot
 from core.navigation import navigation
-from services.awg.config_manager import get_awg_interface_params
+from data.storage import load_awg_registry
+from services.awg.client_manager import awg_add_user
+from services.awg.config_manager import (
+    get_awg_interface_params,
+    get_awg_peers,
+    load_awg_config,
+    parse_awg_interface,
+)
 from services.client_service import send_qr_or_conf
 from services.vpn_config_status import (
     get_configurable_protocols,
@@ -846,6 +854,17 @@ def handle_vpn_config_callback(bot, cid, call, data):
             not draft.get("config_exists")
             or is_xray_example_template(load_xray_config())
         )
+        first_awg_setup = False
+        if protocol == "awg" and not AWG_CONF.is_symlink():
+            registry_empty = not load_awg_registry()
+            if not AWG_CONF.exists():
+                first_awg_setup = registry_empty
+            elif registry_empty:
+                awg_config_text = load_awg_config()
+                private_key = parse_awg_interface(awg_config_text).get("privatekey", "")
+                first_awg_setup = (
+                    private_key.startswith("REPLACE_WITH_") and not get_awg_peers()
+                )
         if protocol == "xray":
             result = setup_xray_server(**params)
         elif protocol == "awg":
@@ -905,6 +924,29 @@ def handle_vpn_config_callback(bot, cid, call, data):
                     cid,
                     f"⚠️ Не удалось отправить QR или ссылку VLESS: {escape(str(exc))}",
                 )
+        elif first_awg_setup:
+            try:
+                client_created, client_result = awg_add_user("AWG")
+            except Exception as exc:
+                client_created, client_result = False, str(exc)
+            if not client_created:
+                bot.send_message(
+                    cid,
+                    "⚠️ Первый клиент AWG не создан автоматически. "
+                    "Создайте первого клиента вручную через меню "
+                    "Клиенты → Создать → AWG. "
+                    f"Причина: {escape(str(client_result))}",
+                )
+            else:
+                try:
+                    send_qr_or_conf(bot, cid, "AWG", "awg")
+                except Exception as exc:
+                    bot.send_message(
+                        cid,
+                        "⚠️ Клиент AWG создан, но не удалось отправить QR и конфиг. "
+                        "Выдайте конфигурацию вручную через меню Клиенты → AWG. "
+                        f"Причина: {escape(str(exc))}",
+                    )
         return True
 
     return True
