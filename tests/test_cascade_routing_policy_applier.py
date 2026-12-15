@@ -1,0 +1,126 @@
+import json
+
+import pytest
+
+from services.cascade import routing_policy, routing_policy_applier
+
+
+def _config():
+    return {
+        "inbounds": [
+            {
+                "tag": "vless-in",
+                "protocol": "vless",
+                "settings": {"clients": [{"id": "uuid-1", "email": "alice"}]},
+            },
+            {"tag": "api", "protocol": "dokodemo-door"},
+        ],
+        "outbounds": [
+            {"tag": "direct", "protocol": "freedom"},
+            {"tag": "block", "protocol": "blackhole"},
+        ],
+        "routing": {
+            "rules": [{"type": "field", "inboundTag": ["api"], "outboundTag": "api"}]
+        },
+    }
+
+
+@pytest.fixture
+def apply_environment(tmp_path, monkeypatch):
+    config_path = tmp_path / "config.json"
+    config_path.write_text(json.dumps(_config()), encoding="utf-8")
+    policy_path = tmp_path / "policy.json"
+    monkeypatch.setattr(routing_policy, "ROUTING_POLICY_PATH", policy_path)
+    monkeypatch.setattr(routing_policy_applier.config_manager, "XRAY_CONF", config_path)
+
+    state = {"config": _config(), "restarts": 0}
+    monkeypatch.setattr(
+        routing_policy_applier.config_manager,
+        "load_xray_config",
+        lambda: json.loads(json.dumps(state["config"])),
+    )
+    monkeypatch.setattr(
+        routing_policy_applier.config_manager,
+        "validate_xray_config",
+        lambda candidate: True,
+    )
+
+    def save(candidate):
+        state["config"] = json.loads(json.dumps(candidate))
+        config_path.write_text(json.dumps(candidate), encoding="utf-8")
+
+    monkeypatch.setattr(
+        routing_policy_applier.config_manager,
+        "save_xray_config",
+        save,
+    )
+    monkeypatch.setattr(
+        routing_policy_applier,
+        "get_service_state",
+        lambda service: "active",
+    )
+
+    def restart(service):
+        state["restarts"] += 1
+
+    monkeypatch.setattr(routing_policy_applier, "restart_service", restart)
+    return state, config_path
+
+
+def test_apply_routing_policy_rebuilds_rules_and_persists_applied_state(
+    apply_environment,
+):
+    state, config_path = apply_environment
+    result = routing_policy_applier.apply_routing_policy()
+
+    assert result["changed"] is True
+    assert state["restarts"] == 1
+    rules = state["config"]["routing"]["rules"]
+    assert rules[0]["outboundTag"] == "api"
+    assert rules[1]["domain"] == ["geosite:category-ads-all"]
+    assert rules[2]["protocol"] == ["bittorrent"]
+    assert rules[3]["ip"] == ["ext:geoip-full.dat:ru"]
+    assert rules[4]["domain"][0] == "ext:geosite.dat:ru-available-only-inside"
+    applied = routing_policy.load_routing_policy()["applied"]
+    assert applied == routing_policy.RULE_DEFAULTS
+    assert config_path.exists()
+
+
+def test_apply_routing_policy_refuses_inactive_xray(apply_environment, monkeypatch):
+    monkeypatch.setattr(
+        routing_policy_applier,
+        "get_service_state",
+        lambda service: "inactive",
+    )
+    with pytest.raises(RuntimeError, match="не активен"):
+        routing_policy_applier.apply_routing_policy()
+
+
+def test_apply_routing_policy_rolls_back_if_restart_fails(
+    apply_environment, monkeypatch
+):
+    state, config_path = apply_environment
+    original = config_path.read_text(encoding="utf-8")
+
+    def fail_once(service):
+        state["restarts"] += 1
+        if state["restarts"] == 1:
+            raise RuntimeError("restart failed")
+
+    monkeypatch.setattr(routing_policy_applier, "restart_service", fail_once)
+    with pytest.raises(RuntimeError, match="исходная конфигурация восстановлена"):
+        routing_policy_applier.apply_routing_policy()
+
+    assert config_path.read_text(encoding="utf-8") == original
+    applied = routing_policy.load_routing_policy()["applied"]
+    assert applied != routing_policy.RULE_DEFAULTS
+
+
+def test_apply_routing_policy_rejects_invalid_candidate(apply_environment, monkeypatch):
+    monkeypatch.setattr(
+        routing_policy_applier.config_manager,
+        "validate_xray_config",
+        lambda candidate: False,
+    )
+    with pytest.raises(ValueError, match="не прошла проверку"):
+        routing_policy_applier.apply_routing_policy()

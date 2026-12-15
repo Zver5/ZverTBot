@@ -1,0 +1,196 @@
+import pytest
+
+from services.cascade.routing import (
+    build_client_route_candidate,
+    discover_cascade_clients,
+)
+
+CHAIN_ID = "bbe323723f324cf2b0dbbde9bad3eeed"
+TAG = f"zvertbot-cascade-{CHAIN_ID}"
+
+
+def sample_config():
+    return {
+        "inbounds": [
+            {
+                "tag": "vless-reality-50837",
+                "port": 50837,
+                "protocol": "vless",
+                "settings": {
+                    "clients": [
+                        {"id": "uuid-xray", "email": "xray"},
+                        {"id": "uuid-other", "email": "other"},
+                    ]
+                },
+            },
+            {
+                "tag": "vless-reality-50838",
+                "port": 50838,
+                "protocol": "vless",
+                "settings": {"clients": [{"id": "uuid-xray", "email": "xray"}]},
+            },
+        ],
+        "outbounds": [
+            {"tag": "direct", "protocol": "freedom"},
+            {"tag": TAG, "protocol": "vless"},
+        ],
+        "routing": {"rules": []},
+    }
+
+
+def test_discover_clients_maps_names_to_inbound_tags():
+    clients = discover_cascade_clients(sample_config())
+
+    xray = next(item for item in clients if item["name"] == "xray")
+    assert xray["inbound_tags"] == [
+        "vless-reality-50837",
+        "vless-reality-50838",
+    ]
+    assert xray["ports"] == [50837, 50838]
+
+
+def test_discover_clients_rejects_duplicate_name_with_different_uuids():
+    config = sample_config()
+    config["inbounds"][1]["settings"]["clients"][0]["id"] = "uuid-different"
+    config["inbounds"][1]["settings"]["clients"][0]["email"] = "xray"
+
+    with pytest.raises(ValueError, match="несколькими UUID"):
+        discover_cascade_clients(config)
+
+
+def test_build_enable_candidate_routes_only_selected_client():
+    original = sample_config()
+
+    candidate, tag, changed = build_client_route_candidate(
+        original, CHAIN_ID, "xray", enabled=True
+    )
+
+    assert changed is True
+    assert tag == TAG
+    assert candidate["routing"]["rules"][0] == {
+        "type": "field",
+        "inboundTag": ["vless-reality-50837", "vless-reality-50838"],
+        "user": ["xray"],
+        "outboundTag": TAG,
+    }
+    assert original["routing"]["rules"] == []
+
+
+def test_build_enable_adopts_existing_exact_rule():
+    config = sample_config()
+    rule = {
+        "type": "field",
+        "inboundTag": ["vless-reality-50837", "vless-reality-50838"],
+        "user": ["xray"],
+        "outboundTag": TAG,
+    }
+    config["routing"]["rules"].append(rule)
+
+    candidate, _, changed = build_client_route_candidate(
+        config, CHAIN_ID, "xray", enabled=True
+    )
+
+    assert changed is False
+    assert candidate == config
+    assert candidate["routing"]["rules"].count(rule) == 1
+
+
+def test_build_enable_rejects_conflicting_client_route():
+    config = sample_config()
+    config["routing"]["rules"].append(
+        {
+            "type": "field",
+            "inboundTag": ["vless-reality-50837"],
+            "user": ["xray"],
+            "outboundTag": "direct",
+        }
+    )
+
+    with pytest.raises(ValueError, match="другое или более широкое"):
+        build_client_route_candidate(config, CHAIN_ID, "xray", enabled=True)
+
+
+def test_build_enable_rejects_broad_inbound_route():
+    config = sample_config()
+    config["routing"]["rules"].append(
+        {
+            "type": "field",
+            "inboundTag": ["vless-reality-50837"],
+            "outboundTag": "direct",
+        }
+    )
+
+    with pytest.raises(ValueError, match="другое или более широкое"):
+        build_client_route_candidate(config, CHAIN_ID, "xray", enabled=True)
+
+
+def test_build_disable_removes_only_exact_rule():
+    config = sample_config()
+    exact = {
+        "type": "field",
+        "inboundTag": ["vless-reality-50837", "vless-reality-50838"],
+        "user": ["xray"],
+        "outboundTag": TAG,
+    }
+    other = {
+        "type": "field",
+        "inboundTag": ["vless-reality-50837"],
+        "user": ["other"],
+        "outboundTag": "direct",
+    }
+    config["routing"]["rules"] = [exact, other]
+
+    candidate, _, changed = build_client_route_candidate(
+        config, CHAIN_ID, "xray", enabled=False
+    )
+
+    assert changed is True
+    assert candidate["routing"]["rules"] == [other]
+    assert config["routing"]["rules"] == [exact, other]
+
+
+def test_build_disable_is_noop_when_exact_rule_absent():
+    config = sample_config()
+
+    candidate, _, changed = build_client_route_candidate(
+        config, CHAIN_ID, "xray", enabled=False
+    )
+
+    assert changed is False
+    assert candidate == config
+
+
+def test_build_route_rejects_missing_outbound():
+    config = sample_config()
+    config["outbounds"] = [{"tag": "direct", "protocol": "freedom"}]
+
+    with pytest.raises(ValueError, match="Outbound"):
+        build_client_route_candidate(config, CHAIN_ID, "xray", enabled=True)
+
+
+def test_build_route_rejects_unknown_client():
+    with pytest.raises(ValueError, match="не найден"):
+        build_client_route_candidate(sample_config(), CHAIN_ID, "missing", enabled=True)
+
+
+def test_build_enable_places_de_before_managed_usa_fallback():
+    config = sample_config()
+    inbound_tags = [
+        "vless-reality-50837",
+        "vless-reality-50838",
+    ]
+    config["routing"]["rules"].append(
+        {
+            "type": "field",
+            "inboundTag": inbound_tags,
+            "outboundTag": "direct",
+        }
+    )
+
+    candidate, _, changed = build_client_route_candidate(
+        config, CHAIN_ID, "xray", enabled=True
+    )
+
+    assert changed is True
+    assert candidate["routing"]["rules"][0]["user"] == ["xray"]
+    assert candidate["routing"]["rules"][1]["outboundTag"] == "direct"

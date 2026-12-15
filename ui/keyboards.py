@@ -5,6 +5,9 @@
 from telebot import types
 
 from core.navigation import (
+    CASCADE_CHAINS_CALLBACK,
+    CASCADE_NODES_CALLBACK,
+    CASCADE_POLICY_CALLBACK,
     CLIENT_CONF_CALLBACK_PREFIX,
     CLIENT_CONF_RU_CALLBACK_PREFIX,
     FAIL2BAN_LOGS_CALLBACK,
@@ -16,6 +19,7 @@ from core.navigation import (
     NAV_BACK_CALLBACK,
     NAV_BACKUP_HISTORY_CALLBACK,
     NAV_BACKUPS_CALLBACK,
+    NAV_CASCADE_CALLBACK,
     NAV_CLIENT_HELP_CALLBACK,
     NAV_CLIENTS_AWG_CALLBACK,
     NAV_CLIENTS_CALLBACK,
@@ -104,6 +108,26 @@ def main_menu_kb():
             )
         )
 
+    return kb
+
+
+def cascade_menu_kb():
+    """Клавиатура информационного экрана VPN-каскада."""
+    kb = types.InlineKeyboardMarkup(row_width=2)
+    kb.add(
+        types.InlineKeyboardButton("🖥 Узлы", callback_data=CASCADE_NODES_CALLBACK),
+        types.InlineKeyboardButton("🔗 Цепочки", callback_data=CASCADE_CHAINS_CALLBACK),
+    )
+    kb.add(
+        types.InlineKeyboardButton(
+            "⚙️ Политика маршрутизации",
+            callback_data=CASCADE_POLICY_CALLBACK,
+        )
+    )
+    kb.add(
+        types.InlineKeyboardButton("↩️ Назад", callback_data=NAV_BACK_CALLBACK),
+        types.InlineKeyboardButton("🏠 Главное меню", callback_data=NAV_HOME_CALLBACK),
+    )
     return kb
 
 
@@ -698,6 +722,12 @@ def vpn_config_menu_kb(protocols=None):
             )
         )
 
+    buttons.append(
+        types.InlineKeyboardButton(
+            "🔗 VPN-каскад",
+            callback_data=NAV_CASCADE_CALLBACK,
+        )
+    )
     buttons.append(
         types.InlineKeyboardButton(
             "↩️ Назад",

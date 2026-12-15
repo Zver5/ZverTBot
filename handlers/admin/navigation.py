@@ -10,6 +10,7 @@ from core.navigation import (
     NAV_BACK_CALLBACK,
     NAV_BACKUP_HISTORY_CALLBACK,
     NAV_BACKUPS_CALLBACK,
+    NAV_CASCADE_CALLBACK,
     NAV_CLIENTS_AWG_CALLBACK,
     NAV_CLIENTS_CALLBACK,
     NAV_CLIENTS_HYSTERIA_CALLBACK,
@@ -38,6 +39,7 @@ from ui.keyboards import (
     ai_diagnosis_menu_kb,
     analytics_menu_kb,
     backups_menu_kb,
+    cascade_menu_kb,
     clients_manage_menu_kb,
     clients_menu_kb,
     create_menu_kb,
@@ -58,6 +60,7 @@ from ui.screens import (
     ADMIN_AI_LOGS,
     ADMIN_ANALYTICS,
     ADMIN_BACKUPS,
+    ADMIN_CASCADE,
     ADMIN_CLIENTS,
     ADMIN_CLIENTS_AWG,
     ADMIN_CLIENTS_HYSTERIA,
@@ -129,6 +132,13 @@ def _clients_manage_screen_text():
     return "👥 *Управление клиентами*\n\nВыберите протокол:"
 
 
+def _cascade_screen_text():
+    """Показывает фактическое состояние каскадных объектов Xray."""
+    from services.cascade.status import get_cascade_status_text
+
+    return get_cascade_status_text()
+
+
 _STATIC_SCREENS = {
     ADMIN_HOME: _render_static_screen(get_help_text, main_menu_kb),
     ADMIN_VPN_CONFIG: _render_static_screen(
@@ -150,6 +160,10 @@ _STATIC_SCREENS = {
     ADMIN_MANAGE: _render_static_screen(
         lambda: "🌐 *Сеть и безопасность*",
         manage_menu_kb,
+    ),
+    ADMIN_CASCADE: _render_static_screen(
+        _cascade_screen_text,
+        cascade_menu_kb,
     ),
     ADMIN_SYSTEM: _render_static_screen(
         lambda: "🔧 *Система*",
@@ -374,6 +388,7 @@ def handle_navigation_callback(bot, cid, call, data):
         NAV_CLIENTS_RENAME_CALLBACK: ADMIN_CLIENTS_RENAME,
         NAV_MANAGE_CALLBACK: ADMIN_MANAGE,
         NAV_SYSTEM_CALLBACK: ADMIN_SYSTEM,
+        NAV_CASCADE_CALLBACK: ADMIN_CASCADE,
         SYSTEM_SERVICES_CALLBACK: ADMIN_SYSTEM_SERVICES,
         SYSTEM_SERVICE_BOT_CALLBACK: ADMIN_SYSTEM_SERVICE_BOT,
         SYSTEM_SERVICE_AWG_CALLBACK: ADMIN_SYSTEM_SERVICE_AWG,

@@ -1,0 +1,78 @@
+from copy import deepcopy
+
+import pytest
+
+from services.cascade.config_builder import (
+    build_cascade_outbound,
+    build_cascade_routing_rule,
+    merge_cascade_config,
+)
+from services.cascade.models import Cascade, CascadeServer
+
+
+def test_server_validation_rejects_invalid_host_and_role():
+    with pytest.raises(ValueError):
+        CascadeServer(id="node", name="Node", host="bad host")
+    with pytest.raises(ValueError):
+        CascadeServer(
+            id="node", name="Node", host="node.example.net", roles=("unknown",)
+        )
+
+
+def test_cascade_requires_distinct_servers_and_two_hops():
+    with pytest.raises(ValueError):
+        Cascade(id="bad", name="chain", node_ids=("node", "node"))
+    with pytest.raises(ValueError):
+        Cascade(id="bad", name="chain", node_ids=("node-a", "node-b", "node-c"))
+
+
+def _outbound():
+    return build_cascade_outbound(
+        tag="zvertbot-cascade-de",
+        address="de.example.net",
+        port=443,
+        uuid="11111111-1111-4111-8111-111111111111",
+        flow="xtls-rprx-vision",
+        server_name="www.example.org",
+        public_key="public-key",
+        short_id="0123456789abcdef",
+    )
+
+
+def test_build_reality_outbound():
+    outbound = _outbound()
+    assert outbound["tag"] == "zvertbot-cascade-de"
+    assert outbound["protocol"] == "vless"
+    assert outbound["streamSettings"]["security"] == "reality"
+    assert outbound["settings"]["vnext"][0]["users"][0]["id"].startswith("1111")
+
+
+def test_merge_adds_managed_outbound_and_rule_without_dropping_existing():
+    config = {
+        "inbounds": [{"tag": "vless-in", "protocol": "vless"}],
+        "outbounds": [{"tag": "direct", "protocol": "freedom"}],
+        "routing": {"rules": [{"type": "field", "outboundTag": "direct"}]},
+    }
+    original = deepcopy(config)
+    outbound = _outbound()
+    rule = build_cascade_routing_rule(
+        inbound_tags=["vless-in"], outbound_tag="zvertbot-cascade-de"
+    )
+    merged = merge_cascade_config(config, outbound, rule)
+    assert config == original
+    assert merged["outbounds"][0] == original["outbounds"][0]
+    assert merged["outbounds"][1] == outbound
+    assert merged["routing"]["rules"][0] == rule
+
+
+def test_merge_refuses_to_overwrite_unmanaged_tag():
+    config = {
+        "inbounds": [{"tag": "in"}],
+        "outbounds": [{"tag": "zvertbot-cascade-de"}],
+        "routing": {"rules": []},
+    }
+    rule = build_cascade_routing_rule(
+        inbound_tags=["in"], outbound_tag="zvertbot-cascade-de"
+    )
+    with pytest.raises(ValueError, match="already exists"):
+        merge_cascade_config(config, {"tag": "zvertbot-cascade-de"}, rule)
