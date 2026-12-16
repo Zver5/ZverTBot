@@ -78,7 +78,16 @@ def test_policy_candidate_orders_api_policy_de_and_preserves_other_rules():
     assert rules[1]["domain"] == ["geosite:category-ads-all"]
     assert rules[2]["protocol"] == ["bittorrent"]
     assert rules[3]["ip"] == ["geoip:private"]
-    assert rules[4]["ip"] == ["ext:geoip-full.dat:ru"]
+    assert rules[4]["ip"] == ["geoip:ru"]
+    assert rules[5]["domain"] == [
+        r"regexp:.*\\.ru$",
+        r"regexp:.*\\.su$",
+        r"regexp:.*\\.xn--p1ai$",
+    ]
+    assert all(
+        "ext:" not in value
+        for value in rules[5]["domain"]
+    )
     assert rules[5]["outboundTag"] == "direct"
     assert rules[6]["outboundTag"].startswith("zvertbot-cascade-")
     assert rules[7]["domain"] == ["example.org"]
@@ -101,7 +110,7 @@ def test_policy_candidate_omits_disabled_rules_and_keeps_private_off():
     assert not any(rule.get("protocol") == ["bittorrent"] for rule in rules)
     assert not any(rule.get("domain") == ["geosite:category-ads-all"] for rule in rules)
     assert not any(rule.get("ip") == ["geoip:private"] for rule in rules)
-    assert rules[1]["ip"] == ["ext:geoip-full.dat:ru"]
+    assert rules[1]["ip"] == ["geoip:ru"]
 
 
 def test_policy_candidate_requires_direct_and_block_outbounds():
