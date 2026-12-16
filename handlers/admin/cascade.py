@@ -1678,10 +1678,6 @@ def request_cascade_outbound_delete(bot, cid, call, data):
         html.escape(str(chain.get("name", "Без названия")))
         if chain else "не привязан к существующей цепочке"
     )
-    return_callback = (
-        CASCADE_CHAIN_VIEW_CALLBACK_PREFIX + chain_id
-        if chain else CASCADE_OUTBOUNDS_CALLBACK
-    )
     kb = types.InlineKeyboardMarkup(row_width=1)
     kb.add(
         types.InlineKeyboardButton(
