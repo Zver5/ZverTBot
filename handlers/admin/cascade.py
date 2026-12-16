@@ -40,8 +40,8 @@ from services.cascade.applier import (
     apply_cascade_candidate,
     apply_cascade_replacement_candidate,
     build_cascade_candidate,
-    build_cascade_replacement_candidate,
     build_cascade_removal_candidate,
+    build_cascade_replacement_candidate,
     remove_cascade_outbound,
 )
 from services.cascade.config_builder import parse_vless_reality_link
