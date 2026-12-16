@@ -287,7 +287,10 @@ def test_show_cascade_chains_displays_entry_and_exit(setup_cascade):
         for row in kwargs["reply_markup"].keyboard
         for button in row
     ]
-    assert any(button.callback_data == "cascade:chain:delete:chain-1" for button in buttons)
+    assert any(
+        button.callback_data == "cascade:chain:delete:chain-1"
+        for button in buttons
+    )
 
 
 def test_show_cascade_nodes_displays_newest_first_and_russian_roles(setup_cascade):
