@@ -74,6 +74,7 @@ NAV_CALLBACK_CONSTANTS = {
     "CASCADE_POLICY_TOGGLE_CALLBACK_PREFIX": "cascade:policy:toggle:",
     "CASCADE_POLICY_APPLY_CALLBACK": "cascade:policy:apply",
     "CASCADE_ADD_CALLBACK": "cascade:add",
+    "CASCADE_NODE_CANCEL_CALLBACK": "cascade:add:cancel",
     "CASCADE_ROLE_CALLBACK_PREFIX": "cascade:role:",
     "NAV_CLIENTS_MANAGE_CALLBACK": "nav:clients_manage",
     "NAV_CLIENTS_VLESS_CALLBACK": "nav:clients_vless",
