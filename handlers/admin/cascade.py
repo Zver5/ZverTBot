@@ -3,6 +3,7 @@
 import hashlib
 import html
 from datetime import datetime, timezone
+from types import SimpleNamespace
 from uuid import uuid4
 
 from telebot import types
@@ -140,13 +141,9 @@ def cascade_nodes_kb(nodes=None):
     )
     kb.add(
         types.InlineKeyboardButton(
-            "🔄 Обновить",
-            callback_data=CASCADE_NODES_CALLBACK,
-        ),
-        types.InlineKeyboardButton(
             "↩️ Назад",
             callback_data="nav:cascade",
-        ),
+        )
     )
     return kb
 
@@ -338,13 +335,9 @@ def cascade_chains_kb(chains=None):
     )
     kb.add(
         types.InlineKeyboardButton(
-            "🔄 Обновить",
-            callback_data="cascade:chains",
-        ),
-        types.InlineKeyboardButton(
             "↩️ Назад",
             callback_data="nav:cascade",
-        ),
+        )
     )
     return kb
 
@@ -885,22 +878,44 @@ def _cascade_rule_details(chain_id):
     if not isinstance(rules, list):
         return "⚠️ Секция routing.rules имеет неверный формат."
     matching = [
-        (index, rule) for index, rule in enumerate(rules, start=1)
+        rule for rule in rules
         if isinstance(rule, dict) and rule.get("outboundTag") == tag
     ]
     if not matching:
         return "⚪ Правил, направляющих трафик в этот outbound, нет."
     lines = []
-    for index, rule in matching:
+    for rule in matching:
         inbound = rule.get("inboundTag")
         users = rule.get("user")
-        inbound_text = ", ".join(map(str, inbound)) if isinstance(inbound, list) else "любой inbound"
-        users_text = ", ".join(map(str, users)) if isinstance(users, list) else "все клиенты"
-        conditions = [f"{key}={rule[key]}" for key in ("domain", "ip", "port", "network", "protocol") if key in rule]
+        inbound_text = (
+            ", ".join(map(str, inbound))
+            if isinstance(inbound, list)
+            else "любой вход"
+        )
+        users_text = (
+            ", ".join(map(str, users))
+            if isinstance(users, list)
+            else "все клиенты"
+        )
+        condition_labels = {
+            "domain": "домены",
+            "ip": "IP",
+            "port": "порты",
+            "network": "сеть",
+            "protocol": "протоколы",
+            "source": "источники",
+            "sourcePort": "исходные порты",
+        }
+        conditions = [
+            f"{label}: {rule[key]}"
+            for key, label in condition_labels.items()
+            if key in rule
+        ]
         extra = "; ".join(conditions) if conditions else "без дополнительных условий"
         lines.append(
-            f"Правило #{index}: вход <code>{html.escape(inbound_text)}</code>; "
-            f"клиенты <code>{html.escape(users_text)}</code>; {html.escape(extra)}"
+            f"Трафик с входа <code>{html.escape(inbound_text)}</code>, "
+            f"клиенты <code>{html.escape(users_text)}</code>; "
+            f"{html.escape(extra)}."
         )
     return "\n".join(lines)
 
@@ -972,7 +987,7 @@ def show_cascade_chain(bot, cid, call, data):
         f"{connection_status}\n\n"
         "<b>Маршрутизация клиентов</b>\n"
         f"{routing_status}\n"
-        "<b>Правила Xray для этого outbound</b>\n"
+        "<b>Какие клиенты направляются через этот outbound</b>\n"
         f"{_cascade_rule_details(chain_id)}\n\n"
         f"<b>Состояние:</b> {html.escape(str(status_label))}\n"
         "ℹ️ Добавление или обновление outbound не включает маршрутизацию клиентов. "
@@ -1009,6 +1024,10 @@ def show_cascade_chain(bot, cid, call, data):
                 "🗑 Удалить исходящее подключение",
                 callback_data=f"{CASCADE_OUTBOUND_DELETE_CALLBACK_PREFIX}{chain_id}",
             )
+        )
+        text += (
+            "\n🗑 Чтобы удалить outbound, нажмите кнопку "
+            "«Удалить исходящее подключение» внизу карточки."
         )
     kb.add(
         types.InlineKeyboardButton(
@@ -1226,7 +1245,18 @@ def process_cascade_vless_link(message):
 
     if link.lower() == "/cancel":
         CASCADE_CONNECTION_DRAFTS.pop(cid, None)
-        telegram_bot.send_message(cid, "Настройка исходящего подключения отменена.")
+        telegram_bot.clear_step_handler_by_chat_id(cid)
+        request_message_id = INPUT_REQUEST_MSGS.pop(cid, None)
+        if request_message_id:
+            return_call = SimpleNamespace(
+                message=SimpleNamespace(message_id=request_message_id)
+            )
+            show_cascade_chain(
+                telegram_bot,
+                cid,
+                return_call,
+                f"{CASCADE_CHAIN_VIEW_CALLBACK_PREFIX}{chain_id}",
+            )
         return
 
     try:
