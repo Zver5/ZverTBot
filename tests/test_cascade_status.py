@@ -42,7 +42,7 @@ def test_status_previews_automatic_tag_for_legacy_inbound(monkeypatch):
     assert "без тега" in text
     assert "2097" in text
     assert "zvertbot-vless-in-2097" in text
-    assert "при применении политики" in text
+    assert "при первом применении маршрутизации" in text
     assert "tag" not in config["inbounds"][0]
 
 
