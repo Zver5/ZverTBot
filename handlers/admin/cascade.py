@@ -1003,11 +1003,13 @@ def show_cascade_chain(bot, cid, call, data):
                     callback_data=f"{CASCADE_CHAIN_APPLY_CALLBACK_PREFIX}{chain_id}",
                 )
             )
-        if outbound_state is True:
-            kb.add(types.InlineKeyboardButton(
+    if outbound_state is True:
+        kb.add(
+            types.InlineKeyboardButton(
                 "🗑 Удалить исходящее подключение",
-                callback_data=CASCADE_OUTBOUND_DELETE_CALLBACK_PREFIX + chain_id,
-            ))
+                callback_data=f"{CASCADE_OUTBOUND_DELETE_CALLBACK_PREFIX}{chain_id}",
+            )
+        )
     kb.add(
         types.InlineKeyboardButton(
             "🔌 Настроить / изменить исходящее подключение",
@@ -1157,7 +1159,7 @@ def apply_cascade_chain(bot, cid, call, data):
             bot, cid, call, f"{CASCADE_CHAIN_VIEW_CALLBACK_PREFIX}{chain_id}"
         )
         return CallbackResponse(
-            f"Не удалось добавить исходящее подключение: {type(error).__name__}",
+            f"Не удалось применить outbound: {type(error).__name__}",
             show_alert=True,
         )
 
