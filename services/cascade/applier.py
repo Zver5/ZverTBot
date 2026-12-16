@@ -142,15 +142,22 @@ def build_cascade_replacement_candidate(config: dict, connection: dict, chain_id
     if not isinstance(outbounds, list):
         raise ValueError("Секция outbounds должна быть списком")
     matches = [
-        index for index, item in enumerate(outbounds)
+        index
+        for index, item in enumerate(outbounds)
         if isinstance(item, dict) and item.get("tag") == tag
     ]
     if len(matches) != 1:
-        raise ValueError("Для обновления должен существовать ровно один outbound этой цепочки")
+        raise ValueError(
+            "Для обновления должен существовать ровно один outbound этой цепочки"
+        )
     replacement = build_cascade_outbound(
-        tag=tag, address=connection["address"], port=connection["port"],
-        uuid=connection["uuid"], flow=connection["flow"],
-        server_name=connection["server_name"], public_key=connection["public_key"],
+        tag=tag,
+        address=connection["address"],
+        port=connection["port"],
+        uuid=connection["uuid"],
+        flow=connection["flow"],
+        server_name=connection["server_name"],
+        public_key=connection["public_key"],
         short_id=connection["short_id"],
     )
     candidate = deepcopy(config)
@@ -169,7 +176,8 @@ def build_cascade_removal_candidate(config: dict, chain_id: str):
     if not isinstance(outbounds, list):
         raise ValueError("Секция outbounds должна быть списком")
     matches = [
-        index for index, item in enumerate(outbounds)
+        index
+        for index, item in enumerate(outbounds)
         if isinstance(item, dict) and item.get("tag") == tag
     ]
     if len(matches) != 1:
@@ -194,8 +202,7 @@ def build_cascade_removal_candidate(config: dict, chain_id: str):
         if isinstance(item, dict)
         and isinstance(item.get("selector"), list)
         and any(
-            isinstance(selector, str)
-            and (selector == tag or tag.startswith(selector))
+            isinstance(selector, str) and (selector == tag or tag.startswith(selector))
             for selector in item["selector"]
         )
     }
@@ -233,7 +240,8 @@ def _validate_managed_outbound_delta(candidate, original, operation, chain_id):
     if not isinstance(old, list) or not isinstance(new, list):
         raise ValueError("Секция outbounds должна быть списком")
     indexes = [
-        index for index, item in enumerate(old)
+        index
+        for index, item in enumerate(old)
         if isinstance(item, dict) and item.get("tag") == tag
     ]
     if len(indexes) != 1:
@@ -253,13 +261,14 @@ def _validate_managed_outbound_delta(candidate, original, operation, chain_id):
     else:
         raise ValueError("Неизвестная операция с outbound")
     if candidate != expected:
-        raise ValueError("Candidate содержит изменения за пределами каскадного outbound")
+        raise ValueError(
+            "Candidate содержит изменения за пределами каскадного outbound"
+        )
     if operation == "remove":
         routing = candidate.get("routing", {})
         rules = routing.get("rules", []) if isinstance(routing, dict) else []
         if any(
-            isinstance(rule, dict) and rule.get("outboundTag") == tag
-            for rule in rules
+            isinstance(rule, dict) and rule.get("outboundTag") == tag for rule in rules
         ):
             raise ValueError("Нельзя удалить outbound, на который ссылается routing")
         balancers = routing.get("balancers", [])

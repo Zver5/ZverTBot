@@ -306,22 +306,31 @@ def test_build_replacement_candidate_preserves_tag_and_routes():
     original = sample_config()
     tag = f"zvertbot-cascade-{CHAIN_ID}"
     original["outbounds"].append({"tag": tag, "protocol": "vless", "settings": {}})
-    original["routing"]["rules"].append({
-        "type": "field", "inboundTag": ["vless-in"],
-        "user": ["alice"], "outboundTag": tag,
-    })
+    original["routing"]["rules"].append(
+        {
+            "type": "field",
+            "inboundTag": ["vless-in"],
+            "user": ["alice"],
+            "outboundTag": tag,
+        }
+    )
     candidate, returned_tag = applier.build_cascade_replacement_candidate(
         original, CONNECTION, CHAIN_ID
     )
     assert returned_tag == tag
-    assert candidate["outbounds"][-1]["settings"]["vnext"][0]["address"] == CONNECTION["address"]
+    assert (
+        candidate["outbounds"][-1]["settings"]["vnext"][0]["address"]
+        == CONNECTION["address"]
+    )
     assert candidate["routing"] == original["routing"]
     assert original["outbounds"][-1]["settings"] == {}
 
 
 def test_build_replacement_requires_existing_managed_outbound():
     with pytest.raises(ValueError, match="ровно один outbound"):
-        applier.build_cascade_replacement_candidate(sample_config(), CONNECTION, CHAIN_ID)
+        applier.build_cascade_replacement_candidate(
+            sample_config(), CONNECTION, CHAIN_ID
+        )
 
 
 def test_build_removal_refuses_outbound_referenced_by_routing():
@@ -337,7 +346,9 @@ def test_build_removal_removes_only_unused_managed_outbound():
     original = sample_config()
     tag = f"zvertbot-cascade-{CHAIN_ID}"
     original["outbounds"].append({"tag": tag, "protocol": "vless"})
-    candidate, returned_tag = applier.build_cascade_removal_candidate(original, CHAIN_ID)
+    candidate, returned_tag = applier.build_cascade_removal_candidate(
+        original, CHAIN_ID
+    )
     assert returned_tag == tag
     assert len(candidate["outbounds"]) == len(original["outbounds"]) - 1
     assert candidate["outbounds"][-1]["tag"] == "block"

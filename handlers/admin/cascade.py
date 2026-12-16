@@ -23,13 +23,14 @@ from core.navigation import (
     CASCADE_CHAIN_EXIT_CALLBACK_PREFIX,
     CASCADE_CHAIN_VIEW_CALLBACK_PREFIX,
     CASCADE_CHAINS_CALLBACK,
+    CASCADE_CONNECTION_CANCEL_CALLBACK,
     CASCADE_NODE_CANCEL_CALLBACK,
     CASCADE_NODE_DELETE_CALLBACK_PREFIX,
     CASCADE_NODE_DELETE_CONFIRM_CALLBACK_PREFIX,
     CASCADE_NODES_CALLBACK,
-    CASCADE_OUTBOUNDS_CALLBACK,
     CASCADE_OUTBOUND_DELETE_CALLBACK_PREFIX,
     CASCADE_OUTBOUND_DELETE_CONFIRM_CALLBACK_PREFIX,
+    CASCADE_OUTBOUNDS_CALLBACK,
     CASCADE_POLICY_APPLY_CALLBACK,
     CASCADE_POLICY_CALLBACK,
     CASCADE_POLICY_TOGGLE_CALLBACK_PREFIX,
@@ -134,18 +135,16 @@ def cascade_nodes_kb(nodes=None):
     ]
     for index in range(0, len(delete_buttons), 2):
         kb.row(*delete_buttons[index : index + 2])
-    kb.add(
-        types.InlineKeyboardButton(
-            "➕ Добавить узел",
-            callback_data=CASCADE_ADD_CALLBACK,
-        )
+
+    add_button = types.InlineKeyboardButton(
+        "➕ Добавить узел",
+        callback_data=CASCADE_ADD_CALLBACK,
     )
-    kb.add(
-        types.InlineKeyboardButton(
-            "↩️ Назад",
-            callback_data="nav:cascade",
-        )
+    back_button = types.InlineKeyboardButton(
+        "↩️ Назад",
+        callback_data="nav:cascade",
     )
+    kb.row(add_button, back_button)
     return kb
 
 
@@ -330,18 +329,16 @@ def cascade_chains_kb(chains=None):
     ]
     for index in range(0, len(chain_buttons), 2):
         kb.row(*chain_buttons[index : index + 2])
-    kb.add(
-        types.InlineKeyboardButton(
-            "➕ Создать цепочку",
-            callback_data=CASCADE_CHAIN_ADD_CALLBACK,
-        )
+
+    add_button = types.InlineKeyboardButton(
+        "➕ Создать цепочку",
+        callback_data=CASCADE_CHAIN_ADD_CALLBACK,
     )
-    kb.add(
-        types.InlineKeyboardButton(
-            "↩️ Назад",
-            callback_data="nav:cascade",
-        )
+    back_button = types.InlineKeyboardButton(
+        "↩️ Назад",
+        callback_data="nav:cascade",
     )
+    kb.row(add_button, back_button)
     return kb
 
 
@@ -359,7 +356,8 @@ def show_cascade_outbounds(bot, cid, call, data):
         )
 
     outbounds = [
-        item for item in config.get("outbounds", [])
+        item
+        for item in config.get("outbounds", [])
         if isinstance(item, dict)
         and item.get("protocol") == "vless"
         and str(item.get("tag", "")).startswith("zvertbot-cascade-")
@@ -382,13 +380,17 @@ def show_cascade_outbounds(bot, cid, call, data):
             port = target.get("port", "?") if isinstance(target, dict) else "?"
             chain_label = (
                 html.escape(str(chain.get("name", "Без названия")))
-                if chain else "не привязан к существующей цепочке"
+                if chain
+                else "не привязан к существующей цепочке"
             )
-            lines.extend([
-                f"• <code>{html.escape(tag)}</code>",
-                f"  Сервер: <code>{html.escape(str(address))}:{html.escape(str(port))}</code>",
-                f"  Цепочка: {chain_label}",
-            ])
+            lines.extend(
+                [
+                    f"• <code>{html.escape(tag)}</code>",
+                    f"  Сервер: <code>{html.escape(str(address))}:"
+                    f"{html.escape(str(port))}</code>",
+                    f"  Цепочка: {chain_label}",
+                ]
+            )
             try:
                 build_cascade_removal_candidate(config, chain_id)
             except ValueError as error:
@@ -398,7 +400,8 @@ def show_cascade_outbounds(bot, cid, call, data):
                 delete_buttons.append(
                     types.InlineKeyboardButton(
                         f"🗑 Удалить {str(address)[:18]}",
-                        callback_data=CASCADE_OUTBOUND_DELETE_CALLBACK_PREFIX + chain_id,
+                        callback_data=CASCADE_OUTBOUND_DELETE_CALLBACK_PREFIX
+                        + chain_id,
                     )
                 )
             lines.append("")
@@ -655,7 +658,7 @@ def show_cascade_chains(bot, cid, call, data, notice=None):
             entry_name = entry.get("name", "—")
             exit_name = exit_node.get("name", "—")
             status = chain.get("status", "draft")
-            status_label = {"draft": "Создана"}.get(status, status)
+            status_label = {"draft": "Черновик"}.get(status, status)
             lines.append(
                 f"• <b>{html.escape(str(chain_name))}</b>"
                 + nl
@@ -693,7 +696,7 @@ def show_routing_policy(bot, cid, call, data, notice=None):
     lines = [
         "⚙️ <b>Общая политика маршрутизации</b>",
         "",
-        "Общие правила действуют для всех VLESS-клиентов.",
+        "Общие правила действуют для всех клиентов VPN.",
         "DIRECT означает выход через текущий сервер.",
         "Порядок: API → BLOCK → DIRECT → индивидуальный DE → остальные правила.",
         "",
@@ -840,6 +843,12 @@ def _cascade_chain_delete_block_reason(chain_id):
     return None
 
 
+def _add_buttons_two_per_row(keyboard, buttons):
+    """Add inline buttons in rows of two."""
+    for index in range(0, len(buttons), 2):
+        keyboard.row(*buttons[index : index + 2])
+
+
 def _cascade_route_controls(chain_id, keyboard):
     try:
         config = config_manager.load_xray_config()
@@ -867,6 +876,7 @@ def _cascade_route_controls(chain_id, keyboard):
     )
 
     lines = []
+    route_buttons = []
     for client in clients:
         name = client["name"]
         safe_name = html.escape(name)
@@ -888,7 +898,7 @@ def _cascade_route_controls(chain_id, keyboard):
             lines.append(f"↪ <code>{safe_name}</code>: через {entry_label}")
             label = f"↪ {exit_label}: {short_name}"
 
-        keyboard.add(
+        route_buttons.append(
             types.InlineKeyboardButton(
                 label,
                 callback_data=(
@@ -899,6 +909,7 @@ def _cascade_route_controls(chain_id, keyboard):
             )
         )
 
+    _add_buttons_two_per_row(keyboard, route_buttons)
     return "\n".join(lines)
 
 
@@ -950,31 +961,28 @@ def _cascade_rule_details(chain_id):
     try:
         config = config_manager.load_xray_config()
     except Exception:
-        return "⚠️ Не удалось прочитать routing.rules."
+        return "⚠️ Не удалось прочитать правила использования цепочки."
     tag = f"zvertbot-cascade-{chain_id}"
     routing = config.get("routing", {})
     rules = routing.get("rules", []) if isinstance(routing, dict) else []
     if not isinstance(rules, list):
-        return "⚠️ Секция routing.rules имеет неверный формат."
+        return "⚠️ Не удалось определить правила использования цепочки."
     matching = [
-        rule for rule in rules
+        rule
+        for rule in rules
         if isinstance(rule, dict) and rule.get("outboundTag") == tag
     ]
     if not matching:
-        return "⚪ Правил, направляющих трафик в этот outbound, нет."
+        return "⚪ Пока ни один клиент не использует эту цепочку."
     lines = []
     for rule in matching:
         inbound = rule.get("inboundTag")
         users = rule.get("user")
         inbound_text = (
-            ", ".join(map(str, inbound))
-            if isinstance(inbound, list)
-            else "любой вход"
+            ", ".join(map(str, inbound)) if isinstance(inbound, list) else "любой вход"
         )
         users_text = (
-            ", ".join(map(str, users))
-            if isinstance(users, list)
-            else "все клиенты"
+            ", ".join(map(str, users)) if isinstance(users, list) else "все клиенты"
         )
         condition_labels = {
             "domain": "домены",
@@ -1014,13 +1022,13 @@ def show_cascade_chain(bot, cid, call, data):
     connection = get_cascade_credentials(chain_id)
     check = get_connection_check(chain_id) if connection else None
     outbound_state = _cascade_outbound_state(chain_id)
-    kb = types.InlineKeyboardMarkup(row_width=1)
+    kb = types.InlineKeyboardMarkup(row_width=2)
     if outbound_state is True:
         routing_status = _cascade_route_controls(chain_id, kb)
     elif outbound_state is None:
-        routing_status = "Недоступна: конфигурация Xray не прочитана."
+        routing_status = "Не удалось прочитать настройки Xray."
     else:
-        routing_status = "Сначала добавьте исходящее подключение каскада."
+        routing_status = "Сначала настройте исходящее подключение."
     if connection:
         address = html.escape(str(connection["address"]))
         port = html.escape(str(connection["port"]))
@@ -1055,7 +1063,7 @@ def show_cascade_chain(bot, cid, call, data):
     exit_host = html.escape(str(exit_node.get("host", "—")))
     chain_name = html.escape(str(chain.get("name", "Без названия")))
     status = chain.get("status", "draft")
-    status_label = {"draft": "Создана"}.get(status, status)
+    status_label = {"draft": "Черновик"}.get(status, status)
 
     text = (
         f"🔗 <b>{chain_name}</b>\n\n"
@@ -1064,32 +1072,30 @@ def show_cascade_chain(bot, cid, call, data):
         f"Исходящий узел: {exit_name} — <code>{exit_host}</code>\n\n"
         "<b>Исходящее подключение</b>\n"
         f"{connection_status}\n\n"
-        "<b>Маршрутизация клиентов</b>\n"
+        "<b>Использование цепочки</b>\n"
         f"{routing_status}\n"
-        "<b>Какие клиенты направляются через этот outbound</b>\n"
+        "<b>Клиенты, использующие эту цепочку</b>\n"
         f"{_cascade_rule_details(chain_id)}\n\n"
         f"<b>Состояние:</b> {html.escape(str(status_label))}\n"
-        "ℹ️ Добавление или обновление outbound не включает маршрутизацию клиентов. "
-        "Маршрут через выходной узел назначается отдельно каждому клиенту.\n"
-        "Входящие VLESS — общие точки доступа; они не удаляются из меню каскада.\n"
     )
 
+    action_buttons = []
     if _cascade_chain_delete_block_reason(chain_id) is None:
-        kb.add(
+        action_buttons.append(
             types.InlineKeyboardButton(
                 "🗑 Удалить цепочку",
                 callback_data=CASCADE_CHAIN_DELETE_CALLBACK_PREFIX + chain_id,
             )
         )
     if connection:
-        kb.add(
+        action_buttons.append(
             types.InlineKeyboardButton(
                 "🔎 Проверить связь",
                 callback_data=f"{CASCADE_CHAIN_CHECK_CALLBACK_PREFIX}{chain_id}",
             )
         )
         if check and check.get("success") is True and outbound_state in (False, True):
-            kb.add(
+            action_buttons.append(
                 types.InlineKeyboardButton(
                     "🔄 Обновить исходящее подключение"
                     if outbound_state is True
@@ -1098,26 +1104,28 @@ def show_cascade_chain(bot, cid, call, data):
                 )
             )
     if outbound_state is True:
-        kb.add(
+        action_buttons.append(
             types.InlineKeyboardButton(
-                "🗑 Удалить выходной узел",
+                "🗑 Удалить исходящий узел",
                 callback_data=f"{CASCADE_OUTBOUND_DELETE_CALLBACK_PREFIX}{chain_id}",
             )
         )
         text += (
-            "\n🗑 Чтобы удалить выходной узел, нажмите кнопку "
-            "«Удалить выходной узел» внизу карточки."
+            "\n🗑 Чтобы удалить исходящий узел, нажмите кнопку "
+            "«Удалить исходящий узел» внизу карточки."
         )
-    kb.add(
+
+    _add_buttons_two_per_row(kb, action_buttons)
+
+    kb.row(
         types.InlineKeyboardButton(
             "🔌 Настроить / изменить исходящее подключение",
             callback_data=f"{CASCADE_CHAIN_CONFIGURE_CALLBACK_PREFIX}{chain_id}",
-        )
-    )
-    kb.add(
+        ),
         types.InlineKeyboardButton(
-            "↩️ К списку цепочек", callback_data=CASCADE_CHAINS_CALLBACK
-        )
+            "↩️ К списку цепочек",
+            callback_data=CASCADE_CHAINS_CALLBACK,
+        ),
     )
     bot.edit_message_text(
         text, cid, call.message.message_id, parse_mode="HTML", reply_markup=kb
@@ -1257,16 +1265,16 @@ def apply_cascade_chain(bot, cid, call, data):
             bot, cid, call, f"{CASCADE_CHAIN_VIEW_CALLBACK_PREFIX}{chain_id}"
         )
         return CallbackResponse(
-            f"Не удалось применить outbound: {type(error).__name__}",
+            f"Не удалось применить исходящее подключение: {type(error).__name__}",
             show_alert=True,
         )
 
     bot.send_message(
         cid,
-        f"✅ <b>Outbound {operation_label} в конфигурации Xray</b>\n\n"
+        f"✅ <b>Исходящее подключение {operation_label}</b>\n\n"
         f"Тег: <code>{html.escape(str(tag))}</code>\n"
         f"Резервная копия: <code>{html.escape(str(backup_path))}</code>\n\n"
-        "Статус цепочки остаётся draft. Маршрутизация не менялась.\n"
+        "Статус цепочки: Черновик. Назначение клиентов не менялось.\n"
         "Xray не перезапускался; работающий трафик не переключался.",
         parse_mode="HTML",
     )
@@ -1274,6 +1282,36 @@ def apply_cascade_chain(bot, cid, call, data):
         bot, cid, call, f"{CASCADE_CHAIN_VIEW_CALLBACK_PREFIX}{chain_id}"
     )
     return CallbackResponse()
+
+
+def cancel_cascade_connection(bot, cid, call, data):
+    if not is_admin(cid):
+        return CallbackResponse("Недостаточно прав", show_alert=True)
+
+    chain_id = CASCADE_CONNECTION_DRAFTS.pop(cid, None)
+    bot.clear_step_handler_by_chat_id(cid)
+    INPUT_REQUEST_MSGS.pop(cid, None)
+
+    if not chain_id:
+        return CallbackResponse("Настройка уже завершена", show_alert=True)
+
+    return show_cascade_chain(
+        bot,
+        cid,
+        call,
+        f"{CASCADE_CHAIN_VIEW_CALLBACK_PREFIX}{chain_id}",
+    )
+
+
+def cascade_connection_cancel_kb():
+    kb = types.InlineKeyboardMarkup()
+    kb.add(
+        types.InlineKeyboardButton(
+            "✖️ Отмена",
+            callback_data=CASCADE_CONNECTION_CANCEL_CALLBACK,
+        )
+    )
+    return kb
 
 
 def start_configure_cascade_connection(bot, cid, call, data):
@@ -1294,12 +1332,12 @@ def start_configure_cascade_connection(bot, cid, call, data):
     CASCADE_CONNECTION_DRAFTS[cid] = chain_id
     bot.edit_message_text(
         "🔌 <b>Настройка исходящего подключения</b>\n\n"
-        "Отправьте готовую VLESS Reality TCP-ссылку выходного узла.\n"
-        "Сообщение со ссылкой будет удалено после получения.\n\n"
-        "Для отмены отправьте /cancel.",
+        "Отправьте ссылку подключения Reality TCP выходного узла.\n"
+        "Сообщение со ссылкой будет удалено после получения.",
         cid,
         call.message.message_id,
         parse_mode="HTML",
+        reply_markup=cascade_connection_cancel_kb(),
     )
     INPUT_REQUEST_MSGS[cid] = call.message.message_id
     bot.register_next_step_handler(call.message, process_cascade_vless_link)
@@ -1355,16 +1393,19 @@ def process_cascade_vless_link(message):
         delete_connection_check(chain_id)
         save_cascade_credentials(chain_id, connection)
     except ValueError as error:
-        telegram_bot.send_message(
+        sent_message = telegram_bot.send_message(
             cid,
-            f"❌ {error}\n\nОтправьте корректную VLESS Reality TCP-ссылку или /cancel.",
+            f"❌ {error}\n\nОтправьте корректную ссылку подключения.",
+            reply_markup=cascade_connection_cancel_kb(),
         )
+        INPUT_REQUEST_MSGS[cid] = sent_message.message_id
         telegram_bot.register_next_step_handler_by_chat_id(
             cid, process_cascade_vless_link
         )
         return
 
     CASCADE_CONNECTION_DRAFTS.pop(cid, None)
+    INPUT_REQUEST_MSGS.pop(cid, None)
     kb = types.InlineKeyboardMarkup()
     kb.add(
         types.InlineKeyboardButton(
@@ -1667,7 +1708,8 @@ def request_cascade_outbound_delete(bot, cid, call, data):
         )
 
     outbound = next(
-        item for item in config.get("outbounds", [])
+        item
+        for item in config.get("outbounds", [])
         if isinstance(item, dict) and item.get("tag") == tag
     )
     targets = (outbound.get("settings") or {}).get("vnext") or [{}]
@@ -1676,7 +1718,8 @@ def request_cascade_outbound_delete(bot, cid, call, data):
     port = target.get("port", "?") if isinstance(target, dict) else "?"
     chain_label = (
         html.escape(str(chain.get("name", "Без названия")))
-        if chain else "не привязан к существующей цепочке"
+        if chain
+        else "не привязан к существующей цепочке"
     )
     kb = types.InlineKeyboardMarkup(row_width=1)
     kb.add(
@@ -1685,7 +1728,9 @@ def request_cascade_outbound_delete(bot, cid, call, data):
             callback_data=CASCADE_OUTBOUND_DELETE_CONFIRM_CALLBACK_PREFIX + chain_id,
         )
     )
-    kb.add(types.InlineKeyboardButton("↩️ Отмена", callback_data=return_callback))
+    kb.add(
+        types.InlineKeyboardButton("↩️ Отмена", callback_data=CASCADE_OUTBOUNDS_CALLBACK)
+    )
     bot.edit_message_text(
         "⚠️ <b>Удаление выходного узла из Xray</b>\n\n"
         f"Цепочка: <b>{chain_label}</b>\n"

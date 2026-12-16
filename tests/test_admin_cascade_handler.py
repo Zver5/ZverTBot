@@ -534,27 +534,23 @@ def test_cascade_chain_exit_callback_rejects_same_node(setup_cascade):
 
 
 def test_cascade_chain_and_node_choice_buttons_are_two_per_row():
-    chains = [
-        {"id": f"chain-{index}", "name": f"Chain {index}"}
-        for index in range(5)
-    ]
+    chains = [{"id": f"chain-{index}", "name": f"Chain {index}"} for index in range(5)]
     chain_rows = cascade_module.cascade_chains_kb(chains).keyboard
     chain_button_rows = [
-        row for row in chain_rows
+        row
+        for row in chain_rows
         if any(button.callback_data.startswith("cascade:chain:view:") for button in row)
     ]
     assert [len(row) for row in chain_button_rows] == [2, 2, 1]
 
-    nodes = [
-        {"id": f"node-{index}", "name": f"Node {index}"}
-        for index in range(5)
-    ]
+    nodes = [{"id": f"node-{index}", "name": f"Node {index}"} for index in range(5)]
     for keyboard in (
         cascade_module.cascade_chain_entry_kb(nodes),
         cascade_module.cascade_chain_exit_kb(nodes),
     ):
         node_rows = [
-            row for row in keyboard.keyboard
+            row
+            for row in keyboard.keyboard
             if any(
                 button.callback_data.startswith(
                     ("cascade:chain:entry:", "cascade:chain:exit:")
@@ -565,18 +561,24 @@ def test_cascade_chain_and_node_choice_buttons_are_two_per_row():
         assert [len(row) for row in node_rows] == [2, 2, 1]
 
 
-def test_show_cascade_outbounds_lists_orphan_and_offers_delete(setup_cascade, monkeypatch):
+def test_show_cascade_outbounds_lists_orphan_and_offers_delete(
+    setup_cascade, monkeypatch
+):
     chain_id = "0123456789abcdef0123456789abcdef"
     tag = f"zvertbot-cascade-{chain_id}"
     config = {
-        "outbounds": [{
-            "tag": tag,
-            "protocol": "vless",
-            "settings": {"vnext": [{"address": "48.102.249.129", "port": 2097}]},
-        }],
+        "outbounds": [
+            {
+                "tag": tag,
+                "protocol": "vless",
+                "settings": {"vnext": [{"address": "48.102.249.129", "port": 2097}]},
+            }
+        ],
         "routing": {"rules": []},
     }
-    monkeypatch.setattr(cascade_module.config_manager, "load_xray_config", lambda: config)
+    monkeypatch.setattr(
+        cascade_module.config_manager, "load_xray_config", lambda: config
+    )
     bot, call = Mock(), Mock()
     call.message.message_id = 789
 
@@ -584,9 +586,7 @@ def test_show_cascade_outbounds_lists_orphan_and_offers_delete(setup_cascade, mo
 
     screen = bot.edit_message_text.call_args.args[0]
     keyboard = bot.edit_message_text.call_args.kwargs["reply_markup"]
-    callbacks = [
-        button.callback_data for row in keyboard.keyboard for button in row
-    ]
+    callbacks = [button.callback_data for row in keyboard.keyboard for button in row]
     assert "не привязан к существующей цепочке" in screen
     assert "48.102.249.129:2097" in screen
     assert f"cascade:outbound:delete:{chain_id}" in callbacks
@@ -596,14 +596,18 @@ def test_request_and_confirm_delete_orphan_outbound(setup_cascade, monkeypatch):
     chain_id = "0123456789abcdef0123456789abcdef"
     tag = f"zvertbot-cascade-{chain_id}"
     config = {
-        "outbounds": [{
-            "tag": tag,
-            "protocol": "vless",
-            "settings": {"vnext": [{"address": "48.102.249.129", "port": 2097}]},
-        }],
+        "outbounds": [
+            {
+                "tag": tag,
+                "protocol": "vless",
+                "settings": {"vnext": [{"address": "48.102.249.129", "port": 2097}]},
+            }
+        ],
         "routing": {"rules": []},
     }
-    monkeypatch.setattr(cascade_module.config_manager, "load_xray_config", lambda: config)
+    monkeypatch.setattr(
+        cascade_module.config_manager, "load_xray_config", lambda: config
+    )
     bot, call = Mock(), Mock()
     call.message.message_id = 789
 
@@ -670,7 +674,7 @@ def test_show_cascade_chain_displays_details(setup_cascade):
     assert "WAWA-DE" in text
     assert "187.52.42.167" in text
     assert "48.102.249.129" in text
-    assert "Создана" in text
+    assert "Черновик" in text
     assert "chain-1" not in text
 
 
@@ -758,7 +762,7 @@ def test_start_configure_cascade_connection_requests_link(setup_cascade):
 
     assert result is not None
     assert cascade_module.CASCADE_CONNECTION_DRAFTS[123] == "chain-1"
-    assert "VLESS Reality TCP-ссылку" in bot.edit_message_text.call_args.args[0]
+    assert "ссылку подключения Reality TCP" in bot.edit_message_text.call_args.args[0]
     bot.register_next_step_handler.assert_called_once_with(
         call.message, cascade_module.process_cascade_vless_link
     )
@@ -1030,9 +1034,7 @@ def test_show_cascade_chain_hides_apply_button_when_outbound_exists(
     assert any(
         button.callback_data == "cascade:chain:apply:chain-1" for button in buttons
     )
-    assert any(
-        button.text == "🔄 Обновить исходящее подключение" for button in buttons
-    )
+    assert any(button.text == "🔄 Обновить исходящее подключение" for button in buttons)
 
 
 def test_show_cascade_chain_hides_apply_button_when_config_unreadable(
@@ -1147,7 +1149,9 @@ def test_apply_cascade_chain_updates_existing_outbound(setup_cascade, monkeypatc
     original_config = {
         "outbounds": [{"tag": "zvertbot-cascade-chain-1", "protocol": "vless"}]
     }
-    candidate = {"outbounds": [{"tag": "zvertbot-cascade-chain-1", "protocol": "vless"}]}
+    candidate = {
+        "outbounds": [{"tag": "zvertbot-cascade-chain-1", "protocol": "vless"}]
+    }
     monkeypatch.setattr(
         cascade_module.config_manager, "load_xray_config", lambda: original_config
     )
@@ -1171,7 +1175,7 @@ def test_apply_cascade_chain_updates_existing_outbound(setup_cascade, monkeypatc
         original_config, credentials.get_cascade_credentials("chain-1"), "chain-1"
     )
     applier.assert_called_once_with(candidate, original_config, "chain-1")
-    assert "Outbound обновлено" in bot.send_message.call_args.args[1]
+    assert "Исходящее подключение обновлено" in bot.send_message.call_args.args[1]
 
 
 def test_apply_cascade_chain_stops_when_config_unreadable(setup_cascade, monkeypatch):
@@ -1237,8 +1241,8 @@ def test_apply_cascade_chain_rechecks_and_applies_candidate(setup_cascade, monke
     assert saved_check["message"] == "VLESS Reality работает"
 
     sent_text = bot.send_message.call_args.args[1]
-    assert "Outbound добавлен" in sent_text
-    assert "Статус цепочки остаётся draft" in sent_text
+    assert "Исходящее подключение добавлено" in sent_text
+    assert "Статус цепочки: Черновик" in sent_text
     assert "Xray не перезапускался" in sent_text
 
 
@@ -1323,6 +1327,95 @@ def _prepare_route_ui_test(monkeypatch, route=None):
         cascade_module.config_manager, "load_xray_config", lambda: config
     )
     return chain_id, config
+
+
+def test_show_cascade_chain_groups_buttons_two_per_row(setup_cascade, monkeypatch):
+    _create_test_cascade()
+    credentials.save_cascade_credentials(
+        "chain-1",
+        {
+            "address": "exit.example.net",
+            "port": 2097,
+            "uuid": "22166bf3-bcc1-4b2f-bb47-d1b131921334",
+            "flow": "xtls-rprx-vision",
+            "server_name": "speed.cloudflare.com",
+            "public_key": "A" * 43,
+            "short_id": "e7d2a3e7",
+        },
+    )
+    connection_status.save_connection_check(
+        "chain-1",
+        {
+            "checked_at": "2026-12-14T00:00:00+00:00",
+            "success": True,
+            "message": "Соединение успешно",
+        },
+    )
+
+    monkeypatch.setattr(
+        cascade_module.config_manager,
+        "load_xray_config",
+        lambda: {
+            "outbounds": [
+                {
+                    "tag": "zvertbot-cascade-chain-1",
+                    "protocol": "vless",
+                }
+            ],
+            "routing": {"rules": []},
+        },
+    )
+    monkeypatch.setattr(
+        cascade_module,
+        "discover_cascade_clients",
+        lambda config: [
+            {"name": "client-one"},
+            {"name": "client-two"},
+            {"name": "client-three"},
+        ],
+    )
+    monkeypatch.setattr(
+        cascade_module,
+        "build_client_route_candidate",
+        lambda config, chain_id, name, enabled: (None, None, False),
+    )
+    monkeypatch.setattr(
+        cascade_module, "_cascade_chain_delete_block_reason", lambda chain_id: None
+    )
+
+    bot = Mock()
+    call = Mock()
+    call.message.message_id = 789
+
+    cascade_module.show_cascade_chain(bot, 123, call, "cascade:chain:view:chain-1")
+
+    keyboard = bot.edit_message_text.call_args.kwargs["reply_markup"]
+    rows = keyboard.keyboard
+
+    route_rows = rows[:2]
+    action_rows = rows[2:4]
+    configure_back_row = rows[4]
+
+    assert [len(row) for row in route_rows] == [2, 1]
+    assert all(
+        button.callback_data.startswith(("cascade:route:on:", "cascade:route:off:"))
+        for row in route_rows
+        for button in row
+    )
+
+    assert [len(row) for row in action_rows] == [2, 2]
+    assert [button.text for row in action_rows for button in row] == [
+        "🗑 Удалить цепочку",
+        "🔎 Проверить связь",
+        "🔄 Обновить исходящее подключение",
+        "🗑 Удалить исходящий узел",
+    ]
+
+    assert len(configure_back_row) == 2
+    assert [button.callback_data for button in configure_back_row] == [
+        "cascade:chain:configure:chain-1",
+        cascade_module.CASCADE_CHAINS_CALLBACK,
+    ]
 
 
 def test_show_cascade_chain_displays_existing_client_route(setup_cascade, monkeypatch):
@@ -1654,21 +1747,37 @@ def test_delete_chain_restores_data_if_registry_delete_fails(
 
 def test_chain_view_offers_delete_for_installed_unused_outbound(setup_cascade):
     chain_id = "0123456789abcdef0123456789abcdef"
-    repository.save_node({
-        "id": "entry", "name": "Entry", "host": "entry.example.net", "roles": ["entry"]
-    })
-    repository.save_node({
-        "id": "exit", "name": "Exit", "host": "exit.example.net", "roles": ["exit"]
-    })
-    repository.save_chain({
-        "id": chain_id, "name": "Test chain", "node_ids": ["entry", "exit"]
-    })
+    repository.save_node(
+        {
+            "id": "entry",
+            "name": "Entry",
+            "host": "entry.example.net",
+            "roles": ["entry"],
+        }
+    )
+    repository.save_node(
+        {"id": "exit", "name": "Exit", "host": "exit.example.net", "roles": ["exit"]}
+    )
+    repository.save_chain(
+        {"id": chain_id, "name": "Test chain", "node_ids": ["entry", "exit"]}
+    )
     tag = f"zvertbot-cascade-{chain_id}"
     config = {
-        "inbounds": [{"tag": "vless-in", "protocol": "vless", "port": 2097,
-                      "settings": {"clients": []}}],
-        "outbounds": [{"tag": tag, "protocol": "vless",
-                       "settings": {"vnext": [{"address": "exit.example.net", "port": 2097}]}}],
+        "inbounds": [
+            {
+                "tag": "vless-in",
+                "protocol": "vless",
+                "port": 2097,
+                "settings": {"clients": []},
+            }
+        ],
+        "outbounds": [
+            {
+                "tag": tag,
+                "protocol": "vless",
+                "settings": {"vnext": [{"address": "exit.example.net", "port": 2097}]},
+            }
+        ],
         "routing": {"rules": []},
     }
     patcher = pytest.MonkeyPatch()
