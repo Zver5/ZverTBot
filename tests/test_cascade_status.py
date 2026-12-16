@@ -69,8 +69,10 @@ def test_status_shows_rule_inbound_and_client_scope(monkeypatch):
     assert "Каскадные исходящие VLESS:* `1`" in text
     assert "203.0.113.10:443" in text
     assert "Правил маршрутизации: `1`" in text
-    assert "вход: `vless-main`" in text
+    assert "Трафик с входа: `vless-main`" in text
     assert "клиенты: `alice`" in text
+    assert "Правило #" not in text
+    assert "Удалить исходящее подключение" in text
 
 
 def test_status_marks_unrouted_outbound(monkeypatch):
