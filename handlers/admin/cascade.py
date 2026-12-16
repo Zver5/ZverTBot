@@ -318,15 +318,11 @@ def process_cascade_node_location(message):
 def cascade_chains_kb(chains=None):
     kb = types.InlineKeyboardMarkup(row_width=2)
     for chain in reversed(list(chains or [])):
-        kb.row(
+        kb.add(
             types.InlineKeyboardButton(
                 (chain.get("name") or "Без названия")[:48],
                 callback_data=CASCADE_CHAIN_VIEW_CALLBACK_PREFIX + chain["id"],
-            ),
-            types.InlineKeyboardButton(
-                "🗑 Удалить",
-                callback_data=CASCADE_CHAIN_DELETE_CALLBACK_PREFIX + chain["id"],
-            ),
+            )
         )
     kb.add(
         types.InlineKeyboardButton(
@@ -487,7 +483,9 @@ def handle_cascade_chain_entry_callback(bot, cid, call, data):
     ]
     if not exit_nodes:
         return CallbackResponse(
-            "Нет доступных выходных узлов. Добавьте узел с ролью «выход».",
+            "Для выбранного входного узла нет другого узла с ролью «выход». "
+            "Узлы цепочки должны быть разными. Выберите другой входной узел "
+            "или зарегистрируйте ещё один выходной узел.",
             show_alert=True,
         )
 
