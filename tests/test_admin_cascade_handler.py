@@ -104,7 +104,8 @@ def test_role_callback_rejects_duplicate_host(setup_cascade):
     sent = cascade_module.telegram_bot.send_message.call_args.args[1]
     assert "уже зарегистрирован" in sent
     cascade_module.telegram_bot.register_next_step_handler_by_chat_id.assert_called_once_with(
-        cid, cascade_module.process_cascade_node_host
+        cid,
+        cascade_module.process_cascade_node_host,
     )
 
 
@@ -137,7 +138,8 @@ def test_process_cascade_node_host_rejects_invalid_address_and_stays_on_step(
     sent = cascade_module.telegram_bot.send_message.call_args
     assert "корректный IP-адрес" in sent.args[1]
     cascade_module.telegram_bot.register_next_step_handler_by_chat_id.assert_called_once_with(
-        123, cascade_module.process_cascade_node_host
+        123,
+        cascade_module.process_cascade_node_host,
     )
     buttons = [
         button
