@@ -200,7 +200,7 @@ def test_build_route_rejects_unknown_client():
         build_client_route_candidate(sample_config(), CHAIN_ID, "missing", enabled=True)
 
 
-def test_build_enable_places_de_before_managed_usa_fallback():
+def test_build_enable_places_client_route_before_local_fallback():
     config = sample_config()
     inbound_tags = [
         "vless-reality-50837",
