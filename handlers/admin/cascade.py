@@ -22,6 +22,7 @@ from core.navigation import (
     CASCADE_CHAIN_EXIT_CALLBACK_PREFIX,
     CASCADE_CHAIN_VIEW_CALLBACK_PREFIX,
     CASCADE_CHAINS_CALLBACK,
+    CASCADE_NODE_CANCEL_CALLBACK,
     CASCADE_NODE_DELETE_CALLBACK_PREFIX,
     CASCADE_NODE_DELETE_CONFIRM_CALLBACK_PREFIX,
     CASCADE_NODES_CALLBACK,
@@ -49,6 +50,7 @@ from services.cascade.credentials import (
     get_cascade_credentials,
     save_cascade_credentials,
 )
+from services.cascade.models import validate_cascade_host
 from services.cascade.repository import (
     delete_chain,
     delete_node,
@@ -74,6 +76,43 @@ from utils.helpers import safe_delete
 CASCADE_NODE_DRAFTS = {}
 CASCADE_CHAIN_DRAFTS = {}
 CASCADE_CONNECTION_DRAFTS = {}
+
+
+def cascade_node_cancel_kb():
+    kb = types.InlineKeyboardMarkup()
+    kb.add(
+        types.InlineKeyboardButton(
+            "✖️ Отменить добавление",
+            callback_data=CASCADE_NODE_CANCEL_CALLBACK,
+        )
+    )
+    return kb
+
+
+def format_cascade_location(location):
+    """Format ISO country-code locations with a flag."""
+    value = str(location or "").strip()
+    if not value:
+        return "не указана"
+
+    legacy = {
+        "DE": "🇩🇪 Германия",
+        "GERMANY": "🇩🇪 Германия",
+        "DE (ГЕРМАНИЯ)": "🇩🇪 Германия",
+        "USA": "🇺🇸 США",
+        "US": "🇺🇸 США",
+        "UNITED STATES": "🇺🇸 США",
+        "RU": "🇷🇺 Россия",
+    }
+    if value.upper() in legacy:
+        return legacy[value.upper()]
+
+    code, separator, country = value.partition("-")
+    if separator and len(code) == 2 and code.isalpha() and country.strip():
+        flag = "".join(chr(127397 + ord(letter.upper())) for letter in code)
+        return f"{flag} {country.strip()}"
+
+    return value
 
 
 def cascade_nodes_kb(nodes=None):
@@ -128,16 +167,7 @@ def show_cascade_nodes(bot, cid, call, data, notice=None):
         lines = ["🖥 <b>Узлы VPN-каскада</b>\n"]
         for node in reversed(list(nodes.values())):
             roles = format_cascade_node_roles(node.get("roles", []))
-            location_raw = str(node.get("location") or "не указано").strip()
-            location_flags = {
-                "DE": "🇩🇪",
-                "GERMANY": "🇩🇪",
-                "DE (ГЕРМАНИЯ)": "🇩🇪",
-                "USA": "🇺🇸",
-                "US": "🇺🇸",
-                "UNITED STATES": "🇺🇸",
-            }
-            location = location_flags.get(location_raw.upper(), location_raw)
+            location = format_cascade_location(node.get("location"))
             lines.append(
                 f"🖥 <b>{html.escape(str(node['name']))}</b>\n"
                 f"  Адрес: <code>{html.escape(str(node['host']))}</code>\n"
@@ -165,11 +195,14 @@ def start_add_cascade_node(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
 
+    CASCADE_NODE_DRAFTS.pop(cid, None)
+    bot.clear_step_handler_by_chat_id(cid)
     bot.edit_message_text(
-        "➕ <b>Добавление узла VPN-каскада</b>\n\nШаг 1 из 6. Введите название узла:",
+        "➕ <b>Добавление узла VPN-каскада</b>\n\nШаг 1 из 4. Введите название узла:",
         cid,
         call.message.message_id,
         parse_mode="HTML",
+        reply_markup=cascade_node_cancel_kb(),
     )
     INPUT_REQUEST_MSGS[cid] = call.message.message_id
     bot.register_next_step_handler(
@@ -192,6 +225,7 @@ def process_cascade_node_name(message):
             cid,
             "❌ Название должно содержать от 1 до 64 символов. "
             "Введите название ещё раз:",
+            reply_markup=cascade_node_cancel_kb(),
         )
         telegram_bot.register_next_step_handler_by_chat_id(
             cid, process_cascade_node_name
@@ -202,8 +236,10 @@ def process_cascade_node_name(message):
     telegram_bot.send_message(
         cid,
         f"✅ Название узла: <b>{html.escape(name)}</b>\n\n"
-        "Шаг 2 из 6. Введите IP-адрес или доменное имя узла:",
+        "Шаг 2 из 4. Введите IPv4/IPv6-адрес или доменное имя "
+        "(без порта и https://):",
         parse_mode="HTML",
+        reply_markup=cascade_node_cancel_kb(),
     )
     telegram_bot.register_next_step_handler_by_chat_id(cid, process_cascade_node_host)
 
@@ -216,10 +252,14 @@ def process_cascade_node_host(message):
     safe_delete(telegram_bot, cid, message.message_id)
     host = (message.text or "").strip()
 
-    if not host:
+    try:
+        host = validate_cascade_host(host)
+    except ValueError as error:
         telegram_bot.send_message(
             cid,
-            "❌ Адрес не может быть пустым. Введите адрес узла:",
+            f"❌ {html.escape(str(error))}.\nВведите адрес ещё раз:",
+            reply_markup=cascade_node_cancel_kb(),
+            parse_mode="HTML",
         )
         telegram_bot.register_next_step_handler_by_chat_id(
             cid, process_cascade_node_host
@@ -238,8 +278,10 @@ def process_cascade_node_host(message):
     telegram_bot.send_message(
         cid,
         f"✅ Адрес узла сохранён: <code>{html.escape(host)}</code>\n\n"
-        "Теперь укажите локацию узла (например, DE (Германия)):",
+        "Шаг 3 из 4. Укажите локацию в формате RU-Россия, DE-Германия, "
+        "US-США. Если не нужна — отправьте дефис (-).",
         parse_mode="HTML",
+        reply_markup=cascade_node_cancel_kb(),
     )
     telegram_bot.register_next_step_handler_by_chat_id(
         cid, process_cascade_node_location
@@ -266,7 +308,8 @@ def process_cascade_node_location(message):
     draft["location"] = location
     telegram_bot.send_message(
         cid,
-        f"✅ Локация: {html.escape(location or 'не указана')}\n\nВыберите роль узла:",
+        f"✅ Локация: {html.escape(format_cascade_location(location))}\n\n"
+        "Шаг 4 из 4. Выберите роль узла:",
         reply_markup=cascade_role_kb(),
         parse_mode="HTML",
     )
@@ -274,15 +317,17 @@ def process_cascade_node_location(message):
 
 def cascade_chains_kb(chains=None):
     kb = types.InlineKeyboardMarkup(row_width=2)
-    chain_buttons = [
-        types.InlineKeyboardButton(
-            (chain.get("name") or "Без названия")[:60],
-            callback_data=CASCADE_CHAIN_VIEW_CALLBACK_PREFIX + chain["id"],
+    for chain in reversed(list(chains or [])):
+        kb.row(
+            types.InlineKeyboardButton(
+                (chain.get("name") or "Без названия")[:48],
+                callback_data=CASCADE_CHAIN_VIEW_CALLBACK_PREFIX + chain["id"],
+            ),
+            types.InlineKeyboardButton(
+                "🗑 Удалить",
+                callback_data=CASCADE_CHAIN_DELETE_CALLBACK_PREFIX + chain["id"],
+            ),
         )
-        for chain in reversed(list(chains or []))
-    ]
-    for index in range(0, len(chain_buttons), 2):
-        kb.row(*chain_buttons[index : index + 2])
     kb.add(
         types.InlineKeyboardButton(
             "➕ Создать цепочку",
@@ -570,9 +615,10 @@ def show_routing_policy(bot, cid, call, data, notice=None):
     desired = policy["desired"]
     applied = policy["applied"]
     lines = [
-        "⚙️ <b>Политика маршрутизации WAWA</b>",
+        "⚙️ <b>Общая политика маршрутизации</b>",
         "",
         "Общие правила действуют для всех VLESS-клиентов.",
+        "DIRECT означает выход через текущий сервер, а не через отдельный узел USA.",
         "Порядок: API → BLOCK → DIRECT → индивидуальный DE → остальные правила.",
         "",
     ]
@@ -728,6 +774,22 @@ def _cascade_route_controls(chain_id, keyboard):
     if not clients:
         return "VLESS-клиенты не найдены."
 
+    registry = load_registry()
+    chain = registry["chains"].get(chain_id, {})
+    node_ids = chain.get("node_ids", [])
+    entry_node = registry["nodes"].get(node_ids[0], {}) if node_ids else {}
+    exit_node = registry["nodes"].get(node_ids[1], {}) if len(node_ids) > 1 else {}
+    entry_label = html.escape(
+        format_cascade_location(
+            entry_node.get("location") or entry_node.get("name") or "текущий сервер"
+        )
+    )
+    exit_label = html.escape(
+        format_cascade_location(
+            exit_node.get("location") or exit_node.get("name") or "выходной узел"
+        )
+    )
+
     lines = []
     for client in clients:
         name = client["name"]
@@ -744,11 +806,11 @@ def _cascade_route_controls(chain_id, keyboard):
         digest = hashlib.sha256(name.encode("utf-8")).hexdigest()[:12]
         short_name = name[:32] + ("…" if len(name) > 32 else "")
         if enabled:
-            lines.append(f"🇩🇪 <code>{safe_name}</code>: через DE")
-            label = f"🇺🇸 {short_name}: на USA"
+            lines.append(f"↪ <code>{safe_name}</code>: через {exit_label}")
+            label = f"↩ {entry_label}: {short_name}"
         else:
-            lines.append(f"🇺🇸 <code>{safe_name}</code>: через USA")
-            label = f"🇩🇪 {short_name}: на DE"
+            lines.append(f"↪ <code>{safe_name}</code>: через {entry_label}")
+            label = f"↪ {exit_label}: {short_name}"
 
         keyboard.add(
             types.InlineKeyboardButton(
@@ -1174,7 +1236,29 @@ def cascade_role_kb():
             callback_data=f"{CASCADE_ROLE_CALLBACK_PREFIX}both",
         ),
     )
+    kb.add(
+        types.InlineKeyboardButton(
+            "✖️ Отменить добавление",
+            callback_data=CASCADE_NODE_CANCEL_CALLBACK,
+        )
+    )
     return kb
+
+
+def cancel_cascade_node_add(bot, cid, call, data):
+    if not is_admin(cid):
+        return CallbackResponse("Недостаточно прав", show_alert=True)
+
+    CASCADE_NODE_DRAFTS.pop(cid, None)
+    INPUT_REQUEST_MSGS.pop(cid, None)
+    bot.clear_step_handler_by_chat_id(cid)
+    return show_cascade_nodes(
+        bot,
+        cid,
+        call,
+        CASCADE_NODES_CALLBACK,
+        notice="Добавление узла отменено",
+    )
 
 
 def handle_cascade_role_callback(bot, cid, call, data):
@@ -1204,10 +1288,15 @@ def handle_cascade_role_callback(bot, cid, call, data):
         node.get("host", "").strip().lower() == host
         for node in registry["nodes"].values()
     ):
-        return CallbackResponse(
-            "Узел с таким адресом уже зарегистрирован.",
-            show_alert=True,
+        telegram_bot.send_message(
+            cid,
+            "❌ Узел с таким адресом уже зарегистрирован. Введите другой адрес:",
+            reply_markup=cascade_node_cancel_kb(),
         )
+        telegram_bot.register_next_step_handler_by_chat_id(
+            cid, process_cascade_node_host
+        )
+        return CallbackResponse("Введите другой адрес", show_alert=True)
 
     node = {
         "id": uuid4().hex[:12],
@@ -1226,6 +1315,7 @@ def handle_cascade_role_callback(bot, cid, call, data):
         return CallbackResponse(f"Не удалось сохранить узел: {exc}", show_alert=True)
 
     CASCADE_NODE_DRAFTS.pop(cid, None)
+    INPUT_REQUEST_MSGS.pop(cid, None)
     show_cascade_nodes(bot, cid, call, data, notice="Узел создан")
     return CallbackResponse("Узел создан")
 
