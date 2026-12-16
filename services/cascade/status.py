@@ -15,22 +15,26 @@ def _values(rule, key):
     return str(value)
 
 
-def _rule_description(rule, index):
-    inbound = _values(rule, "inboundTag") or "любой входящий"
+def _rule_description(rule):
+    inbound = _values(rule, "inboundTag") or "любой вход"
     users = _values(rule, "user") or "все клиенты"
     conditions = []
     for key, label in (
-        ("domain", "домены"), ("ip", "IP"), ("port", "порты"),
-        ("network", "сеть"), ("protocol", "протоколы"),
-        ("source", "источники"), ("sourcePort", "исходные порты"),
+        ("domain", "домены"),
+        ("ip", "IP"),
+        ("port", "порты"),
+        ("network", "сеть"),
+        ("protocol", "протоколы"),
+        ("source", "источники"),
+        ("sourcePort", "исходные порты"),
     ):
         value = _values(rule, key)
         if value:
             conditions.append(f"{label}: {value}")
     extra = "; ".join(conditions) if conditions else "без дополнительных условий"
     return (
-        f"  Правило #{index}: вход: `{inbound}`; "
-        f"клиенты: `{users}`; {extra}"
+        f"  Трафик с входа: `{inbound}`; "
+        f"клиенты: `{users}`; условия: {extra}."
     )
 
 
@@ -104,7 +108,7 @@ def get_cascade_status_text() -> str:
         address = target.get("address", "?") if isinstance(target, dict) else "?"
         port = target.get("port", "?") if isinstance(target, dict) else "?"
         matching = [
-            (index, rule) for index, rule in enumerate(rules, start=1)
+            rule for rule in rules
             if isinstance(rule, dict) and rule.get("outboundTag") == tag
         ]
         lines.extend(["", f"• *{tag}*", f"  Сервер назначения: `{address}:{port}`"])
@@ -112,11 +116,13 @@ def get_cascade_status_text() -> str:
             lines.append("  ⚪ Не используется: нет routing-правил с этим outboundTag.")
         else:
             lines.append(f"  🟢 Правил маршрутизации: `{len(matching)}`")
-            lines.extend(_rule_description(rule, index) for index, rule in matching)
+            lines.extend(_rule_description(rule) for rule in matching)
     lines.extend([
         "",
-        "Важно: outbound в конфигурации Xray сам по себе не означает, "
-        "что клиентский трафик через него направляется. Для этого должно "
-        "существовать подходящее правило маршрутизации.",
+        "Важно: outbound сам по себе не переключает трафик. "
+        "Для маршрутизации клиентам нужно назначить выходной узел "
+        "в карточке соответствующей цепочки.",
+        "🗑 Удаление outbound: VPN-каскад → Цепочки → нужная цепочка → "
+        "«Удалить исходящее подключение».",
     ])
     return "\n".join(lines)
