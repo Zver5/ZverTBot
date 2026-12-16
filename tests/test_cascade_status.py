@@ -23,6 +23,29 @@ def test_status_reports_unconfigured_cascade(monkeypatch):
     assert "Пока не настроены" in text
 
 
+def test_status_previews_automatic_tag_for_legacy_inbound(monkeypatch):
+    config = {
+        "inbounds": [
+            {
+                "protocol": "vless",
+                "port": 2097,
+                "settings": {"clients": [{"id": "uuid-1", "email": "existing"}]},
+            }
+        ],
+        "outbounds": [{"tag": "direct", "protocol": "freedom"}],
+        "routing": {"rules": []},
+    }
+    monkeypatch.setattr(status, "load_xray_config", lambda: config)
+
+    text = status.get_cascade_status_text()
+
+    assert "без тега" in text
+    assert "2097" in text
+    assert "zvertbot-vless-in-2097" in text
+    assert "при применении политики" in text
+    assert "tag" not in config["inbounds"][0]
+
+
 def test_status_counts_non_cascade_vless_outbound(monkeypatch):
     monkeypatch.setattr(
         status,
