@@ -5,7 +5,8 @@ from copy import deepcopy
 
 from services.cascade.routing_policy import (
     client_route_insert_index,
-    is_usa_fallback_rule,
+    ensure_vless_inbound_tags,
+    is_local_fallback_rule,
 )
 
 
@@ -14,7 +15,9 @@ def discover_cascade_clients(config: dict) -> list[dict]:
     if not isinstance(config, dict):
         raise ValueError("Некорректная конфигурация Xray")
 
-    inbounds = config.get("inbounds", [])
+    normalized = deepcopy(config)
+    ensure_vless_inbound_tags(normalized)
+    inbounds = normalized.get("inbounds", [])
     if not isinstance(inbounds, list):
         raise ValueError("Секция inbounds должна быть списком")
 
@@ -129,7 +132,9 @@ def build_client_route_candidate(
     ):
         raise ValueError("Outbound этого каскада отсутствует в конфигурации Xray")
 
-    client = _find_client(config, client_name)
+    candidate = deepcopy(config)
+    ensure_vless_inbound_tags(candidate)
+    client = _find_client(candidate, client_name)
     inbound_tags = set(client["inbound_tags"])
     expected_rule = {
         "type": "field",
@@ -138,18 +143,18 @@ def build_client_route_candidate(
         "outboundTag": tag,
     }
 
-    rules = _rules(config)
+    rules = _rules(candidate)
     exact = [rule for rule in rules if rule == expected_rule]
 
     if enabled and exact:
-        return deepcopy(config), tag, False
+        return candidate, tag, candidate != config
 
     if not enabled and not exact:
         return deepcopy(config), tag, False
 
     if enabled:
         for rule in rules:
-            if not isinstance(rule, dict) or is_usa_fallback_rule(config, rule):
+            if not isinstance(rule, dict) or is_local_fallback_rule(candidate, rule):
                 continue
             if _matches_client_scope(rule, inbound_tags, client_name):
                 raise ValueError(
@@ -162,12 +167,10 @@ def build_client_route_candidate(
                     "Изменение отменено."
                 )
 
-        candidate = deepcopy(config)
         candidate_rules = candidate.setdefault("routing", {}).setdefault("rules", [])
         insert_at = client_route_insert_index(candidate_rules)
         candidate_rules.insert(insert_at, expected_rule)
         return candidate, tag, True
 
-    candidate = deepcopy(config)
     candidate["routing"]["rules"] = [rule for rule in rules if rule != expected_rule]
     return candidate, tag, True
