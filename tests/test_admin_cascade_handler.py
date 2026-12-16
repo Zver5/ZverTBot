@@ -1515,3 +1515,37 @@ def test_delete_chain_restores_data_if_registry_delete_fails(
     assert repository.load_registry()["chains"]["chain-1"]["name"] == "WAWA-DE"
     assert credentials.get_cascade_credentials("chain-1") == original
     assert connection_status.get_connection_check("chain-1") == check
+
+
+def test_chain_view_offers_delete_for_installed_unused_outbound(setup_cascade):
+    chain_id = "0123456789abcdef0123456789abcdef"
+    repository.save_node({
+        "id": "entry", "name": "Entry", "host": "entry.example.net", "roles": ["entry"]
+    })
+    repository.save_node({
+        "id": "exit", "name": "Exit", "host": "exit.example.net", "roles": ["exit"]
+    })
+    repository.save_chain({
+        "id": chain_id, "name": "Test chain", "node_ids": ["entry", "exit"]
+    })
+    tag = f"zvertbot-cascade-{chain_id}"
+    config = {
+        "inbounds": [{"tag": "vless-in", "protocol": "vless", "port": 2097,
+                      "settings": {"clients": []}}],
+        "outbounds": [{"tag": tag, "protocol": "vless",
+                       "settings": {"vnext": [{"address": "exit.example.net", "port": 2097}]}}],
+        "routing": {"rules": []},
+    }
+    patcher = pytest.MonkeyPatch()
+    patcher.setattr(cascade_module.config_manager, "load_xray_config", lambda: config)
+    try:
+        bot, call = Mock(), Mock()
+        call.message.message_id = 456
+        cascade_module.show_cascade_chain(
+            bot, 123, call, f"cascade:chain:view:{chain_id}"
+        )
+        markup = bot.edit_message_text.call_args.kwargs["reply_markup"]
+        callbacks = [button.callback_data for row in markup.keyboard for button in row]
+        assert f"cascade:outbound:delete:{chain_id}" in callbacks
+    finally:
+        patcher.undo()

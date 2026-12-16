@@ -300,3 +300,60 @@ def test_apply_candidate_rejects_multiple_added_outbounds(tmp_path, monkeypatch)
         applier.apply_cascade_candidate(candidate, original)
 
     assert json.loads(config_file.read_text(encoding="utf-8")) == original
+
+
+def test_build_replacement_candidate_preserves_tag_and_routes():
+    original = sample_config()
+    tag = f"zvertbot-cascade-{CHAIN_ID}"
+    original["outbounds"].append({"tag": tag, "protocol": "vless", "settings": {}})
+    original["routing"]["rules"].append({
+        "type": "field", "inboundTag": ["vless-in"],
+        "user": ["alice"], "outboundTag": tag,
+    })
+    candidate, returned_tag = applier.build_cascade_replacement_candidate(
+        original, CONNECTION, CHAIN_ID
+    )
+    assert returned_tag == tag
+    assert candidate["outbounds"][-1]["settings"]["vnext"][0]["address"] == CONNECTION["address"]
+    assert candidate["routing"] == original["routing"]
+    assert original["outbounds"][-1]["settings"] == {}
+
+
+def test_build_replacement_requires_existing_managed_outbound():
+    with pytest.raises(ValueError, match="ровно один outbound"):
+        applier.build_cascade_replacement_candidate(sample_config(), CONNECTION, CHAIN_ID)
+
+
+def test_build_removal_refuses_outbound_referenced_by_routing():
+    original = sample_config()
+    tag = f"zvertbot-cascade-{CHAIN_ID}"
+    original["outbounds"].append({"tag": tag, "protocol": "vless"})
+    original["routing"]["rules"].append({"type": "field", "outboundTag": tag})
+    with pytest.raises(ValueError, match="Удаление запрещено"):
+        applier.build_cascade_removal_candidate(original, CHAIN_ID)
+
+
+def test_build_removal_removes_only_unused_managed_outbound():
+    original = sample_config()
+    tag = f"zvertbot-cascade-{CHAIN_ID}"
+    original["outbounds"].append({"tag": tag, "protocol": "vless"})
+    candidate, returned_tag = applier.build_cascade_removal_candidate(original, CHAIN_ID)
+    assert returned_tag == tag
+    assert len(candidate["outbounds"]) == len(original["outbounds"]) - 1
+    assert candidate["outbounds"][-1]["tag"] == "block"
+    assert candidate["routing"] == original["routing"]
+
+
+def test_remove_outbound_saves_validated_candidate_and_backup(tmp_path, monkeypatch):
+    config_file = tmp_path / "config.json"
+    original = sample_config()
+    tag = f"zvertbot-cascade-{CHAIN_ID}"
+    original["outbounds"].append({"tag": tag, "protocol": "vless"})
+    config_file.write_text(json.dumps(original), encoding="utf-8")
+    monkeypatch.setattr(applier.config_manager, "XRAY_CONF", config_file)
+    monkeypatch.setattr(applier.config_manager, "load_xray_config", lambda: original)
+    monkeypatch.setattr(applier.config_manager, "validate_xray_config", lambda _c: True)
+    backup = applier.remove_cascade_outbound(CHAIN_ID)
+    saved = json.loads(config_file.read_text(encoding="utf-8"))
+    assert all(item.get("tag") != tag for item in saved["outbounds"])
+    assert json.loads(open(backup, encoding="utf-8").read()) == original
