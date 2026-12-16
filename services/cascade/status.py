@@ -60,7 +60,7 @@ def get_cascade_status_text() -> str:
             suggested_tag = preview.get("tag", "будет назначен автоматически")
             lines.append(
                 f"• `без тега` — порт `{port}`; "
-                f"будет назначен `{suggested_tag}` при применении политики"
+                f"будет назначен `{suggested_tag}` при первом применении маршрутизации"
             )
 
     lines.extend(["", f"📤 Исходящие VLESS: `{len(vless_outbounds)}`"])
