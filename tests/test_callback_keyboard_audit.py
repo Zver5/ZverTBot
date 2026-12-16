@@ -69,7 +69,9 @@ NAV_CALLBACK_CONSTANTS = {
     "CASCADE_CHAIN_CHECK_CALLBACK_PREFIX": "cascade:chain:check:",
     "CASCADE_CHAIN_APPLY_CALLBACK_PREFIX": "cascade:chain:apply:",
     "CASCADE_OUTBOUND_DELETE_CALLBACK_PREFIX": "cascade:outbound:delete:",
-    "CASCADE_OUTBOUND_DELETE_CONFIRM_CALLBACK_PREFIX": "cascade:outbound:delete_confirm:",
+    "CASCADE_OUTBOUND_DELETE_CONFIRM_CALLBACK_PREFIX": (
+        "cascade:outbound:delete_confirm:"
+    ),
     "CASCADE_ROUTE_ON_CALLBACK_PREFIX": "cascade:route:on:",
     "CASCADE_ROUTE_OFF_CALLBACK_PREFIX": "cascade:route:off:",
     "CASCADE_POLICY_CALLBACK": "cascade:policy",
