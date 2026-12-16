@@ -80,9 +80,9 @@ def test_policy_candidate_orders_api_policy_de_and_preserves_other_rules():
     assert rules[3]["ip"] == ["geoip:private"]
     assert rules[4]["ip"] == ["geoip:ru"]
     assert rules[5]["domain"] == [
-        r"regexp:.*\\.ru$",
-        r"regexp:.*\\.su$",
-        r"regexp:.*\\.xn--p1ai$",
+        r"regexp:.*\.ru$",
+        r"regexp:.*\.su$",
+        r"regexp:.*\.xn--p1ai$",
     ]
     assert all(
         "ext:" not in value
