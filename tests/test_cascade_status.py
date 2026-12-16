@@ -10,9 +10,9 @@ def test_status_reports_unconfigured_cascade(monkeypatch):
     text = status.get_cascade_status_text()
     assert "VPN-каскад" in text
     assert "VPN-каскад не активирован" in text
-    assert "Общие входящие VLESS сервера: `1`" in text
+    assert "Общие входящие VLESS сервера:* `1`" in text
     assert "vless-main" in text and "50837" in text
-    assert "Каскадные исходящие VLESS: `0`" in text
+    assert "Каскадные исходящие VLESS:* `0`" in text
     assert "Каскадные outbound пока не добавлены" in text
 
 
@@ -66,7 +66,7 @@ def test_status_shows_rule_inbound_and_client_scope(monkeypatch):
         }]},
     })
     text = status.get_cascade_status_text()
-    assert "Каскадные исходящие VLESS: `1`" in text
+    assert "Каскадные исходящие VLESS:* `1`" in text
     assert "203.0.113.10:443" in text
     assert "Правил маршрутизации: `1`" in text
     assert "вход: `vless-main`" in text
