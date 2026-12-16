@@ -56,7 +56,10 @@ def test_discover_clients_supports_legacy_inbound_without_tag():
     clients = discover_cascade_clients(config)
 
     xray = next(item for item in clients if item["name"] == "xray")
-    assert xray["inbound_tags"] == ["zvertbot-vless-in-50837"]
+    assert xray["inbound_tags"] == [
+        "zvertbot-vless-in-50837",
+        "vless-reality-50838",
+    ]
     assert "tag" not in config["inbounds"][0]
 
 
