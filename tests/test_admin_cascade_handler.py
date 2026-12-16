@@ -100,8 +100,80 @@ def test_role_callback_rejects_duplicate_host(setup_cascade):
     )
 
     assert len(repository.load_registry()["nodes"]) == 1
-    assert "уже зарегистрирован" in result.text
-    cascade_module.telegram_bot.send_message.assert_not_called()
+    assert "Введите другой адрес" in result.text
+    sent = cascade_module.telegram_bot.send_message.call_args.args[1]
+    assert "уже зарегистрирован" in sent
+    cascade_module.telegram_bot.register_next_step_handler_by_chat_id.assert_called_once_with(
+        cid, cascade_module.process_cascade_node_host
+    )
+
+
+def test_start_add_cascade_node_shows_four_steps_and_cancel(setup_cascade):
+    bot = Mock()
+    call = Mock()
+    call.message.message_id = 320
+
+    cascade_module.start_add_cascade_node(bot, 123, call, "cascade:add")
+
+    screen = bot.edit_message_text.call_args.args[0]
+    keyboard = bot.edit_message_text.call_args.kwargs["reply_markup"]
+    buttons = [button for row in keyboard.keyboard for button in row]
+    assert "Шаг 1 из 4" in screen
+    assert any(button.callback_data == "cascade:add:cancel" for button in buttons)
+
+
+def test_process_cascade_node_host_rejects_invalid_address_and_stays_on_step(
+    setup_cascade,
+):
+    cascade_module.CASCADE_NODE_DRAFTS[123] = {"name": "Node"}
+    message = Mock()
+    message.chat.id = 123
+    message.message_id = 321
+    message.text = "https://not a host"
+
+    cascade_module.process_cascade_node_host(message)
+
+    assert cascade_module.CASCADE_NODE_DRAFTS[123] == {"name": "Node"}
+    sent = cascade_module.telegram_bot.send_message.call_args
+    assert "корректный IP-адрес" in sent.args[1]
+    cascade_module.telegram_bot.register_next_step_handler_by_chat_id.assert_called_once_with(
+        123, cascade_module.process_cascade_node_host
+    )
+    buttons = [
+        button
+        for row in sent.kwargs["reply_markup"].keyboard
+        for button in row
+    ]
+    assert any(button.callback_data == "cascade:add:cancel" for button in buttons)
+
+
+def test_format_cascade_location_shows_country_flag():
+    assert cascade_module.format_cascade_location("RU-Россия") == "🇷🇺 Россия"
+
+
+def test_cancel_node_wizard_clears_draft_and_returns_to_nodes(setup_cascade):
+    cascade_module.CASCADE_NODE_DRAFTS[123] = {"name": "Draft"}
+    cascade_module.INPUT_REQUEST_MSGS[123] = 777
+    repository.save_node(
+        {
+            "id": "existing",
+            "name": "Existing",
+            "host": "existing.example.net",
+            "roles": ["entry"],
+        }
+    )
+    bot = Mock()
+    call = Mock()
+    call.message.message_id = 322
+
+    cascade_module.cancel_cascade_node_add(
+        bot, 123, call, "cascade:add:cancel"
+    )
+
+    assert 123 not in cascade_module.CASCADE_NODE_DRAFTS
+    assert 123 not in cascade_module.INPUT_REQUEST_MSGS
+    bot.clear_step_handler_by_chat_id.assert_called_once_with(123)
+    assert "Добавление узла отменено" in bot.edit_message_text.call_args.args[0]
 
 
 def test_start_add_cascade_chain_requests_name(setup_cascade):
@@ -210,6 +282,12 @@ def test_show_cascade_chains_displays_entry_and_exit(setup_cascade):
     assert "Exit USA" in args[0]
     assert "chain-1" not in args[0]
     assert kwargs["parse_mode"] == "HTML"
+    buttons = [
+        button
+        for row in kwargs["reply_markup"].keyboard
+        for button in row
+    ]
+    assert any(button.callback_data == "cascade:chain:delete:chain-1" for button in buttons)
 
 
 def test_show_cascade_nodes_displays_newest_first_and_russian_roles(setup_cascade):
@@ -1139,8 +1217,8 @@ def test_show_cascade_chain_displays_existing_client_route(setup_cascade, monkey
     buttons = [button for row in keyboard.keyboard for button in row]
 
     assert "xray" in screen
-    assert "через DE" in screen
-    assert any("на USA" in button.text for button in buttons)
+    assert "через F3" in screen
+    assert any("WAWA" in button.text for button in buttons)
     assert not any("переключить на DE" in button.text for button in buttons)
 
 
@@ -1159,8 +1237,8 @@ def test_show_cascade_chain_offers_enable_for_client_without_route(
     keyboard = bot.edit_message_text.call_args.kwargs["reply_markup"]
     buttons = [button for row in keyboard.keyboard for button in row]
 
-    assert "через USA" in screen
-    assert any("на DE" in button.text for button in buttons)
+    assert "через WAWA" in screen
+    assert any("F3" in button.text for button in buttons)
 
 
 def test_show_cascade_chain_does_not_offer_toggle_for_conflicting_route(
@@ -1307,7 +1385,7 @@ def test_routing_policy_screen_shows_global_rules_and_apply_button(
     cascade_module.show_routing_policy(bot, 123, call, "cascade:policy")
 
     args, kwargs = bot.edit_message_text.call_args
-    assert "Политика маршрутизации WAWA" in args[0]
+    assert "Общая политика маршрутизации" in args[0]
     assert "Частные IP" in args[0]
     keyboard = kwargs["reply_markup"]
     callbacks = [button.callback_data for row in keyboard.keyboard for button in row]
