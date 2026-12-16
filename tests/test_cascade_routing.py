@@ -49,6 +49,17 @@ def test_discover_clients_maps_names_to_inbound_tags():
     assert xray["ports"] == [50837, 50838]
 
 
+def test_discover_clients_supports_legacy_inbound_without_tag():
+    config = sample_config()
+    del config["inbounds"][0]["tag"]
+
+    clients = discover_cascade_clients(config)
+
+    xray = next(item for item in clients if item["name"] == "xray")
+    assert xray["inbound_tags"] == ["zvertbot-vless-in-50837"]
+    assert "tag" not in config["inbounds"][0]
+
+
 def test_discover_clients_rejects_duplicate_name_with_different_uuids():
     config = sample_config()
     config["inbounds"][1]["settings"]["clients"][0]["id"] = "uuid-different"
@@ -74,6 +85,22 @@ def test_build_enable_candidate_routes_only_selected_client():
         "outboundTag": TAG,
     }
     assert original["routing"]["rules"] == []
+
+
+def test_build_enable_candidate_adds_tag_to_legacy_inbound():
+    original = sample_config()
+    del original["inbounds"][0]["tag"]
+
+    candidate, _, changed = build_client_route_candidate(
+        original, CHAIN_ID, "xray", enabled=True
+    )
+
+    assert changed is True
+    assert candidate["inbounds"][0]["tag"] == "zvertbot-vless-in-50837"
+    assert candidate["routing"]["rules"][0]["inboundTag"] == [
+        "zvertbot-vless-in-50837",
+        "vless-reality-50838",
+    ]
 
 
 def test_build_enable_adopts_existing_exact_rule():
