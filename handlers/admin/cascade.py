@@ -342,6 +342,78 @@ def cascade_chains_kb(chains=None):
     return kb
 
 
+def show_cascade_outbounds(bot, cid, call, data):
+    """Show managed Xray exit nodes, including ones no longer linked to a chain."""
+    if not is_admin(cid):
+        return CallbackResponse("Недостаточно прав", show_alert=True)
+
+    try:
+        config = config_manager.load_xray_config()
+    except Exception as error:
+        return CallbackResponse(
+            f"Не удалось прочитать конфигурацию Xray: {type(error).__name__}",
+            show_alert=True,
+        )
+
+    outbounds = [
+        item for item in config.get("outbounds", [])
+        if isinstance(item, dict)
+        and item.get("protocol") == "vless"
+        and str(item.get("tag", "")).startswith("zvertbot-cascade-")
+    ]
+    chains = load_registry()["chains"]
+    lines = ["📤 <b>Выходные узлы каскада</b>", ""]
+    delete_buttons = []
+
+    if not outbounds:
+        lines.append("Выходных узлов в конфигурации Xray нет.")
+    else:
+        for outbound in outbounds:
+            tag = str(outbound.get("tag", ""))
+            chain_id = tag.removeprefix("zvertbot-cascade-")
+            chain = chains.get(chain_id)
+            settings = outbound.get("settings") or {}
+            targets = settings.get("vnext", []) if isinstance(settings, dict) else []
+            target = targets[0] if isinstance(targets, list) and targets else {}
+            address = target.get("address", "?") if isinstance(target, dict) else "?"
+            port = target.get("port", "?") if isinstance(target, dict) else "?"
+            chain_label = (
+                html.escape(str(chain.get("name", "Без названия")))
+                if chain else "не привязан к существующей цепочке"
+            )
+            lines.extend([
+                f"• <code>{html.escape(tag)}</code>",
+                f"  Сервер: <code>{html.escape(str(address))}:{html.escape(str(port))}</code>",
+                f"  Цепочка: {chain_label}",
+            ])
+            try:
+                build_cascade_removal_candidate(config, chain_id)
+            except ValueError as error:
+                lines.append(f"  🔒 Удаление недоступно: {html.escape(str(error))}")
+            else:
+                lines.append("  ⚪ Не используется маршрутизацией — можно удалить.")
+                delete_buttons.append(
+                    types.InlineKeyboardButton(
+                        f"🗑 Удалить {str(address)[:18]}",
+                        callback_data=CASCADE_OUTBOUND_DELETE_CALLBACK_PREFIX + chain_id,
+                    )
+                )
+            lines.append("")
+
+    kb = types.InlineKeyboardMarkup(row_width=2)
+    for index in range(0, len(delete_buttons), 2):
+        kb.row(*delete_buttons[index : index + 2])
+    kb.add(types.InlineKeyboardButton("↩️ Назад", callback_data="nav:cascade"))
+    bot.edit_message_text(
+        "\\n".join(lines),
+        cid,
+        call.message.message_id,
+        parse_mode="HTML",
+        reply_markup=kb,
+    )
+    return CallbackResponse()
+
+
 def start_add_cascade_chain(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
@@ -1021,13 +1093,13 @@ def show_cascade_chain(bot, cid, call, data):
     if outbound_state is True:
         kb.add(
             types.InlineKeyboardButton(
-                "🗑 Удалить исходящее подключение",
+                "🗑 Удалить выходной узел",
                 callback_data=f"{CASCADE_OUTBOUND_DELETE_CALLBACK_PREFIX}{chain_id}",
             )
         )
         text += (
-            "\n🗑 Чтобы удалить outbound, нажмите кнопку "
-            "«Удалить исходящее подключение» внизу карточки."
+            "\n🗑 Чтобы удалить выходной узел, нажмите кнопку "
+            "«Удалить выходной узел» внизу карточки."
         )
     kb.add(
         types.InlineKeyboardButton(
@@ -1573,10 +1645,9 @@ def confirm_cascade_chain_delete(bot, cid, call, data):
 def request_cascade_outbound_delete(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
+
     chain_id = data.removeprefix(CASCADE_OUTBOUND_DELETE_CALLBACK_PREFIX)
     chain = load_registry()["chains"].get(chain_id)
-    if chain is None:
-        return CallbackResponse("Цепочка не найдена", show_alert=True)
     try:
         config = config_manager.load_xray_config()
         _, tag = build_cascade_removal_candidate(config, chain_id)
@@ -1587,6 +1658,7 @@ def request_cascade_outbound_delete(bot, cid, call, data):
             f"Не удалось подготовить удаление: {type(error).__name__}",
             show_alert=True,
         )
+
     outbound = next(
         item for item in config.get("outbounds", [])
         if isinstance(item, dict) and item.get("tag") == tag
@@ -1595,24 +1667,35 @@ def request_cascade_outbound_delete(bot, cid, call, data):
     target = targets[0] if isinstance(targets, list) and targets else {}
     address = target.get("address", "?") if isinstance(target, dict) else "?"
     port = target.get("port", "?") if isinstance(target, dict) else "?"
+    chain_label = (
+        html.escape(str(chain.get("name", "Без названия")))
+        if chain else "не привязан к существующей цепочке"
+    )
+    return_callback = (
+        CASCADE_CHAIN_VIEW_CALLBACK_PREFIX + chain_id
+        if chain else CASCADE_OUTBOUNDS_CALLBACK
+    )
     kb = types.InlineKeyboardMarkup(row_width=1)
-    kb.add(types.InlineKeyboardButton(
-        "🗑 Да, удалить outbound",
-        callback_data=CASCADE_OUTBOUND_DELETE_CONFIRM_CALLBACK_PREFIX + chain_id,
-    ))
-    kb.add(types.InlineKeyboardButton(
-        "↩️ Отмена", callback_data=CASCADE_CHAIN_VIEW_CALLBACK_PREFIX + chain_id
-    ))
+    kb.add(
+        types.InlineKeyboardButton(
+            "🗑 Да, удалить выходной узел",
+            callback_data=CASCADE_OUTBOUND_DELETE_CONFIRM_CALLBACK_PREFIX + chain_id,
+        )
+    )
+    kb.add(types.InlineKeyboardButton("↩️ Отмена", callback_data=return_callback))
     bot.edit_message_text(
-        "⚠️ <b>Удаление исходящего подключения</b>\n\n"
-        f"Цепочка: <b>{html.escape(str(chain.get('name', 'Без названия')))}</b>\n"
-        f"Outbound: <code>{html.escape(tag)}</code>\n"
-        f"Назначение: <code>{html.escape(str(address))}:"
-        f"{html.escape(str(port))}</code>\n\n"
-        "Правила маршрутизации на этот outbound не ссылаются. Будет удалён "
-        "только outbound из конфигурации Xray. Запись цепочки и сохранённые "
-        "параметры подключения останутся.\n\nПродолжить?",
-        cid, call.message.message_id, parse_mode="HTML", reply_markup=kb,
+        "⚠️ <b>Удаление выходного узла из Xray</b>\\n\\n"
+        f"Цепочка: <b>{chain_label}</b>\\n"
+        f"Выходной узел: <code>{html.escape(tag)}</code>\\n"
+        f"Сервер назначения: <code>{html.escape(str(address))}:"
+        f"{html.escape(str(port))}</code>\\n\\n"
+        "Будет удалён только этот выходной узел из конфигурации Xray. "
+        "Существующие правила маршрутизации и используемые выходные узлы "
+        "защищены от удаления.\\n\\nПродолжить?",
+        cid,
+        call.message.message_id,
+        parse_mode="HTML",
+        reply_markup=kb,
     )
     return CallbackResponse()
 
@@ -1620,16 +1703,22 @@ def request_cascade_outbound_delete(bot, cid, call, data):
 def confirm_cascade_outbound_delete(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
+
     chain_id = data.removeprefix(CASCADE_OUTBOUND_DELETE_CONFIRM_CALLBACK_PREFIX)
-    if chain_id not in load_registry()["chains"]:
-        return CallbackResponse("Цепочка не найдена", show_alert=True)
+    chain = load_registry()["chains"].get(chain_id)
     try:
         backup = remove_cascade_outbound(chain_id)
     except Exception as error:
         return CallbackResponse(
-            f"Outbound не удалён: {html.escape(type(error).__name__)}: "
+            f"Выходной узел не удалён: {html.escape(type(error).__name__)}: "
             f"{html.escape(str(error))}",
             show_alert=True,
         )
-    show_cascade_chain(bot, cid, call, f"{CASCADE_CHAIN_VIEW_CALLBACK_PREFIX}{chain_id}")
-    return CallbackResponse(f"Исходящее подключение удалено. Backup: {backup}")
+
+    if chain:
+        show_cascade_chain(
+            bot, cid, call, f"{CASCADE_CHAIN_VIEW_CALLBACK_PREFIX}{chain_id}"
+        )
+    else:
+        show_cascade_outbounds(bot, cid, call, CASCADE_OUTBOUNDS_CALLBACK)
+    return CallbackResponse(f"Выходной узел удалён из Xray. Backup: {backup}")
