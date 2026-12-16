@@ -164,7 +164,8 @@ def ensure_vless_inbound_tags(config):
             continue
         tag = inbound.get("tag")
         if isinstance(tag, str) and tag.strip():
-            assigned.append(tag)
+            if tag not in assigned:
+                assigned.append(tag)
             continue
 
         port = inbound.get("port")
