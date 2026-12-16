@@ -223,7 +223,7 @@ def process_cascade_node_name(message):
     if not name or len(name) > 64:
         telegram_bot.send_message(
             cid,
-            "❌ Название должно содержать от 1 до 64 символов. "
+            "❌ Шаг 1 из 4. Название должно содержать от 1 до 64 символов. "
             "Введите название ещё раз:",
             reply_markup=cascade_node_cancel_kb(),
         )
@@ -257,7 +257,7 @@ def process_cascade_node_host(message):
     except ValueError as error:
         telegram_bot.send_message(
             cid,
-            f"❌ {html.escape(str(error))}.\nВведите адрес ещё раз:",
+            f"❌ Шаг 2 из 4. {html.escape(str(error))}.\nВведите адрес ещё раз:",
             reply_markup=cascade_node_cancel_kb(),
             parse_mode="HTML",
         )
@@ -278,8 +278,8 @@ def process_cascade_node_host(message):
     telegram_bot.send_message(
         cid,
         f"✅ Адрес узла сохранён: <code>{html.escape(host)}</code>\n\n"
-        "Шаг 3 из 4. Укажите локацию в формате RU-Россия, DE-Германия, "
-        "US-США. Если не нужна — отправьте дефис (-).",
+        "Шаг 3 из 4. Укажите локацию в формате 🇷🇺 RU-Россия, "
+        "🇩🇪 DE-Германия или 🇺🇸 US-США. Если не нужна — отправьте дефис (-).",
         parse_mode="HTML",
         reply_markup=cascade_node_cancel_kb(),
     )
@@ -1290,7 +1290,8 @@ def handle_cascade_role_callback(bot, cid, call, data):
     ):
         telegram_bot.send_message(
             cid,
-            "❌ Узел с таким адресом уже зарегистрирован. Введите другой адрес:",
+            "❌ Шаг 2 из 4. Узел с таким адресом уже зарегистрирован. "
+            "Введите другой адрес:",
             reply_markup=cascade_node_cancel_kb(),
         )
         telegram_bot.register_next_step_handler_by_chat_id(
