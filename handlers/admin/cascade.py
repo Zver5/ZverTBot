@@ -22,11 +22,11 @@ from core.navigation import (
     CASCADE_CHAIN_EXIT_CALLBACK_PREFIX,
     CASCADE_CHAIN_VIEW_CALLBACK_PREFIX,
     CASCADE_CHAINS_CALLBACK,
-    CASCADE_OUTBOUND_DELETE_CALLBACK_PREFIX,
-    CASCADE_OUTBOUND_DELETE_CONFIRM_CALLBACK_PREFIX,
     CASCADE_NODE_CANCEL_CALLBACK,
     CASCADE_NODE_DELETE_CALLBACK_PREFIX,
     CASCADE_NODE_DELETE_CONFIRM_CALLBACK_PREFIX,
+    CASCADE_OUTBOUND_DELETE_CALLBACK_PREFIX,
+    CASCADE_OUTBOUND_DELETE_CONFIRM_CALLBACK_PREFIX,
     CASCADE_NODES_CALLBACK,
     CASCADE_POLICY_APPLY_CALLBACK,
     CASCADE_POLICY_CALLBACK,
@@ -902,7 +902,7 @@ def _cascade_rule_details(chain_id):
             f"Правило #{index}: вход <code>{html.escape(inbound_text)}</code>; "
             f"клиенты <code>{html.escape(users_text)}</code>; {html.escape(extra)}"
         )
-    return "\\n".join(lines)
+    return "\n".join(lines)
 
 
 def show_cascade_chain(bot, cid, call, data):
