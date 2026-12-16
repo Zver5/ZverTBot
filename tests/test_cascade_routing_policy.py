@@ -8,6 +8,7 @@ def sample_config():
         "inbounds": [
             {
                 "tag": "vless-in",
+                "port": 50837,
                 "protocol": "vless",
                 "settings": {
                     "clients": [{"id": "uuid-1", "email": "alice"}],
