@@ -903,8 +903,11 @@ def test_show_cascade_chain_hides_apply_button_when_outbound_exists(
     buttons = [button for row in keyboard.keyboard for button in row]
 
     assert "Исходящее подключение добавлено в конфигурацию Xray" in text
-    assert not any(
+    assert any(
         button.callback_data == "cascade:chain:apply:chain-1" for button in buttons
+    )
+    assert any(
+        button.text == "🔄 Обновить исходящее подключение" for button in buttons
     )
 
 
@@ -1015,30 +1018,36 @@ def _prepare_apply_cascade_test():
     )
 
 
-def test_apply_cascade_chain_skips_check_when_outbound_exists(
-    setup_cascade, monkeypatch
-):
+def test_apply_cascade_chain_updates_existing_outbound(setup_cascade, monkeypatch):
     _prepare_apply_cascade_test()
+    original_config = {
+        "outbounds": [{"tag": "zvertbot-cascade-chain-1", "protocol": "vless"}]
+    }
+    candidate = {"outbounds": [{"tag": "zvertbot-cascade-chain-1", "protocol": "vless"}]}
     monkeypatch.setattr(
-        cascade_module.config_manager,
-        "load_xray_config",
-        lambda: {
-            "outbounds": [{"tag": "zvertbot-cascade-chain-1", "protocol": "vless"}]
-        },
+        cascade_module.config_manager, "load_xray_config", lambda: original_config
     )
-    checker = Mock()
-    applier = Mock()
+    checker = Mock(return_value={"success": True, "message": "Соединение успешно"})
+    builder = Mock(return_value=(candidate, "zvertbot-cascade-chain-1"))
+    applier = Mock(return_value="/tmp/config.json.bak-test")
     monkeypatch.setattr(cascade_module, "check_cascade_connection", checker)
-    monkeypatch.setattr(cascade_module, "apply_cascade_candidate", applier)
+    monkeypatch.setattr(cascade_module, "build_cascade_replacement_candidate", builder)
+    monkeypatch.setattr(cascade_module, "apply_cascade_replacement_candidate", applier)
 
+    bot = Mock()
+    call = Mock()
+    call.message.message_id = 789
     result = cascade_module.apply_cascade_chain(
-        Mock(), 123, Mock(), "cascade:chain:apply:chain-1"
+        bot, 123, call, "cascade:chain:apply:chain-1"
     )
 
-    assert result.show_alert is True
-    assert "уже существует" in result.text.lower()
-    checker.assert_not_called()
-    applier.assert_not_called()
+    assert result.show_alert is False
+    checker.assert_called_once()
+    builder.assert_called_once_with(
+        original_config, credentials.get_cascade_credentials("chain-1"), "chain-1"
+    )
+    applier.assert_called_once_with(candidate, original_config, "chain-1")
+    assert "Outbound обновлено" in bot.send_message.call_args.args[1]
 
 
 def test_apply_cascade_chain_stops_when_config_unreadable(setup_cascade, monkeypatch):
