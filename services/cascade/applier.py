@@ -181,14 +181,41 @@ def build_cascade_removal_candidate(config: dict, chain_id: str):
     if not isinstance(rules, list):
         raise ValueError("routing.rules должен быть списком")
     references = [
-        index for index, rule in enumerate(rules, start=1)
+        index
+        for index, rule in enumerate(rules, start=1)
         if isinstance(rule, dict) and rule.get("outboundTag") == tag
     ]
-    if references:
+    balancers = config.get("routing", {}).get("balancers", [])
+    if not isinstance(balancers, list):
+        raise ValueError("routing.balancers должен быть списком")
+    matching_balancers = {
+        item.get("tag")
+        for item in balancers
+        if isinstance(item, dict)
+        and isinstance(item.get("selector"), list)
+        and any(
+            isinstance(selector, str)
+            and (selector == tag or tag.startswith(selector))
+            for selector in item["selector"]
+        )
+    }
+    balancer_references = [
+        index
+        for index, rule in enumerate(rules, start=1)
+        if isinstance(rule, dict) and rule.get("balancerTag") in matching_balancers
+    ]
+    if references or balancer_references:
+        details = []
+        if references:
+            details.append("outboundTag в правилах " + ", ".join(map(str, references)))
+        if balancer_references:
+            details.append(
+                "balancerTag в правилах " + ", ".join(map(str, balancer_references))
+            )
         raise ValueError(
-            "Удаление запрещено: outbound используется правилами маршрутизации "
-            + ", ".join(map(str, references))
-            + ". Сначала отключите маршруты клиентов этой цепочки."
+            "Удаление запрещено: outbound используется маршрутизацией ("
+            + "; ".join(details)
+            + "). Сначала отключите соответствующие маршруты."
         )
     candidate = deepcopy(config)
     candidate["outbounds"].pop(matches[0])
@@ -230,8 +257,31 @@ def _validate_managed_outbound_delta(candidate, original, operation, chain_id):
     if operation == "remove":
         routing = candidate.get("routing", {})
         rules = routing.get("rules", []) if isinstance(routing, dict) else []
-        if any(isinstance(rule, dict) and rule.get("outboundTag") == tag for rule in rules):
+        if any(
+            isinstance(rule, dict) and rule.get("outboundTag") == tag
+            for rule in rules
+        ):
             raise ValueError("Нельзя удалить outbound, на который ссылается routing")
+        balancers = routing.get("balancers", [])
+        if isinstance(balancers, list):
+            used_balancers = {
+                item.get("tag")
+                for item in balancers
+                if isinstance(item, dict)
+                and isinstance(item.get("selector"), list)
+                and any(
+                    isinstance(selector, str)
+                    and (selector == tag or tag.startswith(selector))
+                    for selector in item["selector"]
+                )
+            }
+            if any(
+                isinstance(rule, dict) and rule.get("balancerTag") in used_balancers
+                for rule in rules
+            ):
+                raise ValueError(
+                    "Нельзя удалить outbound, выбранный через routing balancer"
+                )
 
 
 def _apply_managed_outbound_candidate(candidate, original, operation, chain_id):
