@@ -636,6 +636,18 @@ def test_show_cascade_chain_has_configure_connection_button(setup_cascade):
     )
 
 
+def test_cascade_list_keyboards_do_not_have_refresh_buttons():
+    nodes_keyboard = cascade_module.cascade_nodes_kb([])
+    chains_keyboard = cascade_module.cascade_chains_kb([])
+    buttons = [
+        button
+        for keyboard in (nodes_keyboard, chains_keyboard)
+        for row in keyboard.keyboard
+        for button in row
+    ]
+    assert not any("Обновить" in button.text for button in buttons)
+
+
 def test_start_configure_cascade_connection_requests_link(setup_cascade):
     _create_test_cascade()
     bot = Mock()
@@ -717,8 +729,15 @@ def test_process_cascade_vless_link_rejects_invalid_link(setup_cascade):
     )
 
 
-def test_process_cascade_vless_link_cancel_clears_draft(setup_cascade):
+def test_process_cascade_vless_link_cancel_clears_draft_and_returns_to_chain(
+    setup_cascade, monkeypatch
+):
+    _create_test_cascade()
     cascade_module.CASCADE_CONNECTION_DRAFTS[123] = "chain-1"
+    cascade_module.INPUT_REQUEST_MSGS[123] = 789
+    viewer = Mock()
+    monkeypatch.setattr(cascade_module, "show_cascade_chain", viewer)
+
     message = Mock()
     message.chat.id = 123
     message.message_id = 456
@@ -727,9 +746,16 @@ def test_process_cascade_vless_link_cancel_clears_draft(setup_cascade):
     cascade_module.process_cascade_vless_link(message)
 
     assert 123 not in cascade_module.CASCADE_CONNECTION_DRAFTS
+    assert 123 not in cascade_module.INPUT_REQUEST_MSGS
     assert credentials.get_cascade_credentials("chain-1") is None
-    sent_text = cascade_module.telegram_bot.send_message.call_args.args[1]
-    assert "отменена" in sent_text
+    cascade_module.telegram_bot.delete_message.assert_called_once_with(123, 456)
+    cascade_module.telegram_bot.clear_step_handler_by_chat_id.assert_called_once_with(
+        123
+    )
+    viewer.assert_called_once()
+    assert viewer.call_args.args[1] == 123
+    assert viewer.call_args.args[3] == "cascade:chain:view:chain-1"
+    cascade_module.telegram_bot.send_message.assert_not_called()
 
 
 def test_show_cascade_chain_displays_check_button_only_with_credentials(
@@ -1223,6 +1249,8 @@ def test_show_cascade_chain_displays_existing_client_route(setup_cascade, monkey
 
     assert "xray" in screen
     assert "через F3" in screen
+    assert "Правило #" not in screen
+    assert "Трафик с входа" in screen
     assert any("WAWA" in button.text for button in buttons)
     assert any(
         button.callback_data.startswith("cascade:route:off:") for button in buttons
