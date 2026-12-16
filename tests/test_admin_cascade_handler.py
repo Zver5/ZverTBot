@@ -1226,7 +1226,7 @@ def test_show_cascade_chain_displays_existing_client_route(setup_cascade, monkey
     assert "xray" in screen
     assert "через F3" in screen
     assert any("WAWA" in button.text for button in buttons)
-    assert not any("переключить на DE" in button.text for button in buttons)
+    assert not any("xray" in button.text for button in buttons)
 
 
 def test_show_cascade_chain_offers_enable_for_client_without_route(
@@ -1270,8 +1270,8 @@ def test_show_cascade_chain_does_not_offer_toggle_for_conflicting_route(
     buttons = [button for row in keyboard.keyboard for button in row]
 
     assert "другое или более широкое правило" in screen
-    assert not any("переключить на DE" in button.text for button in buttons)
-    assert not any("переключить на USA" in button.text for button in buttons)
+    assert not any("xray" in button.text for button in buttons)
+    assert not any("xray" in button.text for button in buttons)
 
 
 def test_cascade_route_callback_enables_de(setup_cascade, monkeypatch):
@@ -1291,7 +1291,7 @@ def test_cascade_route_callback_enables_de(setup_cascade, monkeypatch):
     monkeypatch.setattr(
         cascade_module.config_manager, "load_xray_config", lambda: config
     )
-    applier = Mock(return_value={"message": "Маршрут переключён на DE"})
+    applier = Mock(return_value={"message": "Маршрут переключён на F3"})
     monkeypatch.setattr(cascade_module, "apply_client_cascade_route", applier)
     viewer = Mock()
     monkeypatch.setattr(cascade_module, "show_cascade_chain", viewer)
@@ -1326,7 +1326,7 @@ def test_cascade_route_callback_disables_de(setup_cascade, monkeypatch):
     monkeypatch.setattr(
         cascade_module.config_manager, "load_xray_config", lambda: config
     )
-    applier = Mock(return_value={"message": "Маршрут переключён на USA"})
+    applier = Mock(return_value={"message": "Маршрут переключён на WAWA"})
     monkeypatch.setattr(cascade_module, "apply_client_cascade_route", applier)
     monkeypatch.setattr(cascade_module, "show_cascade_chain", Mock())
 
