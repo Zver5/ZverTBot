@@ -1,5 +1,6 @@
 """Persistent global routing policy for Xray."""
 
+import re
 from copy import deepcopy
 
 from config.paths import DATA_DIR
@@ -142,18 +143,52 @@ def is_managed_client_route(rule):
     )
 
 
-def is_usa_fallback_rule(config, rule):
+def ensure_vless_inbound_tags(config):
+    """Assign stable tags to legacy VLESS inbounds that do not have one."""
+    if not isinstance(config, dict):
+        raise ValueError("Конфигурация Xray должна быть объектом")
+    inbounds = config.get("inbounds", [])
+    if not isinstance(inbounds, list):
+        raise ValueError("Секция inbounds должна быть списком")
+
+    used_tags = {
+        item.get("tag")
+        for item in inbounds
+        if isinstance(item, dict)
+        and isinstance(item.get("tag"), str)
+        and item.get("tag").strip()
+    }
+    assigned = []
+    for index, inbound in enumerate(inbounds, start=1):
+        if not isinstance(inbound, dict) or inbound.get("protocol") != "vless":
+            continue
+        tag = inbound.get("tag")
+        if isinstance(tag, str) and tag.strip():
+            assigned.append(tag)
+            continue
+
+        port = inbound.get("port")
+        token = str(port) if port is not None else f"inbound-{index}"
+        token = re.sub(r"[^a-zA-Z0-9_-]+", "-", token).strip("-")
+        token = token or f"inbound-{index}"
+        base = f"zvertbot-vless-in-{token}"
+        generated = base
+        suffix = 2
+        while generated in used_tags:
+            generated = f"{base}-{suffix}"
+            suffix += 1
+        inbound["tag"] = generated
+        used_tags.add(generated)
+        assigned.append(generated)
+
+    return assigned
+
+
+def is_local_fallback_rule(config, rule):
     if not isinstance(config, dict) or not isinstance(rule, dict):
         return False
-    inbounds = config.get("inbounds", [])
-    tags = []
-    for inbound in inbounds if isinstance(inbounds, list) else []:
-        if isinstance(inbound, dict) and inbound.get("protocol") == "vless":
-            tag = inbound.get("tag")
-            if not isinstance(tag, str) or not tag:
-                return False
-            if tag not in tags:
-                tags.append(tag)
+    normalized = deepcopy(config)
+    tags = ensure_vless_inbound_tags(normalized)
     expected = {
         "type": "field",
         "inboundTag": tags,
@@ -217,17 +252,8 @@ def build_routing_policy_candidate(config, settings):
     inbounds = config.get("inbounds", [])
     if not isinstance(inbounds, list):
         raise ValueError("Секция inbounds должна быть списком")
-    vless_tags = []
-    for inbound in inbounds:
-        if not isinstance(inbound, dict) or inbound.get("protocol") != "vless":
-            continue
-        tag = inbound.get("tag")
-        if not isinstance(tag, str) or not tag:
-            raise ValueError(
-                "У каждого VLESS inbound должен быть tag для явного выхода USA"
-            )
-        if tag not in vless_tags:
-            vless_tags.append(tag)
+    candidate = deepcopy(config)
+    vless_tags = ensure_vless_inbound_tags(candidate)
 
     required_outbounds = {rule["outboundTag"] for _, rule in enabled_rules}
     if vless_tags:
@@ -263,11 +289,11 @@ def build_routing_policy_candidate(config, settings):
         for rule in rules
         if rule not in all_policy_rules
         and rule != fallback_rule
+        and not is_local_fallback_rule(config, rule)
         and not is_api_route(rule)
         and not is_managed_client_route(rule)
     ]
 
-    candidate = deepcopy(config)
     _prepare_vless_sniffing(candidate, settings)
     candidate.setdefault("routing", {})["rules"] = (
         deepcopy(api_rules)
