@@ -172,5 +172,7 @@ def build_client_route_candidate(
         candidate_rules.insert(insert_at, expected_rule)
         return candidate, tag, True
 
-    candidate["routing"]["rules"] = [rule for rule in rules if rule != expected_rule]
+    candidate.setdefault("routing", {})["rules"] = [
+        rule for rule in rules if rule != expected_rule
+    ]
     return candidate, tag, True
