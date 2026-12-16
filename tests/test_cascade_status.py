@@ -72,7 +72,7 @@ def test_status_shows_rule_inbound_and_client_scope(monkeypatch):
     assert "Трафик с входа: `vless-main`" in text
     assert "клиенты: `alice`" in text
     assert "Правило #" not in text
-    assert "Удалить исходящее подключение" in text
+    assert "Удалить выходной узел" in text
 
 
 def test_status_marks_unrouted_outbound(monkeypatch):
