@@ -32,6 +32,7 @@ from core.navigation import (
     CASCADE_CHAIN_EXIT_CALLBACK_PREFIX,
     CASCADE_CHAIN_VIEW_CALLBACK_PREFIX,
     CASCADE_CHAINS_CALLBACK,
+    CASCADE_NODE_CANCEL_CALLBACK,
     CASCADE_NODE_DELETE_CALLBACK_PREFIX,
     CASCADE_NODE_DELETE_CONFIRM_CALLBACK_PREFIX,
     CASCADE_NODES_CALLBACK,
@@ -102,6 +103,7 @@ from handlers.admin.cascade import (
     check_cascade_chain_connection,
     confirm_cascade_chain_delete,
     confirm_cascade_node_delete,
+    cancel_cascade_node_add,
     handle_cascade_chain_entry_callback,
     handle_cascade_chain_exit_callback,
     handle_cascade_role_callback,
@@ -273,6 +275,11 @@ CALLBACK_ROUTES = (
     CallbackRoute(
         CASCADE_ADD_CALLBACK,
         start_add_cascade_node,
+        CallbackAccess.ADMIN,
+    ),
+    CallbackRoute(
+        CASCADE_NODE_CANCEL_CALLBACK,
+        cancel_cascade_node_add,
         CallbackAccess.ADMIN,
     ),
     CallbackRoute(
