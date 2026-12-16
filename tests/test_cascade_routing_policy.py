@@ -121,6 +121,39 @@ def test_policy_candidate_is_idempotent():
     assert twice == once
 
 
+def test_policy_assigns_tag_to_legacy_vless_inbound():
+    config = sample_config()
+    del config["inbounds"][0]["tag"]
+    settings = {key: True for key in routing_policy.RULE_DEFAULTS}
+
+    candidate = routing_policy.build_routing_policy_candidate(config, settings)
+
+    generated_tag = candidate["inbounds"][0]["tag"]
+    assert generated_tag == "zvertbot-vless-in-50837"
+    assert candidate["routing"]["rules"][-1] == {
+        "type": "field",
+        "inboundTag": [generated_tag],
+        "outboundTag": "direct",
+    }
+    assert "tag" not in config["inbounds"][0]
+
+
+def test_policy_assigns_unique_tags_when_vless_inbounds_share_port():
+    config = sample_config()
+    del config["inbounds"][0]["tag"]
+    config["inbounds"].append(
+        {
+            "protocol": "vless",
+            "port": 50837,
+            "settings": {"clients": [{"id": "uuid-2", "email": "bob"}]},
+        }
+    )
+
+    tags = routing_policy.ensure_vless_inbound_tags(config)
+
+    assert tags == ["zvertbot-vless-in-50837", "zvertbot-vless-in-50837-2"]
+
+
 def test_client_route_insert_index_places_de_after_policy_rules():
     rules = [
         {"type": "field", "inboundTag": ["api"], "outboundTag": "api"},
