@@ -25,9 +25,9 @@ from core.navigation import (
     CASCADE_NODE_CANCEL_CALLBACK,
     CASCADE_NODE_DELETE_CALLBACK_PREFIX,
     CASCADE_NODE_DELETE_CONFIRM_CALLBACK_PREFIX,
+    CASCADE_NODES_CALLBACK,
     CASCADE_OUTBOUND_DELETE_CALLBACK_PREFIX,
     CASCADE_OUTBOUND_DELETE_CONFIRM_CALLBACK_PREFIX,
-    CASCADE_NODES_CALLBACK,
     CASCADE_POLICY_APPLY_CALLBACK,
     CASCADE_POLICY_CALLBACK,
     CASCADE_POLICY_TOGGLE_CALLBACK_PREFIX,
@@ -1577,7 +1577,8 @@ def request_cascade_outbound_delete(bot, cid, call, data):
         "⚠️ <b>Удаление исходящего подключения</b>\n\n"
         f"Цепочка: <b>{html.escape(str(chain.get('name', 'Без названия')))}</b>\n"
         f"Outbound: <code>{html.escape(tag)}</code>\n"
-        f"Назначение: <code>{html.escape(str(address))}:{html.escape(str(port))}</code>\n\n"
+        f"Назначение: <code>{html.escape(str(address))}:"
+        f"{html.escape(str(port))}</code>\n\n"
         "Правила маршрутизации на этот outbound не ссылаются. Будет удалён "
         "только outbound из конфигурации Xray. Запись цепочки и сохранённые "
         "параметры подключения останутся.\n\nПродолжить?",
