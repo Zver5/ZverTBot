@@ -61,6 +61,8 @@ class CascadeServer:
             raise ValueError("Некорректный ID узла")
         if not isinstance(self.name, str) or not self.name.strip():
             raise ValueError("Название узла не может быть пустым")
+        if self.host != self.host.strip():
+            raise ValueError("Некорректный адрес узла")
         try:
             validate_cascade_host(self.host)
         except ValueError as exc:
