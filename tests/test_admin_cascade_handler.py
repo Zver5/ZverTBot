@@ -143,11 +143,7 @@ def test_process_cascade_node_host_rejects_invalid_address_and_stays_on_step(
         123,
         cascade_module.process_cascade_node_host,
     )
-    buttons = [
-        button
-        for row in sent.kwargs["reply_markup"].keyboard
-        for button in row
-    ]
+    buttons = [button for row in sent.kwargs["reply_markup"].keyboard for button in row]
     assert any(button.callback_data == "cascade:add:cancel" for button in buttons)
 
 
@@ -170,9 +166,7 @@ def test_cancel_node_wizard_clears_draft_and_returns_to_nodes(setup_cascade):
     call = Mock()
     call.message.message_id = 322
 
-    cascade_module.cancel_cascade_node_add(
-        bot, 123, call, "cascade:add:cancel"
-    )
+    cascade_module.cancel_cascade_node_add(bot, 123, call, "cascade:add:cancel")
 
     assert 123 not in cascade_module.CASCADE_NODE_DRAFTS
     assert 123 not in cascade_module.INPUT_REQUEST_MSGS
@@ -286,11 +280,7 @@ def test_show_cascade_chains_displays_entry_and_exit(setup_cascade):
     assert "Exit USA" in args[0]
     assert "chain-1" not in args[0]
     assert kwargs["parse_mode"] == "HTML"
-    buttons = [
-        button
-        for row in kwargs["reply_markup"].keyboard
-        for button in row
-    ]
+    buttons = [button for row in kwargs["reply_markup"].keyboard for button in row]
     assert any(
         button.callback_data == "cascade:chain:delete:chain-1"
         for button in buttons
