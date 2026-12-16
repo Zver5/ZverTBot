@@ -1,4 +1,4 @@
-"""Read-only status view for configured cascade routing."""
+"""Read-only inventory of shared VLESS inbounds and managed cascade outbounds."""
 
 from copy import deepcopy
 
@@ -6,8 +6,36 @@ from services.cascade.routing_policy import ensure_vless_inbound_tags
 from services.xray.config_manager import load_xray_config
 
 
+def _values(rule, key):
+    value = rule.get(key)
+    if value is None:
+        return ""
+    if isinstance(value, list):
+        return ", ".join(str(item) for item in value)
+    return str(value)
+
+
+def _rule_description(rule, index):
+    inbound = _values(rule, "inboundTag") or "любой входящий"
+    users = _values(rule, "user") or "все клиенты"
+    conditions = []
+    for key, label in (
+        ("domain", "домены"), ("ip", "IP"), ("port", "порты"),
+        ("network", "сеть"), ("protocol", "протоколы"),
+        ("source", "источники"), ("sourcePort", "исходные порты"),
+    ):
+        value = _values(rule, key)
+        if value:
+            conditions.append(f"{label}: {value}")
+    extra = "; ".join(conditions) if conditions else "без дополнительных условий"
+    return (
+        f"  Правило #{index}: вход: `{inbound}`; "
+        f"клиенты: `{users}`; {extra}"
+    )
+
+
 def get_cascade_status_text() -> str:
-    """Describe managed cascade routing without exposing credentials."""
+    """Describe shared VLESS inbounds separately from ZverTBot cascade outbounds."""
     try:
         config = load_xray_config()
     except Exception as error:
@@ -17,83 +45,78 @@ def get_cascade_status_text() -> str:
             f"Причина: `{type(error).__name__}`"
         )
 
-    preview_config = deepcopy(config)
-    ensure_vless_inbound_tags(preview_config)
+    preview = deepcopy(config)
+    ensure_vless_inbound_tags(preview)
     inbounds = [
-        item
-        for item in config.get("inbounds", [])
+        item for item in config.get("inbounds", [])
         if isinstance(item, dict) and item.get("protocol") == "vless"
     ]
     preview_inbounds = [
-        item
-        for item in preview_config.get("inbounds", [])
+        item for item in preview.get("inbounds", [])
         if isinstance(item, dict) and item.get("protocol") == "vless"
     ]
-    vless_outbounds = [
-        item
-        for item in config.get("outbounds", [])
+    outbounds = [
+        item for item in config.get("outbounds", [])
         if isinstance(item, dict) and item.get("protocol") == "vless"
+        and str(item.get("tag", "")).startswith("zvertbot-cascade-")
     ]
-    cascade_outbounds = [
-        item
-        for item in vless_outbounds
-        if str(item.get("tag", "")).startswith("zvertbot-cascade-")
-    ]
-
     routing = config.get("routing")
     rules = routing.get("rules", []) if isinstance(routing, dict) else []
-    routed_tags = {
-        rule.get("outboundTag")
-        for rule in rules
-        if isinstance(rule, dict)
-        and str(rule.get("outboundTag", "")).startswith("zvertbot-cascade-")
-    }
+    if not isinstance(rules, list):
+        rules = []
 
-    lines = ["🔗 *VPN-каскад*", ""]
-    lines.append(f"📥 Входящие VLESS: `{len(inbounds)}`")
-    for inbound, preview in zip(inbounds, preview_inbounds):
+    lines = [
+        "🔗 *VPN-каскад*", "",
+        f"📥 *Общие входящие VLESS сервера:* `{len(inbounds)}`",
+    ]
+    for inbound, preview_inbound in zip(inbounds, preview_inbounds):
         tag = inbound.get("tag")
         port = inbound.get("port", "?")
-        if isinstance(tag, str) and tag.strip():
-            lines.append(f"• `{tag}` — порт `{port}`")
-        else:
-            suggested_tag = preview.get("tag", "будет назначен автоматически")
-            lines.append(
-                f"• `без тега` — порт `{port}`; "
-                f"будет назначен `{suggested_tag}` при первом применении маршрутизации"
-            )
-
-    lines.extend(["", f"📤 Исходящие VLESS: `{len(vless_outbounds)}`"])
-    if not vless_outbounds:
-        lines.append("• Пока не настроены")
-    for outbound in vless_outbounds:
-        tag = outbound.get("tag", "без тега")
-        targets = (outbound.get("settings") or {}).get("vnext") or [{}]
-        target = targets[0]
-        address = target.get("address", "?")
-        port = target.get("port", "?")
-        lines.append(f"• `{tag}` — `{address}:{port}`")
-
-    if not cascade_outbounds:
-        lines.extend(
-            [
-                "",
-                "🔴 *VPN-каскад не активирован*",
-                "Выходной узел ещё не подключён к Xray.",
-                "Пользовательский трафик продолжает идти по текущим правилам.",
-                "",
-                "Следующий этап: подключение выходного узла, "
-                "служебный VLESS Reality-канал "
-                "и безопасное применение маршрутизации с Fail Closed.",
-            ]
-        )
+        settings = inbound.get("settings", {})
+        clients = settings.get("clients", []) if isinstance(settings, dict) else []
+        count = len(clients) if isinstance(clients, list) else 0
+        if not isinstance(tag, str) or not tag.strip():
+            tag = f"без тега (предлагается {preview_inbound.get('tag', 'автотег')})"
+        lines.append(f"• `{tag}` — порт `{port}`, клиентов: `{count}`")
+    lines.extend([
+        "",
+        "ℹ️ Входящие VLESS — общие точки доступа VPN-клиентов, "
+        "а не отдельные объекты каскада. Их изменение может затронуть "
+        "выданные клиентам конфигурации.",
+        "",
+        f"📤 *Каскадные исходящие VLESS:* `{len(outbounds)}`",
+    ])
+    if not outbounds:
+        lines.extend([
+            "• Каскадные outbound пока не добавлены.",
+            "",
+            "🔴 *VPN-каскад не активирован*",
+            "Обычные VLESS-outbound, DIRECT и BLOCK в этот список не входят.",
+            "Трафик продолжает идти по существующим правилам Xray.",
+        ])
         return "\n".join(lines)
 
-    lines.extend(["", "🟢 *Исходящее подключение каскада добавлено в Xray*"])
-    for outbound in cascade_outbounds:
-        tag = outbound.get("tag", "unknown")
-        lines.append(
-            "  Правило маршрутизации: "
-            + ("найдено" if tag in routed_tags else "не найдено")
-        )
+    for outbound in outbounds:
+        tag = str(outbound.get("tag", "unknown"))
+        settings = outbound.get("settings") or {}
+        targets = settings.get("vnext", []) if isinstance(settings, dict) else []
+        target = targets[0] if isinstance(targets, list) and targets else {}
+        address = target.get("address", "?") if isinstance(target, dict) else "?"
+        port = target.get("port", "?") if isinstance(target, dict) else "?"
+        matching = [
+            (index, rule) for index, rule in enumerate(rules, start=1)
+            if isinstance(rule, dict) and rule.get("outboundTag") == tag
+        ]
+        lines.extend(["", f"• *{tag}*", f"  Сервер назначения: `{address}:{port}`"])
+        if not matching:
+            lines.append("  ⚪ Не используется: нет routing-правил с этим outboundTag.")
+        else:
+            lines.append(f"  🟢 Правил маршрутизации: `{len(matching)}`")
+            lines.extend(_rule_description(rule, index) for index, rule in matching)
+    lines.extend([
+        "",
+        "Важно: outbound в конфигурации Xray сам по себе не означает, "
+        "что клиентский трафик через него направляется. Для этого должно "
+        "существовать подходящее правило маршрутизации.",
+    ])
     return "\n".join(lines)
