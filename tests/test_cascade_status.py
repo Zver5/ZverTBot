@@ -44,7 +44,7 @@ def test_status_excludes_non_cascade_vless_outbound(monkeypatch):
         "routing": {"rules": []},
     })
     text = status.get_cascade_status_text()
-    assert "Каскадные исходящие VLESS: `0`" in text
+    assert "Каскадные исходящие VLESS:* `0`" in text
     assert "other-vless" not in text
     assert "VPN-каскад не активирован" in text
 
