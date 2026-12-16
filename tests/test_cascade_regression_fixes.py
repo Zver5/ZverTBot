@@ -9,11 +9,7 @@ def test_cascade_chain_list_has_no_delete_buttons():
         [{"id": "chain-1", "name": "Test chain"}]
     )
 
-    callbacks = [
-        button.callback_data
-        for row in keyboard.keyboard
-        for button in row
-    ]
+    callbacks = [button.callback_data for row in keyboard.keyboard for button in row]
 
     assert "cascade:chain:view:chain-1" in callbacks
     assert "cascade:chain:delete:chain-1" not in callbacks

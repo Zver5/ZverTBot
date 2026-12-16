@@ -281,9 +281,8 @@ def test_show_cascade_chains_displays_entry_and_exit(setup_cascade):
     assert "chain-1" not in args[0]
     assert kwargs["parse_mode"] == "HTML"
     buttons = [button for row in kwargs["reply_markup"].keyboard for button in row]
-    assert any(
-        button.callback_data == "cascade:chain:delete:chain-1"
-        for button in buttons
+    assert not any(
+        button.callback_data == "cascade:chain:delete:chain-1" for button in buttons
     )
 
 
@@ -1217,8 +1216,7 @@ def test_show_cascade_chain_displays_existing_client_route(setup_cascade, monkey
     assert "через F3" in screen
     assert any("WAWA" in button.text for button in buttons)
     assert any(
-        button.callback_data.startswith("cascade:route:off:")
-        for button in buttons
+        button.callback_data.startswith("cascade:route:off:") for button in buttons
     )
 
 

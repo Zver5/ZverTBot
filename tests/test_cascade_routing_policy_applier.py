@@ -79,8 +79,12 @@ def test_apply_routing_policy_rebuilds_rules_and_persists_applied_state(
     assert rules[0]["outboundTag"] == "api"
     assert rules[1]["domain"] == ["geosite:category-ads-all"]
     assert rules[2]["protocol"] == ["bittorrent"]
-    assert rules[3]["ip"] == ["ext:geoip-full.dat:ru"]
-    assert rules[4]["domain"][0] == "ext:geosite.dat:ru-available-only-inside"
+    assert rules[3]["ip"] == ["geoip:ru"]
+    assert rules[4]["domain"] == [
+        r"regexp:.*\.ru$",
+        r"regexp:.*\.su$",
+        r"regexp:.*\.xn--p1ai$",
+    ]
     applied = routing_policy.load_routing_policy()["applied"]
     assert applied == routing_policy.RULE_DEFAULTS
     assert config_path.exists()

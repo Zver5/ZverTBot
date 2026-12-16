@@ -84,10 +84,7 @@ def test_policy_candidate_orders_api_policy_de_and_preserves_other_rules():
         r"regexp:.*\.su$",
         r"regexp:.*\.xn--p1ai$",
     ]
-    assert all(
-        "ext:" not in value
-        for value in rules[5]["domain"]
-    )
+    assert all("ext:" not in value for value in rules[5]["domain"])
     assert rules[5]["outboundTag"] == "direct"
     assert rules[6]["outboundTag"].startswith("zvertbot-cascade-")
     assert rules[7]["domain"] == ["example.org"]
