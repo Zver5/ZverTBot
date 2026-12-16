@@ -307,7 +307,7 @@ def build_routing_policy_candidate(config, settings):
 
 
 def client_route_insert_index(rules):
-    """Place a client DE catch-all after API and all active global policy rules."""
+    """Place a client cascade route after API and active global policy rules."""
     index = 0
     all_enabled = {key: True for key in RULE_DEFAULTS}
     known_rules = [rule for _, rule in build_policy_rules(all_enabled)]
