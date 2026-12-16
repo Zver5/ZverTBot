@@ -1,5 +1,8 @@
 """Read-only status view for configured cascade routing."""
 
+from copy import deepcopy
+
+from services.cascade.routing_policy import ensure_vless_inbound_tags
 from services.xray.config_manager import load_xray_config
 
 
@@ -14,9 +17,16 @@ def get_cascade_status_text() -> str:
             f"Причина: `{type(error).__name__}`"
         )
 
+    preview_config = deepcopy(config)
+    ensure_vless_inbound_tags(preview_config)
     inbounds = [
         item
         for item in config.get("inbounds", [])
+        if isinstance(item, dict) and item.get("protocol") == "vless"
+    ]
+    preview_inbounds = [
+        item
+        for item in preview_config.get("inbounds", [])
         if isinstance(item, dict) and item.get("protocol") == "vless"
     ]
     vless_outbounds = [
@@ -41,10 +51,17 @@ def get_cascade_status_text() -> str:
 
     lines = ["🔗 *VPN-каскад*", ""]
     lines.append(f"📥 Входящие VLESS: `{len(inbounds)}`")
-    for inbound in inbounds:
-        lines.append(
-            f"• `{inbound.get('tag', 'без тега')}` — порт `{inbound.get('port', '?')}`"
-        )
+    for inbound, preview in zip(inbounds, preview_inbounds):
+        tag = inbound.get("tag")
+        port = inbound.get("port", "?")
+        if isinstance(tag, str) and tag.strip():
+            lines.append(f"• `{tag}` — порт `{port}`")
+        else:
+            suggested_tag = preview.get("tag", "будет назначен автоматически")
+            lines.append(
+                f"• `без тега` — порт `{port}`; "
+                f"будет назначен `{suggested_tag}` при применении политики"
+            )
 
     lines.extend(["", f"📤 Исходящие VLESS: `{len(vless_outbounds)}`"])
     if not vless_outbounds:
