@@ -88,9 +88,12 @@
 
 ## Архитектура
 
-ZverTBot разделяет Telegram-интерфейс, бизнес-логику, управление серверными компонентами и сбор данных для Home Assistant. Telegram-бот и интеграционный контур Home Assistant используют общие источники состояния, но остаются независимыми потребителями инфраструктурных данных.
+ZverTBot разделяет Telegram-интерфейс, серверные сервисы и контур мониторинга Home Assistant. Это два независимых направления работы с одной VPS-инфраструктурой:
 
-Упрощённая схема:
+- Telegram-бот предоставляет интерфейс управления и вызывает серверные сервисы.
+- Контур Home Assistant отдельно собирает состояние VPS, VPN-компонентов и сети, подготавливает JSON-снимок и отдаёт его через `stats-http`.
+
+Home Assistant не является частью Telegram-бота: это отдельный потребитель данных инфраструктуры. Каскад VPN относится к серверным сервисам ZverTBot и управляет межсерверными VLESS-соединениями и правилами маршрутизации Xray.
 
 ```text
                               ZverTBot
@@ -98,31 +101,38 @@ ZverTBot разделяет Telegram-интерфейс, бизнес-логик
                  +---------------+---------------+
                  |                               |
                  v                               v
-          Telegram interface              Home Assistant
-                 |                         integration
+        Telegram Interface               Home Assistant
+                 |                       Monitoring Layer
                  v                               |
-          Callback router                        v
-                 |                         VPS Status
-        +--------+---------+                       |
-        |        |         |                       v
-        v        v         v                  Collectors
-      Admin   Client   Features                  |
-        |        |         |                      v
-        +--------+---------+                  JSON state
-                 |                               |
-                 v                               v
-              Services                       stats-http
-                 |                               |
-       +---------+----------+                    v
-       |         |          |               HA dashboard
-       v         v          v
-     Xray       AWG     Hysteria 2
-       |
-       +---- Cascade / routing
+        Callback Router                 +--------+--------+
+                 |                      |        |        |
+        +--------+--------+             v        v        v
+        |        |        |            VPS      VPN    Network
+        v        v        v             |        |        |
+      Admin   Client  Features          +--------+--------+
+        |        |        |                      |
+        +--------+--------+                      v
+                 |                           Collectors
+                 v                               |
+              Services                           v
+                 |                           JSON State
+        +--------+--------+                      |
+        |        |        |                      v
+        v        v        v                  stats-http
+      Xray      AWG   Hysteria 2                  |
+        |                                      v
+        |                              Home Assistant Dashboard
+        |
+        +---- Cascade / routing
                  |
                  v
-             Runtime state
+           Xray routing config
+                 |
+                 v
+            Runtime State
 ```
+
+Каскад показан рядом с Xray не как отдельный VPN-протокол, а как сервисный механизм, который использует VLESS Reality для межсерверного соединения и формирует правила маршрутизации Xray. Контур Home Assistant при этом остаётся независимым от Telegram-интерфейса и получает подготовленные данные через собственный механизм сбора.
 
 ### Основные слои проекта
 
