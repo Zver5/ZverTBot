@@ -1271,7 +1271,6 @@ def test_show_cascade_chain_does_not_offer_toggle_for_conflicting_route(
 
     assert "другое или более широкое правило" in screen
     assert not any("xray" in button.text for button in buttons)
-    assert not any("xray" in button.text for button in buttons)
 
 
 def test_cascade_route_callback_enables_de(setup_cascade, monkeypatch):
