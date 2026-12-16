@@ -7,6 +7,7 @@ from telebot import types
 from core.navigation import (
     CASCADE_CHAINS_CALLBACK,
     CASCADE_NODES_CALLBACK,
+    CASCADE_OUTBOUNDS_CALLBACK,
     CASCADE_POLICY_CALLBACK,
     CLIENT_CONF_CALLBACK_PREFIX,
     CLIENT_CONF_RU_CALLBACK_PREFIX,
@@ -120,9 +121,13 @@ def cascade_menu_kb():
     )
     kb.add(
         types.InlineKeyboardButton(
+            "📤 Выходные узлы",
+            callback_data=CASCADE_OUTBOUNDS_CALLBACK,
+        ),
+        types.InlineKeyboardButton(
             "⚙️ Политика маршрутизации",
             callback_data=CASCADE_POLICY_CALLBACK,
-        )
+        ),
     )
     kb.add(
         types.InlineKeyboardButton("↩️ Назад", callback_data=NAV_BACK_CALLBACK),
