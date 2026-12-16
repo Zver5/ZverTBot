@@ -107,13 +107,12 @@ def build_policy_rules(settings):
         },
         "ru_ip_direct": {
             "type": "field",
-            "ip": ["ext:geoip-full.dat:ru"],
+            "ip": ["geoip:ru"],
             "outboundTag": "direct",
         },
         "ru_domain_direct": {
             "type": "field",
             "domain": [
-                "ext:geosite.dat:ru-available-only-inside",
                 r"regexp:.*\.ru$",
                 r"regexp:.*\.su$",
                 r"regexp:.*\.xn--p1ai$",
