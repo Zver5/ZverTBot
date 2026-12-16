@@ -320,13 +320,15 @@ def process_cascade_node_location(message):
 
 def cascade_chains_kb(chains=None):
     kb = types.InlineKeyboardMarkup(row_width=2)
-    for chain in reversed(list(chains or [])):
-        kb.add(
-            types.InlineKeyboardButton(
-                (chain.get("name") or "Без названия")[:48],
-                callback_data=CASCADE_CHAIN_VIEW_CALLBACK_PREFIX + chain["id"],
-            )
+    chain_buttons = [
+        types.InlineKeyboardButton(
+            (chain.get("name") or "Без названия")[:48],
+            callback_data=CASCADE_CHAIN_VIEW_CALLBACK_PREFIX + chain["id"],
         )
+        for chain in reversed(list(chains or []))
+    ]
+    for index in range(0, len(chain_buttons), 2):
+        kb.row(*chain_buttons[index : index + 2])
     kb.add(
         types.InlineKeyboardButton(
             "➕ Создать цепочку",
@@ -405,7 +407,7 @@ def show_cascade_outbounds(bot, cid, call, data):
         kb.row(*delete_buttons[index : index + 2])
     kb.add(types.InlineKeyboardButton("↩️ Назад", callback_data="nav:cascade"))
     bot.edit_message_text(
-        "\\n".join(lines),
+        "\n".join(lines),
         cid,
         call.message.message_id,
         parse_mode="HTML",
@@ -490,13 +492,15 @@ def process_cascade_chain_name(message):
 
 def cascade_chain_entry_kb(nodes):
     kb = types.InlineKeyboardMarkup(row_width=2)
-    for node in sorted(nodes, key=lambda item: item["name"].lower()):
-        kb.add(
-            types.InlineKeyboardButton(
-                str(node["name"])[:55],
-                callback_data=(CASCADE_CHAIN_ENTRY_CALLBACK_PREFIX + node["id"]),
-            )
+    node_buttons = [
+        types.InlineKeyboardButton(
+            str(node["name"])[:55],
+            callback_data=CASCADE_CHAIN_ENTRY_CALLBACK_PREFIX + node["id"],
         )
+        for node in sorted(nodes, key=lambda item: item["name"].lower())
+    ]
+    for index in range(0, len(node_buttons), 2):
+        kb.row(*node_buttons[index : index + 2])
     kb.add(
         types.InlineKeyboardButton(
             "↩️ К списку цепочек",
@@ -508,13 +512,15 @@ def cascade_chain_entry_kb(nodes):
 
 def cascade_chain_exit_kb(nodes):
     kb = types.InlineKeyboardMarkup(row_width=2)
-    for node in sorted(nodes, key=lambda item: item["name"].lower()):
-        kb.add(
-            types.InlineKeyboardButton(
-                str(node["name"])[:55],
-                callback_data=(CASCADE_CHAIN_EXIT_CALLBACK_PREFIX + node["id"]),
-            )
+    node_buttons = [
+        types.InlineKeyboardButton(
+            str(node["name"])[:55],
+            callback_data=CASCADE_CHAIN_EXIT_CALLBACK_PREFIX + node["id"],
         )
+        for node in sorted(nodes, key=lambda item: item["name"].lower())
+    ]
+    for index in range(0, len(node_buttons), 2):
+        kb.row(*node_buttons[index : index + 2])
     kb.add(
         types.InlineKeyboardButton(
             "↩️ К списку цепочек",
@@ -1684,14 +1690,14 @@ def request_cascade_outbound_delete(bot, cid, call, data):
     )
     kb.add(types.InlineKeyboardButton("↩️ Отмена", callback_data=return_callback))
     bot.edit_message_text(
-        "⚠️ <b>Удаление выходного узла из Xray</b>\\n\\n"
-        f"Цепочка: <b>{chain_label}</b>\\n"
-        f"Выходной узел: <code>{html.escape(tag)}</code>\\n"
+        "⚠️ <b>Удаление выходного узла из Xray</b>\n\n"
+        f"Цепочка: <b>{chain_label}</b>\n"
+        f"Выходной узел: <code>{html.escape(tag)}</code>\n"
         f"Сервер назначения: <code>{html.escape(str(address))}:"
-        f"{html.escape(str(port))}</code>\\n\\n"
+        f"{html.escape(str(port))}</code>\n\n"
         "Будет удалён только этот выходной узел из конфигурации Xray. "
         "Существующие правила маршрутизации и используемые выходные узлы "
-        "защищены от удаления.\\n\\nПродолжить?",
+        "защищены от удаления.\n\nПродолжить?",
         cid,
         call.message.message_id,
         parse_mode="HTML",
