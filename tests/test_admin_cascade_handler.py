@@ -674,7 +674,8 @@ def test_show_cascade_chain_displays_details(setup_cascade):
     assert "WAWA-DE" in text
     assert "187.52.42.167" in text
     assert "48.102.249.129" in text
-    assert "Черновик" in text
+    assert "🚦 Состояние каскада" in text
+    assert "Черновик" not in text
     assert "chain-1" not in text
 
 
@@ -732,7 +733,9 @@ def test_show_cascade_chain_has_configure_connection_button(setup_cascade):
     keyboard = bot.edit_message_text.call_args.kwargs["reply_markup"]
     buttons = [button for row in keyboard.keyboard for button in row]
 
-    assert "Исходящее подключение" in text and "Не настроено" in text
+    assert (
+        "Исходящее подключение" in text and "Исходящее подключение не настроено" in text
+    )
     assert any(
         button.callback_data == "cascade:chain:configure:chain-1" for button in buttons
     )
@@ -1030,7 +1033,7 @@ def test_show_cascade_chain_hides_apply_button_when_outbound_exists(
     keyboard = bot.edit_message_text.call_args.kwargs["reply_markup"]
     buttons = [button for row in keyboard.keyboard for button in row]
 
-    assert "Исходящее подключение добавлено в конфигурацию Xray" in text
+    assert "📦 Добавлено в конфигурацию Xray" in text
     assert any(
         button.callback_data == "cascade:chain:apply:chain-1" for button in buttons
     )

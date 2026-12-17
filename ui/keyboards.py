@@ -125,7 +125,7 @@ def cascade_menu_kb():
             callback_data=CASCADE_OUTBOUNDS_CALLBACK,
         ),
         types.InlineKeyboardButton(
-            "⚙️ Политика маршрутизации",
+            "🚦 Политика маршрутизации",
             callback_data=CASCADE_POLICY_CALLBACK,
         ),
     )

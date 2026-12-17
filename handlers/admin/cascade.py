@@ -649,29 +649,44 @@ def show_cascade_chains(bot, cid, call, data, notice=None):
             "Сначала зарегистрируйте узлы в разделе «Узлы VPN-каскада»."
         )
     else:
-        lines = ["🔗 <b>Цепочки VPN-каскада</b>"]
+        lines = ["🔗 <b>ЦЕПОЧКИ VPN-КАСКАДА</b>"]
         for chain in reversed(list(chains.values())):
             node_ids = chain.get("node_ids", [])
             entry = nodes.get(node_ids[0], {}) if len(node_ids) > 0 else {}
             exit_node = nodes.get(node_ids[1], {}) if len(node_ids) > 1 else {}
-            chain_name = chain.get("name", "Без названия")
-            entry_name = entry.get("name", "—")
-            exit_name = exit_node.get("name", "—")
-            status = chain.get("status", "draft")
-            status_label = {"draft": "Черновик"}.get(status, status)
+            chain_name = html.escape(str(chain.get("name", "Без названия")))
+            entry_name = html.escape(str(entry.get("name", "—")))
+            exit_name = html.escape(str(exit_node.get("name", "—")))
+            routing, cascade_state = _cascade_route_summary(chain["id"])
+            routing_icon = "🚦" if routing != "Не удалось определить" else "⚠️"
+            state_icon = (
+                "✅"
+                if cascade_state == "Каскад задействован"
+                else (
+                    "⚠️"
+                    if cascade_state
+                    in (
+                        "Состояние не определено",
+                        "Нет VLESS-клиентов",
+                        "Каскад частично задействован",
+                    )
+                    else "⚪"
+                )
+            )
             lines.append(
-                f"• <b>{html.escape(str(chain_name))}</b>"
+                f"🔗 <b>{chain_name}</b>"
                 + nl
-                + f"  Входящий узел: {html.escape(str(entry_name))}"
                 + nl
-                + f"  Исходящий узел: {html.escape(str(exit_name))}"
+                + f"📥 Входящий узел: {entry_name}"
                 + nl
-                + f"  Статус: {html.escape(str(status_label))}"
+                + f"📤 Исходящий узел: {exit_name}"
+                + nl
+                + nl
+                + f"{routing_icon} Маршрутизация: {routing}"
+                + nl
+                + f"{state_icon} Состояние: {cascade_state}"
             )
         text = (nl + nl).join(lines)
-        text += nl + nl + "ℹ️ Цепочка хранит связь узлов. Настройка и проверка "
-        text += "исходящего подключения и распределение трафика "
-        text += "клиентов выполняются отдельно."
 
     if notice:
         text = f"✅ <b>{notice}</b>\n\n" + text
@@ -816,6 +831,35 @@ def _cascade_outbound_state(chain_id):
     return any(
         isinstance(item, dict) and item.get("tag") == expected_tag for item in outbounds
     )
+
+
+def _cascade_route_summary(chain_id):
+    outbound_state = _cascade_outbound_state(chain_id)
+    if outbound_state is False:
+        return "Не настроена", "Каскад не задействован"
+    if outbound_state is None:
+        return "Не удалось определить", "Состояние не определено"
+
+    try:
+        config = config_manager.load_xray_config()
+        clients = discover_cascade_clients(config)
+        if not clients:
+            return "Не удалось определить", "Нет VLESS-клиентов"
+
+        enabled_count = 0
+        for client in clients:
+            _, _, changed = build_client_route_candidate(
+                config, chain_id, client["name"], enabled=True
+            )
+            enabled_count += not changed
+    except Exception:
+        return "Не удалось определить", "Состояние не определено"
+
+    if enabled_count == len(clients):
+        return "Настроена", "Каскад задействован"
+    if enabled_count:
+        return "Частично настроена", "Каскад частично задействован"
+    return "Не настроена", "Каскад не задействован"
 
 
 def _cascade_chain_delete_block_reason(chain_id):
@@ -1032,51 +1076,82 @@ def show_cascade_chain(bot, cid, call, data):
     if connection:
         address = html.escape(str(connection["address"]))
         port = html.escape(str(connection["port"]))
-        connection_status = f"✅ Настроено ({address}:{port})"
+        connection_status = f"✅ Подключение настроено\n<code>{address}:{port}</code>"
         if check:
             try:
                 checked_at = (
                     datetime.fromisoformat(check["checked_at"])
                     .astimezone()
-                    .strftime("%Y-%m-%d %H:%M")
+                    .strftime("%d.%m.%Y · %H:%M")
                 )
             except (KeyError, TypeError, ValueError):
                 checked_at = "дата неизвестна"
-            indicator = "🟢" if check["success"] else "🔴"
-            check_message = html.escape(str(check["message"]))
+            success = check.get("success") is True
+            indicator = "🟢" if success else "🔴"
+            check_label = "Проверка пройдена" if success else "Проверка не пройдена"
+            check_message = html.escape(str(check.get("message", "")))
             connection_status += (
-                f"\n{indicator} Последняя проверка: {checked_at}\n{check_message}"
+                f"\n{indicator} <b>{check_label}</b>\n<code>{checked_at}</code>"
             )
+            if check_message:
+                connection_status += f"\n{check_message}"
         else:
-            connection_status += "\n⚪ Проверка связи ещё не выполнялась"
+            connection_status += "\n⚪ Проверка ещё не выполнялась"
     else:
-        connection_status = "Не настроено"
+        connection_status = "⚪ Исходящее подключение не настроено"
 
     if outbound_state is True:
-        connection_status += "\n📦 Исходящее подключение добавлено в конфигурацию Xray"
+        connection_status += "\n📦 Добавлено в конфигурацию Xray"
     elif outbound_state is None:
         connection_status += "\n⚠️ Не удалось прочитать конфигурацию Xray"
+    else:
+        connection_status += "\n⚪ Не добавлено в конфигурацию Xray"
 
     entry_name = html.escape(str(entry.get("name", "—")))
     entry_host = html.escape(str(entry.get("host", "—")))
     exit_name = html.escape(str(exit_node.get("name", "—")))
     exit_host = html.escape(str(exit_node.get("host", "—")))
+    entry_location = html.escape(
+        format_cascade_location(
+            entry.get("location") or entry.get("name") or "Входной узел"
+        )
+    )
+    exit_location = html.escape(
+        format_cascade_location(
+            exit_node.get("location") or exit_node.get("name") or "Выходной узел"
+        )
+    )
     chain_name = html.escape(str(chain.get("name", "Без названия")))
-    status = chain.get("status", "draft")
-    status_label = {"draft": "Черновик"}.get(status, status)
+
+    routing_label, cascade_label = _cascade_route_summary(chain_id)
+    if outbound_state is True and check and check.get("success") is False:
+        state_icon = "⚠️"
+        cascade_label = "Проверка не пройдена"
+    elif cascade_label == "Каскад задействован":
+        state_icon = "✅"
+    elif cascade_label == "Каскад частично задействован":
+        state_icon = "⚠️"
+    elif cascade_label in ("Состояние не определено", "Нет VLESS-клиентов"):
+        state_icon = "⚠️"
+    else:
+        state_icon = "⚪"
 
     text = (
-        f"🔗 <b>{chain_name}</b>\n\n"
-        "<b>Узлы</b>\n"
-        f"Входящий узел: {entry_name} — <code>{entry_host}</code>\n"
-        f"Исходящий узел: {exit_name} — <code>{exit_host}</code>\n\n"
-        "<b>Исходящее подключение</b>\n"
+        f"🔗 <b>VPN-КАСКАД · {chain_name}</b>\n\n"
+        "<b>🌐 Узлы маршрута</b>\n"
+        f"📥 <b>ВХОД</b> · {entry_name} · {entry_location}\n"
+        f"<code>{entry_host}</code>\n"
+        "⬇️\n"
+        f"📤 <b>ВЫХОД</b> · {exit_name} · {exit_location}\n"
+        f"<code>{exit_host}</code>\n\n"
+        "<b>🔌 Исходящее подключение</b>\n"
         f"{connection_status}\n\n"
-        "<b>Использование цепочки</b>\n"
+        "<b>👥 Использование цепочки</b>\n"
         f"{routing_status}\n"
-        "<b>Клиенты, использующие эту цепочку</b>\n"
+        "<b>Правила трафика</b>\n"
         f"{_cascade_rule_details(chain_id)}\n\n"
-        f"<b>Состояние:</b> {html.escape(str(status_label))}\n"
+        "<b>🚦 Состояние каскада</b>\n"
+        f"{state_icon} {cascade_label}"
     )
 
     action_buttons = []

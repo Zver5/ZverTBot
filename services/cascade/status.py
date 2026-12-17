@@ -7,12 +7,12 @@ from services.xray.config_manager import load_xray_config
 
 
 def get_cascade_status_text() -> str:
-    """Показать входящие подключения и выходные узлы каскада."""
+    """Показать схему входящих подключений и выходных узлов каскада."""
     try:
         config = load_xray_config()
     except Exception as error:
         return (
-            "🔗 *VPN-каскад*\n\n"
+            "🔗 *VPN-КАСКАД*\n\n"
             "❌ Не удалось получить состояние VPN-сервера.\n"
             f"Причина: `{type(error).__name__}`"
         )
@@ -44,51 +44,54 @@ def get_cascade_status_text() -> str:
         rules = []
 
     lines = [
-        "🔗 *VPN-каскад*",
+        "🔗 *VPN-КАСКАД*",
         "",
-        f"📥 *Входящие подключения: `{len(inbounds)}`*",
+        f"📥 *ВХОДЯЩИЙ УЗЕЛ · {len(inbounds)}*",
     ]
+
+    if not inbounds:
+        lines.append("Пока нет входящих узлов.")
 
     for inbound, preview_inbound in zip(inbounds, preview_inbounds):
         port = inbound.get("port", "?")
         settings = inbound.get("settings", {})
         clients = settings.get("clients", []) if isinstance(settings, dict) else []
         client_count = len(clients) if isinstance(clients, list) else 0
-        tag = inbound.get("tag")
+        tag = inbound.get("tag") or preview_inbound.get(
+            "tag", "будет назначен автоматически"
+        )
 
         lines.extend(
             [
-                "",
-                f"• Порт: `{port}`",
-                f"  Клиентов: `{client_count}`",
+                f"🔌 Порт: `{port}`",
+                f"👥 Клиентов: `{client_count}`",
+                f"🏷️ Тег: `{tag}`",
             ]
         )
-
-        if isinstance(tag, str) and tag.strip():
-            lines.append(f"  Тег: `{tag}`")
-        else:
-            suggested_tag = preview_inbound.get("tag", "будет назначен автоматически")
-            lines.append(f"  Тег: не задан (будет назначен `{suggested_tag}`)")
 
     lines.extend(
         [
             "",
-            f"📤 *Выходные узлы: `{len(outbounds)}`*",
+            "⬇️",
+            "",
+            f"📤 *ИСХОДЯЩИЙ УЗЕЛ · {len(outbounds)}*",
         ]
     )
 
     if not outbounds:
         lines.extend(
             [
-                "Пока не добавлены.",
+                "Пока нет исходящих узлов.",
                 "",
                 "⚪ *Каскад не настроен*",
-                "Сейчас трафик проходит по обычным правилам VPN.",
+                "Трафик проходит по обычным правилам VPN.",
             ]
         )
         return "\n".join(lines)
 
-    for outbound in outbounds:
+    used_count = 0
+
+    for index, outbound in enumerate(outbounds):
         tag = str(outbound.get("tag", ""))
         settings = outbound.get("settings") or {}
         targets = settings.get("vnext", []) if isinstance(settings, dict) else []
@@ -99,14 +102,31 @@ def get_cascade_status_text() -> str:
         is_used = any(
             isinstance(rule, dict) and rule.get("outboundTag") == tag for rule in rules
         )
+        if is_used:
+            used_count += 1
+
+        if index:
+            lines.append("")
 
         lines.extend(
             [
-                "",
-                f"• `{tag}`",
-                f"  Сервер: `{address}:{port}`",
-                "  🟢 Используется" if is_used else "  ⚪ Пока не используется",
+                f"🌐 Сервер: `{address}:{port}`",
+                "🚦 Маршрутизация настроена"
+                if is_used
+                else "⚪ Маршрутизация не настроена",
+                f"🏷️ Тег: `{tag}`",
             ]
         )
+
+    lines.extend(
+        [
+            "",
+            (
+                "✅ *Каскад задействован*"
+                if used_count
+                else "⚪ *Каскад пока не задействован*"
+            ),
+        ]
+    )
 
     return "\n".join(lines)
