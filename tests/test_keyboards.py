@@ -346,3 +346,24 @@ def test_ai_diagnosis_menu_includes_hysteria():
     assert "🌊 Hysteria 2" in texts
     assert "ai_log_xray" in callbacks
     assert "ai_server_health" in callbacks
+
+
+def test_vpn_cascade_is_inside_vpn_config_menu(monkeypatch):
+    monkeypatch.setattr(keyboards, "get_users_list", lambda proto: [])
+    monkeypatch.setattr(
+        keyboards, "get_update_info", lambda: {"available_version": None}
+    )
+    monkeypatch.setattr(
+        keyboards,
+        "get_configurable_protocols",
+        lambda: ["xray", "awg", "hysteria"],
+    )
+
+    main_buttons = get_buttons(keyboards.main_menu_kb())
+    vpn_buttons = get_buttons(keyboards.vpn_config_menu_kb())
+
+    assert not any(b.callback_data == "nav:cascade" for b in main_buttons)
+
+    cascade_buttons = [b for b in vpn_buttons if b.callback_data == "nav:cascade"]
+    assert len(cascade_buttons) == 1
+    assert cascade_buttons[0].text == "🔗 VPN-каскад"

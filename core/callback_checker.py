@@ -24,12 +24,41 @@ def extract_callbacks():
     """Находит callback_data в UI-файлах."""
 
     callbacks = set()
-
     scan_dirs = (
         BASE_DIR / "ui",
         BASE_DIR / "handlers",
         BASE_DIR / "services",
         BASE_DIR / "core",
+    )
+
+    replacements = (
+        ("{CLIENT_CONF_CALLBACK_PREFIX}", "client:conf:"),
+        ("{CLIENT_CONF_RU_CALLBACK_PREFIX}", "client:conf_ru:"),
+        ("{CASCADE_ROLE_CALLBACK_PREFIX}", "cascade:role:"),
+        ("{CASCADE_CHAIN_ENTRY_CALLBACK_PREFIX}", "cascade:chain:entry:"),
+        ("{CASCADE_CHAIN_EXIT_CALLBACK_PREFIX}", "cascade:chain:exit:"),
+        ("{CASCADE_CHAIN_VIEW_CALLBACK_PREFIX}", "cascade:chain:view:"),
+        ("{CASCADE_NODE_DELETE_CALLBACK_PREFIX}", "cascade:node:delete:"),
+        (
+            "{CASCADE_NODE_DELETE_CONFIRM_CALLBACK_PREFIX}",
+            "cascade:node:delete_confirm:",
+        ),
+        ("{CASCADE_CHAIN_DELETE_CALLBACK_PREFIX}", "cascade:chain:delete:"),
+        (
+            "{CASCADE_CHAIN_DELETE_CONFIRM_CALLBACK_PREFIX}",
+            "cascade:chain:delete_confirm:",
+        ),
+        ("{CASCADE_CHAIN_CONFIGURE_CALLBACK_PREFIX}", "cascade:chain:configure:"),
+        ("{CASCADE_CHAIN_CHECK_CALLBACK_PREFIX}", "cascade:chain:check:"),
+        ("{CASCADE_CHAIN_APPLY_CALLBACK_PREFIX}", "cascade:chain:apply:"),
+        ("{CASCADE_OUTBOUND_DELETE_CALLBACK_PREFIX}", "cascade:outbound:delete:"),
+        (
+            "{CASCADE_OUTBOUND_DELETE_CONFIRM_CALLBACK_PREFIX}",
+            "cascade:outbound:delete_confirm:",
+        ),
+        ("{CASCADE_ROUTE_ON_CALLBACK_PREFIX}", "cascade:route:on:"),
+        ("{CASCADE_ROUTE_OFF_CALLBACK_PREFIX}", "cascade:route:off:"),
+        ("{CASCADE_POLICY_TOGGLE_CALLBACK_PREFIX}", "cascade:policy:toggle:"),
     )
 
     files = []
@@ -40,29 +69,18 @@ def extract_callbacks():
     for file in files:
         try:
             text = file.read_text(encoding="utf-8")
-
             found = re.findall(
                 r'callback_data\s*=\s*(?:f)?["\']([^"\']+)["\']',
                 text,
             )
 
             for callback in found:
-                callback = callback.replace(
-                    "{CLIENT_CONF_CALLBACK_PREFIX}",
-                    "client:conf:",
-                )
-                callback = callback.replace(
-                    "{CLIENT_CONF_RU_CALLBACK_PREFIX}",
-                    "client:conf_ru:",
-                )
+                for name, value in replacements:
+                    callback = callback.replace(name, value)
                 callbacks.add(callback)
 
         except Exception as e:
-            logger.warning(
-                "callbacks.scan.failed | file=%s | error=%s",
-                file,
-                e,
-            )
+            logger.warning("callbacks.scan.failed | file=%s | error=%s", file, e)
 
     return callbacks
 

@@ -1,0 +1,88 @@
+import os
+import stat
+
+import pytest
+
+from services.cascade import credentials
+
+
+@pytest.fixture
+def credentials_file(tmp_path, monkeypatch):
+    path = tmp_path / "vpn_cascade_credentials.json"
+    monkeypatch.setattr(credentials, "CASCADE_CREDENTIALS", path)
+    return path
+
+
+@pytest.fixture
+def connection():
+    return {
+        "address": "48.102.249.129",
+        "port": 2097,
+        "uuid": "22166bf3-bcc1-4b2f-bb47-d1b131921334",
+        "flow": "xtls-rprx-vision",
+        "server_name": "speed.cloudflare.com",
+        "public_key": "A" * 43,
+        "short_id": "e7d2a3e7a69d4cf0",
+    }
+
+
+def test_save_and_load_credentials(credentials_file, connection):
+    credentials.save_cascade_credentials("chain-1", connection)
+
+    assert credentials.get_cascade_credentials("chain-1") == connection
+    assert credentials.load_cascade_credentials() == {"chain-1": connection}
+    assert stat.S_IMODE(os.stat(credentials_file).st_mode) == 0o600
+
+
+def test_update_credentials(credentials_file, connection):
+    credentials.save_cascade_credentials("chain-1", connection)
+
+    updated = {**connection, "port": 2098}
+    credentials.save_cascade_credentials("chain-1", updated)
+
+    assert credentials.get_cascade_credentials("chain-1") == updated
+    assert len(credentials.load_cascade_credentials()) == 1
+
+
+def test_delete_credentials(credentials_file, connection):
+    credentials.save_cascade_credentials("chain-1", connection)
+
+    credentials.delete_cascade_credentials("chain-1")
+
+    assert credentials.get_cascade_credentials("chain-1") is None
+    assert credentials.load_cascade_credentials() == {}
+
+
+def test_delete_missing_credentials_is_safe(credentials_file):
+    credentials.delete_cascade_credentials("missing")
+
+    assert credentials.load_cascade_credentials() == {}
+
+
+def test_rejects_extra_fields(credentials_file, connection):
+    invalid = {**connection, "raw_link": "vless://secret"}
+
+    with pytest.raises(ValueError):
+        credentials.save_cascade_credentials("chain-1", invalid)
+
+    assert credentials.load_cascade_credentials() == {}
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("address", ""),
+        ("uuid", ""),
+        ("port", 0),
+        ("port", 65536),
+        ("port", "2097"),
+        ("public_key", None),
+    ],
+)
+def test_rejects_invalid_connection_fields(credentials_file, connection, field, value):
+    invalid = {**connection, field: value}
+
+    with pytest.raises(ValueError):
+        credentials.save_cascade_credentials("chain-1", invalid)
+
+    assert credentials.load_cascade_credentials() == {}

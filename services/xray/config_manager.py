@@ -378,7 +378,10 @@ def validate_xray_config(config: dict) -> bool:
 
         if result.returncode != 0:
             logger.error(
-                "xray.config.candidate_validation_failed | error=%s",
+                "xray.config.candidate_validation_failed | "
+                "returncode=%s | stdout=%s | stderr=%s",
+                result.returncode,
+                result.stdout.strip(),
                 result.stderr.strip(),
             )
             return False

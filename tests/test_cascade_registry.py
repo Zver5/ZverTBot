@@ -1,0 +1,76 @@
+from services.cascade.models import Cascade, CascadeServer
+
+
+def test_node_is_geography_independent_and_has_capability_roles():
+    node = CascadeServer(
+        id="node-a",
+        name="Any location",
+        host="node.example.net",
+        roles=("entry",),
+    )
+    assert node.to_dict()["location"] == ""
+    assert node.to_dict()["roles"] == ["entry"]
+
+
+def test_chain_uses_ordered_node_ids_and_only_two_nodes_in_v1():
+    chain = Cascade(id="chain-a", name="Primary path", node_ids=("a", "b"))
+    assert chain.entry_node_id == "a"
+    assert chain.exit_node_id == "b"
+    assert chain.to_dict()["node_ids"] == ["a", "b"]
+
+
+def test_chain_rejects_same_or_more_than_two_nodes():
+    import pytest
+
+    with pytest.raises(ValueError):
+        Cascade(id="bad", name="bad", node_ids=("a", "a"))
+    with pytest.raises(ValueError):
+        Cascade(id="bad", name="bad", node_ids=("a", "b", "c"))
+
+
+def test_repository_validates_references_and_prevents_deleting_used_node(
+    tmp_path, monkeypatch
+):
+    import pytest
+
+    from services.cascade import repository
+
+    monkeypatch.setattr(repository, "CASCADE_REGISTRY", tmp_path / "registry.json")
+    repository.save_node(
+        {
+            "id": "entry-a",
+            "name": "Entry",
+            "host": "entry.example.net",
+            "roles": ["entry"],
+        }
+    )
+    repository.save_node(
+        {"id": "exit-a", "name": "Exit", "host": "exit.example.net", "roles": ["exit"]}
+    )
+    repository.save_chain(
+        {"id": "chain-a", "name": "Path", "node_ids": ["entry-a", "exit-a"]}
+    )
+    with pytest.raises(ValueError, match="Нельзя удалить"):
+        repository.delete_node("entry-a")
+    assert len(repository.load_registry()["chains"]) == 1
+
+
+def test_repository_saves_both_roles_and_ssh_defaults(tmp_path, monkeypatch):
+    from services.cascade import repository
+
+    monkeypatch.setattr(repository, "CASCADE_REGISTRY", tmp_path / "registry.json")
+
+    repository.save_node(
+        {
+            "id": "node-both",
+            "name": "Dual role",
+            "host": "dual.example.net",
+            "roles": ["entry", "exit"],
+        }
+    )
+
+    node = repository.load_registry()["nodes"]["node-both"]
+    assert node["roles"] == ["entry", "exit"]
+    assert node["ssh_port"] == 22
+    assert node["ssh_user"] == "root"
+    assert node["xray_managed"] is False

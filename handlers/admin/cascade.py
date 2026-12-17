@@ -1,0 +1,1847 @@
+"""Telegram handlers for VPN cascade administration."""
+
+import hashlib
+import html
+from datetime import datetime, timezone
+from types import SimpleNamespace
+from uuid import uuid4
+
+from telebot import types
+
+from core.access import is_admin
+from core.bot import bot as telegram_bot
+from core.callback_response import CallbackResponse
+from core.navigation import (
+    CASCADE_ADD_CALLBACK,
+    CASCADE_CHAIN_ADD_CALLBACK,
+    CASCADE_CHAIN_APPLY_CALLBACK_PREFIX,
+    CASCADE_CHAIN_CHECK_CALLBACK_PREFIX,
+    CASCADE_CHAIN_CONFIGURE_CALLBACK_PREFIX,
+    CASCADE_CHAIN_DELETE_CALLBACK_PREFIX,
+    CASCADE_CHAIN_DELETE_CONFIRM_CALLBACK_PREFIX,
+    CASCADE_CHAIN_ENTRY_CALLBACK_PREFIX,
+    CASCADE_CHAIN_EXIT_CALLBACK_PREFIX,
+    CASCADE_CHAIN_VIEW_CALLBACK_PREFIX,
+    CASCADE_CHAINS_CALLBACK,
+    CASCADE_CONNECTION_CANCEL_CALLBACK,
+    CASCADE_NODE_CANCEL_CALLBACK,
+    CASCADE_NODE_DELETE_CALLBACK_PREFIX,
+    CASCADE_NODE_DELETE_CONFIRM_CALLBACK_PREFIX,
+    CASCADE_NODES_CALLBACK,
+    CASCADE_OUTBOUND_DELETE_CALLBACK_PREFIX,
+    CASCADE_OUTBOUND_DELETE_CONFIRM_CALLBACK_PREFIX,
+    CASCADE_OUTBOUNDS_CALLBACK,
+    CASCADE_POLICY_APPLY_CALLBACK,
+    CASCADE_POLICY_CALLBACK,
+    CASCADE_POLICY_TOGGLE_CALLBACK_PREFIX,
+    CASCADE_ROLE_CALLBACK_PREFIX,
+    CASCADE_ROUTE_OFF_CALLBACK_PREFIX,
+    CASCADE_ROUTE_ON_CALLBACK_PREFIX,
+)
+from core.state import INPUT_REQUEST_MSGS
+from services.cascade.applier import (
+    apply_cascade_candidate,
+    apply_cascade_replacement_candidate,
+    build_cascade_candidate,
+    build_cascade_removal_candidate,
+    build_cascade_replacement_candidate,
+    remove_cascade_outbound,
+)
+from services.cascade.config_builder import parse_vless_reality_link
+from services.cascade.connection_check import check_cascade_connection
+from services.cascade.connection_status import (
+    delete_connection_check,
+    get_connection_check,
+    save_connection_check,
+)
+from services.cascade.credentials import (
+    delete_cascade_credentials,
+    get_cascade_credentials,
+    save_cascade_credentials,
+)
+from services.cascade.models import validate_cascade_host
+from services.cascade.repository import (
+    delete_chain,
+    delete_node,
+    load_registry,
+    save_chain,
+    save_node,
+)
+from services.cascade.routing import (
+    build_client_route_candidate,
+    discover_cascade_clients,
+)
+from services.cascade.routing_applier import apply_client_cascade_route
+from services.cascade.routing_policy import (
+    RULE_DEFAULTS,
+    RULE_LABELS,
+    load_routing_policy,
+    set_desired_rule,
+)
+from services.cascade.routing_policy_applier import apply_routing_policy
+from services.xray import config_manager
+from utils.helpers import safe_delete
+
+CASCADE_NODE_DRAFTS = {}
+CASCADE_CHAIN_DRAFTS = {}
+CASCADE_CONNECTION_DRAFTS = {}
+
+
+def cascade_node_cancel_kb():
+    kb = types.InlineKeyboardMarkup()
+    kb.add(
+        types.InlineKeyboardButton(
+            "✖️ Отменить добавление",
+            callback_data=CASCADE_NODE_CANCEL_CALLBACK,
+        )
+    )
+    return kb
+
+
+def format_cascade_location(location):
+    """Format ISO country-code locations with a flag."""
+    value = str(location or "").strip()
+    if not value:
+        return "не указана"
+
+    legacy = {
+        "DE": "🇩🇪 Германия",
+        "GERMANY": "🇩🇪 Германия",
+        "DE (ГЕРМАНИЯ)": "🇩🇪 Германия",
+        "USA": "🇺🇸 США",
+        "US": "🇺🇸 США",
+        "UNITED STATES": "🇺🇸 США",
+        "RU": "🇷🇺 Россия",
+    }
+    if value.upper() in legacy:
+        return legacy[value.upper()]
+
+    code, separator, country = value.partition("-")
+    if separator and len(code) == 2 and code.isalpha() and country.strip():
+        flag = "".join(chr(127397 + ord(letter.upper())) for letter in code)
+        return f"{flag} {country.strip()}"
+
+    return value
+
+
+def cascade_nodes_kb(nodes=None):
+    kb = types.InlineKeyboardMarkup(row_width=2)
+    delete_buttons = [
+        types.InlineKeyboardButton(
+            f"🗑 {(node.get('name') or node['id'])[:30]}",
+            callback_data=CASCADE_NODE_DELETE_CALLBACK_PREFIX + node["id"],
+        )
+        for node in reversed(list(nodes or []))
+    ]
+    for index in range(0, len(delete_buttons), 2):
+        kb.row(*delete_buttons[index : index + 2])
+
+    add_button = types.InlineKeyboardButton(
+        "➕ Добавить узел",
+        callback_data=CASCADE_ADD_CALLBACK,
+    )
+    back_button = types.InlineKeyboardButton(
+        "↩️ Назад",
+        callback_data="nav:cascade",
+    )
+    kb.row(add_button, back_button)
+    return kb
+
+
+def format_cascade_node_roles(roles):
+    labels = {"entry": "Входящий", "exit": "Исходящий"}
+    return " · ".join(labels[role] for role in ("entry", "exit") if role in roles)
+
+
+def show_cascade_nodes(bot, cid, call, data, notice=None):
+    if not is_admin(cid):
+        return CallbackResponse("Недостаточно прав", show_alert=True)
+
+    registry = load_registry()
+    nodes = registry["nodes"]
+
+    if not nodes:
+        text = (
+            "🖥 <b>Узлы VPN-каскада</b>\n\n"
+            "Здесь регистрируются серверы, из которых собираются VPN-цепочки.\n"
+            "Сначала добавьте входной или выходной узел."
+        )
+    else:
+        lines = ["🖥 <b>Узлы VPN-каскада</b>\n"]
+        for node in reversed(list(nodes.values())):
+            roles = format_cascade_node_roles(node.get("roles", []))
+            location = format_cascade_location(node.get("location"))
+            lines.append(
+                f"🖥 <b>{html.escape(str(node['name']))}</b>\n"
+                f"  Адрес: <code>{html.escape(str(node['host']))}</code>\n"
+                f"  Локация: {html.escape(str(location))}\n"
+                f"  Узел: {html.escape(roles or 'не назначена')}"
+            )
+        text = "\n\n".join(lines)
+        text += "\n\n🗑 Кнопки с корзиной удаляют запись узла из реестра, "
+        text += "не затрагивая сам сервер."
+
+    if notice:
+        text = f"✅ <b>{notice}</b>\n\n" + text
+
+    bot.edit_message_text(
+        text,
+        cid,
+        call.message.message_id,
+        parse_mode="HTML",
+        reply_markup=cascade_nodes_kb(nodes.values()),
+    )
+    return CallbackResponse()
+
+
+def start_add_cascade_node(bot, cid, call, data):
+    if not is_admin(cid):
+        return CallbackResponse("Недостаточно прав", show_alert=True)
+
+    CASCADE_NODE_DRAFTS.pop(cid, None)
+    bot.clear_step_handler_by_chat_id(cid)
+    bot.edit_message_text(
+        "➕ <b>Добавление узла VPN-каскада</b>\n\nШаг 1 из 4. Введите название узла:",
+        cid,
+        call.message.message_id,
+        parse_mode="HTML",
+        reply_markup=cascade_node_cancel_kb(),
+    )
+    INPUT_REQUEST_MSGS[cid] = call.message.message_id
+    bot.register_next_step_handler(
+        call.message,
+        process_cascade_node_name,
+    )
+    return CallbackResponse()
+
+
+def process_cascade_node_name(message):
+    cid = message.chat.id
+    if not is_admin(cid):
+        return
+
+    safe_delete(telegram_bot, cid, message.message_id)
+    name = (message.text or "").strip()
+
+    if not name or len(name) > 64:
+        telegram_bot.send_message(
+            cid,
+            "❌ Шаг 1 из 4. Название должно содержать от 1 до 64 символов. "
+            "Введите название ещё раз:",
+            reply_markup=cascade_node_cancel_kb(),
+        )
+        telegram_bot.register_next_step_handler_by_chat_id(
+            cid, process_cascade_node_name
+        )
+        return
+
+    CASCADE_NODE_DRAFTS[cid] = {"name": name}
+    telegram_bot.send_message(
+        cid,
+        f"✅ Название узла: <b>{html.escape(name)}</b>\n\n"
+        "Шаг 2 из 4. Введите IPv4/IPv6-адрес или доменное имя "
+        "(без порта и https://):",
+        parse_mode="HTML",
+        reply_markup=cascade_node_cancel_kb(),
+    )
+    telegram_bot.register_next_step_handler_by_chat_id(cid, process_cascade_node_host)
+
+
+def process_cascade_node_host(message):
+    cid = message.chat.id
+    if not is_admin(cid):
+        return
+
+    safe_delete(telegram_bot, cid, message.message_id)
+    host = (message.text or "").strip()
+
+    try:
+        host = validate_cascade_host(host)
+    except ValueError as error:
+        telegram_bot.send_message(
+            cid,
+            f"❌ Шаг 2 из 4. {html.escape(str(error))}.\nВведите адрес ещё раз:",
+            reply_markup=cascade_node_cancel_kb(),
+            parse_mode="HTML",
+        )
+        telegram_bot.register_next_step_handler_by_chat_id(
+            cid, process_cascade_node_host
+        )
+        return
+
+    draft = CASCADE_NODE_DRAFTS.get(cid)
+    if draft is None:
+        telegram_bot.send_message(
+            cid,
+            "❌ Черновик узла не найден. Начните добавление заново.",
+        )
+        return
+
+    draft["host"] = host
+    telegram_bot.send_message(
+        cid,
+        f"✅ Адрес узла сохранён: <code>{html.escape(host)}</code>\n\n"
+        "Шаг 3 из 4. Укажите локацию в формате 🇷🇺 RU-Россия, "
+        "🇩🇪 DE-Германия или 🇺🇸 US-США. Если не нужна — отправьте дефис (-).",
+        parse_mode="HTML",
+        reply_markup=cascade_node_cancel_kb(),
+    )
+    telegram_bot.register_next_step_handler_by_chat_id(
+        cid, process_cascade_node_location
+    )
+
+
+def process_cascade_node_location(message):
+    cid = message.chat.id
+    if not is_admin(cid):
+        return
+
+    safe_delete(telegram_bot, cid, message.message_id)
+    location = (message.text or "").strip()
+    if location == "-":
+        location = ""
+
+    draft = CASCADE_NODE_DRAFTS.get(cid)
+    if draft is None:
+        telegram_bot.send_message(
+            cid, "❌ Черновик узла не найден. Начните добавление заново."
+        )
+        return
+
+    draft["location"] = location
+    telegram_bot.send_message(
+        cid,
+        f"✅ Локация: {html.escape(format_cascade_location(location))}\n\n"
+        "Шаг 4 из 4. Выберите роль узла:",
+        reply_markup=cascade_role_kb(),
+        parse_mode="HTML",
+    )
+
+
+def cascade_chains_kb(chains=None):
+    kb = types.InlineKeyboardMarkup(row_width=2)
+    chain_buttons = [
+        types.InlineKeyboardButton(
+            (chain.get("name") or "Без названия")[:48],
+            callback_data=CASCADE_CHAIN_VIEW_CALLBACK_PREFIX + chain["id"],
+        )
+        for chain in reversed(list(chains or []))
+    ]
+    for index in range(0, len(chain_buttons), 2):
+        kb.row(*chain_buttons[index : index + 2])
+
+    add_button = types.InlineKeyboardButton(
+        "➕ Создать цепочку",
+        callback_data=CASCADE_CHAIN_ADD_CALLBACK,
+    )
+    back_button = types.InlineKeyboardButton(
+        "↩️ Назад",
+        callback_data="nav:cascade",
+    )
+    kb.row(add_button, back_button)
+    return kb
+
+
+def show_cascade_outbounds(bot, cid, call, data):
+    """Show managed Xray exit nodes, including ones no longer linked to a chain."""
+    if not is_admin(cid):
+        return CallbackResponse("Недостаточно прав", show_alert=True)
+
+    try:
+        config = config_manager.load_xray_config()
+    except Exception as error:
+        return CallbackResponse(
+            f"Не удалось прочитать конфигурацию Xray: {type(error).__name__}",
+            show_alert=True,
+        )
+
+    outbounds = [
+        item
+        for item in config.get("outbounds", [])
+        if isinstance(item, dict)
+        and item.get("protocol") == "vless"
+        and str(item.get("tag", "")).startswith("zvertbot-cascade-")
+    ]
+    chains = load_registry()["chains"]
+    lines = ["📤 <b>Выходные узлы каскада</b>", ""]
+    delete_buttons = []
+
+    if not outbounds:
+        lines.append("Выходных узлов в конфигурации Xray нет.")
+    else:
+        for outbound in outbounds:
+            tag = str(outbound.get("tag", ""))
+            chain_id = tag.removeprefix("zvertbot-cascade-")
+            chain = chains.get(chain_id)
+            settings = outbound.get("settings") or {}
+            targets = settings.get("vnext", []) if isinstance(settings, dict) else []
+            target = targets[0] if isinstance(targets, list) and targets else {}
+            address = target.get("address", "?") if isinstance(target, dict) else "?"
+            port = target.get("port", "?") if isinstance(target, dict) else "?"
+            chain_label = (
+                html.escape(str(chain.get("name", "Без названия")))
+                if chain
+                else "не привязан к существующей цепочке"
+            )
+            lines.extend(
+                [
+                    f"• <code>{html.escape(tag)}</code>",
+                    f"  Сервер: <code>{html.escape(str(address))}:"
+                    f"{html.escape(str(port))}</code>",
+                    f"  Цепочка: {chain_label}",
+                ]
+            )
+            try:
+                build_cascade_removal_candidate(config, chain_id)
+            except ValueError as error:
+                lines.append(f"  🔒 Удаление недоступно: {html.escape(str(error))}")
+            else:
+                lines.append("  ⚪ Не используется маршрутизацией — можно удалить.")
+                delete_buttons.append(
+                    types.InlineKeyboardButton(
+                        f"🗑 Удалить {str(address)[:18]}",
+                        callback_data=CASCADE_OUTBOUND_DELETE_CALLBACK_PREFIX
+                        + chain_id,
+                    )
+                )
+            lines.append("")
+
+    kb = types.InlineKeyboardMarkup(row_width=2)
+    for index in range(0, len(delete_buttons), 2):
+        kb.row(*delete_buttons[index : index + 2])
+    kb.add(types.InlineKeyboardButton("↩️ Назад", callback_data="nav:cascade"))
+    bot.edit_message_text(
+        "\n".join(lines),
+        cid,
+        call.message.message_id,
+        parse_mode="HTML",
+        reply_markup=kb,
+    )
+    return CallbackResponse()
+
+
+def start_add_cascade_chain(bot, cid, call, data):
+    if not is_admin(cid):
+        return CallbackResponse("Недостаточно прав", show_alert=True)
+
+    bot.edit_message_text(
+        "➕ <b>Создание VPN-цепочки</b>\n\nШаг 1 из 3. Введите название цепочки:",
+        cid,
+        call.message.message_id,
+        parse_mode="HTML",
+    )
+    INPUT_REQUEST_MSGS[cid] = call.message.message_id
+    bot.register_next_step_handler(
+        call.message,
+        process_cascade_chain_name,
+    )
+    return CallbackResponse()
+
+
+def process_cascade_chain_name(message):
+    cid = message.chat.id
+    if not is_admin(cid):
+        return
+
+    safe_delete(telegram_bot, cid, message.message_id)
+    name = (message.text or "").strip()
+
+    if not name or len(name) > 64:
+        telegram_bot.send_message(
+            cid,
+            "❌ Название должно содержать от 1 до 64 символов. "
+            "Введите название ещё раз:",
+        )
+        telegram_bot.register_next_step_handler_by_chat_id(
+            cid, process_cascade_chain_name
+        )
+        return
+
+    CASCADE_CHAIN_DRAFTS[cid] = {"name": name}
+    nodes = load_registry()["nodes"]
+    entry_nodes = [node for node in nodes.values() if "entry" in node.get("roles", [])]
+    if not entry_nodes:
+        CASCADE_CHAIN_DRAFTS.pop(cid, None)
+        kb = types.InlineKeyboardMarkup()
+        kb.add(
+            types.InlineKeyboardButton(
+                "➕ Зарегистрировать узел",
+                callback_data=CASCADE_ADD_CALLBACK,
+            )
+        )
+        kb.add(
+            types.InlineKeyboardButton(
+                "🖥 К списку узлов",
+                callback_data=CASCADE_NODES_CALLBACK,
+            )
+        )
+        telegram_bot.send_message(
+            cid,
+            "⚠️ <b>Невозможно создать цепочку</b>\n\n"
+            "Нет узлов с ролью «вход». Черновик очищен. "
+            "Сначала зарегистрируйте входной узел, затем создайте цепочку заново.",
+            reply_markup=kb,
+            parse_mode="HTML",
+        )
+        return
+
+    telegram_bot.send_message(
+        cid,
+        f"✅ Название цепочки: <b>{html.escape(name)}</b>\n\n"
+        "Шаг 2 из 3. Выберите входной узел:",
+        reply_markup=cascade_chain_entry_kb(entry_nodes),
+        parse_mode="HTML",
+    )
+
+
+def cascade_chain_entry_kb(nodes):
+    kb = types.InlineKeyboardMarkup(row_width=2)
+    node_buttons = [
+        types.InlineKeyboardButton(
+            str(node["name"])[:55],
+            callback_data=CASCADE_CHAIN_ENTRY_CALLBACK_PREFIX + node["id"],
+        )
+        for node in sorted(nodes, key=lambda item: item["name"].lower())
+    ]
+    for index in range(0, len(node_buttons), 2):
+        kb.row(*node_buttons[index : index + 2])
+    kb.add(
+        types.InlineKeyboardButton(
+            "↩️ К списку цепочек",
+            callback_data=CASCADE_CHAINS_CALLBACK,
+        )
+    )
+    return kb
+
+
+def cascade_chain_exit_kb(nodes):
+    kb = types.InlineKeyboardMarkup(row_width=2)
+    node_buttons = [
+        types.InlineKeyboardButton(
+            str(node["name"])[:55],
+            callback_data=CASCADE_CHAIN_EXIT_CALLBACK_PREFIX + node["id"],
+        )
+        for node in sorted(nodes, key=lambda item: item["name"].lower())
+    ]
+    for index in range(0, len(node_buttons), 2):
+        kb.row(*node_buttons[index : index + 2])
+    kb.add(
+        types.InlineKeyboardButton(
+            "↩️ К списку цепочек",
+            callback_data=CASCADE_CHAINS_CALLBACK,
+        )
+    )
+    return kb
+
+
+def handle_cascade_chain_entry_callback(bot, cid, call, data):
+    if not is_admin(cid):
+        return CallbackResponse("Недостаточно прав", show_alert=True)
+
+    node_id = data.removeprefix(CASCADE_CHAIN_ENTRY_CALLBACK_PREFIX)
+    if not node_id:
+        return CallbackResponse("Не указан ID входного узла", show_alert=True)
+
+    draft = CASCADE_CHAIN_DRAFTS.get(cid)
+    if not draft:
+        return CallbackResponse(
+            "Черновик цепочки не найден. Начните создание заново.",
+            show_alert=True,
+        )
+
+    node = load_registry()["nodes"].get(node_id)
+    if not node or "entry" not in node.get("roles", []):
+        return CallbackResponse(
+            "Узел не найден или не имеет роли входного узла.",
+            show_alert=True,
+        )
+
+    registry = load_registry()
+    exit_nodes = [
+        item
+        for item in registry["nodes"].values()
+        if "exit" in item.get("roles", []) and item["id"] != node_id
+    ]
+    if not exit_nodes:
+        return CallbackResponse(
+            "Для выбранного входного узла нет другого узла с ролью «выход». "
+            "Узлы цепочки должны быть разными. Выберите другой входной узел "
+            "или зарегистрируйте ещё один выходной узел.",
+            show_alert=True,
+        )
+
+    draft["entry_node_id"] = node_id
+    bot.edit_message_text(
+        f"✅ Входной узел: <b>{html.escape(str(node['name']))}</b>\n\n"
+        ""
+        "Шаг 3 из 3. Выберите выходной узел:",
+        cid,
+        call.message.message_id,
+        reply_markup=cascade_chain_exit_kb(exit_nodes),
+        parse_mode="HTML",
+    )
+    return CallbackResponse("Выберите выходной узел")
+
+
+def handle_cascade_chain_exit_callback(bot, cid, call, data):
+    if not is_admin(cid):
+        return CallbackResponse("Недостаточно прав", show_alert=True)
+
+    node_id = data.removeprefix(CASCADE_CHAIN_EXIT_CALLBACK_PREFIX)
+    if not node_id:
+        return CallbackResponse("Не указан ID выходного узла", show_alert=True)
+
+    draft = CASCADE_CHAIN_DRAFTS.get(cid)
+    if not draft or not draft.get("entry_node_id"):
+        return CallbackResponse(
+            "Черновик цепочки не найден. Начните создание заново.",
+            show_alert=True,
+        )
+
+    registry = load_registry()
+    node = registry["nodes"].get(node_id)
+    if not node or "exit" not in node.get("roles", []):
+        return CallbackResponse(
+            "Узел не найден или не имеет роли выходного узла.",
+            show_alert=True,
+        )
+
+    entry_node_id = draft["entry_node_id"]
+    if node_id == entry_node_id:
+        return CallbackResponse(
+            "Входной и выходной узлы должны различаться.",
+            show_alert=True,
+        )
+
+    chain_id = uuid4().hex
+    try:
+        save_chain(
+            {
+                "id": chain_id,
+                "name": draft["name"],
+                "node_ids": [entry_node_id, node_id],
+            }
+        )
+    except ValueError as err:
+        return CallbackResponse(str(err), show_alert=True)
+
+    CASCADE_CHAIN_DRAFTS.pop(cid, None)
+    show_cascade_chains(bot, cid, call, data, notice="Цепочка создана")
+    return CallbackResponse("Цепочка создана")
+
+
+def show_cascade_chains(bot, cid, call, data, notice=None):
+    if not is_admin(cid):
+        return CallbackResponse("Недостаточно прав", show_alert=True)
+
+    registry = load_registry()
+    chains = registry["chains"]
+    nodes = registry["nodes"]
+    nl = chr(10)
+
+    if not chains:
+        text = (
+            "🔗 <b>Цепочки VPN-каскада</b>"
+            + nl
+            + nl
+            + "Цепочек пока нет. Создайте цепочку из двух разных узлов: "
+            "входного и выходного.\n"
+            "Сначала зарегистрируйте узлы в разделе «Узлы VPN-каскада»."
+        )
+    else:
+        lines = ["🔗 <b>ЦЕПОЧКИ VPN-КАСКАДА</b>"]
+        for chain in reversed(list(chains.values())):
+            node_ids = chain.get("node_ids", [])
+            entry = nodes.get(node_ids[0], {}) if len(node_ids) > 0 else {}
+            exit_node = nodes.get(node_ids[1], {}) if len(node_ids) > 1 else {}
+            chain_name = html.escape(str(chain.get("name", "Без названия")))
+            entry_name = html.escape(str(entry.get("name", "—")))
+            exit_name = html.escape(str(exit_node.get("name", "—")))
+            routing, cascade_state = _cascade_route_summary(chain["id"])
+            routing_icon = "🚦" if routing != "Не удалось определить" else "⚠️"
+            state_icon = (
+                "✅"
+                if cascade_state == "Каскад задействован"
+                else (
+                    "⚠️"
+                    if cascade_state
+                    in (
+                        "Состояние не определено",
+                        "Нет VLESS-клиентов",
+                        "Каскад частично задействован",
+                    )
+                    else "⚪"
+                )
+            )
+            lines.append(
+                f"🔗 <b>{chain_name}</b>"
+                + nl
+                + nl
+                + f"📥 Входящий узел: {entry_name}"
+                + nl
+                + f"📤 Исходящий узел: {exit_name}"
+                + nl
+                + nl
+                + f"{routing_icon} Маршрутизация: {routing}"
+                + nl
+                + f"{state_icon} Состояние: {cascade_state}"
+            )
+        text = (nl + nl).join(lines)
+
+    if notice:
+        text = f"✅ <b>{notice}</b>\n\n" + text
+
+    bot.edit_message_text(
+        text,
+        cid,
+        call.message.message_id,
+        parse_mode="HTML",
+        reply_markup=cascade_chains_kb(chains.values()),
+    )
+    return CallbackResponse()
+
+
+def show_routing_policy(bot, cid, call, data, notice=None):
+    if not is_admin(cid):
+        return CallbackResponse("Недостаточно прав", show_alert=True)
+
+    policy = load_routing_policy()
+    desired = policy["desired"]
+    applied = policy["applied"]
+    lines = [
+        "⚙️ <b>Общая политика маршрутизации</b>",
+        "",
+        "Общие правила действуют для всех клиентов VPN.",
+        "DIRECT означает выход через текущий сервер.",
+        "Порядок: API → BLOCK → DIRECT → индивидуальный DE → остальные правила.",
+        "",
+    ]
+    keyboard = types.InlineKeyboardMarkup(row_width=1)
+
+    for key in RULE_DEFAULTS:
+        wanted = desired[key]
+        active = applied[key]
+        state = "🟢 ВКЛ" if wanted else "⚪ ВЫКЛ"
+        pending = " · ожидает применения" if wanted != active else ""
+        lines.append(f"{state} — {html.escape(RULE_LABELS[key])}{pending}")
+        button_label = (
+            f"Выключить: {RULE_LABELS[key]}"
+            if wanted
+            else f"Включить: {RULE_LABELS[key]}"
+        )
+        keyboard.add(
+            types.InlineKeyboardButton(
+                button_label,
+                callback_data=f"{CASCADE_POLICY_TOGGLE_CALLBACK_PREFIX}{key}",
+            )
+        )
+
+    if desired != applied:
+        lines.extend(["", "⚠️ Есть изменения, которые ещё не применены к Xray."])
+        keyboard.add(
+            types.InlineKeyboardButton(
+                "💾 Применить политику и перезапустить Xray",
+                callback_data=CASCADE_POLICY_APPLY_CALLBACK,
+            )
+        )
+    else:
+        lines.extend(["", "✅ Сохранённая политика применена."])
+
+    lines.extend(
+        [
+            "",
+            "Частные IP по умолчанию выключены, чтобы не блокировать доступ к LAN.",
+            "Изменение переключателей пока только сохраняет желаемые настройки.",
+            "Xray меняется после нажатия кнопки применения.",
+        ]
+    )
+    if notice:
+        lines.insert(1, f"\n{html.escape(notice)}")
+
+    keyboard.add(
+        types.InlineKeyboardButton(
+            "↩️ Назад к VPN-каскаду",
+            callback_data="nav:cascade",
+        )
+    )
+    bot.edit_message_text(
+        "\n".join(lines),
+        cid,
+        call.message.message_id,
+        parse_mode="HTML",
+        reply_markup=keyboard,
+    )
+    return CallbackResponse()
+
+
+def handle_routing_policy_toggle(bot, cid, call, data):
+    if not is_admin(cid):
+        return CallbackResponse("Недостаточно прав", show_alert=True)
+
+    key = data.removeprefix(CASCADE_POLICY_TOGGLE_CALLBACK_PREFIX)
+    if key not in RULE_DEFAULTS:
+        return CallbackResponse("Неизвестное правило маршрутизации", show_alert=True)
+
+    try:
+        current = load_routing_policy()
+        set_desired_rule(key, not current["desired"][key])
+    except Exception as error:
+        return CallbackResponse(
+            f"Настройка не изменена: {html.escape(str(error))}",
+            show_alert=True,
+        )
+
+    return show_routing_policy(bot, cid, call, CASCADE_POLICY_CALLBACK)
+
+
+def handle_routing_policy_apply(bot, cid, call, data):
+    if not is_admin(cid):
+        return CallbackResponse("Недостаточно прав", show_alert=True)
+
+    try:
+        result = apply_routing_policy()
+    except Exception as error:
+        return CallbackResponse(
+            f"Политика не применена: {html.escape(type(error).__name__)}: "
+            f"{html.escape(str(error))}",
+            show_alert=True,
+        )
+
+    return show_routing_policy(
+        bot,
+        cid,
+        call,
+        CASCADE_POLICY_CALLBACK,
+        notice=result["message"],
+    )
+
+
+def _cascade_outbound_state(chain_id):
+    """Return True/False for an installed outbound, None if unreadable."""
+    try:
+        config = config_manager.load_xray_config()
+    except Exception:
+        return None
+    if not isinstance(config, dict):
+        return None
+    outbounds = config.get("outbounds", [])
+    if not isinstance(outbounds, list):
+        return None
+    expected_tag = f"zvertbot-cascade-{chain_id}"
+    return any(
+        isinstance(item, dict) and item.get("tag") == expected_tag for item in outbounds
+    )
+
+
+def _cascade_route_summary(chain_id):
+    outbound_state = _cascade_outbound_state(chain_id)
+    if outbound_state is False:
+        return "Не настроена", "Каскад не задействован"
+    if outbound_state is None:
+        return "Не удалось определить", "Состояние не определено"
+
+    try:
+        config = config_manager.load_xray_config()
+        clients = discover_cascade_clients(config)
+        if not clients:
+            return "Не удалось определить", "Нет VLESS-клиентов"
+
+        enabled_count = 0
+        for client in clients:
+            _, _, changed = build_client_route_candidate(
+                config, chain_id, client["name"], enabled=True
+            )
+            enabled_count += not changed
+    except Exception:
+        return "Не удалось определить", "Состояние не определено"
+
+    if enabled_count == len(clients):
+        return "Настроена", "Каскад задействован"
+    if enabled_count:
+        return "Частично настроена", "Каскад частично задействован"
+    return "Не настроена", "Каскад не задействован"
+
+
+def _cascade_chain_delete_block_reason(chain_id):
+    try:
+        config = config_manager.load_xray_config()
+    except Exception:
+        return "Не удалось прочитать конфигурацию Xray. Удаление запрещено."
+    if not isinstance(config, dict):
+        return "Конфигурация Xray недоступна. Удаление запрещено."
+    tag = f"zvertbot-cascade-{chain_id}"
+    outbounds = config.get("outbounds")
+    routing = config.get("routing", {})
+    if not isinstance(outbounds, list) or not isinstance(routing, dict):
+        return "Структура конфигурации Xray некорректна. Удаление запрещено."
+    if any(isinstance(item, dict) and item.get("tag") == tag for item in outbounds):
+        return (
+            "Outbound этой цепочки уже установлен в Xray. "
+            "Сначала отключите его отдельно."
+        )
+    rules = routing.get("rules", [])
+    if not isinstance(rules, list):
+        return "Правила маршрутизации Xray некорректны. Удаление запрещено."
+    if any(isinstance(rule, dict) and rule.get("outboundTag") == tag for rule in rules):
+        return "Правила маршрутизации ссылаются на эту цепочку. Удаление запрещено."
+    return None
+
+
+def _add_buttons_two_per_row(keyboard, buttons):
+    """Add inline buttons in rows of two."""
+    for index in range(0, len(buttons), 2):
+        keyboard.row(*buttons[index : index + 2])
+
+
+def _cascade_route_controls(chain_id, keyboard):
+    try:
+        config = config_manager.load_xray_config()
+        clients = discover_cascade_clients(config)
+    except Exception as error:
+        return f"⚠️ Не удалось определить клиентов: {html.escape(type(error).__name__)}"
+
+    if not clients:
+        return "VLESS-клиенты не найдены."
+
+    registry = load_registry()
+    chain = registry["chains"].get(chain_id, {})
+    node_ids = chain.get("node_ids", [])
+    entry_node = registry["nodes"].get(node_ids[0], {}) if node_ids else {}
+    exit_node = registry["nodes"].get(node_ids[1], {}) if len(node_ids) > 1 else {}
+    entry_label = html.escape(
+        format_cascade_location(
+            entry_node.get("location") or entry_node.get("name") or "текущий сервер"
+        )
+    )
+    exit_label = html.escape(
+        format_cascade_location(
+            exit_node.get("location") or exit_node.get("name") or "выходной узел"
+        )
+    )
+
+    lines = []
+    route_buttons = []
+    for client in clients:
+        name = client["name"]
+        safe_name = html.escape(name)
+        try:
+            _, _, changed = build_client_route_candidate(
+                config, chain_id, name, enabled=True
+            )
+        except Exception as error:
+            lines.append(f"⚠️ <code>{safe_name}</code>: {html.escape(str(error))}")
+            continue
+
+        enabled = not changed
+        digest = hashlib.sha256(name.encode("utf-8")).hexdigest()[:12]
+        short_name = name[:32] + ("…" if len(name) > 32 else "")
+        if enabled:
+            lines.append(f"↪ <code>{safe_name}</code>: через {exit_label}")
+            label = f"↩ {entry_label}: {short_name}"
+        else:
+            lines.append(f"↪ <code>{safe_name}</code>: через {entry_label}")
+            label = f"↪ {exit_label}: {short_name}"
+
+        route_buttons.append(
+            types.InlineKeyboardButton(
+                label,
+                callback_data=(
+                    f"{CASCADE_ROUTE_OFF_CALLBACK_PREFIX}{chain_id}:{digest}"
+                    if enabled
+                    else f"{CASCADE_ROUTE_ON_CALLBACK_PREFIX}{chain_id}:{digest}"
+                ),
+            )
+        )
+
+    _add_buttons_two_per_row(keyboard, route_buttons)
+    return "\n".join(lines)
+
+
+def handle_cascade_route_callback(bot, cid, call, data):
+    if not is_admin(cid):
+        return CallbackResponse("Недостаточно прав", show_alert=True)
+
+    enabled = data.startswith(CASCADE_ROUTE_ON_CALLBACK_PREFIX)
+    prefix = (
+        CASCADE_ROUTE_ON_CALLBACK_PREFIX
+        if enabled
+        else CASCADE_ROUTE_OFF_CALLBACK_PREFIX
+    )
+    payload = data.removeprefix(prefix)
+    chain_id, separator, digest = payload.partition(":")
+    if not separator or len(digest) != 12:
+        return CallbackResponse("Некорректная команда маршрутизации", show_alert=True)
+
+    registry = load_registry()
+    if chain_id not in registry["chains"]:
+        return CallbackResponse("Цепочка не найдена", show_alert=True)
+
+    try:
+        clients = discover_cascade_clients(config_manager.load_xray_config())
+        matches = [
+            item
+            for item in clients
+            if hashlib.sha256(item["name"].encode("utf-8")).hexdigest()[:12] == digest
+        ]
+        if len(matches) != 1:
+            raise ValueError("Клиент не найден или идентификатор неоднозначен")
+        result = apply_client_cascade_route(
+            chain_id, matches[0]["name"], enabled=enabled
+        )
+    except Exception as error:
+        return CallbackResponse(
+            f"Маршрут не изменён: {html.escape(type(error).__name__)}: "
+            f"{html.escape(str(error))}",
+            show_alert=True,
+        )
+
+    show_cascade_chain(
+        bot, cid, call, f"{CASCADE_CHAIN_VIEW_CALLBACK_PREFIX}{chain_id}"
+    )
+    return CallbackResponse(result["message"])
+
+
+def _cascade_rule_details(chain_id):
+    try:
+        config = config_manager.load_xray_config()
+    except Exception:
+        return "⚠️ Не удалось прочитать правила использования цепочки."
+    tag = f"zvertbot-cascade-{chain_id}"
+    routing = config.get("routing", {})
+    rules = routing.get("rules", []) if isinstance(routing, dict) else []
+    if not isinstance(rules, list):
+        return "⚠️ Не удалось определить правила использования цепочки."
+    matching = [
+        rule
+        for rule in rules
+        if isinstance(rule, dict) and rule.get("outboundTag") == tag
+    ]
+    if not matching:
+        return "⚪ Пока ни один клиент не использует эту цепочку."
+    lines = []
+    for rule in matching:
+        inbound = rule.get("inboundTag")
+        users = rule.get("user")
+        inbound_text = (
+            ", ".join(map(str, inbound)) if isinstance(inbound, list) else "любой вход"
+        )
+        users_text = (
+            ", ".join(map(str, users)) if isinstance(users, list) else "все клиенты"
+        )
+        condition_labels = {
+            "domain": "домены",
+            "ip": "IP",
+            "port": "порты",
+            "network": "сеть",
+            "protocol": "протоколы",
+            "source": "источники",
+            "sourcePort": "исходные порты",
+        }
+        conditions = [
+            f"{label}: {rule[key]}"
+            for key, label in condition_labels.items()
+            if key in rule
+        ]
+        extra = "; ".join(conditions) if conditions else "без дополнительных условий"
+        lines.append(
+            f"Трафик с входа <code>{html.escape(inbound_text)}</code>, "
+            f"клиенты <code>{html.escape(users_text)}</code>; "
+            f"{html.escape(extra)}."
+        )
+    return "\n".join(lines)
+
+
+def show_cascade_chain(bot, cid, call, data):
+    if not is_admin(cid):
+        return CallbackResponse("Недостаточно прав", show_alert=True)
+    chain_id = data.removeprefix(CASCADE_CHAIN_VIEW_CALLBACK_PREFIX)
+    registry = load_registry()
+    chain = registry["chains"].get(chain_id)
+    if chain is None:
+        return CallbackResponse("Цепочка не найдена", show_alert=True)
+    nodes = registry["nodes"]
+    ids = chain.get("node_ids", [])
+    entry = nodes.get(ids[0], {}) if len(ids) > 0 else {}
+    exit_node = nodes.get(ids[1], {}) if len(ids) > 1 else {}
+    connection = get_cascade_credentials(chain_id)
+    check = get_connection_check(chain_id) if connection else None
+    outbound_state = _cascade_outbound_state(chain_id)
+    kb = types.InlineKeyboardMarkup(row_width=2)
+    if outbound_state is True:
+        routing_status = _cascade_route_controls(chain_id, kb)
+    elif outbound_state is None:
+        routing_status = "Не удалось прочитать настройки Xray."
+    else:
+        routing_status = "Сначала настройте исходящее подключение."
+    if connection:
+        address = html.escape(str(connection["address"]))
+        port = html.escape(str(connection["port"]))
+        connection_status = f"✅ Подключение настроено\n<code>{address}:{port}</code>"
+        if check:
+            try:
+                checked_at = (
+                    datetime.fromisoformat(check["checked_at"])
+                    .astimezone()
+                    .strftime("%d.%m.%Y · %H:%M")
+                )
+            except (KeyError, TypeError, ValueError):
+                checked_at = "дата неизвестна"
+            success = check.get("success") is True
+            indicator = "🟢" if success else "🔴"
+            check_label = "Проверка пройдена" if success else "Проверка не пройдена"
+            check_message = html.escape(str(check.get("message", "")))
+            connection_status += (
+                f"\n{indicator} <b>{check_label}</b>\n<code>{checked_at}</code>"
+            )
+            if check_message:
+                connection_status += f"\n{check_message}"
+        else:
+            connection_status += "\n⚪ Проверка ещё не выполнялась"
+    else:
+        connection_status = "⚪ Исходящее подключение не настроено"
+
+    if outbound_state is True:
+        connection_status += "\n📦 Добавлено в конфигурацию Xray"
+    elif outbound_state is None:
+        connection_status += "\n⚠️ Не удалось прочитать конфигурацию Xray"
+    else:
+        connection_status += "\n⚪ Не добавлено в конфигурацию Xray"
+
+    entry_name = html.escape(str(entry.get("name", "—")))
+    entry_host = html.escape(str(entry.get("host", "—")))
+    exit_name = html.escape(str(exit_node.get("name", "—")))
+    exit_host = html.escape(str(exit_node.get("host", "—")))
+    entry_location = html.escape(
+        format_cascade_location(
+            entry.get("location") or entry.get("name") or "Входной узел"
+        )
+    )
+    exit_location = html.escape(
+        format_cascade_location(
+            exit_node.get("location") or exit_node.get("name") or "Выходной узел"
+        )
+    )
+    chain_name = html.escape(str(chain.get("name", "Без названия")))
+
+    routing_label, cascade_label = _cascade_route_summary(chain_id)
+    if outbound_state is True and check and check.get("success") is False:
+        state_icon = "⚠️"
+        cascade_label = "Проверка не пройдена"
+    elif cascade_label == "Каскад задействован":
+        state_icon = "✅"
+    elif cascade_label == "Каскад частично задействован":
+        state_icon = "⚠️"
+    elif cascade_label in ("Состояние не определено", "Нет VLESS-клиентов"):
+        state_icon = "⚠️"
+    else:
+        state_icon = "⚪"
+
+    text = (
+        f"🔗 <b>VPN-КАСКАД · {chain_name}</b>\n\n"
+        "<b>🌐 Узлы маршрута</b>\n"
+        f"📥 <b>ВХОД</b> · {entry_name} · {entry_location}\n"
+        f"<code>{entry_host}</code>\n"
+        "⬇️\n"
+        f"📤 <b>ВЫХОД</b> · {exit_name} · {exit_location}\n"
+        f"<code>{exit_host}</code>\n\n"
+        "<b>🔌 Исходящее подключение</b>\n"
+        f"{connection_status}\n\n"
+        "<b>👥 Использование цепочки</b>\n"
+        f"{routing_status}\n"
+        "<b>Правила трафика</b>\n"
+        f"{_cascade_rule_details(chain_id)}\n\n"
+        "<b>🚦 Состояние каскада</b>\n"
+        f"{state_icon} {cascade_label}"
+    )
+
+    action_buttons = []
+    if _cascade_chain_delete_block_reason(chain_id) is None:
+        action_buttons.append(
+            types.InlineKeyboardButton(
+                "🗑 Удалить цепочку",
+                callback_data=CASCADE_CHAIN_DELETE_CALLBACK_PREFIX + chain_id,
+            )
+        )
+    if connection:
+        action_buttons.append(
+            types.InlineKeyboardButton(
+                "🔎 Проверить связь",
+                callback_data=f"{CASCADE_CHAIN_CHECK_CALLBACK_PREFIX}{chain_id}",
+            )
+        )
+        if check and check.get("success") is True and outbound_state in (False, True):
+            action_buttons.append(
+                types.InlineKeyboardButton(
+                    "🔄 Обновить исходящее подключение"
+                    if outbound_state is True
+                    else "📥 Применить исходящее подключение",
+                    callback_data=f"{CASCADE_CHAIN_APPLY_CALLBACK_PREFIX}{chain_id}",
+                )
+            )
+    if outbound_state is True:
+        action_buttons.append(
+            types.InlineKeyboardButton(
+                "🗑 Удалить исходящий узел",
+                callback_data=f"{CASCADE_OUTBOUND_DELETE_CALLBACK_PREFIX}{chain_id}",
+            )
+        )
+        text += (
+            "\n🗑 Чтобы удалить исходящий узел, нажмите кнопку "
+            "«Удалить исходящий узел» внизу карточки."
+        )
+
+    _add_buttons_two_per_row(kb, action_buttons)
+
+    kb.row(
+        types.InlineKeyboardButton(
+            "🔌 Настроить / изменить исходящее подключение",
+            callback_data=f"{CASCADE_CHAIN_CONFIGURE_CALLBACK_PREFIX}{chain_id}",
+        ),
+        types.InlineKeyboardButton(
+            "↩️ К списку цепочек",
+            callback_data=CASCADE_CHAINS_CALLBACK,
+        ),
+    )
+    bot.edit_message_text(
+        text, cid, call.message.message_id, parse_mode="HTML", reply_markup=kb
+    )
+    return CallbackResponse()
+
+
+def check_cascade_chain_connection(bot, cid, call, data):
+    if not is_admin(cid):
+        return CallbackResponse("Недостаточно прав", show_alert=True)
+
+    chain_id = data.removeprefix(CASCADE_CHAIN_CHECK_CALLBACK_PREFIX)
+    registry = load_registry()
+    if chain_id not in registry["chains"]:
+        return CallbackResponse("Цепочка не найдена", show_alert=True)
+
+    connection = get_cascade_credentials(chain_id)
+    if not connection:
+        return CallbackResponse(
+            "Сначала настройте исходящее подключение",
+            show_alert=True,
+        )
+
+    bot.edit_message_text(
+        "⏳ <b>Проверка соединения</b>\n\n"
+        "Проверяем VLESS Reality через выходной узел.\n"
+        "Работающий Xray не затрагивается.",
+        cid,
+        call.message.message_id,
+        parse_mode="HTML",
+    )
+
+    try:
+        result = check_cascade_connection(connection, chain_id)
+    except Exception:
+        result = {
+            "success": False,
+            "message": "Во время проверки произошла внутренняя ошибка.",
+        }
+
+    save_connection_check(
+        chain_id,
+        {
+            "checked_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "success": bool(result.get("success")),
+            "message": str(result.get("message", "Результат проверки отсутствует.")),
+        },
+    )
+
+    show_cascade_chain(
+        bot,
+        cid,
+        call,
+        f"{CASCADE_CHAIN_VIEW_CALLBACK_PREFIX}{chain_id}",
+    )
+    return CallbackResponse()
+
+
+def apply_cascade_chain(bot, cid, call, data):
+    if not is_admin(cid):
+        return CallbackResponse("Недостаточно прав", show_alert=True)
+
+    chain_id = data.removeprefix(CASCADE_CHAIN_APPLY_CALLBACK_PREFIX)
+    registry = load_registry()
+    chain = registry["chains"].get(chain_id)
+    if chain is None:
+        return CallbackResponse("Цепочка не найдена", show_alert=True)
+
+    outbound_state = _cascade_outbound_state(chain_id)
+    if outbound_state is None:
+        return CallbackResponse(
+            "Не удалось прочитать конфигурацию Xray. Применение отменено.",
+            show_alert=True,
+        )
+
+    connection = get_cascade_credentials(chain_id)
+    if not connection:
+        return CallbackResponse(
+            "Сначала настройте исходящее подключение", show_alert=True
+        )
+
+    previous_check = get_connection_check(chain_id)
+    if not previous_check or previous_check.get("success") is not True:
+        return CallbackResponse(
+            "Сначала выполните успешную проверку связи", show_alert=True
+        )
+
+    bot.edit_message_text(
+        "⏳ <b>Применение исходящего подключения</b>\n\n"
+        "Повторно проверяем VLESS Reality. Работающий Xray не перезапускается.",
+        cid,
+        call.message.message_id,
+        parse_mode="HTML",
+    )
+
+    try:
+        result = check_cascade_connection(connection, chain_id)
+    except Exception:
+        result = {
+            "success": False,
+            "message": "Во время проверки произошла внутренняя ошибка.",
+        }
+
+    save_connection_check(
+        chain_id,
+        {
+            "checked_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "success": bool(result.get("success")),
+            "message": str(result.get("message", "Результат проверки отсутствует.")),
+        },
+    )
+
+    if not result.get("success"):
+        show_cascade_chain(
+            bot, cid, call, f"{CASCADE_CHAIN_VIEW_CALLBACK_PREFIX}{chain_id}"
+        )
+        return CallbackResponse("Повторная проверка не пройдена", show_alert=True)
+
+    try:
+        original_config = config_manager.load_xray_config()
+        if outbound_state is True:
+            candidate, tag = build_cascade_replacement_candidate(
+                original_config, connection, chain_id
+            )
+            backup_path = apply_cascade_replacement_candidate(
+                candidate, original_config, chain_id
+            )
+            operation_label = "обновлено"
+        else:
+            candidate, tag = build_cascade_candidate(
+                original_config, connection, chain_id
+            )
+            backup_path = apply_cascade_candidate(candidate, original_config)
+            operation_label = "добавлено"
+    except Exception as error:
+        show_cascade_chain(
+            bot, cid, call, f"{CASCADE_CHAIN_VIEW_CALLBACK_PREFIX}{chain_id}"
+        )
+        return CallbackResponse(
+            f"Не удалось применить исходящее подключение: {type(error).__name__}",
+            show_alert=True,
+        )
+
+    bot.send_message(
+        cid,
+        f"✅ <b>Исходящее подключение {operation_label}</b>\n\n"
+        f"Тег: <code>{html.escape(str(tag))}</code>\n"
+        f"Резервная копия: <code>{html.escape(str(backup_path))}</code>\n\n"
+        "Статус цепочки: Черновик. Назначение клиентов не менялось.\n"
+        "Xray не перезапускался; работающий трафик не переключался.",
+        parse_mode="HTML",
+    )
+    show_cascade_chain(
+        bot, cid, call, f"{CASCADE_CHAIN_VIEW_CALLBACK_PREFIX}{chain_id}"
+    )
+    return CallbackResponse()
+
+
+def cancel_cascade_connection(bot, cid, call, data):
+    if not is_admin(cid):
+        return CallbackResponse("Недостаточно прав", show_alert=True)
+
+    chain_id = CASCADE_CONNECTION_DRAFTS.pop(cid, None)
+    bot.clear_step_handler_by_chat_id(cid)
+    INPUT_REQUEST_MSGS.pop(cid, None)
+
+    if not chain_id:
+        return CallbackResponse("Настройка уже завершена", show_alert=True)
+
+    return show_cascade_chain(
+        bot,
+        cid,
+        call,
+        f"{CASCADE_CHAIN_VIEW_CALLBACK_PREFIX}{chain_id}",
+    )
+
+
+def cascade_connection_cancel_kb():
+    kb = types.InlineKeyboardMarkup()
+    kb.add(
+        types.InlineKeyboardButton(
+            "✖️ Отмена",
+            callback_data=CASCADE_CONNECTION_CANCEL_CALLBACK,
+        )
+    )
+    return kb
+
+
+def start_configure_cascade_connection(bot, cid, call, data):
+    if not is_admin(cid):
+        return CallbackResponse("Недостаточно прав", show_alert=True)
+
+    chain_id = data.removeprefix(CASCADE_CHAIN_CONFIGURE_CALLBACK_PREFIX)
+    registry = load_registry()
+    chain = registry["chains"].get(chain_id)
+    if chain is None:
+        return CallbackResponse("Цепочка не найдена", show_alert=True)
+
+    node_ids = chain.get("node_ids", [])
+    exit_node = registry["nodes"].get(node_ids[1], {}) if len(node_ids) > 1 else {}
+    if "exit" not in exit_node.get("roles", []):
+        return CallbackResponse("У цепочки не настроен исходящий узел", show_alert=True)
+
+    CASCADE_CONNECTION_DRAFTS[cid] = chain_id
+    bot.edit_message_text(
+        "🔌 <b>Настройка исходящего подключения</b>\n\n"
+        "Отправьте ссылку подключения Reality TCP выходного узла.\n"
+        "Сообщение со ссылкой будет удалено после получения.",
+        cid,
+        call.message.message_id,
+        parse_mode="HTML",
+        reply_markup=cascade_connection_cancel_kb(),
+    )
+    INPUT_REQUEST_MSGS[cid] = call.message.message_id
+    bot.register_next_step_handler(call.message, process_cascade_vless_link)
+    return CallbackResponse()
+
+
+def process_cascade_vless_link(message):
+    cid = message.chat.id
+    if not is_admin(cid):
+        CASCADE_CONNECTION_DRAFTS.pop(cid, None)
+        return
+
+    link = (message.text or "").strip()
+    safe_delete(telegram_bot, cid, message.message_id)
+    chain_id = CASCADE_CONNECTION_DRAFTS.get(cid)
+    if not chain_id:
+        telegram_bot.send_message(
+            cid,
+            "❌ Настройка подключения не найдена. Откройте карточку цепочки заново.",
+        )
+        return
+
+    if link.lower() == "/cancel":
+        CASCADE_CONNECTION_DRAFTS.pop(cid, None)
+        telegram_bot.clear_step_handler_by_chat_id(cid)
+        request_message_id = INPUT_REQUEST_MSGS.pop(cid, None)
+        if request_message_id:
+            return_call = SimpleNamespace(
+                message=SimpleNamespace(message_id=request_message_id)
+            )
+            show_cascade_chain(
+                telegram_bot,
+                cid,
+                return_call,
+                f"{CASCADE_CHAIN_VIEW_CALLBACK_PREFIX}{chain_id}",
+            )
+        return
+
+    try:
+        connection = parse_vless_reality_link(link)
+        registry = load_registry()
+        chain = registry["chains"].get(chain_id)
+        if chain is None:
+            raise ValueError("Цепочка больше не существует")
+        node_ids = chain.get("node_ids", [])
+        exit_node = registry["nodes"].get(node_ids[1], {}) if len(node_ids) > 1 else {}
+        expected_host = exit_node.get("host", "").strip().rstrip(".").lower()
+        actual_host = connection["address"].strip().rstrip(".").lower()
+        if not expected_host or actual_host != expected_host:
+            raise ValueError(
+                "Адрес в ссылке не совпадает с адресом выходного узла цепочки"
+            )
+        delete_connection_check(chain_id)
+        save_cascade_credentials(chain_id, connection)
+    except ValueError as error:
+        sent_message = telegram_bot.send_message(
+            cid,
+            f"❌ {error}\n\nОтправьте корректную ссылку подключения.",
+            reply_markup=cascade_connection_cancel_kb(),
+        )
+        INPUT_REQUEST_MSGS[cid] = sent_message.message_id
+        telegram_bot.register_next_step_handler_by_chat_id(
+            cid, process_cascade_vless_link
+        )
+        return
+
+    CASCADE_CONNECTION_DRAFTS.pop(cid, None)
+    INPUT_REQUEST_MSGS.pop(cid, None)
+    kb = types.InlineKeyboardMarkup()
+    kb.add(
+        types.InlineKeyboardButton(
+            "↩️ Вернуться к цепочке",
+            callback_data=f"{CASCADE_CHAIN_VIEW_CALLBACK_PREFIX}{chain_id}",
+        )
+    )
+    telegram_bot.send_message(
+        cid,
+        "✅ <b>Исходящее подключение сохранено</b>\n\n"
+        f"Сервер: <code>{html.escape(str(connection['address']))}:"
+        f"{connection['port']}</code>\n"
+        "Проверка реальной связи ещё не выполнялась.",
+        parse_mode="HTML",
+        reply_markup=kb,
+    )
+
+
+def cascade_role_kb():
+    kb = types.InlineKeyboardMarkup(row_width=2)
+    kb.add(
+        types.InlineKeyboardButton(
+            "⬅ Узел: Входящий",
+            callback_data=f"{CASCADE_ROLE_CALLBACK_PREFIX}entry",
+        ),
+        types.InlineKeyboardButton(
+            "➡ Узел: Исходящий",
+            callback_data=f"{CASCADE_ROLE_CALLBACK_PREFIX}exit",
+        ),
+        types.InlineKeyboardButton(
+            "↔ Узел: Обе роли",
+            callback_data=f"{CASCADE_ROLE_CALLBACK_PREFIX}both",
+        ),
+    )
+    kb.add(
+        types.InlineKeyboardButton(
+            "✖️ Отменить добавление",
+            callback_data=CASCADE_NODE_CANCEL_CALLBACK,
+        )
+    )
+    return kb
+
+
+def cancel_cascade_node_add(bot, cid, call, data):
+    if not is_admin(cid):
+        return CallbackResponse("Недостаточно прав", show_alert=True)
+
+    CASCADE_NODE_DRAFTS.pop(cid, None)
+    INPUT_REQUEST_MSGS.pop(cid, None)
+    bot.clear_step_handler_by_chat_id(cid)
+    return show_cascade_nodes(
+        bot,
+        cid,
+        call,
+        CASCADE_NODES_CALLBACK,
+        notice="Добавление узла отменено",
+    )
+
+
+def handle_cascade_role_callback(bot, cid, call, data):
+    if not is_admin(cid):
+        return CallbackResponse("Недостаточно прав", show_alert=True)
+
+    role = data.removeprefix(CASCADE_ROLE_CALLBACK_PREFIX)
+    role_mapping = {
+        "entry": ["entry"],
+        "exit": ["exit"],
+        "both": ["entry", "exit"],
+    }
+    roles = role_mapping.get(role)
+    if roles is None:
+        return CallbackResponse("Некорректная роль", show_alert=True)
+
+    draft = CASCADE_NODE_DRAFTS.get(cid)
+    if not draft or not draft.get("host"):
+        return CallbackResponse(
+            "Черновик узла не найден. Начните добавление заново.",
+            show_alert=True,
+        )
+
+    registry = load_registry()
+    host = draft["host"].strip().lower()
+    if any(
+        node.get("host", "").strip().lower() == host
+        for node in registry["nodes"].values()
+    ):
+        telegram_bot.send_message(
+            cid,
+            "❌ Шаг 2 из 4. Узел с таким адресом уже зарегистрирован. "
+            "Введите другой адрес:",
+            reply_markup=cascade_node_cancel_kb(),
+        )
+        telegram_bot.register_next_step_handler_by_chat_id(
+            cid, process_cascade_node_host
+        )
+        return CallbackResponse("Введите другой адрес", show_alert=True)
+
+    node = {
+        "id": uuid4().hex[:12],
+        "name": draft["name"],
+        "host": draft["host"],
+        "location": draft.get("location", ""),
+        "roles": roles,
+        "ssh_port": 22,
+        "ssh_user": "root",
+        "xray_managed": False,
+    }
+
+    try:
+        save_node(node)
+    except (ValueError, KeyError) as exc:
+        return CallbackResponse(f"Не удалось сохранить узел: {exc}", show_alert=True)
+
+    CASCADE_NODE_DRAFTS.pop(cid, None)
+    INPUT_REQUEST_MSGS.pop(cid, None)
+    show_cascade_nodes(bot, cid, call, data, notice="Узел создан")
+    return CallbackResponse("Узел создан")
+
+
+def request_cascade_node_delete(bot, cid, call, data):
+    if not is_admin(cid):
+        return CallbackResponse("Недостаточно прав", show_alert=True)
+
+    node_id = data.removeprefix(CASCADE_NODE_DELETE_CALLBACK_PREFIX)
+    registry = load_registry()
+    node = registry["nodes"].get(node_id)
+    if node is None:
+        return CallbackResponse("Узел не найден", show_alert=True)
+
+    used_by = [
+        chain.get("name", chain_id)
+        for chain_id, chain in registry["chains"].items()
+        if node_id in chain.get("node_ids", [])
+    ]
+    if used_by:
+        return CallbackResponse(
+            "Нельзя удалить узел: он используется цепочкой " + ", ".join(used_by),
+            show_alert=True,
+        )
+
+    kb = types.InlineKeyboardMarkup(row_width=1)
+    kb.add(
+        types.InlineKeyboardButton(
+            "🗑 Да, удалить узел",
+            callback_data=CASCADE_NODE_DELETE_CONFIRM_CALLBACK_PREFIX + node_id,
+        )
+    )
+    kb.add(
+        types.InlineKeyboardButton(
+            "↩️ Отмена",
+            callback_data=CASCADE_NODES_CALLBACK,
+        )
+    )
+    bot.edit_message_text(
+        f"⚠️ <b>Удаление узла</b>\n\n"
+        f"Узел: <b>{html.escape(node['name'])}</b>\n"
+        f"Адрес: <code>{html.escape(node['host'])}</code>\n\n"
+        "Будет удалена только запись из реестра. Сам сервер и его Xray "
+        "не затрагиваются. Продолжить?",
+        cid,
+        call.message.message_id,
+        parse_mode="HTML",
+        reply_markup=kb,
+    )
+    return CallbackResponse()
+
+
+def confirm_cascade_node_delete(bot, cid, call, data):
+    if not is_admin(cid):
+        return CallbackResponse("Недостаточно прав", show_alert=True)
+
+    node_id = data.removeprefix(CASCADE_NODE_DELETE_CONFIRM_CALLBACK_PREFIX)
+    registry = load_registry()
+    if node_id not in registry["nodes"]:
+        return CallbackResponse("Узел уже отсутствует", show_alert=True)
+
+    try:
+        delete_node(node_id)
+    except ValueError as exc:
+        return CallbackResponse(str(exc), show_alert=True)
+    except Exception as exc:
+        return CallbackResponse(
+            f"Ошибка удаления узла: {type(exc).__name__}",
+            show_alert=True,
+        )
+
+    show_cascade_nodes(bot, cid, call, CASCADE_NODES_CALLBACK, notice="Узел удалён")
+    return CallbackResponse("Узел удалён")
+
+
+def request_cascade_chain_delete(bot, cid, call, data):
+    if not is_admin(cid):
+        return CallbackResponse("Недостаточно прав", show_alert=True)
+
+    chain_id = data.removeprefix(CASCADE_CHAIN_DELETE_CALLBACK_PREFIX)
+    registry = load_registry()
+    chain = registry["chains"].get(chain_id)
+    if chain is None:
+        return CallbackResponse("Цепочка не найдена", show_alert=True)
+
+    reason = _cascade_chain_delete_block_reason(chain_id)
+    if reason:
+        return CallbackResponse(reason, show_alert=True)
+
+    kb = types.InlineKeyboardMarkup(row_width=1)
+    kb.add(
+        types.InlineKeyboardButton(
+            "🗑 Да, удалить цепочку",
+            callback_data=CASCADE_CHAIN_DELETE_CONFIRM_CALLBACK_PREFIX + chain_id,
+        )
+    )
+    kb.add(
+        types.InlineKeyboardButton(
+            "↩️ Отмена",
+            callback_data=CASCADE_CHAIN_VIEW_CALLBACK_PREFIX + chain_id,
+        )
+    )
+    bot.edit_message_text(
+        f"⚠️ <b>Удаление цепочки</b>\n\n"
+        f"Цепочка: <b>{html.escape(chain.get('name', 'Без названия'))}</b>\n"
+        f"ID: <code>{chain_id}</code>\n\n"
+        "Будут удалены запись цепочки, сохранённые параметры "
+        "подключения и результаты проверок.\n"
+        "Конфигурация Xray не изменяется.\n\n"
+        "Продолжить?",
+        cid,
+        call.message.message_id,
+        parse_mode="HTML",
+        reply_markup=kb,
+    )
+    return CallbackResponse()
+
+
+def confirm_cascade_chain_delete(bot, cid, call, data):
+    if not is_admin(cid):
+        return CallbackResponse("Недостаточно прав", show_alert=True)
+
+    chain_id = data.removeprefix(CASCADE_CHAIN_DELETE_CONFIRM_CALLBACK_PREFIX)
+    registry = load_registry()
+    if chain_id not in registry["chains"]:
+        return CallbackResponse("Цепочка уже отсутствует", show_alert=True)
+
+    reason = _cascade_chain_delete_block_reason(chain_id)
+    if reason:
+        return CallbackResponse(reason, show_alert=True)
+
+    credentials = None
+    connection_check = None
+    credentials_deleted = False
+    check_deleted = False
+
+    try:
+        credentials = get_cascade_credentials(chain_id)
+        connection_check = get_connection_check(chain_id)
+
+        credentials_deleted = credentials is not None
+        delete_cascade_credentials(chain_id)
+        check_deleted = connection_check is not None
+        delete_connection_check(chain_id)
+        delete_chain(chain_id)
+    except Exception as exc:
+        rollback_errors = []
+        if credentials_deleted:
+            try:
+                save_cascade_credentials(chain_id, credentials)
+            except Exception as rollback_exc:
+                rollback_errors.append(type(rollback_exc).__name__)
+        if check_deleted:
+            try:
+                save_connection_check(chain_id, connection_check)
+            except Exception as rollback_exc:
+                rollback_errors.append(type(rollback_exc).__name__)
+
+        message = f"Не удалось удалить цепочку: {type(exc).__name__}"
+        if rollback_errors:
+            message += ". Ошибка восстановления данных: " + ", ".join(rollback_errors)
+        return CallbackResponse(message, show_alert=True)
+
+    show_cascade_chains(
+        bot, cid, call, CASCADE_CHAINS_CALLBACK, notice="Цепочка удалена"
+    )
+    return CallbackResponse("Цепочка удалена")
+
+
+def request_cascade_outbound_delete(bot, cid, call, data):
+    if not is_admin(cid):
+        return CallbackResponse("Недостаточно прав", show_alert=True)
+
+    chain_id = data.removeprefix(CASCADE_OUTBOUND_DELETE_CALLBACK_PREFIX)
+    chain = load_registry()["chains"].get(chain_id)
+    try:
+        config = config_manager.load_xray_config()
+        _, tag = build_cascade_removal_candidate(config, chain_id)
+    except ValueError as error:
+        return CallbackResponse(str(error), show_alert=True)
+    except Exception as error:
+        return CallbackResponse(
+            f"Не удалось подготовить удаление: {type(error).__name__}",
+            show_alert=True,
+        )
+
+    outbound = next(
+        item
+        for item in config.get("outbounds", [])
+        if isinstance(item, dict) and item.get("tag") == tag
+    )
+    targets = (outbound.get("settings") or {}).get("vnext") or [{}]
+    target = targets[0] if isinstance(targets, list) and targets else {}
+    address = target.get("address", "?") if isinstance(target, dict) else "?"
+    port = target.get("port", "?") if isinstance(target, dict) else "?"
+    chain_label = (
+        html.escape(str(chain.get("name", "Без названия")))
+        if chain
+        else "не привязан к существующей цепочке"
+    )
+    kb = types.InlineKeyboardMarkup(row_width=1)
+    kb.add(
+        types.InlineKeyboardButton(
+            "🗑 Да, удалить выходной узел",
+            callback_data=CASCADE_OUTBOUND_DELETE_CONFIRM_CALLBACK_PREFIX + chain_id,
+        )
+    )
+    kb.add(
+        types.InlineKeyboardButton("↩️ Отмена", callback_data=CASCADE_OUTBOUNDS_CALLBACK)
+    )
+    bot.edit_message_text(
+        "⚠️ <b>Удаление выходного узла из Xray</b>\n\n"
+        f"Цепочка: <b>{chain_label}</b>\n"
+        f"Выходной узел: <code>{html.escape(tag)}</code>\n"
+        f"Сервер назначения: <code>{html.escape(str(address))}:"
+        f"{html.escape(str(port))}</code>\n\n"
+        "Будет удалён только этот выходной узел из конфигурации Xray. "
+        "Существующие правила маршрутизации и используемые выходные узлы "
+        "защищены от удаления.\n\nПродолжить?",
+        cid,
+        call.message.message_id,
+        parse_mode="HTML",
+        reply_markup=kb,
+    )
+    return CallbackResponse()
+
+
+def confirm_cascade_outbound_delete(bot, cid, call, data):
+    if not is_admin(cid):
+        return CallbackResponse("Недостаточно прав", show_alert=True)
+
+    chain_id = data.removeprefix(CASCADE_OUTBOUND_DELETE_CONFIRM_CALLBACK_PREFIX)
+    chain = load_registry()["chains"].get(chain_id)
+    try:
+        backup = remove_cascade_outbound(chain_id)
+    except Exception as error:
+        return CallbackResponse(
+            f"Выходной узел не удалён: {html.escape(type(error).__name__)}: "
+            f"{html.escape(str(error))}",
+            show_alert=True,
+        )
+
+    if chain:
+        show_cascade_chain(
+            bot, cid, call, f"{CASCADE_CHAIN_VIEW_CALLBACK_PREFIX}{chain_id}"
+        )
+    else:
+        show_cascade_outbounds(bot, cid, call, CASCADE_OUTBOUNDS_CALLBACK)
+    return CallbackResponse(f"Выходной узел удалён из Xray. Backup: {backup}")
