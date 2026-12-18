@@ -3,6 +3,13 @@ from unittest.mock import patch
 from ui import keyboards
 
 
+def test_clients_menu_uses_phone_icon_for_telegram_bindings():
+    buttons = get_buttons(keyboards.clients_menu_kb())
+    binding_button = next(b for b in buttons if b.callback_data == "bindings_menu")
+
+    assert binding_button.text == "📱 Привязки"
+
+
 def get_buttons(kb):
     """
     Возвращает список кнопок из InlineKeyboardMarkup
