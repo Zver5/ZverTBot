@@ -426,3 +426,22 @@ def test_clients_menu_bindings_button_uses_phone_icon(monkeypatch):
     )
 
     assert bindings_button.text == "📱 Привязки"
+
+
+def test_protocol_list_vless_has_three_buttons(monkeypatch):
+    monkeypatch.setattr(keyboards, "xray_get_ports", lambda username: [443, 2096])
+
+    menu = keyboards.protocol_list_kb("vless", ["alice"])
+    buttons = menu.keyboard[0]
+
+    assert len(buttons) == 3
+    assert [button.text for button in buttons] == [
+        "alice [443, 2096] 🗑",
+        "📤 QR + ссылка",
+        "📊 Статистика",
+    ]
+    assert [button.callback_data for button in buttons] == [
+        "ask_del:vless:alice",
+        "qr:vless:alice",
+        "stats_vless_alice",
+    ]

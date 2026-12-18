@@ -756,6 +756,38 @@ def handle_qr_config_callback(bot, cid, call, data):
             username,
             proto,
         )
+
+        # VLESS: вместе с QR отправляем все ссылки и RU Rules.
+        # При нескольких портах выбор QR остаётся без изменений.
+        if proto == "vless":
+            send_qr_or_conf(
+                bot,
+                cid,
+                username,
+                proto,
+                config_only=True,
+            )
+
+            if os.path.isfile(RU_GEO_CONF):
+                with open(RU_GEO_CONF, "rb") as f:
+                    bot.send_document(
+                        cid,
+                        f,
+                        caption=(
+                            "📋 *Правила маршрутизации для 🚀 Shadowrocket*\n\n"
+                            "💡 *Как применить:*\n"
+                            "1️⃣ Скачайте файл 👆 на 📱 телефон\n"
+                            "2️⃣ Откройте 🚀 Shadowrocket\n"
+                            "3️⃣ Перейдите: ⚙️ *Маршрутизация* → *Настройка*\n"
+                            "4️⃣ Откройте: 📂 *Настройка* → *Импортировать...*\n"
+                            "5️⃣ Выберите этот файл (🟠 точка)\n\n"
+                            "🎉 *Готово!*\n"
+                            "🇷🇺 Ru-сайты идут напрямую,\n"
+                            "🌐 остальной трафик — через туннель"
+                        ),
+                        parse_mode="Markdown",
+                    )
+
         return callback_response
 
     # --------------------------------------------------------

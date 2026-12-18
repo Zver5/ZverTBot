@@ -1108,10 +1108,53 @@ def test_handle_qr_config_unified_qr(monkeypatch):
     bot = type("Bot", (), {})()
     call = type("Call", (), {})()
 
+    monkeypatch.setattr(clients.os.path, "isfile", lambda path: False)
+
     result = clients.handle_qr_config_callback(bot, 123, call, "qr:vless:alice")
 
     assert result.text == "📤 Отправляю для alice"
+    assert len(calls) == 2
     assert calls[0][0][1:4] == (123, "alice", "vless")
+    assert calls[0][1] == {}
+    assert calls[1][0][1:4] == (123, "alice", "vless")
+    assert calls[1][1] == {"config_only": True}
+
+
+def test_handle_qr_config_unified_qr_vless_sends_ru_rules(monkeypatch):
+    from handlers.admin import clients
+
+    calls = []
+    sent = []
+
+    monkeypatch.setattr(
+        clients,
+        "send_qr_or_conf",
+        lambda *args, **kwargs: calls.append((args, kwargs)),
+    )
+    monkeypatch.setattr(clients.os.path, "isfile", lambda path: True)
+
+    class FileBot:
+        def send_document(self, *args, **kwargs):
+            sent.append((args, kwargs))
+
+    class FakeFile:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    monkeypatch.setattr("builtins.open", lambda *args, **kwargs: FakeFile())
+
+    result = clients.handle_qr_config_callback(
+        FileBot(), 123, None, "qr:vless:alice"
+    )
+
+    assert result.text == "📤 Отправляю для alice"
+    assert len(calls) == 2
+    assert calls[0][1] == {}
+    assert calls[1][1] == {"config_only": True}
+    assert len(sent) == 1
 
 
 def test_handle_qr_config_unified_conf_awg(monkeypatch):

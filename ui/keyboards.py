@@ -468,10 +468,10 @@ def log_close_kb():
 def protocol_list_kb(proto, users):
     """Клавиатура списка клиентов протокола.
 
-    AWG: 3 кнопки (🗑 | 📤 QR | 📊 Статистика) — без конфига.
-    VLESS: 4 кнопки (🗑 | 📤 QR | 📄 Config + rules | 📊 Stats).
+    VLESS: 3 кнопки (🗑 | 📤 QR + ссылка | 📊 Статистика).
+    AWG и Hysteria: без изменений.
     """
-    kb = types.InlineKeyboardMarkup(row_width=4 if proto == "vless" else 3)
+    kb = types.InlineKeyboardMarkup(row_width=3)
 
     for u in users:
         if proto == "vless":
@@ -483,15 +483,11 @@ def protocol_list_kb(proto, users):
                     callback_data=f"ask_del:{proto}:{u}",
                 ),
                 types.InlineKeyboardButton(
-                    "📤 QR",
+                    "📤 QR + ссылка",
                     callback_data=f"qr:{proto}:{u}",
                 ),
                 types.InlineKeyboardButton(
-                    "📄 Сonfig + rules",
-                    callback_data=f"conf:{proto}:{u}",
-                ),
-                types.InlineKeyboardButton(
-                    "📊 Stats",
+                    "📊 Статистика",
                     callback_data=f"stats_{proto}_{u}",
                 ),
             )

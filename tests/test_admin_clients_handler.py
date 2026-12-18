@@ -268,7 +268,9 @@ class TestHandleQrConfigCallback:
             )
             assert result.text == "📤 Отправляю для user1"
             mock_bot.answer_callback_query.assert_not_called()
-            mock_send.assert_called_once()
+            assert mock_send.call_count == 2
+            assert mock_send.call_args_list[0].kwargs == {}
+            assert mock_send.call_args_list[1].kwargs == {"config_only": True}
 
     def test_qr_awg(self, mock_bot, mock_call):
         with patch("handlers.admin.clients.send_qr_or_conf") as mock_send:
