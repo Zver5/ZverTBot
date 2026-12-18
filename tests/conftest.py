@@ -4,7 +4,6 @@ from pathlib import Path
 
 import pytest
 
-import config
 import data.storage as storage
 from handlers.navigation_registry import register_navigation_screens
 
@@ -42,23 +41,32 @@ def deploy_archive(tmp_path_factory):
 
 @pytest.fixture(autouse=True)
 def isolate_bot_history(tmp_path, monkeypatch):
-    """Изолирует историю тестов от рабочей bot_history.json."""
-    test_history = tmp_path / "bot_history.json"
-    test_history.write_text("[]", encoding="utf-8")
-    test_history_path = str(test_history)
+    original_history_path = Path(storage.BOT_HISTORY)
+    test_history_path = tmp_path / "bot_history.json"
 
-    monkeypatch.setattr(config, "BOT_HISTORY", test_history_path)
-    monkeypatch.setattr(storage, "BOT_HISTORY", test_history_path)
-    monkeypatch.setattr(
-        storage.load_history,
-        "__defaults__",
-        (test_history_path,),
-    )
-    monkeypatch.setattr(
-        storage.save_history,
-        "__defaults__",
-        (test_history_path,),
-    )
+    original_load_json = storage._load_json
+    original_save_json = storage._save_json
+
+    def isolated_load_json(path, default):
+        if Path(path) == original_history_path:
+            path = str(test_history_path)
+        return original_load_json(path, default)
+
+    def isolated_save_json(path, data):
+        if Path(path) == original_history_path:
+            path = str(test_history_path)
+        return original_save_json(path, data)
+
+    monkeypatch.setattr(storage, "_load_json", isolated_load_json)
+    monkeypatch.setattr(storage, "_save_json", isolated_save_json)
+
+
+@pytest.fixture(autouse=True)
+def isolate_client_delete_state(monkeypatch):
+    """Изолирует состояние параллельного удаления клиентов между тестами."""
+    from handlers.admin import clients
+
+    monkeypatch.setattr(clients, "_DELETE_IN_PROGRESS", set())
 
 
 @pytest.fixture(autouse=True)
@@ -69,39 +77,3 @@ def isolate_management_bot(monkeypatch):
     from handlers.admin import management
 
     monkeypatch.setattr(management, "bot", Mock())
-
-
-@pytest.fixture(autouse=True)
-def disable_history_side_effects(monkeypatch):
-    """Не позволяет обычным тестам записывать историю действий."""
-
-    def fake_save_history(*args, **kwargs):
-        return None
-
-    def fake_log_action(*args, **kwargs):
-        return None
-
-    modules = [
-        "utils.notifications",
-        "utils.helpers",
-        "handlers.admin.clients",
-        "handlers.admin.management",
-        "handlers.admin.bindings",
-        "handlers.features.ssh_keys",
-        "handlers.features.fail2ban",
-        "handlers.features.processes",
-        "handlers.commands",
-    ]
-
-    for name in modules:
-        try:
-            module = __import__(name, fromlist=["log_action"])
-        except Exception:
-            continue
-
-        if hasattr(module, "log_action"):
-            monkeypatch.setattr(
-                module,
-                "log_action",
-                fake_log_action,
-            )

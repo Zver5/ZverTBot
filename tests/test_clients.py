@@ -58,12 +58,21 @@ class TestHandleListsDeleteCallback:
         assert result.show_alert is False
 
     def test_confirm_del_returns_true(self, mock_bot, mock_call):
+        def make_thread(*args, **kwargs):
+            thread = Mock()
+            thread.start.side_effect = kwargs["target"]
+            return thread
+
         with (
             patch("handlers.admin.clients.delete_client_service") as delete_client,
             patch("handlers.admin.clients.get_users_list", return_value=[]),
             patch("handlers.admin.clients.os.path.exists", return_value=True),
             patch("handlers.admin.clients.os.remove"),
             patch("handlers.admin.clients.log_action"),
+            patch(
+                "handlers.admin.clients.threading.Thread",
+                side_effect=make_thread,
+            ),
         ):
             result = handle_lists_delete_callback(
                 mock_bot, 111222, mock_call, "confirm_del:vless:client1"

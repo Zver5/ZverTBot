@@ -41,8 +41,10 @@ def test_render_protocol_screen_empty_users(monkeypatch):
 def test_render_protocol_screen_get_users_error(monkeypatch):
     from handlers.admin import clients
 
+    calls = []
+
     bot = type("Bot", (), {})()
-    bot.edit_message_text = lambda *args, **kwargs: None
+    bot.edit_message_text = lambda *args, **kwargs: calls.append((args, kwargs))
 
     def fail(proto):
         raise RuntimeError("boom")
@@ -55,6 +57,10 @@ def test_render_protocol_screen_get_users_error(monkeypatch):
     )
 
     assert clients.render_protocol_screen(bot, 123, 456, "vless") is True
+    assert calls
+    assert calls[0][0][0] == (
+        "❌ Не удалось загрузить список клиентов. Попробуйте позже."
+    )
 
 
 def test_render_protocol_screen_edit_error_returns_false(monkeypatch):
@@ -763,6 +769,62 @@ def test_handle_lists_delete_callback_confirm_success(monkeypatch):
     assert len(calls) == 2
     assert "⏳ Удаляю клиента" in calls[0][0][0]
     assert "✅ `alice` успешно удалён" in calls[1][0][0]
+
+
+def test_duplicate_delete_callback_is_ignored_while_in_progress(monkeypatch):
+    from handlers.admin import clients
+
+    monkeypatch.setattr(clients, "_DELETE_IN_PROGRESS", set())
+
+    calls = []
+    threads = []
+    service = __import__("unittest.mock", fromlist=["Mock"]).Mock()
+
+    bot = type("Bot", (), {})()
+    bot.edit_message_text = lambda *args, **kwargs: calls.append((args, kwargs))
+
+    call = type("Call", (), {})()
+    call.message = type("Message", (), {"message_id": 456})()
+
+    class HeldThread:
+        def __init__(self, target, daemon=True):
+            self.target = target
+            self.started = False
+            threads.append(self)
+
+        def start(self):
+            self.started = True
+
+    monkeypatch.setattr(clients, "delete_client_service", service)
+    monkeypatch.setattr(clients, "get_users_list", lambda proto: [])
+    monkeypatch.setattr(clients, "protocol_list_kb", lambda proto, users: "KB")
+    monkeypatch.setattr(clients, "log_action", lambda *args: None)
+    monkeypatch.setattr(clients.threading, "Thread", HeldThread)
+
+    first = clients.handle_lists_delete_callback(
+        bot, 123, call, "confirm_del:vless:alice"
+    )
+    second = clients.handle_lists_delete_callback(
+        bot, 123, call, "confirm_del:vless:alice"
+    )
+
+    assert first.text == "⏳ Удаляю..."
+    assert second.text == "⏳ Удаление этого клиента уже выполняется."
+    assert len(threads) == 1
+    assert threads[0].started is True
+    service.assert_not_called()
+
+    threads[0].target()
+
+    service.assert_called_once_with("alice", "vless")
+    assert ("vless", "alice") not in clients._DELETE_IN_PROGRESS
+
+    # После завершения операции новый запрос снова разрешён.
+    third = clients.handle_lists_delete_callback(
+        bot, 123, call, "confirm_del:vless:alice"
+    )
+    assert third.text == "⏳ Удаляю..."
+    assert len(threads) == 2
 
 
 def test_handle_lists_delete_callback_confirm_error(monkeypatch):

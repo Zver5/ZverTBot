@@ -109,17 +109,28 @@ def test_clients_manage_menu_kb():
     from core.navigation import NAV_BACK_CALLBACK
     from ui.keyboards import clients_manage_menu_kb
 
-    with patch(
-        "ui.keyboards.get_installed_protocols",
-        return_value=["xray", "awg"],
+    with (
+        patch(
+            "ui.keyboards.get_installed_protocols",
+            return_value=["xray", "awg", "hysteria"],
+        ),
+        patch(
+            "ui.keyboards.get_users_list",
+            side_effect={
+                "vless": ["alice", "bob"],
+                "awg": ["carol"],
+                "hysteria": ["dave", "eve", "frank"],
+            }.get,
+        ),
     ):
         kb = clients_manage_menu_kb()
 
     buttons = [button for row in kb.keyboard for button in row]
 
     assert [(b.text, b.callback_data) for b in buttons] == [
-        ("⚡ VLESS", "nav:clients_vless"),
-        ("🛡 AWG", "nav:clients_awg"),
+        ("⚡ VLESS (2)", "nav:clients_vless"),
+        ("🛡 AWG (1)", "nav:clients_awg"),
+        ("🌊 Hysteria 2 (3)", "nav:clients_hysteria"),
         ("↩️ Назад", NAV_BACK_CALLBACK),
     ]
 
@@ -132,14 +143,14 @@ def test_clients_manage_menu_kb_filters_uninstalled_protocols():
         (
             ["xray"],
             [
-                ("⚡ VLESS", "nav:clients_vless"),
+                ("⚡ VLESS (2)", "nav:clients_vless"),
                 ("↩️ Назад", NAV_BACK_CALLBACK),
             ],
         ),
         (
             ["awg"],
             [
-                ("🛡 AWG", "nav:clients_awg"),
+                ("🛡 AWG (1)", "nav:clients_awg"),
                 ("↩️ Назад", NAV_BACK_CALLBACK),
             ],
         ),
@@ -152,9 +163,19 @@ def test_clients_manage_menu_kb_filters_uninstalled_protocols():
     ]
 
     for installed, expected in cases:
-        with patch(
-            "ui.keyboards.get_installed_protocols",
-            return_value=installed,
+        with (
+            patch(
+                "ui.keyboards.get_installed_protocols",
+                return_value=installed,
+            ),
+            patch(
+                "ui.keyboards.get_users_list",
+                side_effect={
+                    "vless": ["alice", "bob"],
+                    "awg": ["carol"],
+                    "hysteria": [],
+                }.get,
+            ),
         ):
             kb = clients_manage_menu_kb()
 
@@ -251,6 +272,29 @@ def test_main_menu_shows_total_clients_count(monkeypatch):
     )
 
     assert client_button.text == "👥 Клиенты (5)"
+    assert calls == ["vless", "awg", "hysteria"]
+
+
+def test_clients_menu_shows_total_clients_count(monkeypatch):
+    clients = {
+        "vless": ["alice", "bob"],
+        "awg": ["carol"],
+        "hysteria": ["dave"],
+    }
+    calls = []
+
+    def fake_get_users_list(proto):
+        calls.append(proto)
+        return clients[proto]
+
+    monkeypatch.setattr(keyboards, "get_users_list", fake_get_users_list)
+
+    buttons = get_buttons(keyboards.clients_menu_kb())
+    client_button = next(
+        b for b in buttons if b.callback_data == keyboards.NAV_CLIENTS_MANAGE_CALLBACK
+    )
+
+    assert client_button.text == "👥 Управление (4)"
     assert calls == ["vless", "awg", "hysteria"]
 
 
@@ -367,3 +411,18 @@ def test_vpn_cascade_is_inside_vpn_config_menu(monkeypatch):
     cascade_buttons = [b for b in vpn_buttons if b.callback_data == "nav:cascade"]
     assert len(cascade_buttons) == 1
     assert cascade_buttons[0].text == "🔗 VPN-каскад"
+
+
+def test_clients_menu_bindings_button_uses_phone_icon(monkeypatch):
+    import ui.keyboards as keyboards
+
+    monkeypatch.setattr(keyboards, "get_users_list", lambda proto: [])
+
+    kb = keyboards.clients_menu_kb()
+    buttons = [button for row in kb.keyboard for button in row]
+
+    bindings_button = next(
+        button for button in buttons if button.callback_data == "bindings_menu"
+    )
+
+    assert bindings_button.text == "📱 Привязки"

@@ -195,11 +195,15 @@ def create_menu_kb():
 
 def clients_menu_kb():
     kb = types.InlineKeyboardMarkup(row_width=2)
+    total_clients = sum(
+        len(get_users_list(proto)) for proto in ("vless", "awg", "hysteria")
+    )
 
     kb.add(
         types.InlineKeyboardButton("👤 Создать", callback_data=NAV_CREATE_CALLBACK),
         types.InlineKeyboardButton(
-            "👥 Управление", callback_data=NAV_CLIENTS_MANAGE_CALLBACK
+            f"👥 Управление ({total_clients})",
+            callback_data=NAV_CLIENTS_MANAGE_CALLBACK,
         ),
     )
 
@@ -208,7 +212,7 @@ def clients_menu_kb():
             "✏️ Сменить имя",
             callback_data=NAV_CLIENTS_RENAME_CALLBACK,
         ),
-        types.InlineKeyboardButton("🔗 Привязки", callback_data="bindings_menu"),
+        types.InlineKeyboardButton("📱 Привязки", callback_data="bindings_menu"),
     )
 
     kb.add(
@@ -232,7 +236,7 @@ def clients_manage_menu_kb():
     if "xray" in installed:
         protocol_buttons.append(
             types.InlineKeyboardButton(
-                "⚡ VLESS",
+                f"⚡ VLESS ({len(get_users_list('vless'))})",
                 callback_data=NAV_CLIENTS_VLESS_CALLBACK,
             )
         )
@@ -240,7 +244,7 @@ def clients_manage_menu_kb():
     if "awg" in installed:
         protocol_buttons.append(
             types.InlineKeyboardButton(
-                "🛡 AWG",
+                f"🛡 AWG ({len(get_users_list('awg'))})",
                 callback_data=NAV_CLIENTS_AWG_CALLBACK,
             )
         )
@@ -248,7 +252,7 @@ def clients_manage_menu_kb():
     if "hysteria" in installed:
         protocol_buttons.append(
             types.InlineKeyboardButton(
-                "🌊 Hysteria 2",
+                f"🌊 Hysteria 2 ({len(get_users_list('hysteria'))})",
                 callback_data=NAV_CLIENTS_HYSTERIA_CALLBACK,
             )
         )

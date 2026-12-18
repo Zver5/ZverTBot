@@ -48,6 +48,9 @@ from utils.logger import logger
 from utils.notifications import log_action
 from utils.validators import validate_username
 
+_DELETE_IN_PROGRESS = set()
+_DELETE_IN_PROGRESS_LOCK = threading.Lock()
+
 
 @handle_errors("Ошибка в handle_lists_delete_callback")
 def handle_lists_delete_callback(bot, cid, call, data):
@@ -84,12 +87,18 @@ def handle_lists_delete_callback(bot, cid, call, data):
         callback_response = CallbackResponse("⏳ Удаляю...")
         payload = data[12:]
         proto, username = payload.split(":", 1)
+        operation_key = (proto, username)
+
+        with _DELETE_IN_PROGRESS_LOCK:
+            if operation_key in _DELETE_IN_PROGRESS:
+                return CallbackResponse("⏳ Удаление этого клиента уже выполняется.")
+            _DELETE_IN_PROGRESS.add(operation_key)
 
         def delete_client():
             try:
                 delete_client_service(username, proto)
                 users = get_users_list(proto)
-                kb = protocol_list_kb(proto, users) if users else main_menu_kb()
+                kb = protocol_list_kb(proto, users)
 
                 log_action("УДАЛЕНИЕ", username, "SUCCESS", f"Protocol: {proto}")
 
@@ -102,23 +111,37 @@ def handle_lists_delete_callback(bot, cid, call, data):
                 )
 
             except Exception as e:
+                logger.exception(
+                    "admin_clients.delete.failed | protocol=%s | username=%s",
+                    proto,
+                    username,
+                )
                 bot.edit_message_text(
                     f"❌ {e}",
                     cid,
                     call.message.message_id,
                 )
+            finally:
+                with _DELETE_IN_PROGRESS_LOCK:
+                    _DELETE_IN_PROGRESS.discard(operation_key)
 
-        bot.edit_message_text(
-            f"⏳ Удаляю клиента `{username}`...",
-            cid,
-            call.message.message_id,
-            parse_mode="Markdown",
-        )
+        try:
+            bot.edit_message_text(
+                f"⏳ Удаляю клиента `{username}`...",
+                cid,
+                call.message.message_id,
+                parse_mode="Markdown",
+            )
 
-        threading.Thread(
-            target=delete_client,
-            daemon=True,
-        ).start()
+            thread = threading.Thread(
+                target=delete_client,
+                daemon=True,
+            )
+            thread.start()
+        except Exception:
+            with _DELETE_IN_PROGRESS_LOCK:
+                _DELETE_IN_PROGRESS.discard(operation_key)
+            raise
 
         return callback_response
 
@@ -266,11 +289,18 @@ def render_protocol_screen(bot, cid, message_id, proto):
         users = get_users_list(proto)
     except Exception:
         logger.exception("admin_clients.list.failed | protocol=%s", proto)
-        users = []
+        users = None
 
-    text = f"📭 {proto.upper()} список пуст" if not users else "👥 Управление клиентами"
-
-    kb = protocol_list_kb(proto, users)
+    if users is None:
+        text = "❌ Не удалось загрузить список клиентов. Попробуйте позже."
+        kb = protocol_list_kb(proto, [])
+    else:
+        text = (
+            f"📭 {proto.upper()} список пуст"
+            if not users
+            else "👥 Управление клиентами"
+        )
+        kb = protocol_list_kb(proto, users)
 
     try:
         bot.edit_message_text(
