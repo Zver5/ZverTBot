@@ -208,7 +208,7 @@ def clients_menu_kb():
             "✏️ Сменить имя",
             callback_data=NAV_CLIENTS_RENAME_CALLBACK,
         ),
-        types.InlineKeyboardButton("🔗 Привязки", callback_data="bindings_menu"),
+        types.InlineKeyboardButton("📱 Привязки", callback_data="bindings_menu"),
     )
 
     kb.add(
