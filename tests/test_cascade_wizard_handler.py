@@ -19,6 +19,11 @@ def allow_cascade_wizard_prerequisites(monkeypatch):
         "discover_cascade_clients",
         lambda config: [{"name": "ci-test-client"}],
     )
+    monkeypatch.setattr(
+        wizard.config_manager,
+        "load_xray_config",
+        lambda: {"inbounds": [], "outbounds": []},
+    )
 
 
 def test_start_wizard_explains_flow_and_lists_entry_nodes(monkeypatch):
