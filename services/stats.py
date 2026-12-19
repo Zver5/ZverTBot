@@ -16,6 +16,7 @@ from config.paths import DATA_DIR
 from core.navigation import NAV_BACK_CALLBACK, NAV_HOME_CALLBACK
 from data.storage import load_awg_registry, load_stats
 from data.traffic import get_client_traffic, load_usage
+from services.awg.network import get_default_route_interface
 from services.awg.runtime import get_runtime_peers
 from services.hysteria.stats import get_hysteria_online
 from services.vps_status_source import load_prepared_vps_payload
@@ -200,10 +201,16 @@ def _build_status_text():
                 f"{NL}{NL}🌐 *ВНЕШНИЕ СЕРВИСЫ*{NL}{NL.join(external_lines)}"
             )
 
+        try:
+            interface = get_default_route_interface()
+        except Exception:
+            interface = "не определён"
+
         return (
             f"📊 *VPS ОТЧЕТ*{NL}"
             f"🐺 {BOT_NAME} `{BOT_VERSION}`{NL}{NL}"
             f"🟢 *Uptime* · {BT}{int(d)}д {int(h)}ч {int(m)}м{BT}{NL}"
+            f"🔗 WAN-интерфейс: {interface}{NL}"
             f"🌡 *CPU* · {BT}{cpu_pct}{BT}{NL}"
             f"💾 *RAM* · {BT}{ram_pct}{BT}{NL}"
             f"🔄 *Swap* · {BT}{swap_used_mb} MB ({swap_pct}){BT}{NL}"

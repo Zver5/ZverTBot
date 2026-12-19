@@ -11,7 +11,7 @@ from config import (
     SERVER_FLAG,
     SERVER_IP,
 )
-from services.awg.network import get_default_route_interface
+from services.cascade.home_status import get_home_cascade_block
 
 CHEBURCHECK_STATE_FILE = Path("data/cheburcheck_state.json")
 
@@ -36,11 +36,6 @@ def _get_cheburcheck_status():
 
 def get_help_text():
     """Возвращает текст главного меню бота."""
-    try:
-        interface = get_default_route_interface()
-    except Exception:
-        interface = "не определён"
-
     lines = [
         "📖 *Управление сервером VPS*",
         f"🐺 {BOT_NAME}: v{BOT_VERSION}",
@@ -51,7 +46,9 @@ def get_help_text():
     if HA_TUNNEL_IP:
         lines.append(f"🏠 HASS: `{HA_TUNNEL_IP}` {HASS_FLAG}")
 
-    lines.append(f"🔗 WAN-интерфейс: `{interface}`")
+    cascade_block = get_home_cascade_block()
+    if cascade_block:
+        lines.extend(["", cascade_block])
 
     cheburcheck_status = _get_cheburcheck_status()
     if cheburcheck_status:

@@ -5,6 +5,10 @@ from core.callback_checker import check_callbacks
 from core.callback_router import register_callback_router
 from core.handler_loader import load_handler_modules
 from handlers.navigation_registry import register_navigation_screens
+from services.cascade.connection_monitor import (
+    start_connection_monitor,
+    stop_connection_monitor,
+)
 from services.update_checker import start_update_checker
 from utils.logger import logger
 
@@ -27,6 +31,7 @@ register_navigation_screens()
 
 register_callback_router(bot)
 start_update_checker()
+start_connection_monitor()
 
 # ==========================================================
 # ЗАПУСК
@@ -41,4 +46,7 @@ logger.info("bot.started | mode=SAFE_STRICT")
 
 check_callbacks()
 
-bot.infinity_polling()
+try:
+    bot.infinity_polling()
+finally:
+    stop_connection_monitor()

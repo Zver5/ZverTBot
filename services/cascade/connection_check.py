@@ -6,6 +6,7 @@ import shutil
 import socket
 import subprocess
 import tempfile
+import threading
 import time
 from pathlib import Path
 
@@ -42,7 +43,7 @@ def _stop_process(process) -> None:
         process.wait(timeout=3)
 
 
-def _check_outbound(outbound: dict) -> dict:
+def _run_outbound_check(outbound: dict) -> dict:
     xray_path = shutil.which("xray")
     curl_path = shutil.which("curl")
     if not xray_path or not curl_path:
@@ -142,6 +143,16 @@ def _check_outbound(outbound: dict) -> dict:
             "success": False,
             "message": "Не удалось выполнить проверку подключения.",
         }
+
+
+
+_outbound_check_lock = threading.Lock()
+
+
+def _check_outbound(outbound: dict) -> dict:
+    """Сериализовать все проверки каскада, включая ручные."""
+    with _outbound_check_lock:
+        return _run_outbound_check(outbound)
 
 
 def check_cascade_connection(connection: dict, chain_id: str) -> dict:

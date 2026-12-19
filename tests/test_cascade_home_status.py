@@ -1,0 +1,286 @@
+from datetime import datetime, timezone
+
+import services.cascade.home_status as home
+
+
+def _valid_data():
+    credentials = {
+        "address": "203.0.113.10",
+        "port": 443,
+        "uuid": "11111111-1111-4111-8111-111111111111",
+        "flow": "",
+        "server_name": "example.com",
+        "public_key": "public-key",
+        "short_id": "12345678",
+    }
+
+    chain_id = "11111111111111111111111111111111"
+    tag = f"zvertbot-cascade-{chain_id}"
+
+    outbound = home.build_cascade_outbound(
+        tag=tag,
+        **credentials,
+    )
+
+    inbound_tags = ["vless-in"]
+
+    config = {
+        "outbounds": [outbound],
+        "routing": {
+            "rules": [{
+                "type": "field",
+                "inboundTag": inbound_tags,
+                "user": ["client@example"],
+                "outboundTag": tag,
+            }]
+        },
+    }
+
+    registry = {
+        "nodes": {
+            "entry": {"location": "DE"},
+            "exit": {"location": "FI"},
+        },
+        "chains": {
+            chain_id: {
+                "enabled": True,
+                "status": "active",
+                "node_ids": ["entry", "exit"],
+            }
+        },
+    }
+
+    check = {
+        "checked_at": datetime.now(timezone.utc).isoformat(),
+        "success": True,
+        "message": "OK",
+    }
+
+    return chain_id, credentials, config, registry, check
+
+
+def _patch_valid(monkeypatch):
+    chain_id, credentials, config, registry, check = _valid_data()
+
+    monkeypatch.setattr(home, "load_registry", lambda: registry)
+    monkeypatch.setattr(
+        home.config_manager,
+        "load_xray_config",
+        lambda: config,
+    )
+    monkeypatch.setattr(
+        home,
+        "get_cascade_credentials",
+        lambda value: credentials if value == chain_id else None,
+    )
+    monkeypatch.setattr(
+        home,
+        "get_connection_check",
+        lambda value: check if value == chain_id else None,
+    )
+    monkeypatch.setattr(
+        home,
+        "discover_cascade_clients",
+        lambda value: [{
+            "name": "client@example",
+            "inbound_tags": ["vless-in"],
+        }],
+    )
+
+    return chain_id, credentials, config, registry, check
+
+
+def test_home_cascade_block_shows_verified_active_chain(monkeypatch):
+    _patch_valid(monkeypatch)
+
+    result = home.get_home_cascade_block()
+
+    assert result == (
+        "🔀 VPN-каскад · 🟢 Работает\n"
+        "🇩🇪 Входящий → 🇫🇮 Выходящий"
+    )
+
+
+
+def test_home_cascade_block_hides_invalid_chain_id(monkeypatch):
+    chain_id, credentials, _, registry, check = _patch_valid(monkeypatch)
+
+    chain = registry["chains"].pop(chain_id)
+    registry["chains"]["invalid-chain"] = chain
+
+    monkeypatch.setattr(
+        home,
+        "get_cascade_credentials",
+        lambda _: credentials,
+    )
+    monkeypatch.setattr(
+        home,
+        "get_connection_check",
+        lambda _: check,
+    )
+
+    assert home.get_home_cascade_block() is None
+
+def test_home_cascade_block_hides_disabled_chain(monkeypatch):
+    _, _, _, registry, _ = _patch_valid(monkeypatch)
+    registry["chains"]["11111111111111111111111111111111"]["enabled"] = False
+
+    assert home.get_home_cascade_block() is None
+
+
+def test_home_cascade_block_hides_non_active_chain(monkeypatch):
+    _, _, _, registry, _ = _patch_valid(monkeypatch)
+    registry["chains"]["11111111111111111111111111111111"]["status"] = "degraded"
+
+    assert home.get_home_cascade_block() is None
+
+
+def test_home_cascade_block_hides_missing_outbound(monkeypatch):
+    _, _, config, _, _ = _patch_valid(monkeypatch)
+    config["outbounds"] = []
+
+    assert home.get_home_cascade_block() is None
+
+
+def test_home_cascade_block_hides_outbound_mismatch(monkeypatch):
+    _, _, config, _, _ = _patch_valid(monkeypatch)
+    config["outbounds"][0]["settings"]["vnext"][0]["address"] = "198.51.100.5"
+
+    assert home.get_home_cascade_block() is None
+
+
+def test_home_cascade_block_requires_real_client_route(monkeypatch):
+    _, _, config, _, _ = _patch_valid(monkeypatch)
+    config["routing"]["rules"] = []
+
+    assert home.get_home_cascade_block() is None
+
+
+def test_home_cascade_block_hides_route_intercepted_by_earlier_global_rule(
+    monkeypatch,
+):
+    _, _, config, _, _ = _patch_valid(monkeypatch)
+
+    config["routing"]["rules"].insert(
+        0,
+        {
+            "type": "field",
+            "outboundTag": "direct",
+        },
+    )
+
+    assert home.get_home_cascade_block() is None
+
+
+def test_home_cascade_block_allows_earlier_global_policy_rule(monkeypatch):
+    _, _, config, _, _ = _patch_valid(monkeypatch)
+
+    config["routing"]["rules"].insert(
+        0,
+        {
+            "type": "field",
+            "domain": ["geosite:category-ads-all"],
+            "outboundTag": "block",
+        },
+    )
+
+    assert home.get_home_cascade_block() is not None
+
+
+def test_home_cascade_block_allows_rule_for_another_inbound(monkeypatch):
+    _, _, config, _, _ = _patch_valid(monkeypatch)
+
+    config["routing"]["rules"].insert(
+        0,
+        {
+            "type": "field",
+            "inboundTag": ["another-inbound"],
+            "outboundTag": "direct",
+        },
+    )
+
+    assert home.get_home_cascade_block() is not None
+
+
+def test_home_cascade_block_allows_rule_for_another_client(monkeypatch):
+    _, _, config, _, _ = _patch_valid(monkeypatch)
+
+    config["routing"]["rules"].insert(
+        0,
+        {
+            "type": "field",
+            "inboundTag": ["vless-in"],
+            "user": ["another@example"],
+            "outboundTag": "direct",
+        },
+    )
+
+    assert home.get_home_cascade_block() is not None
+
+
+def test_home_cascade_block_hides_route_after_broad_inbound_rule(monkeypatch):
+    _, _, config, _, _ = _patch_valid(monkeypatch)
+
+    config["routing"]["rules"].insert(
+        0,
+        {
+            "type": "field",
+            "inboundTag": ["vless-in"],
+            "outboundTag": "direct",
+        },
+    )
+
+    assert home.get_home_cascade_block() is None
+
+
+def test_home_cascade_block_hides_failed_connection_check(monkeypatch):
+    _patch_valid(monkeypatch)
+    monkeypatch.setattr(
+        home,
+        "get_connection_check",
+        lambda _: {
+            "checked_at": datetime.now(timezone.utc).isoformat(),
+            "success": False,
+        },
+    )
+
+    assert home.get_home_cascade_block() is None
+
+
+def test_home_cascade_block_hides_old_connection_check(monkeypatch):
+    _patch_valid(monkeypatch)
+    old = datetime.now(timezone.utc).replace(microsecond=0)
+    from datetime import timedelta
+
+    old -= timedelta(minutes=61)
+
+    monkeypatch.setattr(
+        home,
+        "get_connection_check",
+        lambda _: {
+            "checked_at": old.isoformat(),
+            "success": True,
+        },
+    )
+
+    assert home.get_home_cascade_block() is None
+
+
+def test_home_cascade_block_hides_timezone_naive_check(monkeypatch):
+    _patch_valid(monkeypatch)
+    monkeypatch.setattr(
+        home,
+        "get_connection_check",
+        lambda _: {
+            "checked_at": datetime.now().isoformat(),
+            "success": True,
+        },
+    )
+
+    assert home.get_home_cascade_block() is None
+
+
+def test_home_cascade_block_does_not_run_network_check(monkeypatch):
+    _patch_valid(monkeypatch)
+
+    assert home.get_home_cascade_block() is not None

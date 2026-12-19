@@ -381,3 +381,48 @@ def test_build_status_service_dict_with_uptime(monkeypatch, tmp_path):
     assert "xray" in result
     assert "2h 15m" in result
     assert "awg" in result
+
+
+
+def test_build_status_text_places_wan_after_uptime_before_cpu(monkeypatch):
+    monkeypatch.setattr(st, "load_prepared_vps_payload", lambda: {
+        "uptime_seconds": 90061,
+        "cpu": 10.5,
+        "mem": 20.2,
+        "disk": {"percent": 30.3},
+        "vpn_total_gb": 12.34,
+        "services": {},
+    })
+    monkeypatch.setattr(
+        st,
+        "get_default_route_interface",
+        lambda: "ens3",
+    )
+
+    text = st._build_status_text()
+
+    uptime_pos = text.index("Uptime")
+    wan_pos = text.index("🔗 WAN-интерфейс: ens3")
+    cpu_pos = text.index("CPU")
+
+    assert uptime_pos < wan_pos < cpu_pos
+    assert text.count("WAN-интерфейс:") == 1
+    assert "IP:" not in text
+
+
+def test_build_status_text_handles_unknown_wan_interface(monkeypatch):
+    monkeypatch.setattr(st, "load_prepared_vps_payload", lambda: {
+        "uptime_seconds": 100,
+        "cpu": 1,
+        "mem": 2,
+        "disk": {},
+    })
+
+    def fail_interface():
+        raise OSError("route unavailable")
+
+    monkeypatch.setattr(st, "get_default_route_interface", fail_interface)
+
+    text = st._build_status_text()
+
+    assert "🔗 WAN-интерфейс: не определён" in text
