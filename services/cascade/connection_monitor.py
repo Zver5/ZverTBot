@@ -43,6 +43,16 @@ def run_connection_checks():
             logger.error("cascade_monitor.invalid_chains")
             return
 
+        active_chains = [
+            (chain_id, chain)
+            for chain_id, chain in chains.items()
+            if isinstance(chain_id, str) and _is_active_chain(chain)
+        ]
+
+        # Без активных каскадов конфигурация Xray не нужна.
+        if not active_chains:
+            return
+
         # Ошибка чтения Xray не должна стирать ранее сохранённый результат.
         config = config_manager.load_xray_config()
         if not isinstance(config, dict):
@@ -58,12 +68,9 @@ def run_connection_checks():
         logger.error("cascade_monitor.invalid_outbounds")
         return
 
-    for chain_id, chain in chains.items():
+    for chain_id, chain in active_chains:
         if _stop_event.is_set():
             return
-
-        if not isinstance(chain_id, str) or not _is_active_chain(chain):
-            continue
 
         try:
             credentials = get_cascade_credentials(chain_id)

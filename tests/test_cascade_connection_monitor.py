@@ -86,16 +86,55 @@ def test_active_chain_is_checked_and_result_saved(monkeypatch):
     assert deleted == []
 
 
-def test_inactive_chain_is_not_checked(monkeypatch):
+def test_inactive_chain_skips_xray_config_read(monkeypatch):
     saved, deleted = setup_monitor(
         monkeypatch,
         chain={"enabled": False, "status": "active"},
+    )
+    config_reads = []
+
+    def track_config_read():
+        config_reads.append(True)
+        return {"outbounds": [OUTBOUND]}
+
+    monkeypatch.setattr(
+        monitor.config_manager,
+        "load_xray_config",
+        track_config_read,
     )
 
     monitor.run_connection_checks()
 
     assert saved == []
     assert deleted == []
+    assert config_reads == []
+
+
+def test_empty_registry_skips_xray_config_read(monkeypatch):
+    saved, deleted = setup_monitor(monkeypatch)
+    config_reads = []
+
+    monkeypatch.setattr(
+        monitor,
+        "load_registry",
+        lambda: {"chains": {}},
+    )
+
+    def track_config_read():
+        config_reads.append(True)
+        return {"outbounds": [OUTBOUND]}
+
+    monkeypatch.setattr(
+        monitor.config_manager,
+        "load_xray_config",
+        track_config_read,
+    )
+
+    monitor.run_connection_checks()
+
+    assert saved == []
+    assert deleted == []
+    assert config_reads == []
 
 
 def test_outbound_mismatch_deletes_old_result(monkeypatch):
