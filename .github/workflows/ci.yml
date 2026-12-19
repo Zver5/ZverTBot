@@ -24,10 +24,10 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Setup Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: "3.12"
           cache: pip
@@ -111,7 +111,7 @@ jobs:
           LLM_API_KEY: "ci-test-api-key"
           LLM_PROVIDER: "openai"
           LLM_API_URL: "https://example.invalid/v1/chat/completions"
-          LLM_MODEL: "gpt-5"
-          LLM_MODELS: "gpt-5,gpt-4.1"
+          LLM_MODEL: "openai/gpt-oss-120b"
+          LLM_MODELS: "openai/gpt-oss-120b,gpt-4.1"
           BACKUP_REMOTE: "ci-test"
           BACKUP_ROOT_DIR: "ci-test-backups"
