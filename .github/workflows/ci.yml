@@ -46,3 +46,7 @@ jobs:
 
       - name: Run full test suite
         run: pytest -q
+        env:
+          # Dummy values satisfy config/secrets.py; tests must never contact Telegram.
+          BOT_TOKEN: "000000000:CI_TEST_TOKEN_NOT_VALID"
+          ADMIN_CHAT: "123456789"
