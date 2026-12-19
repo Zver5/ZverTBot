@@ -99,6 +99,8 @@ jobs:
           esac
           EOF
           chmod +x "$RUNNER_TEMP/zvertbot-ci/bin/systemctl"
+          echo "AWG_CONF=$RUNNER_TEMP/zvertbot-ci/etc/awg0.conf" >> "$GITHUB_ENV"
+          echo "PATH=$RUNNER_TEMP/zvertbot-ci/bin:$PATH" >> "$GITHUB_ENV"
 
       - name: Run full test suite
         run: pytest -q
@@ -106,8 +108,6 @@ jobs:
           # Test-only values; no test is permitted to contact Telegram or an LLM.
           BOT_TOKEN: "000000000:CI_TEST_TOKEN_NOT_VALID"
           ADMIN_CHAT: "123456789"
-          AWG_CONF: "$RUNNER_TEMP/zvertbot-ci/etc/awg0.conf"
-          PATH: "$RUNNER_TEMP/zvertbot-ci/bin:$PATH"
           LLM_API_KEY: "ci-test-api-key"
           LLM_PROVIDER: "openai"
           LLM_API_URL: "https://example.invalid/v1/chat/completions"
