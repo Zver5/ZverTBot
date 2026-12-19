@@ -1146,9 +1146,7 @@ def test_handle_qr_config_unified_qr_vless_sends_ru_rules(monkeypatch):
 
     monkeypatch.setattr("builtins.open", lambda *args, **kwargs: FakeFile())
 
-    result = clients.handle_qr_config_callback(
-        FileBot(), 123, None, "qr:vless:alice"
-    )
+    result = clients.handle_qr_config_callback(FileBot(), 123, None, "qr:vless:alice")
 
     assert result.text == "📤 Отправляю для alice"
     assert len(calls) == 2

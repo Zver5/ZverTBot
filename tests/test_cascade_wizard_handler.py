@@ -12,6 +12,7 @@ def test_start_wizard_explains_flow_and_lists_entry_nodes(monkeypatch):
         lambda: {
             "nodes": {
                 "entry-1": {"id": "entry-1", "name": "Germany", "roles": ["entry"]},
+                "entry-2": {"id": "entry-2", "name": "Russia", "roles": ["entry"]},
                 "exit-1": {"id": "exit-1", "name": "Finland", "roles": ["exit"]},
             },
             "chains": {},
@@ -114,7 +115,7 @@ def test_new_wizard_callbacks_are_registered():
     assert all(resolve(callback) is not None for callback in callbacks)
 
 
-def test_validated_vless_link_creates_chain_and_moves_to_client_selection(monkeypatch):
+def test_validated_vless_link_keeps_resources_in_memory_until_confirm(monkeypatch):
     from core.state import INPUT_REQUEST_MSGS
 
     bot = Mock()
@@ -150,26 +151,29 @@ def test_validated_vless_link_creates_chain_and_moves_to_client_selection(monkey
     monkeypatch.setattr(
         wizard, "discover_cascade_clients", lambda config: [{"name": "alice"}]
     )
-    saved = {"nodes": [], "chains": [], "credentials": [], "checks": []}
-    monkeypatch.setattr(wizard, "save_node", lambda node: saved["nodes"].append(node))
-    monkeypatch.setattr(
-        wizard, "save_chain", lambda chain: saved["chains"].append(chain)
-    )
+
+    saved = []
+    monkeypatch.setattr(wizard, "create_node", lambda node: saved.append("node"))
+    monkeypatch.setattr(wizard, "create_chain", lambda chain: saved.append("chain"))
     monkeypatch.setattr(
         wizard,
         "save_cascade_credentials",
-        lambda chain_id, connection: saved["credentials"].append(chain_id),
+        lambda *args: saved.append("credentials"),
     )
     monkeypatch.setattr(
         wizard,
         "save_connection_check",
-        lambda chain_id, result: saved["checks"].append(chain_id),
+        lambda *args: saved.append("check"),
     )
 
     cid = 459
     wizard.CASCADE_WIZARD_DRAFTS[cid] = {
         "entry_node": {"id": "entry-1", "name": "Germany"},
-        "exit_node": {"id": "exit-1", "name": "Finland", "host": "exit.example.net"},
+        "exit_node": {
+            "id": "exit-1",
+            "name": "Finland",
+            "host": "exit.example.net",
+        },
         "new_exit": None,
     }
     INPUT_REQUEST_MSGS[cid] = 777
@@ -178,14 +182,313 @@ def test_validated_vless_link_creates_chain_and_moves_to_client_selection(monkey
     message.message_id = 778
     message.text = "vless://example"
 
-    wizard.process_wizard_vless_link(message)
+    try:
+        wizard.process_wizard_vless_link(message)
 
-    draft = wizard.CASCADE_WIZARD_DRAFTS[cid]
-    assert draft["chain_id"] == saved["chains"][0]["id"]
-    assert draft["clients"] == [{"name": "alice"}]
-    assert saved["chains"][0]["node_ids"] == ["entry-1", "exit-1"]
-    assert saved["credentials"] == [draft["chain_id"]]
-    assert saved["checks"] == [draft["chain_id"]]
-    assert bot.edit_message_text.call_args.args[0].startswith("👥 <b>Шаг 4 из 5")
-    wizard.CASCADE_WIZARD_DRAFTS.clear()
-    INPUT_REQUEST_MSGS.pop(cid, None)
+        draft = wizard.CASCADE_WIZARD_DRAFTS[cid]
+        assert draft["chain_id"]
+        assert draft["connection_updated"] is True
+        assert draft["clients"] == [{"name": "alice"}]
+        assert draft["stage"] == "client_select"
+        assert saved == []
+        assert bot.edit_message_text.call_args.args[0].startswith("👥 <b>Шаг 4 из 5")
+    finally:
+        wizard.CASCADE_WIZARD_DRAFTS.pop(cid, None)
+        INPUT_REQUEST_MSGS.pop(cid, None)
+
+
+def test_empty_registry_starts_inline_entry_registration_without_advanced_menu(
+    monkeypatch,
+):
+    monkeypatch.setattr(wizard, "is_admin", lambda cid: True)
+    bot = Mock()
+    monkeypatch.setattr(wizard, "telegram_bot", bot)
+    monkeypatch.setattr(wizard, "load_registry", lambda: {"nodes": {}, "chains": {}})
+    call = Mock()
+    call.message.message_id = 901
+
+    wizard.start_cascade_wizard(bot, 901, call, "cascade:wizard:start")
+
+    text = bot.edit_message_text.call_args.args[0]
+    assert "этот VPS" in text
+    assert "cascade:add" not in text
+    assert (
+        bot.register_next_step_handler.call_args.args[1]
+        is wizard.process_wizard_entry_name
+    )
+    assert wizard.CASCADE_WIZARD_DRAFTS[901]["stage"] == "entry_name"
+    wizard.CASCADE_WIZARD_DRAFTS.pop(901, None)
+
+
+def test_single_existing_entry_resumes_at_exit_selection(monkeypatch):
+    monkeypatch.setattr(wizard, "is_admin", lambda cid: True)
+    monkeypatch.setattr(wizard, "telegram_bot", Mock())
+    monkeypatch.setattr(
+        wizard,
+        "load_registry",
+        lambda: {
+            "nodes": {
+                "entry-1": {"id": "entry-1", "name": "Germany", "roles": ["entry"]},
+                "exit-1": {"id": "exit-1", "name": "Finland", "roles": ["exit"]},
+            },
+            "chains": {},
+        },
+    )
+    bot = Mock()
+    call = Mock()
+    call.message.message_id = 902
+
+    wizard.start_cascade_wizard(bot, 902, call, "cascade:wizard:start")
+
+    text = bot.edit_message_text.call_args.args[0]
+    buttons = [
+        button
+        for row in bot.edit_message_text.call_args.kwargs["reply_markup"].keyboard
+        for button in row
+    ]
+    assert "Шаг 2 из 5" in text
+    assert any(
+        button.callback_data == "cascade:wizard:exit:exit-1" for button in buttons
+    )
+    assert 902 in wizard.CASCADE_WIZARD_DRAFTS
+    wizard.CASCADE_WIZARD_DRAFTS.pop(902, None)
+
+
+def test_entry_registration_keeps_new_node_in_memory_until_confirm(monkeypatch):
+    from core.state import INPUT_REQUEST_MSGS
+
+    cid = 903
+    bot = Mock()
+    registry = {"nodes": {}, "chains": {}}
+    save_calls = []
+
+    monkeypatch.setattr(wizard, "is_admin", lambda chat_id: True)
+    monkeypatch.setattr(wizard, "telegram_bot", bot)
+    monkeypatch.setattr(wizard, "safe_delete", lambda *args: None)
+    monkeypatch.setattr(wizard, "load_registry", lambda: registry)
+    monkeypatch.setattr(
+        wizard, "create_node", lambda node: save_calls.append(node["id"])
+    )
+
+    wizard.CASCADE_WIZARD_DRAFTS[cid] = {
+        "stage": "entry_location",
+        "entry_name": "Finland",
+        "entry_host": "48.102.6.124",
+        "new_entry": False,
+    }
+
+    message = Mock()
+    message.chat.id = cid
+    message.message_id = 1001
+    message.text = "FI-Финляндия"
+
+    try:
+        wizard.process_wizard_entry_location(message)
+
+        draft = wizard.CASCADE_WIZARD_DRAFTS[cid]
+        assert draft["entry_node"]["name"] == "Finland"
+        assert draft["entry_node"]["host"] == "48.102.6.124"
+        assert draft["entry_node"]["location"] == "FI-Финляндия"
+        assert draft["new_entry"] is True
+        assert draft["stage"] == "exit_choice"
+        assert registry["nodes"] == {}
+        assert save_calls == []
+    finally:
+        wizard.CASCADE_WIZARD_DRAFTS.pop(cid, None)
+        INPUT_REQUEST_MSGS.pop(cid, None)
+
+
+def test_resume_wizard_blocks_draft_after_rollback_failure(monkeypatch):
+    cid = 904
+    bot = Mock()
+
+    monkeypatch.setattr(
+        wizard,
+        "CASCADE_WIZARD_DRAFTS",
+        {
+            cid: {
+                "stage": "preview",
+                "rollback_failed": True,
+                "chain_id": "chain-after-failed-rollback",
+                "selected_clients": {"alice"},
+            }
+        },
+    )
+
+    resumed = wizard._resume_wizard(bot, cid, Mock())
+
+    assert resumed is True
+    bot.send_message.assert_called_once()
+    message_text = bot.send_message.call_args.args[1]
+    assert "ручная проверка" in message_text
+    assert "заблокировано" in message_text
+    bot.register_next_step_handler_by_chat_id.assert_not_called()
+
+
+def test_confirm_wizard_blocks_apply_after_rollback_failure(monkeypatch):
+    cid = 905
+    bot = Mock()
+    apply_mock = Mock()
+
+    monkeypatch.setattr(wizard, "is_admin", lambda chat_id: True)
+    monkeypatch.setattr(
+        wizard,
+        "CASCADE_WIZARD_DRAFTS",
+        {
+            cid: {
+                "stage": "preview",
+                "rollback_failed": True,
+                "chain_id": "chain-after-failed-rollback",
+                "connection": {"address": "exit.example.net"},
+                "selected_clients": {"alice"},
+            }
+        },
+    )
+    monkeypatch.setattr(wizard, "apply_cascade_setup", apply_mock)
+
+    response = wizard.handle_wizard_confirm(bot, cid, Mock(), "cascade:wizard:confirm")
+
+    assert response is not None
+    apply_mock.assert_not_called()
+    bot.edit_message_text.assert_not_called()
+
+
+def test_confirm_blocks_retry_when_cleanup_fails(monkeypatch):
+    cid = 906
+    bot = Mock()
+    call = Mock()
+    call.message.message_id = 1234
+
+    draft = {
+        "stage": "preview",
+        "chain_id": "new-chain",
+        "entry_node": {
+            "id": "new-entry",
+            "name": "Entry",
+            "host": "entry.example.net",
+        },
+        "exit_node": {
+            "id": "new-exit",
+            "name": "Exit",
+            "host": "exit.example.net",
+        },
+        "new_entry": True,
+        "new_exit": True,
+        "connection": {"address": "exit.example.net"},
+        "selected_clients": {"alice"},
+    }
+
+    apply_mock = Mock(side_effect=RuntimeError("Ошибка применения Xray"))
+    delete_chain_mock = Mock(side_effect=OSError("registry is read-only"))
+    delete_node_mock = Mock()
+
+    monkeypatch.setattr(wizard, "is_admin", lambda chat_id: True)
+    monkeypatch.setattr(wizard, "CASCADE_WIZARD_DRAFTS", {cid: draft})
+    monkeypatch.setattr(
+        wizard,
+        "load_registry",
+        lambda: {"nodes": {}, "chains": {}},
+    )
+    monkeypatch.setattr(
+        wizard,
+        "check_cascade_connection",
+        lambda *args: {"success": True, "message": "OK"},
+    )
+    monkeypatch.setattr(wizard, "create_node", lambda node: None)
+    monkeypatch.setattr(wizard, "create_chain", lambda chain: None)
+    monkeypatch.setattr(wizard, "apply_cascade_setup", apply_mock)
+    monkeypatch.setattr(wizard, "delete_chain", delete_chain_mock)
+    monkeypatch.setattr(wizard, "delete_node", delete_node_mock)
+    monkeypatch.setattr(wizard, "_edit", lambda *args: None)
+
+    response = wizard.handle_wizard_confirm(bot, cid, call, "cascade:wizard:confirm")
+
+    assert response is not None
+    assert draft["applying"] is False
+    assert draft["cleanup_failed"] is True
+    assert draft["cleanup_errors"]
+    assert "new-chain" in draft["cleanup_errors"][0]
+
+    delete_chain_mock.assert_called_once_with("new-chain")
+    delete_node_mock.assert_not_called()
+
+    apply_mock.reset_mock()
+    retry = wizard.handle_wizard_confirm(bot, cid, call, "cascade:wizard:confirm")
+
+    assert retry is not None
+    apply_mock.assert_not_called()
+
+
+def test_resume_wizard_blocks_draft_after_cleanup_failure(monkeypatch):
+    cid = 907
+    bot = Mock()
+    draft = {
+        "stage": "preview",
+        "cleanup_failed": True,
+        "cleanup_errors": ["chain new-chain: registry is read-only"],
+    }
+
+    monkeypatch.setattr(wizard, "CASCADE_WIZARD_DRAFTS", {cid: draft})
+
+    resumed = wizard._resume_wizard(bot, cid, Mock())
+
+    assert resumed is True
+    bot.send_message.assert_called_once()
+    message = bot.send_message.call_args.args[1]
+    assert "Очистка новых записей" in message
+    assert "Повторное применение заблокировано" in message
+    assert "new-chain" in message
+    bot.register_next_step_handler_by_chat_id.assert_not_called()
+
+
+def test_cancel_state_returns_cleanup_failure(monkeypatch):
+    cid = 908
+    bot = Mock()
+
+    monkeypatch.setattr(wizard, "telegram_bot", bot)
+    monkeypatch.setattr(
+        wizard,
+        "CASCADE_WIZARD_DRAFTS",
+        {
+            cid: {
+                "cleanup_failed": True,
+                "cleanup_errors": ["registry is read-only"],
+            }
+        },
+    )
+
+    result = wizard.cancel_cascade_wizard_state(cid)
+
+    assert result == "cleanup"
+    bot.clear_step_handler_by_chat_id.assert_called_once_with(cid)
+    assert cid not in wizard.CASCADE_WIZARD_DRAFTS
+
+
+def test_cancel_callback_warns_after_cleanup_failure(monkeypatch):
+    cid = 909
+    bot = Mock()
+    call = Mock()
+    edit_mock = Mock()
+
+    monkeypatch.setattr(wizard, "is_admin", lambda chat_id: True)
+    monkeypatch.setattr(wizard, "telegram_bot", Mock())
+    monkeypatch.setattr(
+        wizard,
+        "CASCADE_WIZARD_DRAFTS",
+        {
+            cid: {
+                "cleanup_failed": True,
+                "cleanup_errors": ["registry is read-only"],
+            }
+        },
+    )
+    monkeypatch.setattr(wizard, "_edit", edit_mock)
+
+    response = wizard.cancel_cascade_wizard(bot, cid, call, "cascade:wizard:cancel")
+
+    assert response is not None
+    edit_mock.assert_called_once()
+    message = edit_mock.call_args.args[3]
+    assert "очистка новых записей завершилась не полностью" in message.lower()
+    assert "реестр каскадов" in message.lower()
+    assert "заблокировано" in message.lower()

@@ -67,10 +67,16 @@ class CascadeServer:
             validate_cascade_host(self.host)
         except ValueError as exc:
             raise ValueError("Некорректный адрес узла") from exc
-        if not self.roles or len(set(self.roles)) != len(self.roles):
+        if not isinstance(self.roles, (list, tuple)):
+            raise ValueError("Роли узла должны быть списком или кортежем")
+        if not self.roles or any(not isinstance(role, str) for role in self.roles):
+            raise ValueError("У узла должна быть хотя бы одна корректная роль")
+        if len(set(self.roles)) != len(self.roles):
             raise ValueError("У узла должна быть хотя бы одна уникальная роль")
         if any(role not in {"entry", "exit"} for role in self.roles):
             raise ValueError("Недопустимая роль узла")
+        if not isinstance(self.xray_managed, bool):
+            raise ValueError("xray_managed должен иметь логический тип")
         if (
             isinstance(self.ssh_port, bool)
             or not isinstance(self.ssh_port, int)
@@ -101,12 +107,18 @@ class Cascade:
             raise ValueError("Некорректный ID цепочки")
         if not isinstance(self.name, str) or not self.name.strip():
             raise ValueError("Название цепочки не может быть пустым")
+        if not isinstance(self.node_ids, (list, tuple)):
+            raise ValueError("Состав цепочки должен быть списком или кортежем")
         if len(self.node_ids) != 2 or not all(
-            isinstance(item, str) and item for item in self.node_ids
+            isinstance(item, str) and item.strip() for item in self.node_ids
         ):
             raise ValueError("Первая версия поддерживает ровно два узла: вход → выход")
         if self.node_ids[0] == self.node_ids[1]:
             raise ValueError("Входной и выходной узлы должны различаться")
+        if not isinstance(self.enabled, bool):
+            raise ValueError("enabled должен иметь логический тип")
+        if not isinstance(self.status, str):
+            raise ValueError("Статус цепочки должен быть строкой")
         if self.status not in {"draft", "active", "degraded", "disabled", "error"}:
             raise ValueError("Недопустимый статус цепочки")
 

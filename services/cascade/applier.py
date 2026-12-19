@@ -131,6 +131,116 @@ def apply_cascade_candidate(candidate: dict, expected_config: dict) -> str:
     return str(backup)
 
 
+def _is_managed_cascade_outbound(outbound: dict, expected_tag: str) -> bool:
+    """Validate the exact VLESS Reality outbound schema managed by ZverTBot."""
+    import re
+
+    if not isinstance(outbound, dict):
+        return False
+    if set(outbound) != {"tag", "protocol", "settings", "streamSettings"}:
+        return False
+    if outbound.get("tag") != expected_tag:
+        return False
+    if outbound.get("protocol") != "vless":
+        return False
+
+    settings = outbound.get("settings")
+    if not isinstance(settings, dict) or set(settings) != {"vnext"}:
+        return False
+
+    servers = settings.get("vnext")
+    if not isinstance(servers, list) or len(servers) != 1:
+        return False
+
+    server = servers[0]
+    if not isinstance(server, dict):
+        return False
+    if set(server) != {"address", "port", "users"}:
+        return False
+
+    address = server.get("address")
+    port = server.get("port")
+    if (
+        not isinstance(address, str)
+        or not address
+        or any(char.isspace() for char in address)
+    ):
+        return False
+    if isinstance(port, bool) or not isinstance(port, int):
+        return False
+    if not 1 <= port <= 65535:
+        return False
+
+    users = server.get("users")
+    if not isinstance(users, list) or len(users) != 1:
+        return False
+
+    user = users[0]
+    if not isinstance(user, dict):
+        return False
+    if set(user) not in (
+        {"id", "encryption"},
+        {"id", "encryption", "flow"},
+    ):
+        return False
+
+    uuid_pattern = (
+        r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-"
+        r"[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+    )
+    if not isinstance(user.get("id"), str):
+        return False
+    if not re.fullmatch(uuid_pattern, user["id"]):
+        return False
+    if user.get("encryption") != "none":
+        return False
+    if "flow" in user and user["flow"] != "xtls-rprx-vision":
+        return False
+
+    stream = outbound.get("streamSettings")
+    if not isinstance(stream, dict):
+        return False
+    if set(stream) != {"network", "security", "realitySettings"}:
+        return False
+    if stream.get("network") != "tcp":
+        return False
+    if stream.get("security") != "reality":
+        return False
+
+    reality = stream.get("realitySettings")
+    if not isinstance(reality, dict):
+        return False
+    if set(reality) != {"serverName", "fingerprint", "publicKey", "shortId"}:
+        return False
+
+    server_name = reality.get("serverName")
+    public_key = reality.get("publicKey")
+    short_id = reality.get("shortId")
+
+    if (
+        not isinstance(server_name, str)
+        or not server_name
+        or any(char.isspace() for char in server_name)
+    ):
+        return False
+    if reality.get("fingerprint") != "chrome":
+        return False
+    if (
+        not isinstance(public_key, str)
+        or not public_key
+        or any(char.isspace() for char in public_key)
+    ):
+        return False
+    if (
+        not isinstance(short_id, str)
+        or len(short_id) > 16
+        or not re.fullmatch(r"[0-9a-fA-F]+", short_id)
+    ):
+        return False
+
+    return True
+
+
 def build_cascade_replacement_candidate(config: dict, connection: dict, chain_id: str):
     """Replace exactly one ZverTBot-managed outbound, preserving its routing tag."""
     if not isinstance(config, dict):
@@ -150,6 +260,11 @@ def build_cascade_replacement_candidate(config: dict, connection: dict, chain_id
         raise ValueError(
             "Для обновления должен существовать ровно один outbound этой цепочки"
         )
+    if not _is_managed_cascade_outbound(config["outbounds"][matches[0]], tag):
+        raise ValueError(
+            "Исходящее подключение цепочки не соответствует управляемому VLESS Reality"
+        )
+
     replacement = build_cascade_outbound(
         tag=tag,
         address=connection["address"],
@@ -182,6 +297,10 @@ def build_cascade_removal_candidate(config: dict, chain_id: str):
     ]
     if len(matches) != 1:
         raise ValueError("Исходящее подключение цепочки не найдено или неоднозначно")
+    if not _is_managed_cascade_outbound(config["outbounds"][matches[0]], tag):
+        raise ValueError(
+            "Исходящее подключение цепочки не соответствует управляемому VLESS Reality"
+        )
     routing = config.get("routing", {})
     if not isinstance(routing, dict):
         raise ValueError("Секция routing должна быть объектом")

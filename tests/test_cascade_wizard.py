@@ -119,3 +119,96 @@ def test_apply_cascade_setup_rolls_back_when_restart_fails(
 
     assert json.loads(config_path.read_text(encoding="utf-8")) == original
     assert attempts["count"] == 2
+
+
+def test_apply_cascade_setup_reuses_existing_managed_outbound(cascade_apply_env):
+    config_path, original = cascade_apply_env
+    chain_id = "c" * 32
+    tag = f"zvertbot-cascade-{chain_id}"
+    original["outbounds"].append(
+        {
+            "tag": tag,
+            "protocol": "vless",
+            "settings": {
+                "vnext": [
+                    {
+                        "address": "old-exit.example.net",
+                        "port": 443,
+                        "users": [
+                            {
+                                "id": "33333333-3333-4333-8333-333333333333",
+                                "encryption": "none",
+                                "flow": "xtls-rprx-vision",
+                            }
+                        ],
+                    }
+                ],
+            },
+            "streamSettings": {
+                "network": "tcp",
+                "security": "reality",
+                "realitySettings": {
+                    "serverName": "old.example.net",
+                    "fingerprint": "chrome",
+                    "publicKey": "old-public-key",
+                    "shortId": "abcd1234",
+                },
+            },
+        }
+    )
+    config_path.write_text(json.dumps(original), encoding="utf-8")
+
+    result = wizard.apply_cascade_setup(
+        chain_id,
+        {
+            "address": "exit.example.net",
+            "port": 443,
+            "uuid": "33333333-3333-4333-8333-333333333333",
+            "flow": "xtls-rprx-vision",
+            "server_name": "www.example.net",
+            "public_key": "public-key",
+            "short_id": "abcd1234",
+        },
+        ["alice"],
+    )
+
+    config = json.loads(config_path.read_text(encoding="utf-8"))
+    assert sum(item.get("tag") == tag for item in config["outbounds"]) == 1
+    managed = next(item for item in config["outbounds"] if item.get("tag") == tag)
+    assert managed["protocol"] == "vless"
+    assert managed["settings"]["vnext"][0]["address"] == "exit.example.net"
+    assert any(
+        rule.get("user") == ["alice"] and rule.get("outboundTag") == tag
+        for rule in config["routing"]["rules"]
+    )
+    assert result["outbound_tag"] == tag
+
+
+def test_apply_cascade_setup_rejects_foreign_outbound_with_managed_tag(
+    cascade_apply_env,
+):
+    import pytest
+
+    config_path, original = cascade_apply_env
+    chain_id = "c" * 32
+    tag = f"zvertbot-cascade-{chain_id}"
+    original["outbounds"].append({"tag": tag, "protocol": "blackhole"})
+    config_path.write_text(json.dumps(original), encoding="utf-8")
+    before = json.loads(config_path.read_text(encoding="utf-8"))
+
+    with pytest.raises(ValueError, match="не соответствует управляемому VLESS Reality"):
+        wizard.apply_cascade_setup(
+            chain_id,
+            {
+                "address": "exit.example.net",
+                "port": 443,
+                "uuid": "33333333-3333-4333-8333-333333333333",
+                "flow": "xtls-rprx-vision",
+                "server_name": "www.example.net",
+                "public_key": "public-key",
+                "short_id": "abcd1234",
+            },
+            ["alice"],
+        )
+
+    assert json.loads(config_path.read_text(encoding="utf-8")) == before

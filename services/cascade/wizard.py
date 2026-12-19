@@ -2,7 +2,11 @@
 
 from pathlib import Path
 
-from services.cascade.applier import _create_backup, build_cascade_candidate
+from services.cascade.applier import (
+    _create_backup,
+    build_cascade_candidate,
+    build_cascade_replacement_candidate,
+)
 from services.cascade.routing import build_client_route_candidate
 from services.xray import config_manager
 from utils.atomic import atomic_write
@@ -37,7 +41,27 @@ def apply_cascade_setup(
         )
 
     original = config_manager.load_xray_config()
-    candidate, outbound_tag = build_cascade_candidate(original, connection, chain_id)
+    outbound_tag = f"zvertbot-cascade-{chain_id}"
+    outbounds = original.get("outbounds", [])
+    existing = (
+        [
+            item
+            for item in outbounds
+            if isinstance(item, dict) and item.get("tag") == outbound_tag
+        ]
+        if isinstance(outbounds, list)
+        else []
+    )
+    if existing:
+        if len(existing) != 1:
+            raise ValueError("Найдено несколько outbound этой цепочки")
+        candidate, outbound_tag = build_cascade_replacement_candidate(
+            original, connection, chain_id
+        )
+    else:
+        candidate, outbound_tag = build_cascade_candidate(
+            original, connection, chain_id
+        )
     for client_name in client_names:
         candidate, _, _ = build_client_route_candidate(
             candidate, chain_id, client_name, enabled=True

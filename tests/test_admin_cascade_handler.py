@@ -5,6 +5,17 @@ import pytest
 
 import handlers.admin.cascade as cascade_module
 from services.cascade import connection_status, credentials, repository
+from services.cascade.config_builder import build_cascade_outbound
+
+CASCADE_TEST_CONNECTION = {
+    "address": "48.102.249.129",
+    "port": 2097,
+    "uuid": "11111111-1111-4111-8111-111111111111",
+    "flow": "xtls-rprx-vision",
+    "server_name": "speed.cloudflare.com",
+    "public_key": "Xm3kOItCRU6rvXVyMJnNW62NULnT1XFpJtYw7b8pzhc",
+    "short_id": "e7d2a3e7a69d4cf0",
+}
 
 
 @pytest.fixture
@@ -572,11 +583,10 @@ def test_show_cascade_outbounds_lists_orphan_and_offers_delete(
     tag = f"zvertbot-cascade-{chain_id}"
     config = {
         "outbounds": [
-            {
-                "tag": tag,
-                "protocol": "vless",
-                "settings": {"vnext": [{"address": "48.102.249.129", "port": 2097}]},
-            }
+            build_cascade_outbound(
+                tag=tag,
+                **CASCADE_TEST_CONNECTION,
+            )
         ],
         "routing": {"rules": []},
     }
@@ -628,11 +638,10 @@ def test_show_cascade_outbounds_formats_used_node_for_admin(setup_cascade, monke
 
     config = {
         "outbounds": [
-            {
-                "tag": tag,
-                "protocol": "vless",
-                "settings": {"vnext": [{"address": "48.102.249.129", "port": 2097}]},
-            }
+            build_cascade_outbound(
+                tag=tag,
+                **CASCADE_TEST_CONNECTION,
+            )
         ],
         "routing": {
             "rules": [
@@ -675,11 +684,10 @@ def test_request_and_confirm_delete_orphan_outbound(setup_cascade, monkeypatch):
     tag = f"zvertbot-cascade-{chain_id}"
     config = {
         "outbounds": [
-            {
-                "tag": tag,
-                "protocol": "vless",
-                "settings": {"vnext": [{"address": "48.102.249.129", "port": 2097}]},
-            }
+            build_cascade_outbound(
+                tag=tag,
+                **CASCADE_TEST_CONNECTION,
+            )
         ],
         "routing": {"rules": []},
     }
