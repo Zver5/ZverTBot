@@ -44,6 +44,12 @@ jobs:
       - name: Compile Python sources
         run: python -m compileall -q handlers services tests
 
+      - name: Prepare writable log files for tests
+        run: |
+          sudo install -o "$USER" -g "$USER" /dev/null /var/log/zvertbot.log
+          sudo install -o "$USER" -g "$USER" /dev/null /var/log/zvertbot-errors.log
+          sudo install -o "$USER" -g "$USER" /dev/null /var/log/zvertbot-test.log
+
       - name: Run full test suite
         run: pytest -q
         env:
