@@ -1,3 +1,4 @@
+from types import SimpleNamespace
 from unittest.mock import Mock
 
 import handlers.admin.cascade_wizard as wizard
@@ -273,7 +274,7 @@ def test_entry_registration_keeps_new_node_in_memory_until_confirm(monkeypatch):
     wizard.CASCADE_WIZARD_DRAFTS[cid] = {
         "stage": "entry_location",
         "entry_name": "Finland",
-        "entry_host": "48.102.6.124",
+        "entry_host": "198.51.100.10",
         "new_entry": False,
     }
 
@@ -287,7 +288,7 @@ def test_entry_registration_keeps_new_node_in_memory_until_confirm(monkeypatch):
 
         draft = wizard.CASCADE_WIZARD_DRAFTS[cid]
         assert draft["entry_node"]["name"] == "Finland"
-        assert draft["entry_node"]["host"] == "48.102.6.124"
+        assert draft["entry_node"]["host"] == "198.51.100.10"
         assert draft["entry_node"]["location"] == "FI-Финляндия"
         assert draft["new_entry"] is True
         assert draft["stage"] == "exit_choice"
@@ -492,3 +493,112 @@ def test_cancel_callback_warns_after_cleanup_failure(monkeypatch):
     assert "очистка новых записей завершилась не полностью" in message.lower()
     assert "реестр каскадов" in message.lower()
     assert "заблокировано" in message.lower()
+
+def test_start_wizard_blocks_when_xray_is_not_installed_and_preserves_draft(
+    monkeypatch,
+):
+    cid = 9901
+    draft = {"stage": "preview", "chain_id": "existing-chain"}
+    monkeypatch.setattr(wizard, "is_admin", lambda value: True)
+    monkeypatch.setitem(wizard.CASCADE_WIZARD_DRAFTS, cid, draft)
+    monkeypatch.setattr(
+        wizard,
+        "get_xray_status",
+        lambda: SimpleNamespace(installed=False, working=False),
+    )
+
+    bot = Mock()
+    call = Mock()
+    call.message.message_id = cid
+
+    wizard.start_cascade_wizard(bot, cid, call, "cascade:wizard:start")
+
+    bot.edit_message_text.assert_called_once()
+    message = bot.edit_message_text.call_args.args[0]
+    assert "Xray не установлен" in message
+    assert wizard.CASCADE_WIZARD_DRAFTS[cid] is draft
+    bot.register_next_step_handler.assert_not_called()
+
+
+def test_start_wizard_blocks_when_xray_config_is_not_ready(monkeypatch):
+    cid = 9902
+    monkeypatch.setattr(wizard, "is_admin", lambda value: True)
+    monkeypatch.setattr(
+        wizard,
+        "get_xray_status",
+        lambda: SimpleNamespace(installed=True, working=False),
+    )
+
+    bot = Mock()
+    call = Mock()
+    call.message.message_id = cid
+
+    wizard.start_cascade_wizard(bot, cid, call, "cascade:wizard:start")
+
+    bot.edit_message_text.assert_called_once()
+    message = bot.edit_message_text.call_args.args[0]
+    assert "Xray не установлен" in message
+    bot.register_next_step_handler.assert_not_called()
+
+
+def test_start_wizard_blocks_without_vless_clients_and_preserves_draft(
+    monkeypatch,
+):
+    cid = 9903
+    draft = {"stage": "preview", "chain_id": "existing-chain"}
+    monkeypatch.setattr(wizard, "is_admin", lambda value: True)
+    monkeypatch.setitem(wizard.CASCADE_WIZARD_DRAFTS, cid, draft)
+    monkeypatch.setattr(
+        wizard,
+        "get_xray_status",
+        lambda: SimpleNamespace(installed=True, working=True),
+    )
+    monkeypatch.setattr(
+        wizard.config_manager,
+        "load_xray_config",
+        lambda: {"inbounds": [], "outbounds": []},
+    )
+    monkeypatch.setattr(wizard, "discover_cascade_clients", lambda config: [])
+
+    bot = Mock()
+    call = Mock()
+    call.message.message_id = cid
+
+    wizard.start_cascade_wizard(bot, cid, call, "cascade:wizard:start")
+
+    bot.edit_message_text.assert_called_once()
+    message = bot.edit_message_text.call_args.args[0]
+    assert "Нет VPN-пользователей" in message
+    assert wizard.CASCADE_WIZARD_DRAFTS[cid] is draft
+    bot.register_next_step_handler.assert_not_called()
+
+
+def test_start_wizard_blocks_when_client_discovery_fails(monkeypatch):
+    cid = 9904
+    monkeypatch.setattr(wizard, "is_admin", lambda value: True)
+    monkeypatch.setattr(
+        wizard,
+        "get_xray_status",
+        lambda: SimpleNamespace(installed=True, working=True),
+    )
+    monkeypatch.setattr(
+        wizard.config_manager,
+        "load_xray_config",
+        lambda: {"inbounds": [], "outbounds": []},
+    )
+
+    def fail_discovery(config):
+        raise ValueError("invalid config")
+
+    monkeypatch.setattr(wizard, "discover_cascade_clients", fail_discovery)
+
+    bot = Mock()
+    call = Mock()
+    call.message.message_id = cid
+
+    wizard.start_cascade_wizard(bot, cid, call, "cascade:wizard:start")
+
+    bot.edit_message_text.assert_called_once()
+    message = bot.edit_message_text.call_args.args[0]
+    assert "Нет VPN-пользователей" in message
+    bot.register_next_step_handler.assert_not_called()

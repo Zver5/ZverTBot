@@ -8,7 +8,7 @@ from services.cascade import connection_status, credentials, repository
 from services.cascade.config_builder import build_cascade_outbound
 
 CASCADE_TEST_CONNECTION = {
-    "address": "48.102.249.129",
+    "address": "192.0.2.10",
     "port": 2097,
     "uuid": "11111111-1111-4111-8111-111111111111",
     "flow": "xtls-rprx-vision",
@@ -602,7 +602,7 @@ def test_show_cascade_outbounds_lists_orphan_and_offers_delete(
     keyboard = bot.edit_message_text.call_args.kwargs["reply_markup"]
     callbacks = [button.callback_data for row in keyboard.keyboard for button in row]
     assert "не привязан к существующей цепочке" in screen
-    assert "48.102.249.129:2097" in screen
+    assert "192.0.2.10:2097" in screen
     assert f"cascade:outbound:delete:{chain_id}" in callbacks
 
 
@@ -623,7 +623,7 @@ def test_show_cascade_outbounds_formats_used_node_for_admin(setup_cascade, monke
         {
             "id": "exit-1",
             "name": "F3",
-            "host": "48.102.249.129",
+            "host": "192.0.2.10",
             "location": "DE",
             "roles": ["exit"],
         }
@@ -670,7 +670,7 @@ def test_show_cascade_outbounds_formats_used_node_for_admin(setup_cascade, monke
 
     assert "F3" in screen
     assert "🇩🇪 Германия" in screen
-    assert "48.102.249.129:2097" in screen
+    assert "192.0.2.10:2097" in screen
     assert "Fornex → F3" in screen
     assert "ZverXF3" in screen
     assert "Удаление недоступно" in screen
@@ -726,7 +726,7 @@ def test_show_cascade_chain_displays_details(setup_cascade):
         {
             "id": "entry-1",
             "name": "WAWA",
-            "host": "187.52.42.167",
+            "host": "203.0.113.10",
             "location": "USA",
             "roles": ["entry"],
         }
@@ -735,7 +735,7 @@ def test_show_cascade_chain_displays_details(setup_cascade):
         {
             "id": "exit-1",
             "name": "F3",
-            "host": "48.102.249.129",
+            "host": "192.0.2.10",
             "location": "DE",
             "roles": ["exit"],
         }
@@ -758,8 +758,8 @@ def test_show_cascade_chain_displays_details(setup_cascade):
     assert result is not None
     text = bot.edit_message_text.call_args.args[0]
     assert "WAWA-DE" in text
-    assert "187.52.42.167" in text
-    assert "48.102.249.129" in text
+    assert "203.0.113.10" in text
+    assert "192.0.2.10" in text
     assert "🚦 Состояние каскада" in text
     assert "Черновик" not in text
     assert "chain-1" not in text
@@ -1377,7 +1377,7 @@ def _prepare_route_ui_test(monkeypatch, route=None):
         {
             "id": "entry-1",
             "name": "WAWA",
-            "host": "187.52.42.167",
+            "host": "203.0.113.10",
             "roles": ["entry"],
         }
     )
@@ -1385,7 +1385,7 @@ def _prepare_route_ui_test(monkeypatch, route=None):
         {
             "id": "exit-1",
             "name": "F3",
-            "host": "48.102.249.129",
+            "host": "192.0.2.10",
             "roles": ["exit"],
         }
     )

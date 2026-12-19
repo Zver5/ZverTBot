@@ -25,7 +25,7 @@ def _assert_cheburcheck_link(text):
 
 
 def test_get_help_text(monkeypatch):
-    monkeypatch.setattr(formatters, "HA_TUNNEL_IP", "94.45.205.17")
+    monkeypatch.setattr(formatters, "HA_TUNNEL_IP", "203.0.113.20")
     text = get_help_text()
     assert isinstance(text, str)
     assert "Управление сервером VPS" in text
@@ -33,7 +33,7 @@ def test_get_help_text(monkeypatch):
     assert f"v{BOT_VERSION}" in text
     assert "github.com" not in text
     assert "VPS:" in text
-    assert "🏠 HASS: `94.45.205.17`" in text
+    assert "🏠 HASS: `203.0.113.20`" in text
     assert "cheburcheck.ru" not in text
     assert "Выберите действие" in text
 

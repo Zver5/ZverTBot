@@ -7,7 +7,7 @@ from services.cascade import applier
 CHAIN_ID = "bbe323723f324cf2b0dbbde9bad3eeed"
 
 CONNECTION = {
-    "address": "48.102.249.129",
+    "address": "192.0.2.10",
     "port": 2097,
     "uuid": "11111111-1111-4111-8111-111111111111",
     "flow": "xtls-rprx-vision",

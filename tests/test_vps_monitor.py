@@ -207,12 +207,12 @@ def test_stats_http_http_failure_is_down(mock_systemctl):
 
 
 def test_normalize_http_url_adds_http_scheme():
-    assert _normalize_http_url("94.45.205.17:8123") == ("http://94.45.205.17:8123")
+    assert _normalize_http_url("203.0.113.20:8123") == ("http://203.0.113.20:8123")
 
 
 def test_normalize_http_url_preserves_existing_scheme():
-    assert _normalize_http_url("http://94.45.205.17:8123") == (
-        "http://94.45.205.17:8123"
+    assert _normalize_http_url("http://203.0.113.20:8123") == (
+        "http://203.0.113.20:8123"
     )
     assert _normalize_http_url("https://example.com:8443") == (
         "https://example.com:8443"
@@ -220,7 +220,7 @@ def test_normalize_http_url_preserves_existing_scheme():
 
 
 def test_normalize_http_url_strips_whitespace():
-    assert _normalize_http_url("  94.45.205.17:8123  ") == ("http://94.45.205.17:8123")
+    assert _normalize_http_url("  203.0.113.20:8123  ") == ("http://203.0.113.20:8123")
 
 
 def test_normalize_http_url_empty():
@@ -241,7 +241,7 @@ def test_external_monitor_without_scheme_uses_http(monkeypatch, tmp_path):
         key="home_assistant",
         name="Home Assistant",
         icon="🏠",
-        url="94.45.205.17:8123",
+        url="203.0.113.20:8123",
     )
 
     monkeypatch.setattr(
@@ -260,7 +260,7 @@ def test_external_monitor_without_scheme_uses_http(monkeypatch, tmp_path):
     result = check_external_monitor(monitor)
 
     assert result.healthy is True
-    assert calls == [("http://94.45.205.17:8123", 5.0)]
+    assert calls == [("http://203.0.113.20:8123", 5.0)]
 
 
 def test_external_monitor_http_200_is_healthy(monkeypatch, tmp_path):

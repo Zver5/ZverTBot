@@ -16,7 +16,7 @@ def credentials_file(tmp_path, monkeypatch):
 @pytest.fixture
 def connection():
     return {
-        "address": "48.102.249.129",
+        "address": "192.0.2.10",
         "port": 2097,
         "uuid": "22166bf3-bcc1-4b2f-bb47-d1b131921334",
         "flow": "xtls-rprx-vision",

@@ -40,6 +40,7 @@ from services.cascade.repository import (
 )
 from services.cascade.routing import discover_cascade_clients
 from services.cascade.wizard import apply_cascade_setup
+from services.vpn_config_status import get_xray_status
 from services.xray import config_manager
 from utils.helpers import safe_delete
 
@@ -230,6 +231,44 @@ def _edit(bot, cid, call, text, keyboard):
 def start_cascade_wizard(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
+
+    # Не допускаем вход в мастер до проверки установленного и настроенного Xray.
+    xray_status = get_xray_status()
+    if not xray_status.installed or not xray_status.working:
+        _edit(
+            bot,
+            cid,
+            call,
+            "⚠️ <b>Xray не установлен</b>\n\n"
+            "Для создания VPN-каскада необходимо, чтобы на сервере был "
+            "установлен и настроен Xray.\n\n"
+            "Сначала установите Xray и создайте серверную конфигурацию, "
+            "затем возвращайтесь к настройке VPN-каскада.",
+            _cancel_keyboard(),
+        )
+        return CallbackResponse()
+
+    try:
+        xray_config = config_manager.load_xray_config()
+        cascade_clients = discover_cascade_clients(xray_config)
+    except Exception:
+        cascade_clients = []
+
+    if not cascade_clients:
+        _edit(
+            bot,
+            cid,
+            call,
+            "⚠️ <b>Нет VPN-пользователей</b>\n\n"
+            "На сервере пока нет ни одного созданного VPN-пользователя.\n\n"
+            "VPN-каскад настраивается для существующих пользователей, "
+            "поэтому сначала создайте хотя бы одного пользователя в "
+            "разделе управления клиентами.\n\n"
+            "После этого вы сможете вернуться к настройке VPN-каскада.",
+            _cancel_keyboard(),
+        )
+        return CallbackResponse()
+
     if cid in CASCADE_WIZARD_DRAFTS:
         if _resume_wizard(bot, cid, call):
             return CallbackResponse()

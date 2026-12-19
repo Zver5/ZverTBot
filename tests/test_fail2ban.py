@@ -123,14 +123,14 @@ def test_logs_ignore_preauth_connection(mock_run):
         returncode=0,
         stdout=(
             "2026-09-11 02:10:36,123 fail2ban.actions [123]: "
-            "NOTICE [sshd] Connection closed by 94.45.205.17 port 12345 [preauth]\n"
+            "NOTICE [sshd] Connection closed by 203.0.113.20 port 12345 [preauth]\n"
         ),
     )
 
     text = get_fail2ban_logs()
 
     assert "не найдено" in text
-    assert "94.45.205.17" not in text
+    assert "203.0.113.20" not in text
 
 
 @patch("services.fail2ban.subprocess.run")
