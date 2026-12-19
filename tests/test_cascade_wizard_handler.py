@@ -1,7 +1,29 @@
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+import pytest
+
 import handlers.admin.cascade_wizard as wizard
+
+
+@pytest.fixture(autouse=True)
+def allow_cascade_wizard_prerequisites(monkeypatch):
+    """Keep wizard flow tests independent from host-installed VPN services."""
+    monkeypatch.setattr(
+        wizard,
+        "get_xray_status",
+        lambda: SimpleNamespace(installed=True, working=True),
+    )
+    monkeypatch.setattr(
+        wizard,
+        "discover_cascade_clients",
+        lambda config: [{"name": "ci-test-client"}],
+    )
+    monkeypatch.setattr(
+        wizard.config_manager,
+        "load_xray_config",
+        lambda: {"inbounds": [], "outbounds": []},
+    )
 
 
 def test_start_wizard_explains_flow_and_lists_entry_nodes(monkeypatch):
