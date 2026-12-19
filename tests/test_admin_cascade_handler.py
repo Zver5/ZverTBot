@@ -151,6 +151,10 @@ def test_format_cascade_location_shows_country_flag():
     assert cascade_module.format_cascade_location("RU-Россия") == "🇷🇺 Россия"
 
 
+def test_format_cascade_location_shows_turkey_for_bare_code():
+    assert cascade_module.format_cascade_location("TR") == "🇹🇷 Турция"
+
+
 def test_cancel_node_wizard_clears_draft_and_returns_to_nodes(setup_cascade):
     cascade_module.CASCADE_NODE_DRAFTS[123] = {"name": "Draft"}
     cascade_module.INPUT_REQUEST_MSGS[123] = 777
@@ -590,6 +594,80 @@ def test_show_cascade_outbounds_lists_orphan_and_offers_delete(
     assert "не привязан к существующей цепочке" in screen
     assert "48.102.249.129:2097" in screen
     assert f"cascade:outbound:delete:{chain_id}" in callbacks
+
+
+def test_show_cascade_outbounds_formats_used_node_for_admin(setup_cascade, monkeypatch):
+    chain_id = "0123456789abcdef0123456789abcdef"
+    tag = f"zvertbot-cascade-{chain_id}"
+
+    repository.save_node(
+        {
+            "id": "entry-1",
+            "name": "Fornex",
+            "host": "entry.example.net",
+            "location": "RU",
+            "roles": ["entry"],
+        }
+    )
+    repository.save_node(
+        {
+            "id": "exit-1",
+            "name": "F3",
+            "host": "48.102.249.129",
+            "location": "DE",
+            "roles": ["exit"],
+        }
+    )
+    repository.save_chain(
+        {
+            "id": chain_id,
+            "name": "Fornex → F3",
+            "node_ids": ["entry-1", "exit-1"],
+        }
+    )
+
+    config = {
+        "outbounds": [
+            {
+                "tag": tag,
+                "protocol": "vless",
+                "settings": {"vnext": [{"address": "48.102.249.129", "port": 2097}]},
+            }
+        ],
+        "routing": {
+            "rules": [
+                {
+                    "type": "field",
+                    "user": ["ZverXF3"],
+                    "outboundTag": tag,
+                }
+            ]
+        },
+    }
+    monkeypatch.setattr(
+        cascade_module.config_manager,
+        "load_xray_config",
+        lambda: config,
+    )
+
+    bot, call = Mock(), Mock()
+    call.message.message_id = 789
+
+    cascade_module.show_cascade_outbounds(bot, 123, call, "cascade:outbounds")
+
+    screen = bot.edit_message_text.call_args.args[0]
+    keyboard = bot.edit_message_text.call_args.kwargs["reply_markup"]
+    callbacks = [button.callback_data for row in keyboard.keyboard for button in row]
+
+    assert "F3" in screen
+    assert "🇩🇪 Германия" in screen
+    assert "48.102.249.129:2097" in screen
+    assert "Fornex → F3" in screen
+    assert "ZverXF3" in screen
+    assert "Удаление недоступно" in screen
+    assert "Изменить маршрут" in screen
+    assert tag not in screen
+    assert f"cascade:outbound:delete:{chain_id}" not in callbacks
 
 
 def test_request_and_confirm_delete_orphan_outbound(setup_cascade, monkeypatch):
@@ -1442,9 +1520,9 @@ def test_show_cascade_chain_displays_existing_client_route(setup_cascade, monkey
     buttons = [button for row in keyboard.keyboard for button in row]
 
     assert "xray" in screen
-    assert "через F3" in screen
+    assert "xray</code> → F3" in screen
     assert "Правило #" not in screen
-    assert "Трафик с входа" in screen
+    assert "Правило #" not in screen
     assert any("WAWA" in button.text for button in buttons)
     assert any(
         button.callback_data.startswith("cascade:route:off:") for button in buttons
@@ -1455,6 +1533,11 @@ def test_show_cascade_chain_offers_enable_for_client_without_route(
     setup_cascade, monkeypatch
 ):
     chain_id, _ = _prepare_route_ui_test(monkeypatch)
+    monkeypatch.setattr(
+        cascade_module,
+        "get_connection_check",
+        lambda chain_id: {"success": True},
+    )
 
     bot = Mock()
     call = Mock()
@@ -1466,7 +1549,7 @@ def test_show_cascade_chain_offers_enable_for_client_without_route(
     keyboard = bot.edit_message_text.call_args.kwargs["reply_markup"]
     buttons = [button for row in keyboard.keyboard for button in row]
 
-    assert "через WAWA" in screen
+    assert "xray</code> → WAWA (без каскада)" in screen
     assert any("F3" in button.text for button in buttons)
 
 
@@ -1497,6 +1580,11 @@ def test_show_cascade_chain_does_not_offer_toggle_for_conflicting_route(
 
 def test_cascade_route_callback_enables_de(setup_cascade, monkeypatch):
     chain_id, config = _prepare_route_ui_test(monkeypatch)
+    monkeypatch.setattr(
+        cascade_module,
+        "get_connection_check",
+        lambda chain_id: {"success": True},
+    )
     config = {
         "inbounds": [
             {
@@ -1528,6 +1616,49 @@ def test_cascade_route_callback_enables_de(setup_cascade, monkeypatch):
     assert result.show_alert is False
     applier.assert_called_once_with(chain_id, "xray", enabled=True)
     viewer.assert_called_once()
+
+
+@pytest.mark.parametrize("check_result", [None, {"success": False}])
+def test_cascade_route_callback_rejects_enable_without_successful_check(
+    setup_cascade,
+    monkeypatch,
+    check_result,
+):
+    chain_id, config = _prepare_route_ui_test(monkeypatch)
+    config = {
+        "inbounds": [
+            {
+                "tag": "vless-reality-50837",
+                "protocol": "vless",
+                "port": 50837,
+                "settings": {"clients": [{"id": "uuid-xray", "email": "xray"}]},
+            }
+        ],
+        "outbounds": [{"tag": f"zvertbot-cascade-{chain_id}", "protocol": "vless"}],
+        "routing": {"rules": []},
+    }
+    monkeypatch.setattr(
+        cascade_module.config_manager, "load_xray_config", lambda: config
+    )
+    monkeypatch.setattr(
+        cascade_module,
+        "get_connection_check",
+        lambda chain_id: check_result,
+    )
+    applier = Mock()
+    monkeypatch.setattr(cascade_module, "apply_client_cascade_route", applier)
+
+    digest = hashlib.sha256("xray".encode("utf-8")).hexdigest()[:12]
+    result = cascade_module.handle_cascade_route_callback(
+        Mock(),
+        123,
+        Mock(),
+        f"{cascade_module.CASCADE_ROUTE_ON_CALLBACK_PREFIX}{chain_id}:{digest}",
+    )
+
+    assert result.show_alert is True
+    assert "успешную проверку связи" in result.text
+    applier.assert_not_called()
 
 
 def test_cascade_route_callback_disables_de(setup_cascade, monkeypatch):

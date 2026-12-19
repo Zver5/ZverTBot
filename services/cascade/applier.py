@@ -189,7 +189,7 @@ def build_cascade_removal_candidate(config: dict, chain_id: str):
     if not isinstance(rules, list):
         raise ValueError("routing.rules должен быть списком")
     references = [
-        index
+        (index, rule)
         for index, rule in enumerate(rules, start=1)
         if isinstance(rule, dict) and rule.get("outboundTag") == tag
     ]
@@ -207,22 +207,35 @@ def build_cascade_removal_candidate(config: dict, chain_id: str):
         )
     }
     balancer_references = [
-        index
+        (index, rule)
         for index, rule in enumerate(rules, start=1)
         if isinstance(rule, dict) and rule.get("balancerTag") in matching_balancers
     ]
     if references or balancer_references:
-        details = []
-        if references:
-            details.append("outboundTag в правилах " + ", ".join(map(str, references)))
+        clients = []
+        for _index, rule in references:
+            users = rule.get("user", [])
+            if isinstance(users, str):
+                users = [users]
+            if isinstance(users, list):
+                for user in users:
+                    name = str(user).strip()
+                    if name and name not in clients:
+                        clients.append(name)
+
+        if clients:
+            noun = "клиента" if len(clients) == 1 else "клиентов"
+            usage = f"в маршрутизации {noun}: {', '.join(clients)}"
+        else:
+            usage = "в правилах маршрутизации"
+
         if balancer_references:
-            details.append(
-                "balancerTag в правилах " + ", ".join(map(str, balancer_references))
-            )
+            usage += " (в том числе через балансировщик)"
+
         raise ValueError(
-            "Удаление запрещено: outbound используется маршрутизацией ("
-            + "; ".join(details)
-            + "). Сначала отключите соответствующие маршруты."
+            f"Удалить выходной узел нельзя: он используется {usage}. "
+            "Сначала измените или отключите соответствующие маршруты "
+            "и повторите удаление."
         )
     candidate = deepcopy(config)
     candidate["outbounds"].pop(matches[0])

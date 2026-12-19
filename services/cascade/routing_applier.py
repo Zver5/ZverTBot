@@ -3,6 +3,7 @@
 from pathlib import Path
 
 from services.cascade.applier import _create_backup
+from services.cascade.connection_status import get_connection_check
 from services.cascade.routing import build_client_route_candidate
 from services.xray import config_manager
 from utils.atomic import atomic_write
@@ -23,6 +24,15 @@ def apply_client_cascade_route(
     enabled: bool,
 ) -> dict:
     """Apply or remove a client-specific cascade route transactionally."""
+    if enabled:
+        check = get_connection_check(chain_id)
+        if not check or check.get("success") is not True:
+            raise RuntimeError(
+                "Нельзя включить каскад: последняя проверка соединения "
+                "не пройдена или ещё не выполнялась. "
+                "Сначала выполните успешную проверку связи."
+            )
+
     path = Path(config_manager.XRAY_CONF)
 
     if not path.is_file():

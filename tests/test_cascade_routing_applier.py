@@ -63,6 +63,11 @@ def setup_apply(tmp_path, monkeypatch):
         "get_service_state",
         lambda service: "active",
     )
+    monkeypatch.setattr(
+        routing_applier,
+        "get_connection_check",
+        lambda chain_id: {"success": True},
+    )
 
     restarts = []
     monkeypatch.setattr(
@@ -95,6 +100,66 @@ def test_enable_route_saves_and_restarts(setup_apply):
     }
     assert restarts == ["xray"]
     assert result["backup"]
+
+
+@pytest.mark.parametrize(
+    "check_result",
+    [None, {"success": False}],
+)
+def test_enable_route_requires_successful_connection_check(
+    setup_apply,
+    monkeypatch,
+    check_result,
+):
+    path, original, restarts = setup_apply
+    monkeypatch.setattr(
+        routing_applier,
+        "get_connection_check",
+        lambda chain_id: check_result,
+    )
+
+    with pytest.raises(RuntimeError, match="последняя проверка соединения"):
+        routing_applier.apply_client_cascade_route(
+            CHAIN_ID,
+            "xray",
+            enabled=True,
+        )
+
+    assert json.loads(path.read_text(encoding="utf-8")) == original
+    assert restarts == []
+
+
+def test_disable_route_is_allowed_after_failed_connection_check(
+    setup_apply,
+    monkeypatch,
+):
+    path, original, restarts = setup_apply
+    original["routing"]["rules"] = [
+        {
+            "type": "field",
+            "inboundTag": ["vless-reality-50837"],
+            "user": ["xray"],
+            "outboundTag": TAG,
+        }
+    ]
+    path.write_text(json.dumps(original), encoding="utf-8")
+
+    monkeypatch.setattr(
+        routing_applier,
+        "get_connection_check",
+        lambda chain_id: {"success": False},
+    )
+
+    result = routing_applier.apply_client_cascade_route(
+        CHAIN_ID,
+        "xray",
+        enabled=False,
+    )
+
+    saved = json.loads(path.read_text(encoding="utf-8"))
+    assert result["changed"] is True
+    assert saved["routing"]["rules"] == []
+    assert restarts == ["xray"]
 
 
 def test_disable_route_removes_only_selected_route(setup_apply):

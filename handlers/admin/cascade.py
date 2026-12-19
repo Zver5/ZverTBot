@@ -99,27 +99,228 @@ def cascade_node_cancel_kb():
 
 
 def format_cascade_location(location):
-    """Format ISO country-code locations with a flag."""
+    """Format ISO 3166-1 alpha-2 country codes with flags and Russian names."""
     value = str(location or "").strip()
     if not value:
         return "не указана"
 
-    legacy = {
-        "DE": "🇩🇪 Германия",
-        "GERMANY": "🇩🇪 Германия",
-        "DE (ГЕРМАНИЯ)": "🇩🇪 Германия",
-        "USA": "🇺🇸 США",
-        "US": "🇺🇸 США",
-        "UNITED STATES": "🇺🇸 США",
-        "RU": "🇷🇺 Россия",
+    countries = {
+        "AD": "Андорра",
+        "AE": "ОАЭ",
+        "AF": "Афганистан",
+        "AG": "Антигуа и Барбуда",
+        "AL": "Албания",
+        "AM": "Армения",
+        "AO": "Ангола",
+        "AR": "Аргентина",
+        "AT": "Австрия",
+        "AU": "Австралия",
+        "AZ": "Азербайджан",
+        "BA": "Босния и Герцеговина",
+        "BB": "Барбадос",
+        "BD": "Бангладеш",
+        "BE": "Бельгия",
+        "BF": "Буркина-Фасо",
+        "BG": "Болгария",
+        "BH": "Бахрейн",
+        "BI": "Бурунди",
+        "BJ": "Бенин",
+        "BN": "Бруней",
+        "BO": "Боливия",
+        "BR": "Бразилия",
+        "BS": "Багамы",
+        "BT": "Бутан",
+        "BW": "Ботсвана",
+        "BY": "Беларусь",
+        "BZ": "Белиз",
+        "CA": "Канада",
+        "CD": "ДР Конго",
+        "CF": "ЦАР",
+        "CG": "Республика Конго",
+        "CH": "Швейцария",
+        "CI": "Кот-д’Ивуар",
+        "CL": "Чили",
+        "CM": "Камерун",
+        "CN": "Китай",
+        "CO": "Колумбия",
+        "CR": "Коста-Рика",
+        "CU": "Куба",
+        "CV": "Кабо-Верде",
+        "CY": "Кипр",
+        "CZ": "Чехия",
+        "DE": "Германия",
+        "DJ": "Джибути",
+        "DK": "Дания",
+        "DM": "Доминика",
+        "DO": "Доминиканская Республика",
+        "DZ": "Алжир",
+        "EC": "Эквадор",
+        "EE": "Эстония",
+        "EG": "Египет",
+        "ER": "Эритрея",
+        "ES": "Испания",
+        "ET": "Эфиопия",
+        "FI": "Финляндия",
+        "FJ": "Фиджи",
+        "FM": "Микронезия",
+        "FR": "Франция",
+        "GA": "Габон",
+        "GB": "Великобритания",
+        "GD": "Гренада",
+        "GE": "Грузия",
+        "GH": "Гана",
+        "GM": "Гамбия",
+        "GN": "Гвинея",
+        "GQ": "Экваториальная Гвинея",
+        "GR": "Греция",
+        "GT": "Гватемала",
+        "GW": "Гвинея-Бисау",
+        "GY": "Гайана",
+        "HN": "Гондурас",
+        "HR": "Хорватия",
+        "HT": "Гаити",
+        "HU": "Венгрия",
+        "ID": "Индонезия",
+        "IE": "Ирландия",
+        "IL": "Израиль",
+        "IN": "Индия",
+        "IQ": "Ирак",
+        "IR": "Иран",
+        "IS": "Исландия",
+        "IT": "Италия",
+        "JM": "Ямайка",
+        "JO": "Иордания",
+        "JP": "Япония",
+        "KE": "Кения",
+        "KG": "Кыргызстан",
+        "KH": "Камбоджа",
+        "KI": "Кирибати",
+        "KM": "Коморы",
+        "KN": "Сент-Китс и Невис",
+        "KP": "КНДР",
+        "KR": "Южная Корея",
+        "KW": "Кувейт",
+        "KZ": "Казахстан",
+        "LA": "Лаос",
+        "LB": "Ливан",
+        "LC": "Сент-Люсия",
+        "LI": "Лихтенштейн",
+        "LK": "Шри-Ланка",
+        "LR": "Либерия",
+        "LS": "Лесото",
+        "LT": "Литва",
+        "LU": "Люксембург",
+        "LV": "Латвия",
+        "LY": "Ливия",
+        "MA": "Марокко",
+        "MC": "Монако",
+        "MD": "Молдова",
+        "ME": "Черногория",
+        "MG": "Мадагаскар",
+        "MH": "Маршалловы Острова",
+        "MK": "Северная Македония",
+        "ML": "Мали",
+        "MM": "Мьянма",
+        "MN": "Монголия",
+        "MR": "Мавритания",
+        "MT": "Мальта",
+        "MU": "Маврикий",
+        "MV": "Мальдивы",
+        "MW": "Малави",
+        "MX": "Мексика",
+        "MY": "Малайзия",
+        "MZ": "Мозамбик",
+        "NA": "Намибия",
+        "NE": "Нигер",
+        "NG": "Нигерия",
+        "NI": "Никарагуа",
+        "NL": "Нидерланды",
+        "NO": "Норвегия",
+        "NP": "Непал",
+        "NR": "Науру",
+        "NZ": "Новая Зеландия",
+        "OM": "Оман",
+        "PA": "Панама",
+        "PE": "Перу",
+        "PG": "Папуа — Новая Гвинея",
+        "PH": "Филиппины",
+        "PK": "Пакистан",
+        "PL": "Польша",
+        "PS": "Палестина",
+        "PT": "Португалия",
+        "PW": "Палау",
+        "PY": "Парагвай",
+        "QA": "Катар",
+        "RO": "Румыния",
+        "RS": "Сербия",
+        "RU": "Россия",
+        "RW": "Руанда",
+        "SA": "Саудовская Аравия",
+        "SB": "Соломоновы Острова",
+        "SC": "Сейшелы",
+        "SD": "Судан",
+        "SE": "Швеция",
+        "SG": "Сингапур",
+        "SI": "Словения",
+        "SK": "Словакия",
+        "SL": "Сьерра-Леоне",
+        "SM": "Сан-Марино",
+        "SN": "Сенегал",
+        "SO": "Сомали",
+        "SR": "Суринам",
+        "SS": "Южный Судан",
+        "ST": "Сан-Томе и Принсипи",
+        "SV": "Сальвадор",
+        "SY": "Сирия",
+        "SZ": "Эсватини",
+        "TD": "Чад",
+        "TG": "Того",
+        "TH": "Таиланд",
+        "TJ": "Таджикистан",
+        "TL": "Восточный Тимор",
+        "TM": "Туркменистан",
+        "TN": "Тунис",
+        "TO": "Тонга",
+        "TR": "Турция",
+        "TT": "Тринидад и Тобаго",
+        "TV": "Тувалу",
+        "TW": "Тайвань",
+        "TZ": "Танзания",
+        "UA": "Украина",
+        "UG": "Уганда",
+        "US": "США",
+        "UY": "Уругвай",
+        "UZ": "Узбекистан",
+        "VA": "Ватикан",
+        "VC": "Сент-Винсент и Гренадины",
+        "VE": "Венесуэла",
+        "VN": "Вьетнам",
+        "VU": "Вануату",
+        "WS": "Самоа",
+        "YE": "Йемен",
+        "ZA": "ЮАР",
+        "ZM": "Замбия",
+        "ZW": "Зимбабве",
     }
-    if value.upper() in legacy:
-        return legacy[value.upper()]
 
-    code, separator, country = value.partition("-")
-    if separator and len(code) == 2 and code.isalpha() and country.strip():
-        flag = "".join(chr(127397 + ord(letter.upper())) for letter in code)
-        return f"{flag} {country.strip()}"
+    legacy = {
+        "GERMANY": "DE",
+        "DE (ГЕРМАНИЯ)": "DE",
+        "USA": "US",
+        "UNITED STATES": "US",
+    }
+
+    normalized = value.upper()
+    normalized = legacy.get(normalized, normalized)
+    code, separator, supplied_name = normalized.partition("-")
+    code = code.strip()
+
+    if code in countries:
+        flag = "".join(chr(127397 + ord(letter)) for letter in code)
+        return f"{flag} {countries[code]}"
+
+    if separator and supplied_name.strip():
+        return value
 
     return value
 
@@ -281,8 +482,11 @@ def process_cascade_node_host(message):
     telegram_bot.send_message(
         cid,
         f"✅ Адрес узла сохранён: <code>{html.escape(host)}</code>\n\n"
-        "Шаг 3 из 4. Укажите локацию в формате 🇷🇺 RU-Россия, "
-        "🇩🇪 DE-Германия или 🇺🇸 US-США. Если не нужна — отправьте дефис (-).",
+        "Шаг 3 из 4. Укажите локацию узла:\n"
+        "• Код страны: 🇷🇺 RU, 🇩🇪 DE, 🇫🇮 FI — "
+        "бот сам добавит название.\n"
+        "• Можно указать произвольный текст.\n"
+        "Если локация не нужна — отправьте дефис (-).",
         parse_mode="HTML",
         reply_markup=cascade_node_cancel_kb(),
     )
@@ -343,7 +547,7 @@ def cascade_chains_kb(chains=None):
 
 
 def show_cascade_outbounds(bot, cid, call, data):
-    """Show managed Xray exit nodes, including ones no longer linked to a chain."""
+    """Show managed Xray exit nodes in an administrator-friendly format."""
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
 
@@ -362,7 +566,11 @@ def show_cascade_outbounds(bot, cid, call, data):
         and item.get("protocol") == "vless"
         and str(item.get("tag", "")).startswith("zvertbot-cascade-")
     ]
-    chains = load_registry()["chains"]
+
+    registry = load_registry()
+    chains = registry["chains"]
+    nodes = registry["nodes"]
+
     lines = ["📤 <b>Выходные узлы каскада</b>", ""]
     delete_buttons = []
 
@@ -373,43 +581,153 @@ def show_cascade_outbounds(bot, cid, call, data):
             tag = str(outbound.get("tag", ""))
             chain_id = tag.removeprefix("zvertbot-cascade-")
             chain = chains.get(chain_id)
+
             settings = outbound.get("settings") or {}
             targets = settings.get("vnext", []) if isinstance(settings, dict) else []
             target = targets[0] if isinstance(targets, list) and targets else {}
             address = target.get("address", "?") if isinstance(target, dict) else "?"
             port = target.get("port", "?") if isinstance(target, dict) else "?"
-            chain_label = (
-                html.escape(str(chain.get("name", "Без названия")))
-                if chain
-                else "не привязан к существующей цепочке"
+
+            node_ids = chain.get("node_ids", []) if chain else []
+            entry_node = (
+                nodes.get(node_ids[0])
+                if isinstance(node_ids, list) and len(node_ids) > 0
+                else None
             )
-            lines.extend(
-                [
-                    f"• <code>{html.escape(tag)}</code>",
-                    f"  Сервер: <code>{html.escape(str(address))}:"
-                    f"{html.escape(str(port))}</code>",
-                    f"  Цепочка: {chain_label}",
-                ]
+            exit_node = (
+                nodes.get(node_ids[1])
+                if isinstance(node_ids, list) and len(node_ids) > 1
+                else None
             )
+
+            exit_name = (
+                str(exit_node.get("name", "")).strip()
+                if isinstance(exit_node, dict)
+                else ""
+            )
+            exit_location = (
+                format_cascade_location(exit_node.get("location"))
+                if isinstance(exit_node, dict)
+                else ""
+            )
+            display_name = exit_name or str(address)
+            display_title = html.escape(display_name)
+
+            if exit_location and exit_location != "не указана":
+                lines.append(f"<b>{display_title} · {html.escape(exit_location)}</b>")
+            else:
+                lines.append(f"<b>{display_title}</b>")
+
+            lines.append(
+                f"<code>{html.escape(str(address))}:{html.escape(str(port))}</code>"
+            )
+
+            if chain:
+                entry_name = (
+                    str(entry_node.get("name", "")).strip()
+                    if isinstance(entry_node, dict)
+                    else "Входной узел"
+                )
+                route_exit_name = exit_name or display_name
+                lines.append(
+                    f"<b>Маршрут:</b> "
+                    f"{html.escape(entry_name)} → "
+                    f"{html.escape(route_exit_name)}"
+                )
+            else:
+                lines.append("⚪ не привязан к существующей цепочке")
+
             try:
                 build_cascade_removal_candidate(config, chain_id)
-            except ValueError as error:
-                lines.append(f"  🔒 Удаление недоступно: {html.escape(str(error))}")
+            except ValueError:
+                routing = config.get("routing", {})
+                rules = routing.get("rules", []) if isinstance(routing, dict) else []
+                balancers = (
+                    routing.get("balancers", []) if isinstance(routing, dict) else []
+                )
+
+                matching_balancers = (
+                    {
+                        item.get("tag")
+                        for item in balancers
+                        if isinstance(item, dict)
+                        and isinstance(item.get("selector"), list)
+                        and any(
+                            isinstance(selector, str)
+                            and (selector == tag or tag.startswith(selector))
+                            for selector in item["selector"]
+                        )
+                    }
+                    if isinstance(balancers, list)
+                    else set()
+                )
+
+                referencing_rules = (
+                    [
+                        rule
+                        for rule in rules
+                        if isinstance(rule, dict)
+                        and (
+                            rule.get("outboundTag") == tag
+                            or rule.get("balancerTag") in matching_balancers
+                        )
+                    ]
+                    if isinstance(rules, list)
+                    else []
+                )
+
+                clients = []
+                for rule in referencing_rules:
+                    users = rule.get("user", [])
+                    if isinstance(users, str):
+                        users = [users]
+                    if isinstance(users, list):
+                        for user in users:
+                            name = str(user).strip()
+                            if name and name not in clients:
+                                clients.append(name)
+
+                lines.append("")
+                lines.append("<b>🔒 Удаление недоступно</b>")
+
+                if clients:
+                    noun = "Клиент" if len(clients) == 1 else "Клиенты"
+                    lines.append(f"<b>{noun}:</b> {html.escape(', '.join(clients))}")
+
+                if chain and isinstance(entry_node, dict):
+                    entry_name = html.escape(
+                        str(entry_node.get("name", "входной сервер"))
+                    )
+                    chain_name = html.escape(str(chain.get("name", "Без названия")))
+                    lines.append(
+                        f"Откройте карточку цепочки «{chain_name}», "
+                        "нажмите «Изменить маршрут» и перенаправьте "
+                        f"клиента на входной сервер <b>{entry_name}</b>."
+                    )
+                else:
+                    lines.append(
+                        "Сначала измените или отключите маршруты, "
+                        "использующие этот выходной узел."
+                    )
             else:
-                lines.append("  ⚪ Не используется маршрутизацией — можно удалить.")
+                lines.append("")
+                lines.append("🟢 <b>Не используется — можно удалить</b>")
                 delete_buttons.append(
                     types.InlineKeyboardButton(
-                        f"🗑 Удалить {str(address)[:18]}",
-                        callback_data=CASCADE_OUTBOUND_DELETE_CALLBACK_PREFIX
-                        + chain_id,
+                        f"🗑 Удалить {display_name[:18]}",
+                        callback_data=(
+                            CASCADE_OUTBOUND_DELETE_CALLBACK_PREFIX + chain_id
+                        ),
                     )
                 )
+
             lines.append("")
 
     kb = types.InlineKeyboardMarkup(row_width=2)
     for index in range(0, len(delete_buttons), 2):
         kb.row(*delete_buttons[index : index + 2])
     kb.add(types.InlineKeyboardButton("↩️ Назад", callback_data="nav:cascade"))
+
     bot.edit_message_text(
         "\n".join(lines),
         cid,
@@ -711,59 +1029,91 @@ def show_routing_policy(bot, cid, call, data, notice=None):
     lines = [
         "⚙️ <b>Общая политика маршрутизации</b>",
         "",
-        "Общие правила действуют для всех клиентов VPN.",
-        "DIRECT означает выход через текущий сервер.",
-        "Порядок: API → BLOCK → DIRECT → индивидуальный DE → остальные правила.",
+        "Правила определяют обработку трафика для всех клиентов.",
+        "DIRECT — пропустить трафик напрямую через текущий VPN-сервер.",
+        "BLOCK — заблокировать соединение.",
+        "",
+        "Порядок обработки маршрутизации :  ",
+        "    Служебные правила API → блокировки → DIRECT → "
+        "индивидуальные правила → остальные правила.",
         "",
     ]
-    keyboard = types.InlineKeyboardMarkup(row_width=1)
+    keyboard = types.InlineKeyboardMarkup(row_width=2)
+    lines.extend(
+        [
+            "🔒 Служебные правила API — всегда включены",
+            "",
+        ]
+    )
+    toggle_buttons = []
 
-    for key in RULE_DEFAULTS:
+    display_order = (
+        "ads_block",
+        "bittorrent_block",
+        "private_ip_block",
+        "ru_ip_direct",
+        "ru_domain_direct",
+    )
+    for key in display_order:
         wanted = desired[key]
         active = applied[key]
         state = "🟢 ВКЛ" if wanted else "⚪ ВЫКЛ"
         pending = " · ожидает применения" if wanted != active else ""
         lines.append(f"{state} — {html.escape(RULE_LABELS[key])}{pending}")
         button_label = (
-            f"Выключить: {RULE_LABELS[key]}"
-            if wanted
-            else f"Включить: {RULE_LABELS[key]}"
+            f"Выкл: {RULE_LABELS[key]}" if wanted else f"Вкл: {RULE_LABELS[key]}"
         )
-        keyboard.add(
+        toggle_buttons.append(
             types.InlineKeyboardButton(
                 button_label,
                 callback_data=f"{CASCADE_POLICY_TOGGLE_CALLBACK_PREFIX}{key}",
             )
         )
 
+    if toggle_buttons:
+        keyboard.add(*toggle_buttons)
+
     if desired != applied:
-        lines.extend(["", "⚠️ Есть изменения, которые ещё не применены к Xray."])
-        keyboard.add(
-            types.InlineKeyboardButton(
-                "💾 Применить политику и перезапустить Xray",
-                callback_data=CASCADE_POLICY_APPLY_CALLBACK,
-            )
+        lines.extend(
+            [
+                "",
+                "⚠️ Изменения сохранены, но ещё не применены к Xray.",
+                "Нажмите кнопку ниже, чтобы новые настройки начали действовать.",
+            ]
+        )
+        apply_button = types.InlineKeyboardButton(
+            "💾 Применить политику и перезапустить Xray",
+            callback_data=CASCADE_POLICY_APPLY_CALLBACK,
         )
     else:
-        lines.extend(["", "✅ Сохранённая политика применена."])
+        apply_button = None
+        lines.extend(
+            [
+                "",
+                "✅ Сохранённые настройки уже применены в Xray.",
+                "Дополнительное применение сейчас не требуется.",
+            ]
+        )
 
     lines.extend(
         [
             "",
-            "Частные IP по умолчанию выключены, чтобы не блокировать доступ к LAN.",
-            "Изменение переключателей пока только сохраняет желаемые настройки.",
-            "Xray меняется после нажатия кнопки применения.",
+            "Блокировка локальных и частных IP выключена, "
+            "чтобы сохранялся доступ к домашней и локальной сети.",
         ]
     )
+
     if notice:
         lines.insert(1, f"\n{html.escape(notice)}")
 
-    keyboard.add(
-        types.InlineKeyboardButton(
-            "↩️ Назад к VPN-каскаду",
-            callback_data="nav:cascade",
-        )
+    back_button = types.InlineKeyboardButton(
+        "↩️ Назад к VPN-каскаду",
+        callback_data="nav:cascade",
     )
+    if apply_button is not None:
+        keyboard.add(apply_button, back_button)
+    else:
+        keyboard.add(back_button)
     bot.edit_message_text(
         "\n".join(lines),
         cid,
@@ -919,8 +1269,15 @@ def _cascade_route_controls(chain_id, keyboard):
         )
     )
 
+    connection_check = get_connection_check(chain_id)
+    cascade_available = bool(
+        connection_check and connection_check.get("success") is True
+    )
+
     lines = []
     route_buttons = []
+    has_unverified_active_route = False
+    has_blocked_clients = False
     for client in clients:
         name = client["name"]
         safe_name = html.escape(name)
@@ -936,21 +1293,51 @@ def _cascade_route_controls(chain_id, keyboard):
         digest = hashlib.sha256(name.encode("utf-8")).hexdigest()[:12]
         short_name = name[:32] + ("…" if len(name) > 32 else "")
         if enabled:
-            lines.append(f"↪ <code>{safe_name}</code>: через {exit_label}")
-            label = f"↩ {entry_label}: {short_name}"
-        else:
-            lines.append(f"↪ <code>{safe_name}</code>: через {entry_label}")
-            label = f"↪ {exit_label}: {short_name}"
-
-        route_buttons.append(
-            types.InlineKeyboardButton(
-                label,
-                callback_data=(
-                    f"{CASCADE_ROUTE_OFF_CALLBACK_PREFIX}{chain_id}:{digest}"
-                    if enabled
-                    else f"{CASCADE_ROUTE_ON_CALLBACK_PREFIX}{chain_id}:{digest}"
-                ),
+            lines.append(f"👤 <code>{safe_name}</code> → {exit_label}")
+            if cascade_available:
+                label = f"🔀 Изменить маршрут → {entry_label}: {short_name}"
+            else:
+                has_unverified_active_route = True
+                label = f"↩️ Вернуть клиента на {entry_label}: {short_name}"
+            route_buttons.append(
+                types.InlineKeyboardButton(
+                    label,
+                    callback_data=(
+                        f"{CASCADE_ROUTE_OFF_CALLBACK_PREFIX}{chain_id}:{digest}"
+                    ),
+                )
             )
+        else:
+            lines.append(f"👤 <code>{safe_name}</code> → {entry_label} (без каскада)")
+            if not cascade_available:
+                has_blocked_clients = True
+                continue
+            label = f"🔀 Изменить маршрут → {exit_label}: {short_name}"
+            route_buttons.append(
+                types.InlineKeyboardButton(
+                    label,
+                    callback_data=(
+                        f"{CASCADE_ROUTE_ON_CALLBACK_PREFIX}{chain_id}:{digest}"
+                    ),
+                )
+            )
+
+    if has_unverified_active_route:
+        lines.extend(
+            [
+                "",
+                "⚠️ Выходной узел не прошёл проверку. "
+                "Клиенты, уже направленные через него, могут остаться без интернета. "
+                "Для возврата используйте кнопку рядом с клиентом.",
+            ]
+        )
+    if has_blocked_clients:
+        lines.extend(
+            [
+                "",
+                "⛔ Включение каскада для остальных клиентов заблокировано "
+                "до успешной проверки соединения.",
+            ]
         )
 
     _add_buttons_two_per_row(keyboard, route_buttons)
@@ -985,9 +1372,19 @@ def handle_cascade_route_callback(bot, cid, call, data):
         ]
         if len(matches) != 1:
             raise ValueError("Клиент не найден или идентификатор неоднозначен")
-        result = apply_client_cascade_route(
-            chain_id, matches[0]["name"], enabled=enabled
-        )
+
+        client_name = matches[0]["name"]
+        if enabled:
+            connection_check = get_connection_check(chain_id)
+            if not connection_check or connection_check.get("success") is not True:
+                return CallbackResponse(
+                    "Каскад не включён: соединение с выходным узлом "
+                    "не проверено или проверка не пройдена. "
+                    "Сначала выполните успешную проверку связи.",
+                    show_alert=True,
+                )
+
+        result = apply_client_cascade_route(chain_id, client_name, enabled=enabled)
     except Exception as error:
         return CallbackResponse(
             f"Маршрут не изменён: {html.escape(type(error).__name__)}: "
@@ -1123,10 +1520,14 @@ def show_cascade_chain(bot, cid, call, data):
     )
     chain_name = html.escape(str(chain.get("name", "Без названия")))
 
-    routing_label, cascade_label = _cascade_route_summary(chain_id)
-    if outbound_state is True and check and check.get("success") is False:
+    _, cascade_label = _cascade_route_summary(chain_id)
+    if outbound_state is True and (not check or check.get("success") is not True):
         state_icon = "⚠️"
-        cascade_label = "Проверка не пройдена"
+        cascade_label = (
+            "Проверка не пройдена"
+            if check and check.get("success") is False
+            else "Проверка не выполнялась"
+        )
     elif cascade_label == "Каскад задействован":
         state_icon = "✅"
     elif cascade_label == "Каскад частично задействован":
@@ -1146,10 +1547,8 @@ def show_cascade_chain(bot, cid, call, data):
         f"<code>{exit_host}</code>\n\n"
         "<b>🔌 Исходящее подключение</b>\n"
         f"{connection_status}\n\n"
-        "<b>👥 Использование цепочки</b>\n"
-        f"{routing_status}\n"
-        "<b>Правила трафика</b>\n"
-        f"{_cascade_rule_details(chain_id)}\n\n"
+        "<b>👥 Куда направляется трафик</b>\n"
+        f"{routing_status}\n\n"
         "<b>🚦 Состояние каскада</b>\n"
         f"{state_icon} {cascade_label}"
     )
@@ -1621,18 +2020,16 @@ def request_cascade_node_delete(bot, cid, call, data):
             show_alert=True,
         )
 
-    kb = types.InlineKeyboardMarkup(row_width=1)
+    kb = types.InlineKeyboardMarkup(row_width=2)
     kb.add(
         types.InlineKeyboardButton(
             "🗑 Да, удалить узел",
             callback_data=CASCADE_NODE_DELETE_CONFIRM_CALLBACK_PREFIX + node_id,
-        )
-    )
-    kb.add(
+        ),
         types.InlineKeyboardButton(
             "↩️ Отмена",
             callback_data=CASCADE_NODES_CALLBACK,
-        )
+        ),
     )
     bot.edit_message_text(
         f"⚠️ <b>Удаление узла</b>\n\n"
@@ -1685,18 +2082,16 @@ def request_cascade_chain_delete(bot, cid, call, data):
     if reason:
         return CallbackResponse(reason, show_alert=True)
 
-    kb = types.InlineKeyboardMarkup(row_width=1)
+    kb = types.InlineKeyboardMarkup(row_width=2)
     kb.add(
         types.InlineKeyboardButton(
             "🗑 Да, удалить цепочку",
             callback_data=CASCADE_CHAIN_DELETE_CONFIRM_CALLBACK_PREFIX + chain_id,
-        )
-    )
-    kb.add(
+        ),
         types.InlineKeyboardButton(
             "↩️ Отмена",
             callback_data=CASCADE_CHAIN_VIEW_CALLBACK_PREFIX + chain_id,
-        )
+        ),
     )
     bot.edit_message_text(
         f"⚠️ <b>Удаление цепочки</b>\n\n"
@@ -1796,15 +2191,16 @@ def request_cascade_outbound_delete(bot, cid, call, data):
         if chain
         else "не привязан к существующей цепочке"
     )
-    kb = types.InlineKeyboardMarkup(row_width=1)
+    kb = types.InlineKeyboardMarkup(row_width=2)
     kb.add(
         types.InlineKeyboardButton(
             "🗑 Да, удалить выходной узел",
             callback_data=CASCADE_OUTBOUND_DELETE_CONFIRM_CALLBACK_PREFIX + chain_id,
-        )
-    )
-    kb.add(
-        types.InlineKeyboardButton("↩️ Отмена", callback_data=CASCADE_OUTBOUNDS_CALLBACK)
+        ),
+        types.InlineKeyboardButton(
+            "↩️ Отмена",
+            callback_data=CASCADE_OUTBOUNDS_CALLBACK,
+        ),
     )
     bot.edit_message_text(
         "⚠️ <b>Удаление выходного узла из Xray</b>\n\n"

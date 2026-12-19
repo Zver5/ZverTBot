@@ -22,6 +22,7 @@ from enum import Enum
 from core.callback_response import CallbackResponse
 from core.navigation import (
     CASCADE_ADD_CALLBACK,
+    CASCADE_ADVANCED_CALLBACK,
     CASCADE_CHAIN_ADD_CALLBACK,
     CASCADE_CHAIN_APPLY_CALLBACK_PREFIX,
     CASCADE_CHAIN_CHECK_CALLBACK_PREFIX,
@@ -46,6 +47,17 @@ from core.navigation import (
     CASCADE_ROLE_CALLBACK_PREFIX,
     CASCADE_ROUTE_OFF_CALLBACK_PREFIX,
     CASCADE_ROUTE_ON_CALLBACK_PREFIX,
+    CASCADE_STATUS_CALLBACK,
+    CASCADE_WIZARD_CANCEL_CALLBACK,
+    CASCADE_WIZARD_CLIENT_PREFIX,
+    CASCADE_WIZARD_CONFIRM_CALLBACK,
+    CASCADE_WIZARD_ENTRY_PREFIX,
+    CASCADE_WIZARD_EXIT_ADD_CALLBACK,
+    CASCADE_WIZARD_EXIT_PREFIX,
+    CASCADE_WIZARD_SELECT_ALL_CALLBACK,
+    CASCADE_WIZARD_SELECT_SPECIFIC_CALLBACK,
+    CASCADE_WIZARD_SELECTION_DONE_CALLBACK,
+    CASCADE_WIZARD_START_CALLBACK,
     CLIENT_CONF_CALLBACK_PREFIX,
     CLIENT_CONF_RU_CALLBACK_PREFIX,
     FAIL2BAN_LOGS_CALLBACK,
@@ -127,6 +139,20 @@ from handlers.admin.cascade import (
     start_add_cascade_chain,
     start_add_cascade_node,
     start_configure_cascade_connection,
+)
+from handlers.admin.cascade_wizard import (
+    cancel_cascade_wizard,
+    handle_wizard_confirm,
+    handle_wizard_entry,
+    handle_wizard_exit,
+    handle_wizard_select_all,
+    handle_wizard_select_specific,
+    handle_wizard_selection_done,
+    handle_wizard_toggle_client,
+    show_cascade_advanced,
+    show_cascade_status,
+    start_add_wizard_exit,
+    start_cascade_wizard,
 )
 from handlers.admin.clients import (
     handle_create_client_callback,
@@ -264,6 +290,55 @@ CALLBACK_ROUTES = (
         NAV_CASCADE_CALLBACK,
         handle_navigation_callback,
         CallbackAccess.ADMIN,
+    ),
+    CallbackRoute(CASCADE_STATUS_CALLBACK, show_cascade_status, CallbackAccess.ADMIN),
+    CallbackRoute(
+        CASCADE_ADVANCED_CALLBACK, show_cascade_advanced, CallbackAccess.ADMIN
+    ),
+    CallbackRoute(
+        CASCADE_WIZARD_START_CALLBACK, start_cascade_wizard, CallbackAccess.ADMIN
+    ),
+    CallbackRoute(
+        CASCADE_WIZARD_EXIT_ADD_CALLBACK, start_add_wizard_exit, CallbackAccess.ADMIN
+    ),
+    CallbackRoute(
+        CASCADE_WIZARD_SELECT_ALL_CALLBACK,
+        handle_wizard_select_all,
+        CallbackAccess.ADMIN,
+    ),
+    CallbackRoute(
+        CASCADE_WIZARD_SELECT_SPECIFIC_CALLBACK,
+        handle_wizard_select_specific,
+        CallbackAccess.ADMIN,
+    ),
+    CallbackRoute(
+        CASCADE_WIZARD_SELECTION_DONE_CALLBACK,
+        handle_wizard_selection_done,
+        CallbackAccess.ADMIN,
+    ),
+    CallbackRoute(
+        CASCADE_WIZARD_CONFIRM_CALLBACK, handle_wizard_confirm, CallbackAccess.ADMIN
+    ),
+    CallbackRoute(
+        CASCADE_WIZARD_CANCEL_CALLBACK, cancel_cascade_wizard, CallbackAccess.ADMIN
+    ),
+    CallbackRoute(
+        CASCADE_WIZARD_ENTRY_PREFIX,
+        handle_wizard_entry,
+        CallbackAccess.ADMIN,
+        prefix=True,
+    ),
+    CallbackRoute(
+        CASCADE_WIZARD_EXIT_PREFIX,
+        handle_wizard_exit,
+        CallbackAccess.ADMIN,
+        prefix=True,
+    ),
+    CallbackRoute(
+        CASCADE_WIZARD_CLIENT_PREFIX,
+        handle_wizard_toggle_client,
+        CallbackAccess.ADMIN,
+        prefix=True,
     ),
     CallbackRoute(
         CASCADE_NODES_CALLBACK,

@@ -338,8 +338,31 @@ def test_build_removal_refuses_outbound_referenced_by_routing():
     tag = f"zvertbot-cascade-{CHAIN_ID}"
     original["outbounds"].append({"tag": tag, "protocol": "vless"})
     original["routing"]["rules"].append({"type": "field", "outboundTag": tag})
-    with pytest.raises(ValueError, match="Удаление запрещено"):
+    with pytest.raises(ValueError, match="Удалить выходной узел нельзя"):
         applier.build_cascade_removal_candidate(original, CHAIN_ID)
+
+
+def test_build_removal_error_identifies_rule_client_and_inbound():
+    original = sample_config()
+    tag = f"zvertbot-cascade-{CHAIN_ID}"
+    original["outbounds"].append({"tag": tag, "protocol": "vless"})
+    original["routing"]["rules"].append(
+        {
+            "type": "field",
+            "inboundTag": ["zvertbot-vless-in-2097"],
+            "user": ["ZverXF3"],
+            "outboundTag": tag,
+        }
+    )
+
+    with pytest.raises(ValueError) as error:
+        applier.build_cascade_removal_candidate(original, CHAIN_ID)
+
+    message = str(error.value)
+    assert "Удалить выходной узел нельзя" in message
+    assert "клиента: ZverXF3" in message
+    assert "правило №" not in message
+    assert "zvertbot-vless-in-2097" not in message
 
 
 def test_build_removal_removes_only_unused_managed_outbound():

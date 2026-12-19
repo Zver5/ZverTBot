@@ -5,10 +5,13 @@
 from telebot import types
 
 from core.navigation import (
+    CASCADE_ADVANCED_CALLBACK,
     CASCADE_CHAINS_CALLBACK,
     CASCADE_NODES_CALLBACK,
     CASCADE_OUTBOUNDS_CALLBACK,
     CASCADE_POLICY_CALLBACK,
+    CASCADE_STATUS_CALLBACK,
+    CASCADE_WIZARD_START_CALLBACK,
     CLIENT_CONF_CALLBACK_PREFIX,
     CLIENT_CONF_RU_CALLBACK_PREFIX,
     FAIL2BAN_LOGS_CALLBACK,
@@ -113,7 +116,30 @@ def main_menu_kb():
 
 
 def cascade_menu_kb():
-    """Клавиатура информационного экрана VPN-каскада."""
+    """Главный экран каскада: мастер, состояние и дополнительные инструменты."""
+    kb = types.InlineKeyboardMarkup(row_width=2)
+    kb.add(
+        types.InlineKeyboardButton(
+            "🧭 Настроить VPN-каскад", callback_data=CASCADE_WIZARD_START_CALLBACK
+        ),
+        types.InlineKeyboardButton(
+            "📊 Состояние каскада", callback_data=CASCADE_STATUS_CALLBACK
+        ),
+    )
+    kb.add(
+        types.InlineKeyboardButton(
+            "⚙️ Дополнительное управление", callback_data=CASCADE_ADVANCED_CALLBACK
+        )
+    )
+    kb.add(
+        types.InlineKeyboardButton("↩️ Назад", callback_data=NAV_BACK_CALLBACK),
+        types.InlineKeyboardButton("🏠 Главное меню", callback_data=NAV_HOME_CALLBACK),
+    )
+    return kb
+
+
+def cascade_advanced_kb():
+    """Технические инструменты каскада, скрытые за дополнительным меню."""
     kb = types.InlineKeyboardMarkup(row_width=2)
     kb.add(
         types.InlineKeyboardButton("🖥 Узлы", callback_data=CASCADE_NODES_CALLBACK),
@@ -121,17 +147,16 @@ def cascade_menu_kb():
     )
     kb.add(
         types.InlineKeyboardButton(
-            "📤 Выходные узлы",
-            callback_data=CASCADE_OUTBOUNDS_CALLBACK,
+            "📤 Выходные узлы", callback_data=CASCADE_OUTBOUNDS_CALLBACK
         ),
         types.InlineKeyboardButton(
-            "🚦 Политика маршрутизации",
-            callback_data=CASCADE_POLICY_CALLBACK,
+            "🚦 Политика маршрутизации", callback_data=CASCADE_POLICY_CALLBACK
         ),
     )
     kb.add(
-        types.InlineKeyboardButton("↩️ Назад", callback_data=NAV_BACK_CALLBACK),
-        types.InlineKeyboardButton("🏠 Главное меню", callback_data=NAV_HOME_CALLBACK),
+        types.InlineKeyboardButton(
+            "↩️ В меню каскада", callback_data=NAV_CASCADE_CALLBACK
+        )
     )
     return kb
 
