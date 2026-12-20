@@ -819,9 +819,9 @@ def test_show_cascade_chain_has_configure_connection_button(setup_cascade):
     keyboard = bot.edit_message_text.call_args.kwargs["reply_markup"]
     buttons = [button for row in keyboard.keyboard for button in row]
 
-    assert (
-        "Исходящее подключение" in text and "Исходящее подключение не настроено" in text
-    )
+    assert "Исходящее подключение не настроено" in text
+    assert "Состояние каскада" not in text
+    assert any(button.text == "🔌 Изменить выходной узел" for button in buttons)
     assert any(
         button.callback_data == "cascade:chain:configure:chain-1" for button in buttons
     )
@@ -851,7 +851,11 @@ def test_start_configure_cascade_connection_requests_link(setup_cascade):
 
     assert result is not None
     assert cascade_module.CASCADE_CONNECTION_DRAFTS[123] == "chain-1"
-    assert "ссылку подключения Reality TCP" in bot.edit_message_text.call_args.args[0]
+    prompt = bot.edit_message_text.call_args.args[0]
+    assert "Замена исходящего подключения" in prompt
+    assert "VLESS Reality TCP" in prompt
+    assert "нового выходного узла этой цепочки" in prompt
+    assert "автоматически удалено после получения" in prompt
     bot.register_next_step_handler.assert_called_once_with(
         call.message, cascade_module.process_cascade_vless_link
     )
