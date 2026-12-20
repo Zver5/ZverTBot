@@ -1372,7 +1372,7 @@ def _success_keyboard():
         types.InlineKeyboardButton(
             "📊 Состояние каскада", callback_data="cascade:status"
         ),
-        types.InlineKeyboardButton("↩️ В меню каскада", callback_data="nav:cascade"),
+        types.InlineKeyboardButton("⬅️ Назад", callback_data="nav:cascade"),
     )
     return keyboard
 
