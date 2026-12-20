@@ -85,3 +85,47 @@ def test_hysteria_status_reports_missing_config(monkeypatch, tmp_path):
     assert status.installed is True
     assert status.working is False
     assert "Конфиг Hysteria 2 не найден" in status.problems
+
+
+def test_protocol_config_exists_includes_naiveproxy_and_broken_symlink(
+    monkeypatch, tmp_path
+):
+    config = tmp_path / "naiveproxy.json"
+    monkeypatch.setattr(status_module, "NAIVEPROXY_CONF", config)
+
+    assert status_module.protocol_config_exists("naiveproxy") is False
+
+    config.symlink_to(tmp_path / "missing-naiveproxy.json")
+    assert status_module.protocol_config_exists("naiveproxy") is True
+
+
+def test_naiveproxy_status_rejects_invalid_ip_certificate(
+    monkeypatch, tmp_path
+):
+    config_path = tmp_path / "naiveproxy.json"
+    config_path.touch()
+    certificate = tmp_path / "fullchain.pem"
+    private_key = tmp_path / "privkey.pem"
+    certificate.touch()
+    private_key.touch()
+    config = {
+        "host": "203.0.113.10",
+        "certificate": str(certificate),
+        "private_key": str(private_key),
+    }
+    monkeypatch.setattr(status_module, "NAIVEPROXY_CONF", config_path)
+    monkeypatch.setattr(status_module, "SERVER_IP", "203.0.113.10")
+    monkeypatch.setattr(status_module, "is_naiveproxy_installed", lambda: True)
+    monkeypatch.setattr(status_module, "load_naive_config", lambda: config)
+    monkeypatch.setattr(
+        status_module,
+        "validate_ip_certificate",
+        lambda *_args: (False, "сертификат истёк"),
+    )
+
+    status = status_module.get_naiveproxy_status()
+
+    assert status.installed is True
+    assert status.working is False
+    assert any("сертификат истёк" in problem for problem in status.problems)
+

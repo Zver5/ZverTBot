@@ -175,8 +175,13 @@ def get_naiveproxy_status() -> VpnConfigStatus:
     try:
         config = load_naive_config()
         problems = []
-        if not Path(config["certificate"]).is_file():
-            problems.append(f"TLS-сертификат не найден: {config['certificate']}")
+        if config["host"] != SERVER_IP:
+            problems.append("Адрес NaiveProxy не совпадает с SERVER_IP")
+        cert_ready, cert_problem = validate_ip_certificate(
+            config["certificate"], SERVER_IP or ""
+        )
+        if not cert_ready:
+            problems.append(f"TLS-сертификат: {cert_problem}")
         if not Path(config["private_key"]).is_file():
             problems.append(f"Приватный ключ TLS не найден: {config['private_key']}")
         if problems:
@@ -191,7 +196,7 @@ def get_naiveproxy_status() -> VpnConfigStatus:
 
 
 def get_vpn_config_status() -> dict[str, VpnConfigStatus]:
-    """Возвращает состояние Xray, AWG и Hysteria 2."""
+    """Возвращает состояние Xray, AWG, Hysteria 2 и NaiveProxy."""
     return {
         "xray": get_xray_status(),
         "awg": get_awg_status(),
@@ -240,7 +245,12 @@ def get_configurable_protocols() -> list[str]:
 
 def protocol_config_exists(protocol: str) -> bool:
     """Проверяет наличие конфига, включая битую символьную ссылку."""
-    paths = {"xray": XRAY_CONF, "awg": AWG_CONF, "hysteria": HYSTERIA_CONF}
+    paths = {
+        "xray": XRAY_CONF,
+        "awg": AWG_CONF,
+        "hysteria": HYSTERIA_CONF,
+        "naiveproxy": NAIVEPROXY_CONF,
+    }
     path = paths.get(protocol)
     return bool(path and (path.exists() or path.is_symlink()))
 
