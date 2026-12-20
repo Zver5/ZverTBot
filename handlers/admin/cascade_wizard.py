@@ -316,6 +316,7 @@ def start_cascade_wizard(bot, cid, call, data):
             "entry_node": entry,
             "new_exit": None,
             "new_entry": False,
+            "entry_step_skipped": True,
             "stage": "exit_choice",
         }
         _show_exit_choice(cid, bot=bot, call=call)
@@ -467,6 +468,7 @@ def process_wizard_entry_location(message):
         {
             "entry_node": entry,
             "new_entry": new_entry,
+            "entry_step_skipped": False,
             "new_exit": None,
             "stage": "exit_choice",
         }
@@ -514,7 +516,7 @@ def _show_exit_choice(cid, bot=None, call=None):
         + (
             "ℹ️ Входной сервер уже зарегистрирован — поэтому первый этап "
             "пропущен.\n\n"
-            if not draft.get("new_entry")
+            if draft.get("entry_step_skipped")
             else ""
         )
         + "<b>Шаг 2 из 5 · Выходной сервер</b>\n"
@@ -540,6 +542,7 @@ def handle_wizard_entry(bot, cid, call, data):
         "entry_node": entry,
         "new_exit": None,
         "new_entry": False,
+        "entry_step_skipped": False,
         "stage": "exit_choice",
     }
     _show_exit_choice(cid, bot=bot, call=call)
@@ -1400,8 +1403,22 @@ def cancel_cascade_wizard(bot, cid, call, data):
         return CallbackResponse("Недостаточно прав", show_alert=True)
     failure_type = cancel_cascade_wizard_state(cid)
     if failure_type is None:
-        # Обычная отмена возвращает на экран, с которого был запущен мастер.
-        return show_cascade_status(bot, cid, call, data)
+        # Мастер запускается из главного меню каскада, а не из экрана состояния.
+        from ui.keyboards import cascade_menu_kb
+
+        _edit(
+            bot,
+            cid,
+            call,
+            "🔗 <b>VPN-каскад</b>\n\n"
+            "Мастер поможет подключить выходной сервер и направить через него "
+            "трафик выбранных VLESS-клиентов.\n\n"
+            "Выберите настройку каскада — бот проверит соединение, покажет маршрут "
+            "и запросит подтверждение до изменения Xray.\n\n"
+            "При ошибке применения предусмотрено восстановление исходной конфигурации.",
+            cascade_menu_kb(),
+        )
+        return CallbackResponse("Настройка отменена")
 
     keyboard = types.InlineKeyboardMarkup()
     keyboard.add(
