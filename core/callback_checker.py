@@ -53,7 +53,6 @@ def extract_callbacks():
         ),
         ("{CASCADE_CHAIN_CONFIGURE_CALLBACK_PREFIX}", "cascade:chain:configure:"),
         ("{CASCADE_CHAIN_CHECK_CALLBACK_PREFIX}", "cascade:chain:check:"),
-        ("{CASCADE_CHAIN_APPLY_CALLBACK_PREFIX}", "cascade:chain:apply:"),
         ("{CASCADE_OUTBOUND_DELETE_CALLBACK_PREFIX}", "cascade:outbound:delete:"),
         (
             "{CASCADE_OUTBOUND_DELETE_CONFIRM_CALLBACK_PREFIX}",
