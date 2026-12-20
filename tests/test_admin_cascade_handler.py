@@ -671,7 +671,7 @@ def test_show_cascade_outbounds_formats_used_node_for_admin(setup_cascade, monke
     assert "F3" in screen
     assert "🇩🇪 Германия" in screen
     assert "192.0.2.10:2097" in screen
-    assert "Fornex → F3" in screen
+    assert "🇷🇺 Fornex → 🇩🇪 F3" in screen
     assert "ZverXF3" in screen
     assert "Удаление недоступно" in screen
     assert "Изменить маршрут" in screen
