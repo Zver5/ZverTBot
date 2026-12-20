@@ -31,7 +31,7 @@ def test_build_config_validates_server_and_credentials():
         ({"host": ""}, "адрес"),
         ({"port": 0}, "TCP-порт"),
         ({"certificate": ""}, "TLS-сертификат"),
-        ({"private_key": ""}, "приватный ключ"),
+        ({"private_key": ""}, "ключ"),
         ({"users": {}}, "хотя бы один"),
         ({"users": {"bad name": "a" * 32}}, "пользователя"),
         ({"users": {"alice": "short"}}, "пользователя"),

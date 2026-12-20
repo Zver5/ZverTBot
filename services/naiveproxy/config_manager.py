@@ -8,7 +8,7 @@ import re
 from copy import deepcopy
 from pathlib import Path
 
-from config.paths import NAIVEPROXY_CONF
+from config.paths import HYSTERIA_CERT, HYSTERIA_KEY, NAIVEPROXY_CONF
 from utils.atomic import atomic_write
 
 _USERNAME_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
@@ -51,10 +51,10 @@ def validate_naive_config(config: dict) -> tuple[bool, list[str]]:
 
     cert = config.get("certificate")
     key = config.get("private_key")
-    if not _safe_absolute_path(cert):
-        problems.append("Некорректный абсолютный путь TLS-сертификата")
-    if not _safe_absolute_path(key):
-        problems.append("Некорректный абсолютный путь приватного ключа TLS")
+    if cert != str(HYSTERIA_CERT):
+        problems.append("TLS-сертификат должен использовать управляемый IP certificate path")
+    if key != str(HYSTERIA_KEY):
+        problems.append("Некорректный абсолютный путь: приватный ключ TLS")
 
     users = config.get("users")
     if not isinstance(users, dict) or not users:
@@ -69,8 +69,8 @@ def validate_naive_config(config: dict) -> tuple[bool, list[str]]:
         problems.append("Некорректная запись пользователя или слишком короткий пароль")
 
     web_root = config.get("web_root")
-    if not _safe_absolute_path(web_root):
-        problems.append("web_root должен быть безопасным абсолютным путём")
+    if web_root != "/var/www/naiveproxy":
+        problems.append("web_root должен быть безопасным абсолютным путём /var/www/naiveproxy")
 
     return not problems, problems
 

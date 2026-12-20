@@ -1543,7 +1543,7 @@ ${OPTIONAL_SERVICES}"
         if [ "$INSTALL_NAIVEPROXY" = true ]; then
             OPTIONAL_SERVICES="naiveproxy.service
 ${OPTIONAL_SERVICES}"
-            if [ "$INSTALL_HYSTERIA" != true ]; then
+            if [ "$INSTALL_HYSTERIA" != true ] && ! systemctl is-enabled --quiet zvertbot-hysteria-cert-renew.timer 2>/dev/null; then
                 OPTIONAL_SERVICES="naiveproxy-cert-renew.timer
 ${OPTIONAL_SERVICES}"
             fi
@@ -1834,7 +1834,7 @@ verify_install() {
             verify_fail "naiveproxy.service" "not active"
         fi
 
-        if [ "$INSTALL_HYSTERIA" = true ]; then
+        if systemctl is-enabled --quiet zvertbot-hysteria-cert-renew.timer 2>/dev/null; then
             CERT_TIMER="zvertbot-hysteria-cert-renew.timer"
         else
             CERT_TIMER="naiveproxy-cert-renew.timer"
@@ -1992,6 +1992,7 @@ print(result.message)
 if result.username and result.password:
     print(f"Первый клиент: {result.username}")
     print(f"Пароль NaiveProxy: {result.password}")
+    print(f"Ссылка для импорта: {naiveproxy_get_link(result.username)}")
     print(f"Ссылка для импорта: {naiveproxy_get_link(result.username)}")
 PYNAIVEPROXY
 fi

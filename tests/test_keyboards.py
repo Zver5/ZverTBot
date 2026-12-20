@@ -252,6 +252,7 @@ def test_main_menu_shows_total_clients_count(monkeypatch):
         "vless": ["alice", "bob"],
         "awg": ["carol"],
         "hysteria": ["dave", "eve"],
+        "naiveproxy": [],
     }
     calls = []
 
@@ -272,7 +273,7 @@ def test_main_menu_shows_total_clients_count(monkeypatch):
     )
 
     assert client_button.text == "👥 Клиенты (5)"
-    assert calls == ["vless", "awg", "hysteria"]
+    assert calls == ["vless", "awg", "hysteria", "naiveproxy"]
 
 
 def test_clients_menu_shows_total_clients_count(monkeypatch):
@@ -280,6 +281,7 @@ def test_clients_menu_shows_total_clients_count(monkeypatch):
         "vless": ["alice", "bob"],
         "awg": ["carol"],
         "hysteria": ["dave"],
+        "naiveproxy": [],
     }
     calls = []
 
