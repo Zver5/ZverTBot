@@ -498,7 +498,9 @@ def test_cancel_callback_returns_to_cascade_status_without_intermediate_screen(
 
     monkeypatch.setattr(wizard, "is_admin", lambda chat_id: True)
     monkeypatch.setattr(wizard, "telegram_bot", bot)
-    monkeypatch.setattr(wizard, "CASCADE_WIZARD_DRAFTS", {cid: {"stage": "exit_choice"}})
+    monkeypatch.setattr(
+        wizard, "CASCADE_WIZARD_DRAFTS", {cid: {"stage": "exit_choice"}}
+    )
     monkeypatch.setattr(wizard, "show_cascade_status", Mock(return_value=expected))
     edit_mock = Mock()
     monkeypatch.setattr(wizard, "_edit", edit_mock)
