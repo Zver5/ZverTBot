@@ -12,6 +12,7 @@ from core.access import is_admin
 from core.bot import bot as telegram_bot
 from core.callback_response import CallbackResponse
 from core.navigation import (
+    CASCADE_ADVANCED_CALLBACK,
     CASCADE_ADD_CALLBACK,
     CASCADE_CHAIN_ADD_CALLBACK,
     CASCADE_CHAIN_CHECK_CALLBACK_PREFIX,
@@ -338,7 +339,7 @@ def cascade_nodes_kb(nodes=None):
     )
     back_button = types.InlineKeyboardButton(
         "↩️ Назад",
-        callback_data="nav:cascade",
+        callback_data=CASCADE_ADVANCED_CALLBACK,
     )
     kb.row(add_button, back_button)
     return kb
