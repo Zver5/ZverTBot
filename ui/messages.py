@@ -24,11 +24,11 @@ def build_client_card(username: str, proto: str) -> str:
     if proto == "naiveproxy":
         config = load_naive_config()
         return (
-            "✅ *Клиент успешно создан*\\n"
-            "🕶 *Протокол:* NaiveProxy\\n"
-            f"👤 *Имя:* `{username}`\\n"
-            f"🌐 *Сервер:* `{config['host']}:{config['port']}/TCP`\\n"
-            "🔐 *Транспорт:* TLS + HTTP/2\\n"
+            "✅ *Клиент успешно создан*\n"
+            "🕶 *Протокол:* NaiveProxy\n"
+            f"👤 *Имя:* `{username}`\n"
+            f"🌐 *Сервер:* `{config['host']}:{config['port']}/TCP`\n"
+            "🔐 *Транспорт:* TLS + HTTP/2\n"
             "📥 *QR-код и ссылка доступны ниже.*"
         )
 

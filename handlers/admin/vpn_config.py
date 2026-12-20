@@ -409,7 +409,7 @@ def _format_summary(protocol: str, params: dict) -> str:
             "Авторизация: <code>индивидуальные логин и пароль</code>\n"
             "Probe resistance: <code>включена</code>"
         )
-    elif protocol == "hysteria":
+    elif protocol in ("hysteria", "naiveproxy"):
         return (
             "🌊 <b>Hysteria 2 — параметры настройки</b>\n\n"
             "Публичный IP: <code>SERVER_IP из .env</code>\n"
@@ -487,6 +487,20 @@ def _parameter_text(protocol, params, error=None):
             "Сертификат Let's Encrypt выпускается непосредственно на публичный "
             "IPv4 сервера. Для клиентов будет сформирован SNI, равный IP VPS.\n\n"
             "UDP-порт и секреты генерируются автоматически; Salamander включена."
+        )
+    elif protocol == "naiveproxy":
+        values = (
+            "TCP-порт=автоматически (8443 или свободный 20000–60000)\n"
+            "TLS=Let's Encrypt IP certificate\n"
+            "Транспорт=HTTP/2 + Naive padding\n"
+            "Авторизация=индивидуальные логин и пароль"
+        )
+        explanation = (
+            "NaiveProxy будет настроен автоматически через Caddy "
+            "с Naive forward_proxy module. Для выпуска IP-сертификата "
+            "нужен публичный IPv4 VPS и доступность TCP/80. "
+            "Порт выбирается автоматически; пользователи получают "
+            "индивидуальные учётные данные."
         )
     elif protocol == "xray":
         values = (

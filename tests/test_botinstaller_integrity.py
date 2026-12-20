@@ -75,6 +75,7 @@ def test_naiveproxy_installer_is_pinned_and_shell_valid():
     assert "xcaddy@v0.4.7" in content
     assert "e747854e78743dba85c039b38ed185fb11d93667" in content
     assert "golang.org/x/net@v0.64.0" in content
+    assert "github.com/klauspost/compress@v1.20.3" in content
     assert "sha256sum -c" in content
 
     subprocess.run(["bash", "-n", str(script)], check=True)

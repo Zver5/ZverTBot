@@ -1,8 +1,9 @@
 from unittest.mock import Mock
 
 from core import callback_router
+from handlers.admin.vpn_config import _format_summary, _parameter_text
 from services import client_service
-from ui import keyboards
+from ui import keyboards, messages
 
 
 def test_naiveproxy_callbacks_are_registered():
@@ -107,3 +108,24 @@ def test_naiveproxy_system_service_is_visible(monkeypatch):
         for button in row
     ]
     assert "system_service:naiveproxy" in callbacks
+
+
+def test_naiveproxy_server_config_wizard_is_automatic():
+    parameter_text = _parameter_text("naiveproxy", {})
+    summary = _format_summary("naiveproxy", {})
+
+    assert "NaiveProxy" in parameter_text
+    assert "автоматически" in parameter_text
+    assert "NaiveProxy" in summary
+
+
+def test_naiveproxy_client_card_uses_real_line_breaks(monkeypatch):
+    monkeypatch.setattr(
+        messages,
+        "load_naive_config",
+        lambda: {"host": "203.0.113.10", "port": 8443},
+    )
+    card = messages.build_client_card("alice", "naiveproxy")
+
+    assert "\n" in card
+    assert "\\n" not in card

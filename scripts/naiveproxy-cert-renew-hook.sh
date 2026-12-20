@@ -43,16 +43,27 @@ rm -f "$TEMP_LINK"
 ln -s "releases/$(basename "$RELEASE_DIR")" "$TEMP_LINK"
 mv -Tf "$TEMP_LINK" "$CERT_DIR/current"
 
-if ! "$SYSTEMCTL_BIN" restart naiveproxy.service; then
-    echo "NaiveProxy restart failed; restoring previous certificate" >&2
+restart_shared_services() {
+    "$SYSTEMCTL_BIN" restart naiveproxy.service
+    if "$SYSTEMCTL_BIN" is-active --quiet hysteria-server.service; then
+        "$SYSTEMCTL_BIN" restart hysteria-server.service
+    fi
+}
+
+if ! restart_shared_services; then
+    echo "NaiveProxy or Hysteria restart failed; restoring previous certificate" >&2
     if [ -n "$PREVIOUS_TARGET" ]; then
         rm -f "$TEMP_LINK"
         ln -s "$PREVIOUS_TARGET" "$TEMP_LINK"
         mv -Tf "$TEMP_LINK" "$CERT_DIR/current"
         "$SYSTEMCTL_BIN" restart naiveproxy.service || true
+        if "$SYSTEMCTL_BIN" is-active --quiet hysteria-server.service; then
+            "$SYSTEMCTL_BIN" restart hysteria-server.service || true
+        fi
     else
         rm -f "$CERT_DIR/current"
         "$SYSTEMCTL_BIN" stop naiveproxy.service || true
+        "$SYSTEMCTL_BIN" stop hysteria-server.service || true
     fi
     exit 1
 fi
