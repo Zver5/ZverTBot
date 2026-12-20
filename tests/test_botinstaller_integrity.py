@@ -88,6 +88,7 @@ def test_naiveproxy_installer_is_pinned_and_shell_valid():
     assert '_systemctl("enable", SERVICE_NAME)' in service_installer
     assert '_systemctl("restart", SERVICE_NAME)' in service_installer
     assert "restart hysteria-server.service" in renewal_hook
+    assert "check_http_challenge_port()" in service_installer
 
     subprocess.run(["bash", "-n", str(script)], check=True)
     subprocess.run(

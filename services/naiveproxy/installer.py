@@ -14,7 +14,10 @@ from pathlib import Path
 
 from config import SERVER_IP
 from config.paths import HYSTERIA_CERT, HYSTERIA_KEY, NAIVEPROXY_CONF, PROJECT_ROOT
-from services.hysteria.certificate_manager import ensure_ip_certificate
+from services.hysteria.certificate_manager import (
+    check_http_challenge_port,
+    ensure_ip_certificate,
+)
 from services.naiveproxy.config_manager import (
     build_caddyfile,
     build_naive_config,
@@ -226,6 +229,7 @@ def setup_naiveproxy_server() -> NaiveProxySetupResult:
         users=users,
     )
 
+    check_http_challenge_port()
     _ensure_service_accounts()
     ensure_ip_certificate(str(address))
     _ensure_service_file()
