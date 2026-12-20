@@ -1505,7 +1505,6 @@ def show_cascade_chain(bot, cid, call, data):
     else:
         connection_status += "\n⚪ Не добавлено в конфигурацию Xray"
 
-
     entry_name = html.escape(str(entry.get("name", "—")))
     entry_host = html.escape(str(entry.get("host", "—")))
     exit_name = html.escape(str(exit_node.get("name", "—")))
