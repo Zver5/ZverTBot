@@ -157,9 +157,6 @@ jobs:
                       root /var/www/naiveproxy
                   }
               }
-              log {
-                  exclude http.log.error
-              }
           }
           EOF
           sudo /usr/local/bin/caddy-naive validate \

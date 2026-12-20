@@ -60,7 +60,8 @@ def test_caddyfile_contains_naive_forward_proxy_and_no_access_logging():
     assert "hide_ip" in caddyfile
     assert "hide_via" in caddyfile
     assert "probe_resistance" in caddyfile
-    assert "exclude http.log.error" in caddyfile
+    assert "log {" not in caddyfile
+    assert "http.log.access" not in caddyfile
     assert "file_server" in caddyfile
 
 
