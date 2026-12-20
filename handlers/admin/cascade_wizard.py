@@ -485,6 +485,18 @@ def process_wizard_entry_location(message):
     _show_exit_choice(cid)
 
 
+def _node_country_flag(node):
+    formatted_location = format_cascade_location(node.get("location"))
+    location_parts = formatted_location.split(maxsplit=1)
+    country_flag = location_parts[0] if location_parts else ""
+    if not (
+        len(country_flag) == 2
+        and all(0x1F1E6 <= ord(char) <= 0x1F1FF for char in country_flag)
+    ):
+        return "🖥"
+    return country_flag
+
+
 def _show_exit_choice(cid, bot=None, call=None):
     draft = CASCADE_WIZARD_DRAFTS[cid]
     entry = draft["entry_node"]
@@ -496,14 +508,7 @@ def _show_exit_choice(cid, bot=None, call=None):
     keyboard = types.InlineKeyboardMarkup(row_width=2)
     buttons = []
     for node in sorted(exits, key=lambda item: item["name"].lower()):
-        formatted_location = format_cascade_location(node.get("location"))
-        location_parts = formatted_location.split(maxsplit=1)
-        country_flag = location_parts[0] if location_parts else ""
-        if not (
-            len(country_flag) == 2
-            and all(0x1F1E6 <= ord(char) <= 0x1F1FF for char in country_flag)
-        ):
-            country_flag = "🖥"
+        country_flag = _node_country_flag(node)
         buttons.append(
             types.InlineKeyboardButton(
                 f"{country_flag} {str(node['name'])[:48]}",
@@ -522,7 +527,7 @@ def _show_exit_choice(cid, bot=None, call=None):
         ),
     )
     message_text = (
-        f"📥 Входной узел: <b>{html.escape(str(entry['name']))}</b>\n"
+        f"{_node_country_flag(entry)} Входной узел: <b>{html.escape(str(entry['name']))}</b>\n"
         + (
             "\nℹ️ Входной узел уже зарегистрирован — поэтому первый этап "
             "пропущен. Если вам нужен другой входной узел, добавьте его "
