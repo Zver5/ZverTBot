@@ -87,6 +87,8 @@ def test_wizard_entry_offers_existing_exit_and_add_new(monkeypatch):
     )
     assert any(button.callback_data == "cascade:wizard:add_exit" for button in buttons)
     assert wizard.CASCADE_WIZARD_DRAFTS[457]["entry_node"]["name"] == "Germany"
+    assert wizard.CASCADE_WIZARD_DRAFTS[457]["entry_step_skipped"] is False
+    assert "Входной сервер уже зарегистрирован" not in bot.edit_message_text.call_args.args[0]
     wizard.CASCADE_WIZARD_DRAFTS.clear()
 
 
@@ -271,6 +273,7 @@ def test_single_existing_entry_resumes_at_exit_selection(monkeypatch):
     ]
     assert "Шаг 2 из 5" in text
     assert "Входной сервер уже зарегистрирован" in text
+    assert wizard.CASCADE_WIZARD_DRAFTS[902]["entry_step_skipped"] is True
     assert any(
         button.callback_data == "cascade:wizard:exit:exit-1" for button in buttons
     )
@@ -488,30 +491,29 @@ def test_cancel_state_returns_cleanup_failure(monkeypatch):
     assert cid not in wizard.CASCADE_WIZARD_DRAFTS
 
 
-def test_cancel_callback_returns_to_cascade_status_without_intermediate_screen(
-    monkeypatch,
-):
+def test_cancel_callback_returns_to_cascade_main_menu(monkeypatch):
     cid = 9081
     bot = Mock()
     call = Mock()
-    expected = object()
-
     monkeypatch.setattr(wizard, "is_admin", lambda chat_id: True)
     monkeypatch.setattr(wizard, "telegram_bot", bot)
     monkeypatch.setattr(
         wizard, "CASCADE_WIZARD_DRAFTS", {cid: {"stage": "exit_choice"}}
     )
-    monkeypatch.setattr(wizard, "show_cascade_status", Mock(return_value=expected))
     edit_mock = Mock()
     monkeypatch.setattr(wizard, "_edit", edit_mock)
 
     result = wizard.cancel_cascade_wizard(bot, cid, call, "cascade:wizard:cancel")
 
-    assert result is expected
-    wizard.show_cascade_status.assert_called_once_with(
-        bot, cid, call, "cascade:wizard:cancel"
-    )
-    edit_mock.assert_not_called()
+    assert result is not None
+    edit_mock.assert_called_once()
+    assert "VPN-каскад" in edit_mock.call_args.args[3]
+    keyboard = edit_mock.call_args.args[5]
+    callbacks = [button.callback_data for row in keyboard.keyboard for button in row]
+    assert "cascade:wizard:start" in callbacks
+    assert "cascade:status" in callbacks
+    assert "nav:back" in callbacks
+    bot.clear_step_handler_by_chat_id.assert_called_once_with(cid)
     bot.clear_step_handler_by_chat_id.assert_called_once_with(cid)
 
 
