@@ -1292,7 +1292,7 @@ def test_show_cascade_chain_groups_buttons_two_per_row(setup_cascade, monkeypatc
         for button in row
     )
 
-    assert [len(row) for row in action_rows] == [2, 2]
+    assert [len(row) for row in action_rows] == [2, 1]
     assert [button.text for row in action_rows for button in row] == [
         "🗑 Удалить цепочку",
         "🔎 Проверить связь",
