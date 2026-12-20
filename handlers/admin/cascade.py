@@ -1473,7 +1473,9 @@ def show_cascade_chain(bot, cid, call, data):
     if connection:
         address = html.escape(str(connection["address"]))
         port = html.escape(str(connection["port"]))
-        connection_status = f"✅ Подключение настроено\n<code>{address}:{port}</code>"
+        connection_status = (
+            f"✅ <b>Исходящее подключение настроено</b>\n<code>{address}:{port}</code>"
+        )
         if check:
             try:
                 checked_at = (
@@ -1485,15 +1487,14 @@ def show_cascade_chain(bot, cid, call, data):
                 checked_at = "дата неизвестна"
             success = check.get("success") is True
             indicator = "🟢" if success else "🔴"
-            check_label = "Проверка пройдена" if success else "Проверка не пройдена"
-            check_message = html.escape(str(check.get("message", "")))
+            check_label = (
+                "HTTPS-запрос выполнен" if success else "HTTPS-запрос не выполнен"
+            )
             connection_status += (
                 f"\n{indicator} <b>{check_label}</b>\n<code>{checked_at}</code>"
             )
-            if check_message:
-                connection_status += f"\n{check_message}"
         else:
-            connection_status += "\n⚪ Проверка ещё не выполнялась"
+            connection_status += "\n⚪ HTTPS-запрос ещё не проверялся"
     else:
         connection_status = "⚪ Исходящее подключение не настроено"
 
@@ -1545,12 +1546,10 @@ def show_cascade_chain(bot, cid, call, data):
         "⬇️\n"
         f"📤 <b>ВЫХОД</b> · {exit_name} · {exit_location}\n"
         f"<code>{exit_host}</code>\n\n"
-        "<b>🔌 Исходящее подключение</b>\n"
         f"{connection_status}\n\n"
         "<b>👥 Куда направляется трафик</b>\n"
         f"{routing_status}\n\n"
-        "<b>🚦 Состояние каскада</b>\n"
-        f"{state_icon} {cascade_label}"
+        f"{state_icon} <b>{cascade_label}</b>"
     )
 
     action_buttons = []
@@ -1584,16 +1583,12 @@ def show_cascade_chain(bot, cid, call, data):
                 callback_data=f"{CASCADE_OUTBOUND_DELETE_CALLBACK_PREFIX}{chain_id}",
             )
         )
-        text += (
-            "\n🗑 Чтобы удалить исходящий узел, нажмите кнопку "
-            "«Удалить исходящий узел» внизу карточки."
-        )
 
     _add_buttons_two_per_row(kb, action_buttons)
 
     kb.row(
         types.InlineKeyboardButton(
-            "🔌 Настроить / изменить исходящее подключение",
+            "🔌 Изменить выходной узел",
             callback_data=f"{CASCADE_CHAIN_CONFIGURE_CALLBACK_PREFIX}{chain_id}",
         ),
         types.InlineKeyboardButton(
@@ -1805,9 +1800,9 @@ def start_configure_cascade_connection(bot, cid, call, data):
 
     CASCADE_CONNECTION_DRAFTS[cid] = chain_id
     bot.edit_message_text(
-        "🔌 <b>Настройка исходящего подключения</b>\n\n"
-        "Отправьте ссылку подключения Reality TCP выходного узла.\n"
-        "Сообщение со ссылкой будет удалено после получения.",
+        "🔌 <b>Замена исходящего подключения</b>\n\n"
+        "Отправьте ссылку VLESS Reality TCP для нового выходного узла этой цепочки.\n"
+        "Сообщение со ссылкой будет автоматически удалено после получения.",
         cid,
         call.message.message_id,
         parse_mode="HTML",
