@@ -337,7 +337,9 @@ def rename_client(old_name, new_name):
             try:
                 renamed, message = naiveproxy_rename_user(new_name, old_name)
                 if not renamed:
-                    raise RuntimeError(message or "Не удалось откатить NaiveProxy rename")
+                    raise RuntimeError(
+                        message or "Не удалось откатить NaiveProxy rename"
+                    )
             except Exception as rollback_error:
                 errors.append(f"rollback NaiveProxy: {rollback_error}")
 

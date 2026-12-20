@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ipaddress
 import json
 import re
 from copy import deepcopy
@@ -11,6 +12,7 @@ from config.paths import NAIVEPROXY_CONF
 from utils.atomic import atomic_write
 
 _USERNAME_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+_PASSWORD_RE = re.compile(r"^[A-Za-z0-9_-]{16,128}$")
 
 
 def _valid_port(value: object) -> bool:
@@ -23,17 +25,30 @@ def validate_naive_config(config: dict) -> tuple[bool, list[str]]:
         return False, ["Корень конфигурации должен быть объектом"]
 
     host = config.get("host")
-    if not isinstance(host, str) or not host or any(ch.isspace() for ch in host):
+    if not isinstance(host, str) or not host:
         problems.append("Не задан корректный адрес сервера")
+    else:
+        try:
+            ipaddress.ip_address(host)
+        except ValueError:
+            labels = host.rstrip(".").split(".")
+            if len(host) > 253 or any(
+                not re.fullmatch(
+                    r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?",
+                    label,
+                )
+                for label in labels
+            ):
+                problems.append("Адрес сервера должен быть IP или DNS-именем")
     if not _valid_port(config.get("port")):
         problems.append("TCP-порт должен быть в диапазоне 1–65535")
 
     cert = config.get("certificate")
     key = config.get("private_key")
-    if not isinstance(cert, str) or not cert:
-        problems.append("Не указан TLS-сертификат")
-    if not isinstance(key, str) or not key:
-        problems.append("Не указан приватный ключ TLS")
+    if not isinstance(cert, str) or not re.fullmatch(r"/[A-Za-z0-9_./-]+", cert):
+        problems.append("Некорректный абсолютный путь TLS-сертификата")
+    if not isinstance(key, str) or not re.fullmatch(r"/[A-Za-z0-9_./-]+", key):
+        problems.append("Некорректный абсолютный путь приватного ключа TLS")
 
     users = config.get("users")
     if not isinstance(users, dict) or not users:
@@ -42,7 +57,7 @@ def validate_naive_config(config: dict) -> tuple[bool, list[str]]:
         not isinstance(name, str)
         or not _USERNAME_RE.fullmatch(name)
         or not isinstance(password, str)
-        or len(password) < 16
+        or not _PASSWORD_RE.fullmatch(password)
         for name, password in users.items()
     ):
         problems.append("Некорректная запись пользователя или слишком короткий пароль")

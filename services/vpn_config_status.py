@@ -4,11 +4,17 @@ from __future__ import annotations
 
 import shutil
 import subprocess
-from pathlib import Path
 from dataclasses import dataclass
+from pathlib import Path
 
 from config import SERVER_IP
-from config.paths import AWG_CONF, HYSTERIA_CERT, HYSTERIA_CONF, NAIVEPROXY_CONF, XRAY_CONF
+from config.paths import (
+    AWG_CONF,
+    HYSTERIA_CERT,
+    HYSTERIA_CONF,
+    NAIVEPROXY_CONF,
+    XRAY_CONF,
+)
 from services.awg.config_manager import get_awg_readiness
 from services.awg.runtime import is_awg_installed
 from services.hysteria.certificate_manager import validate_ip_certificate
