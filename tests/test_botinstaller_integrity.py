@@ -84,6 +84,7 @@ def test_naiveproxy_installer_is_pinned_and_shell_valid():
     assert "github.com/klauspost/compress@v1.20.3" in content
     assert "sha256sum -c" in content
     assert "CADDY_BACKUP" in content
+    assert "CADDY_SERVICE_WAS_ACTIVE" in content
     assert "systemctl restart naiveproxy.service" in content
     assert '_systemctl("enable", SERVICE_NAME)' in service_installer
     assert '_systemctl("restart", SERVICE_NAME)' in service_installer
