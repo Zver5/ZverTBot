@@ -130,7 +130,7 @@ def build_caddyfile(config: dict) -> str:
         raise ValueError("; ".join(problems))
 
     auth = "\n".join(
-        f"        basic_auth {name} {password}"
+        f"            basic_auth {name} {password}"
         for name, password in sorted(config["users"].items())
     )
     return (
@@ -144,14 +144,16 @@ def build_caddyfile(config: dict) -> str:
         f":{config['port']}, {config['host']} {{\n"
         f"    tls {config['certificate']} {config['private_key']}\n"
         "    encode zstd gzip\n"
-        "    forward_proxy {\n"
+        "    route {\n"
+        "        forward_proxy {\n"
         f"{auth}\n"
-        "        hide_ip\n"
-        "        hide_via\n"
-        "        probe_resistance\n"
-        "    }\n"
-        "    file_server {\n"
-        f"        root {config['web_root']}\n"
+        "            hide_ip\n"
+        "            hide_via\n"
+        "            probe_resistance\n"
+        "        }\n"
+        "        file_server {\n"
+        f"            root {config['web_root']}\n"
+        "        }\n"
         "    }\n"
         "}\n"
     )

@@ -284,6 +284,9 @@ def test_naiveproxy_installer_flag_and_optional_services():
     end = INSTALL.index('    ok "Systemd services installed"', start)
     optional_block = INSTALL[start:end]
 
-    assert 'if [[ "$name" == naiveproxy* && "$INSTALL_NAIVEPROXY" != true ]]; then' in optional_block
+    assert (
+        'if [[ "$name" == naiveproxy* && "$INSTALL_NAIVEPROXY" != true ]]; then'
+        in optional_block
+    )
     assert 'OPTIONAL_SERVICES="naiveproxy.service' in optional_block
     assert "naiveproxy-cert-renew.timer" in optional_block

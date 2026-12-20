@@ -53,6 +53,7 @@ def test_save_and_load_config_round_trip(tmp_path):
 
 def test_caddyfile_contains_naive_forward_proxy_and_no_access_logging():
     caddyfile = cm.build_caddyfile(make_config())
+    assert "route {" in caddyfile
     assert "forward_proxy" in caddyfile
     assert "basic_auth alice " + "a" * 32 in caddyfile
     assert "hide_ip" in caddyfile
@@ -83,6 +84,8 @@ def test_link_generator_quotes_password_and_returns_empty_for_missing_user(
         lambda: config,
     )
     assert naiveproxy_get_link("alice") == (
-        "naive+https://alice:pass%2Fword" + "x" * 24 + "@203.0.113.10:8443?padding=true#NaiveProxy"
+        "naive+https://alice:pass%2Fword"
+        + "x" * 24
+        + "@203.0.113.10:8443?padding=true#NaiveProxy"
     )
     assert naiveproxy_get_link("missing") == ""

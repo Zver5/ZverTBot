@@ -56,6 +56,7 @@ trap 'rm -rf "$BUILD_DIR"' EXIT
 
 xcaddy build v2.11.9 \
     --with github.com/caddyserver/forwardproxy=github.com/klzgrad/forwardproxy@e747854e78743dba85c039b38ed185fb11d93667 \
+    --with golang.org/x/net@v0.64.0 \
     --output "$BUILD_DIR/caddy-naive"
 
 if ! "$BUILD_DIR/caddy-naive" list-modules | grep -Fxq "http.handlers.forward_proxy"; then
