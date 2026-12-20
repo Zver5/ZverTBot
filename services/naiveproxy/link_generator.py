@@ -19,4 +19,4 @@ def naiveproxy_get_link(username: str) -> str:
     auth = f"{quote(actual, safe='')}:{quote(password, safe='')}"
     host = config["host"]
     port = config["port"]
-    return f"https://{auth}@{host}:{port}"
+    return f"naive+https://{auth}@{host}:{port}?padding=true#NaiveProxy"

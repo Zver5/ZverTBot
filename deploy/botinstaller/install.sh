@@ -1985,12 +1985,14 @@ create_venv
 if [ "$INSTALL_NAIVEPROXY" = true ]; then
     .venv/bin/python - <<'PYNAIVEPROXY'
 from services.naiveproxy.installer import setup_naiveproxy_server
+from services.naiveproxy.link_generator import naiveproxy_get_link
 
 result = setup_naiveproxy_server()
 print(result.message)
 if result.username and result.password:
     print(f"Первый клиент: {result.username}")
     print(f"Пароль NaiveProxy: {result.password}")
+    print(f"Ссылка для импорта: {naiveproxy_get_link(result.username)}")
 PYNAIVEPROXY
 fi
 

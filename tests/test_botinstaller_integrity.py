@@ -1,4 +1,5 @@
 from pathlib import Path
+import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
 BOTINSTALLER = ROOT / "deploy" / "botinstaller"
@@ -10,6 +11,7 @@ def test_required_botinstaller_files_exist():
         "checks.sh",
         "system_tuning.sh",
         "packages.txt",
+        "install-naiveproxy.sh",
     ]
 
     missing = [x for x in required if not (BOTINSTALLER / x).exists()]
@@ -44,11 +46,11 @@ def test_required_optional_templates():
         "zvertbot-backup.service",
         "zvertbot-backup.timer",
         "hysteria-server.service",
+        "zvertbot-hysteria-cert-renew.service",
+        "zvertbot-hysteria-cert-renew.timer",
         "naiveproxy.service",
         "naiveproxy-cert-renew.service",
         "naiveproxy-cert-renew.timer",
-        "zvertbot-hysteria-cert-renew.service",
-        "zvertbot-hysteria-cert-renew.timer",
     ]
 
     missing = [x for x in required if not (optional / x).exists()]
@@ -65,12 +67,22 @@ def test_hysteria_is_an_explicit_optional_installer_component():
 
 
 
-def test_naiveproxy_is_an_explicit_optional_installer_component():
-    install_script = (BOTINSTALLER / "install.sh").read_text(encoding="utf-8")
-    runtime_script = (BOTINSTALLER / "install-naiveproxy.sh").read_text(encoding="utf-8")
+def test_naiveproxy_installer_is_pinned_and_shell_valid():
+    script = BOTINSTALLER / "install-naiveproxy.sh"
+    content = script.read_text(encoding="utf-8")
 
-    assert "-naiveproxy" in install_script
-    assert "INSTALL_NAIVEPROXY=true" in install_script
-    assert "setup_naiveproxy_server" in install_script
-    assert "github.com/klzgrad/forwardproxy@naive" in runtime_script
-    assert "sha256sum -c" in runtime_script
+    assert "v2.11.9" in content
+    assert "xcaddy@v0.4.7" in content
+    assert "e747854e78743dba85c039b38ed185fb11d93667" in content
+    assert "golang.org/x/net@v0.64.0" in content
+    assert "sha256sum -c" in content
+
+    subprocess.run(["bash", "-n", str(script)], check=True)
+    subprocess.run(
+        ["bash", "-n", str(ROOT / "scripts" / "naiveproxy-cert-renew-hook.sh")],
+        check=True,
+    )
+    subprocess.run(
+        ["bash", "-n", str(ROOT / "scripts" / "hysteria-cert-deploy.sh")],
+        check=True,
+    )

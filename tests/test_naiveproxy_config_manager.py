@@ -72,7 +72,7 @@ def test_password_rejects_whitespace_and_caddyfile_injection():
     with pytest.raises(ValueError, match="пользователя"):
         make_config(users={"alice": "bad password" + "x" * 20})
     with pytest.raises(ValueError, match="пользователя"):
-        make_config(users={"alice": "bad\n}" + "x" * 20)
+        make_config(users={"alice": "bad\n}" + "x" * 20})
 
 def test_link_generator_quotes_password_and_returns_empty_for_missing_user(
     monkeypatch,
@@ -83,6 +83,6 @@ def test_link_generator_quotes_password_and_returns_empty_for_missing_user(
         lambda: config,
     )
     assert naiveproxy_get_link("alice") == (
-        "https://alice:pass%2Fword" + "x" * 24 + "@203.0.113.10:8443"
+        "naive+https://alice:pass%2Fword" + "x" * 24 + "@203.0.113.10:8443?padding=true#NaiveProxy"
     )
     assert naiveproxy_get_link("missing") == ""

@@ -49,13 +49,13 @@ export PATH="$GO_ROOT/bin:/usr/local/bin:$PATH"
 export GOBIN="/usr/local/bin"
 
 go version
-go install github.com/caddyserver/xcaddy/cmd/xcaddy@latest
+go install github.com/caddyserver/xcaddy/cmd/xcaddy@v0.4.7
 
 BUILD_DIR="$(mktemp -d /tmp/zvertbot-naiveproxy.XXXXXX)"
 trap 'rm -rf "$BUILD_DIR"' EXIT
 
 xcaddy build v2.11.9 \
-    --with github.com/caddyserver/forwardproxy=github.com/klzgrad/forwardproxy@naive \
+    --with github.com/caddyserver/forwardproxy=github.com/klzgrad/forwardproxy@e747854e78743dba85c039b38ed185fb11d93667 \
     --output "$BUILD_DIR/caddy-naive"
 
 if ! "$BUILD_DIR/caddy-naive" list-modules | grep -Fxq "http.handlers.forward_proxy"; then

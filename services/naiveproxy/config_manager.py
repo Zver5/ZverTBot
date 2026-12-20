@@ -19,6 +19,12 @@ def _valid_port(value: object) -> bool:
     return type(value) is int and 1 <= value <= 65535
 
 
+def _safe_absolute_path(value: object) -> bool:
+    if not isinstance(value, str) or not re.fullmatch(r"/[A-Za-z0-9_./-]+", value):
+        return False
+    return ".." not in Path(value).parts
+
+
 def validate_naive_config(config: dict) -> tuple[bool, list[str]]:
     problems: list[str] = []
     if not isinstance(config, dict):
@@ -45,11 +51,9 @@ def validate_naive_config(config: dict) -> tuple[bool, list[str]]:
 
     cert = config.get("certificate")
     key = config.get("private_key")
-    if not isinstance(cert, str) or not re.fullmatch(r"/[A-Za-z0-9_./-]+", cert):
+    if not _safe_absolute_path(cert):
         problems.append("Некорректный абсолютный путь TLS-сертификата")
-    if not isinstance(key, str) or not key:
-        problems.append("Не указан приватный ключ TLS")
-    elif not re.fullmatch(r"/[A-Za-z0-9_./-]+", key):
+    if not _safe_absolute_path(key):
         problems.append("Некорректный абсолютный путь приватного ключа TLS")
 
     users = config.get("users")
@@ -65,8 +69,8 @@ def validate_naive_config(config: dict) -> tuple[bool, list[str]]:
         problems.append("Некорректная запись пользователя или слишком короткий пароль")
 
     web_root = config.get("web_root")
-    if not isinstance(web_root, str) or not web_root.startswith("/"):
-        problems.append("web_root должен быть абсолютным путём")
+    if not _safe_absolute_path(web_root):
+        problems.append("web_root должен быть безопасным абсолютным путём")
 
     return not problems, problems
 

@@ -24,6 +24,11 @@ from services.naiveproxy.config_manager import (
 from services.naiveproxy.firewall import prepare_naiveproxy_port
 from services.naiveproxy.runtime import BINARY, SERVICE_NAME
 from utils.atomic import atomic_write
+from utils.validators import (
+    is_username_unique_awg,
+    is_username_unique_hysteria,
+    is_username_unique_vless,
+)
 
 CADDYFILE = Path("/etc/naiveproxy/Caddyfile")
 WEB_ROOT = Path("/var/www/naiveproxy")
@@ -69,6 +74,19 @@ def choose_tcp_port(start: int = 20000, end: int = 60000) -> int:
                 continue
         return port
     raise RuntimeError("Не удалось подобрать свободный TCP-порт NaiveProxy")
+
+
+def _initial_username() -> str:
+    index = 0
+    while True:
+        candidate = "naiveproxy" if index == 0 else f"naiveproxy_{index}"
+        if (
+            is_username_unique_vless(candidate)
+            and is_username_unique_awg(candidate)
+            and is_username_unique_hysteria(candidate)
+        ):
+            return candidate
+        index += 1
 
 
 def _ensure_service_accounts() -> None:
@@ -191,7 +209,7 @@ def setup_naiveproxy_server() -> NaiveProxySetupResult:
     if old_config is not None:
         users = old_config["users"]
     else:
-        initial_username = "naiveproxy"
+        initial_username = _initial_username()
         initial_password = secrets.token_urlsafe(32)
         users[initial_username] = initial_password
 
