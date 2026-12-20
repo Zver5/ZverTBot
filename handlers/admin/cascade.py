@@ -12,8 +12,8 @@ from core.access import is_admin
 from core.bot import bot as telegram_bot
 from core.callback_response import CallbackResponse
 from core.navigation import (
-    CASCADE_ADVANCED_CALLBACK,
     CASCADE_ADD_CALLBACK,
+    CASCADE_ADVANCED_CALLBACK,
     CASCADE_CHAIN_ADD_CALLBACK,
     CASCADE_CHAIN_CHECK_CALLBACK_PREFIX,
     CASCADE_CHAIN_CONFIGURE_CALLBACK_PREFIX,
@@ -722,7 +722,11 @@ def show_cascade_outbounds(bot, cid, call, data):
     kb = types.InlineKeyboardMarkup(row_width=2)
     for index in range(0, len(delete_buttons), 2):
         kb.row(*delete_buttons[index : index + 2])
-    kb.add(types.InlineKeyboardButton("⬅️ Назад", callback_data=CASCADE_ADVANCED_CALLBACK))
+    kb.add(
+        types.InlineKeyboardButton(
+            "⬅️ Назад", callback_data=CASCADE_ADVANCED_CALLBACK
+        )
+    )
 
     bot.edit_message_text(
         "\n".join(lines),
@@ -821,7 +825,7 @@ def cascade_chain_entry_kb(nodes):
         kb.row(*node_buttons[index : index + 2])
     kb.add(
         types.InlineKeyboardButton(
-            "↩️ К списку цепочек",
+            "⬅️ Назад",
             callback_data=CASCADE_CHAINS_CALLBACK,
         )
     )
