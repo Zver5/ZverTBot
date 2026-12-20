@@ -1,0 +1,136 @@
+"""Validated, atomic configuration for the NaiveProxy Caddy server."""
+
+from __future__ import annotations
+
+import json
+import re
+from copy import deepcopy
+from pathlib import Path
+
+from config.paths import NAIVEPROXY_CONF
+from utils.atomic import atomic_write
+
+_USERNAME_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+
+
+def _valid_port(value: object) -> bool:
+    return type(value) is int and 1 <= value <= 65535
+
+
+def validate_naive_config(config: dict) -> tuple[bool, list[str]]:
+    problems: list[str] = []
+    if not isinstance(config, dict):
+        return False, ["Корень конфигурации должен быть объектом"]
+
+    host = config.get("host")
+    if not isinstance(host, str) or not host or any(ch.isspace() for ch in host):
+        problems.append("Не задан корректный адрес сервера")
+    if not _valid_port(config.get("port")):
+        problems.append("TCP-порт должен быть в диапазоне 1–65535")
+
+    cert = config.get("certificate")
+    key = config.get("private_key")
+    if not isinstance(cert, str) or not cert:
+        problems.append("Не указан TLS-сертификат")
+    if not isinstance(key, str) or not key:
+        problems.append("Не указан приватный ключ TLS")
+
+    users = config.get("users")
+    if not isinstance(users, dict) or not users:
+        problems.append("Должен быть создан хотя бы один пользователь")
+    elif any(
+        not isinstance(name, str)
+        or not _USERNAME_RE.fullmatch(name)
+        or not isinstance(password, str)
+        or len(password) < 16
+        for name, password in users.items()
+    ):
+        problems.append("Некорректная запись пользователя или слишком короткий пароль")
+
+    web_root = config.get("web_root")
+    if not isinstance(web_root, str) or not web_root.startswith("/"):
+        problems.append("web_root должен быть абсолютным путём")
+
+    return not problems, problems
+
+
+def build_naive_config(
+    *,
+    host: str,
+    port: int,
+    certificate: str,
+    private_key: str,
+    web_root: str,
+    users: dict[str, str] | None = None,
+) -> dict:
+    config = {
+        "host": host,
+        "port": port,
+        "certificate": certificate,
+        "private_key": private_key,
+        "web_root": web_root,
+        "users": deepcopy(users or {}),
+    }
+    valid, problems = validate_naive_config(config)
+    if not valid:
+        raise ValueError("; ".join(problems))
+    return config
+
+
+def load_naive_config(path: Path | str | None = None) -> dict:
+    target = Path(path or NAIVEPROXY_CONF)
+    if not target.is_file():
+        raise FileNotFoundError(f"NaiveProxy config not found: {target}")
+    try:
+        config = json.loads(target.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"Invalid NaiveProxy JSON config: {exc}") from exc
+    if not isinstance(config, dict):
+        raise ValueError("NaiveProxy config root must be an object")
+    valid, problems = validate_naive_config(config)
+    if not valid:
+        raise ValueError("; ".join(problems))
+    return config
+
+
+def save_naive_config(config: dict, path: Path | str | None = None) -> None:
+    valid, problems = validate_naive_config(config)
+    if not valid:
+        raise ValueError("; ".join(problems))
+    target = Path(path or NAIVEPROXY_CONF)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    atomic_write(target, json.dumps(config, indent=2, ensure_ascii=False) + "\n")
+
+
+def build_caddyfile(config: dict) -> str:
+    """Render a minimal, non-logging Caddyfile for NaiveProxy."""
+    valid, problems = validate_naive_config(config)
+    if not valid:
+        raise ValueError("; ".join(problems))
+
+    auth = "\n".join(
+        f"        basic_auth {name} {password}"
+        for name, password in sorted(config["users"].items())
+    )
+    return (
+        "{\n"
+        "    order forward_proxy before file_server\n"
+        "    admin off\n"
+        "    log {\n"
+        "        exclude http.log.error\n"
+        "    }\n"
+        "}\n\n"
+        f":{config['port']}, {config['host']} {{\n"
+        f"    tls {config['certificate']} {config['private_key']}\n"
+        "    encode zstd gzip\n"
+        "    forward_proxy {\n"
+        f"{auth}\n"
+        "        hide_ip\n"
+        "        hide_via\n"
+        "        probe_resistance\n"
+        "    }\n"
+        "    file_server {\n"
+        f"        root {config['web_root']}\n"
+        "    }\n"
+        "}\n"
+    )

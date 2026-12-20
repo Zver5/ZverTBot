@@ -1,0 +1,149 @@
+"""NaiveProxy account management with config and service rollback."""
+
+from __future__ import annotations
+
+import secrets
+import subprocess
+from copy import deepcopy
+from pathlib import Path
+
+from services.naiveproxy.config_manager import (
+    build_caddyfile,
+    load_naive_config,
+    save_naive_config,
+)
+from utils.atomic import atomic_write
+from utils.client_operation_lock import client_operation_lock
+from utils.validators import (
+    is_username_unique_awg,
+    is_username_unique_hysteria,
+    is_username_unique_vless,
+)
+
+CADDYFILE = Path("/etc/naiveproxy/Caddyfile")
+SERVICE_NAME = "naiveproxy.service"
+
+
+def _restart_service() -> None:
+    result = subprocess.run(
+        ["systemctl", "restart", SERVICE_NAME],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+    )
+    if result.returncode:
+        raise RuntimeError(
+            result.stderr.strip()
+            or result.stdout.strip()
+            or "Не удалось перезапустить NaiveProxy"
+        )
+
+
+def _apply(config: dict, previous: dict) -> None:
+    previous_caddyfile = CADDYFILE.read_text(encoding="utf-8")
+    try:
+        save_naive_config(config)
+        atomic_write(CADDYFILE, build_caddyfile(config))
+        _restart_service()
+    except Exception as original_error:
+        rollback_errors = []
+        try:
+            save_naive_config(previous)
+            atomic_write(CADDYFILE, previous_caddyfile)
+        except Exception as exc:
+            rollback_errors.append(f"config restore: {exc}")
+        try:
+            _restart_service()
+        except Exception as exc:
+            rollback_errors.append(f"service restore: {exc}")
+        if rollback_errors:
+            raise RuntimeError(
+                f"{original_error}; ошибки отката: {'; '.join(rollback_errors)}"
+            ) from original_error
+        raise
+
+
+def _valid_username(username: str) -> bool:
+    return (
+        bool(username)
+        and username.isascii()
+        and all(ch.isalnum() or ch in "_-" for ch in username)
+        and len(username) <= 64
+    )
+
+
+@client_operation_lock
+def naiveproxy_add_user(username: str) -> tuple[bool, str]:
+    if not _valid_username(username):
+        return False, "Имя клиента: латиница, цифры, _ и -, максимум 64 символа"
+    try:
+        if not is_username_unique_vless(username):
+            return False, f"Имя {username} уже занято в VLESS"
+        if not is_username_unique_awg(username):
+            return False, f"Имя {username} уже занято в AWG"
+        if not is_username_unique_hysteria(username):
+            return False, f"Имя {username} уже занято в Hysteria 2"
+
+        config = load_naive_config()
+        previous = deepcopy(config)
+        if any(name.casefold() == username.casefold() for name in config["users"]):
+            return False, f"Клиент {username} уже существует"
+        password = secrets.token_urlsafe(32)
+        config["users"][username] = password
+        _apply(config, previous)
+        return True, password
+    except Exception as exc:
+        return False, str(exc)
+
+
+@client_operation_lock
+def naiveproxy_delete_user(username: str) -> tuple[bool, str]:
+    try:
+        config = load_naive_config()
+        previous = deepcopy(config)
+        actual = next(
+            (name for name in config["users"] if name.casefold() == username.casefold()),
+            None,
+        )
+        if actual is None:
+            return False, f"Клиент {username} не найден"
+        del config["users"][actual]
+        if not config["users"]:
+            return False, "Нельзя удалить последнего пользователя NaiveProxy"
+        _apply(config, previous)
+        return True, "Клиент удалён"
+    except Exception as exc:
+        return False, str(exc)
+
+
+@client_operation_lock
+def naiveproxy_rename_user(old_name: str, new_name: str) -> tuple[bool, str]:
+    if not _valid_username(new_name):
+        return False, "Некорректное имя клиента"
+    try:
+        if not is_username_unique_vless(new_name):
+            return False, f"Имя {new_name} уже занято в VLESS"
+        if not is_username_unique_awg(new_name):
+            return False, f"Имя {new_name} уже занято в AWG"
+        if not is_username_unique_hysteria(new_name):
+            return False, f"Имя {new_name} уже занято в Hysteria 2"
+        config = load_naive_config()
+        previous = deepcopy(config)
+        actual = next(
+            (name for name in config["users"] if name.casefold() == old_name.casefold()),
+            None,
+        )
+        if actual is None:
+            return False, f"Клиент {old_name} не найден"
+        if any(
+            name.casefold() == new_name.casefold()
+            for name in config["users"]
+            if name != actual
+        ):
+            return False, f"Клиент {new_name} уже существует"
+        config["users"][new_name] = config["users"].pop(actual)
+        _apply(config, previous)
+        return True, "Клиент переименован"
+    except Exception as exc:
+        return False, str(exc)
