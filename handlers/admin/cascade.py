@@ -1498,11 +1498,12 @@ def show_cascade_chain(bot, cid, call, data):
     else:
         connection_status = "⚪ Исходящее подключение не настроено"
 
-    if outbound_state is not True:
-        if outbound_state is None:
-            connection_status += "\n⚠️ Не удалось прочитать конфигурацию Xray"
-        else:
-            connection_status += "\n⚪ Не добавлено в конфигурацию Xray"
+    if outbound_state is True:
+        connection_status += "\n📦 Добавлено в конфигурацию Xray"
+    elif outbound_state is None:
+        connection_status += "\n⚠️ Не удалось прочитать конфигурацию Xray"
+    else:
+        connection_status += "\n⚪ Не добавлено в конфигурацию Xray"
 
     
     entry_name = html.escape(str(entry.get("name", "—")))
@@ -1546,8 +1547,7 @@ def show_cascade_chain(bot, cid, call, data):
         "⬇️\n"
         f"📤 <b>ВЫХОД</b> · {exit_name} · {exit_location}\n"
         f"<code>{exit_host}</code>\n\n"
-        f"{connection_status}\n"
-        "📦 Добавлено в конфигурацию Xray\n\n"
+        f"{connection_status}\n\n"
         "<b>👥 Куда направляется трафик</b>\n"
         f"{routing_status}\n\n"
         f"{state_icon} <b>{cascade_label}</b>"
