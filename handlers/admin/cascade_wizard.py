@@ -30,6 +30,7 @@ from services.cascade.credentials import (
     save_cascade_credentials,
 )
 from services.cascade.models import validate_cascade_host
+from services.cascade.location import format_cascade_location
 from services.cascade.repository import (
     create_chain,
     create_node,
@@ -493,18 +494,27 @@ def _show_exit_choice(cid, bot=None, call=None):
         if "exit" in node.get("roles", []) and node["id"] != entry["id"]
     ]
     keyboard = types.InlineKeyboardMarkup(row_width=2)
-    buttons = [
-        types.InlineKeyboardButton(
-            f"🌐 {str(node['name'])[:48]}",
-            callback_data=CASCADE_WIZARD_EXIT_PREFIX + node["id"],
+    buttons = []
+    for node in sorted(exits, key=lambda item: item["name"].lower()):
+        formatted_location = format_cascade_location(node.get("location"))
+        location_parts = formatted_location.split(maxsplit=1)
+        country_flag = location_parts[0] if location_parts else ""
+        if not (
+            len(country_flag) == 2
+            and all(0x1F1E6 <= ord(char) <= 0x1F1FF for char in country_flag)
+        ):
+            country_flag = "🖥"
+        buttons.append(
+            types.InlineKeyboardButton(
+                f"{country_flag} {str(node['name'])[:48]}",
+                callback_data=CASCADE_WIZARD_EXIT_PREFIX + node["id"],
+            )
         )
-        for node in sorted(exits, key=lambda item: item["name"].lower())
-    ]
     if buttons:
         keyboard.add(*buttons)
     keyboard.add(
         types.InlineKeyboardButton(
-            "➕ Добавить выходной сервер",
+            "➕ Исходящий узел",
             callback_data=CASCADE_WIZARD_EXIT_ADD_CALLBACK,
         ),
         types.InlineKeyboardButton(
@@ -512,16 +522,16 @@ def _show_exit_choice(cid, bot=None, call=None):
         ),
     )
     message_text = (
-        f"📥 Входной сервер: <b>{html.escape(str(entry['name']))}</b>\n"
+        f"📥 Входной узел: <b>{html.escape(str(entry['name']))}</b>\n"
         + (
-            "\nℹ️ Входной сервер уже зарегистрирован — поэтому первый этап "
-            "пропущен. Если вам нужен другой входной сервер, добавьте его "
+            "\nℹ️ Входной узел уже зарегистрирован — поэтому первый этап "
+            "пропущен. Если вам нужен другой входной узел, добавьте его "
             "в Дополнительное управление → Узлы.\n"
             if draft.get("entry_step_skipped")
             else ""
         )
-        + "\n<b>Шаг 2 из 5 · Выходной сервер</b>\n"
-        "Выберите зарегистрированный сервер или добавьте новый."
+        + "\n<b>Шаг 2 из 5 · Исходящий узел</b>\n"
+        "Выберите зарегистрированный узел или добавьте новый."
     )
     target = bot or telegram_bot
     if call:
