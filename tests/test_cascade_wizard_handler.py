@@ -88,7 +88,10 @@ def test_wizard_entry_offers_existing_exit_and_add_new(monkeypatch):
     assert any(button.callback_data == "cascade:wizard:add_exit" for button in buttons)
     assert wizard.CASCADE_WIZARD_DRAFTS[457]["entry_node"]["name"] == "Germany"
     assert wizard.CASCADE_WIZARD_DRAFTS[457]["entry_step_skipped"] is False
-    assert "Входной сервер уже зарегистрирован" not in bot.edit_message_text.call_args.args[0]
+    assert (
+        "Входной сервер уже зарегистрирован"
+        not in bot.edit_message_text.call_args.args[0]
+    )
     wizard.CASCADE_WIZARD_DRAFTS.clear()
 
 
@@ -513,7 +516,6 @@ def test_cancel_callback_returns_to_cascade_main_menu(monkeypatch):
     assert "cascade:wizard:start" in callbacks
     assert "cascade:status" in callbacks
     assert "nav:back" in callbacks
-    bot.clear_step_handler_by_chat_id.assert_called_once_with(cid)
     bot.clear_step_handler_by_chat_id.assert_called_once_with(cid)
 
 
