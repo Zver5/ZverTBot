@@ -270,6 +270,7 @@ def test_single_existing_entry_resumes_at_exit_selection(monkeypatch):
         for button in row
     ]
     assert "Шаг 2 из 5" in text
+    assert "Входной сервер уже зарегистрирован" in text
     assert any(
         button.callback_data == "cascade:wizard:exit:exit-1" for button in buttons
     )
@@ -485,6 +486,31 @@ def test_cancel_state_returns_cleanup_failure(monkeypatch):
     assert result == "cleanup"
     bot.clear_step_handler_by_chat_id.assert_called_once_with(cid)
     assert cid not in wizard.CASCADE_WIZARD_DRAFTS
+
+
+def test_cancel_callback_returns_to_cascade_status_without_intermediate_screen(
+    monkeypatch,
+):
+    cid = 9081
+    bot = Mock()
+    call = Mock()
+    expected = object()
+
+    monkeypatch.setattr(wizard, "is_admin", lambda chat_id: True)
+    monkeypatch.setattr(wizard, "telegram_bot", bot)
+    monkeypatch.setattr(wizard, "CASCADE_WIZARD_DRAFTS", {cid: {"stage": "exit_choice"}})
+    monkeypatch.setattr(wizard, "show_cascade_status", Mock(return_value=expected))
+    edit_mock = Mock()
+    monkeypatch.setattr(wizard, "_edit", edit_mock)
+
+    result = wizard.cancel_cascade_wizard(bot, cid, call, "cascade:wizard:cancel")
+
+    assert result is expected
+    wizard.show_cascade_status.assert_called_once_with(
+        bot, cid, call, "cascade:wizard:cancel"
+    )
+    edit_mock.assert_not_called()
+    bot.clear_step_handler_by_chat_id.assert_called_once_with(cid)
 
 
 def test_cancel_callback_warns_after_cleanup_failure(monkeypatch):
