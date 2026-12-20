@@ -274,8 +274,17 @@ def test_single_existing_entry_resumes_at_exit_selection(monkeypatch):
         for row in bot.edit_message_text.call_args.kwargs["reply_markup"].keyboard
         for button in row
     ]
-    assert "Шаг 2 из 5" in text
-    assert "Входной сервер уже зарегистрирован" in text
+    assert "📥 Входной сервер: <b>Germany</b>" in text
+    assert (
+        "Входной сервер уже зарегистрирован — поэтому первый этап пропущен."
+        in text
+    )
+    assert (
+        "Если вам нужен другой входной сервер, добавьте его "
+        "в Дополнительное управление → Узлы."
+        in text
+    )
+    assert "<b>Шаг 2 из 5 · Выходной сервер</b>" in text
     assert wizard.CASCADE_WIZARD_DRAFTS[902]["entry_step_skipped"] is True
     assert any(
         button.callback_data == "cascade:wizard:exit:exit-1" for button in buttons
