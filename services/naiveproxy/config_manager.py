@@ -52,7 +52,9 @@ def validate_naive_config(config: dict) -> tuple[bool, list[str]]:
     cert = config.get("certificate")
     key = config.get("private_key")
     if cert != str(HYSTERIA_CERT):
-        problems.append("TLS-сертификат должен использовать управляемый IP certificate path")
+        problems.append(
+            "TLS-сертификат должен использовать управляемый IP certificate path"
+        )
     if key != str(HYSTERIA_KEY):
         problems.append("Некорректный абсолютный путь: приватный ключ TLS")
 
@@ -70,7 +72,9 @@ def validate_naive_config(config: dict) -> tuple[bool, list[str]]:
 
     web_root = config.get("web_root")
     if web_root != "/var/www/naiveproxy":
-        problems.append("web_root должен быть безопасным абсолютным путём /var/www/naiveproxy")
+        problems.append(
+            "web_root должен быть безопасным абсолютным путём /var/www/naiveproxy"
+        )
 
     return not problems, problems
 

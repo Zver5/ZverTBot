@@ -1993,7 +1993,6 @@ if result.username and result.password:
     print(f"Первый клиент: {result.username}")
     print(f"Пароль NaiveProxy: {result.password}")
     print(f"Ссылка для импорта: {naiveproxy_get_link(result.username)}")
-    print(f"Ссылка для импорта: {naiveproxy_get_link(result.username)}")
 PYNAIVEPROXY
 fi
 
