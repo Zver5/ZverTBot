@@ -24,7 +24,6 @@ from core.navigation import (
     CASCADE_ADD_CALLBACK,
     CASCADE_ADVANCED_CALLBACK,
     CASCADE_CHAIN_ADD_CALLBACK,
-    CASCADE_CHAIN_APPLY_CALLBACK_PREFIX,
     CASCADE_CHAIN_CHECK_CALLBACK_PREFIX,
     CASCADE_CHAIN_CONFIGURE_CALLBACK_PREFIX,
     CASCADE_CHAIN_DELETE_CALLBACK_PREFIX,
@@ -115,7 +114,6 @@ from handlers.admin.bindings import (
     handle_bindings_part3_callback,
 )
 from handlers.admin.cascade import (
-    apply_cascade_chain,
     cancel_cascade_connection,
     cancel_cascade_node_add,
     check_cascade_chain_connection,
@@ -444,12 +442,6 @@ CALLBACK_ROUTES = (
     CallbackRoute(
         CASCADE_CHAIN_CHECK_CALLBACK_PREFIX,
         check_cascade_chain_connection,
-        CallbackAccess.ADMIN,
-        prefix=True,
-    ),
-    CallbackRoute(
-        CASCADE_CHAIN_APPLY_CALLBACK_PREFIX,
-        apply_cascade_chain,
         CallbackAccess.ADMIN,
         prefix=True,
     ),
