@@ -115,3 +115,54 @@ jobs:
           LLM_MODELS: "openai/gpt-oss-120b,gpt-4.1"
           BACKUP_REMOTE: "ci-test"
           BACKUP_ROOT_DIR: "ci-test-backups"
+
+  naiveproxy-build:
+    name: Build and validate NaiveProxy Caddy
+    if: github.event_name == 'pull_request' && github.head_ref == 'feature/naiveproxy'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Build pinned Caddy runtime
+        run: sudo bash deploy/botinstaller/install-naiveproxy.sh
+
+      - name: Validate generated NaiveProxy Caddyfile
+        run: |
+          sudo install -d -o root -g root -m 0755 /etc/hysteria/certs/current
+          sudo install -d -o root -g root -m 0755 /var/www/naiveproxy
+          sudo openssl req -x509 -newkey rsa:2048 -nodes \
+            -keyout /etc/hysteria/certs/current/privkey.pem \
+            -out /etc/hysteria/certs/current/fullchain.pem \
+            -days 1 -subj "/CN=127.0.0.1" \
+            -addext "subjectAltName=IP:127.0.0.1"
+          cat > "$RUNNER_TEMP/naiveproxy.Caddyfile" <<'EOF'
+          {
+              admin off
+              order forward_proxy before file_server
+          }
+
+          :8443, 127.0.0.1 {
+              tls /etc/hysteria/certs/current/fullchain.pem /etc/hysteria/certs/current/privkey.pem
+              route {
+                  forward_proxy {
+                      basic_auth ci_user ci_password_0123456789
+                      hide_ip
+                      hide_via
+                      probe_resistance
+                  }
+                  file_server {
+                      root /var/www/naiveproxy
+                  }
+              }
+              log {
+                  exclude http.log.error
+              }
+          }
+          EOF
+          sudo /usr/local/bin/caddy-naive validate \
+            --config "$RUNNER_TEMP/naiveproxy.Caddyfile" \
+            --adapter caddyfile
+          sudo /usr/local/bin/caddy-naive list-modules | grep -Fx "http.handlers.forward_proxy"
