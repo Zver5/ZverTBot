@@ -55,13 +55,19 @@ BUILD_DIR="$(mktemp -d /tmp/zvertbot-naiveproxy.XXXXXX)"
 CADDY_BIN="/usr/local/bin/caddy-naive"
 CADDY_BACKUP=""
 CADDY_REPLACED=0
+CADDY_SERVICE_WAS_ACTIVE=0
+if systemctl is-active --quiet naiveproxy.service; then
+    CADDY_SERVICE_WAS_ACTIVE=1
+fi
 
 cleanup() {
     local exit_code=$?
     if [ "$exit_code" -ne 0 ] && [ "$CADDY_REPLACED" -eq 1 ]; then
         if [ -n "$CADDY_BACKUP" ] && [ -f "$CADDY_BACKUP" ]; then
             install -o root -g root -m 0755 "$CADDY_BACKUP" "$CADDY_BIN" || true
-            systemctl restart naiveproxy.service || true
+            if [ "$CADDY_SERVICE_WAS_ACTIVE" -eq 1 ]; then
+                systemctl restart naiveproxy.service || true
+            fi
         fi
     fi
     rm -rf "$BUILD_DIR"
