@@ -154,7 +154,7 @@ def cascade_advanced_kb():
     )
     kb.add(
         types.InlineKeyboardButton(
-            "↩️ В меню каскада", callback_data=NAV_CASCADE_CALLBACK
+            "⬅️ Назад", callback_data=NAV_CASCADE_CALLBACK
         )
     )
     return kb
