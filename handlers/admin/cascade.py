@@ -13,8 +13,8 @@ from core.bot import bot as telegram_bot
 from core.callback_response import CallbackResponse
 from core.navigation import (
     CASCADE_ADD_CALLBACK,
+    CASCADE_ADVANCED_CALLBACK,
     CASCADE_CHAIN_ADD_CALLBACK,
-    CASCADE_CHAIN_APPLY_CALLBACK_PREFIX,
     CASCADE_CHAIN_CHECK_CALLBACK_PREFIX,
     CASCADE_CHAIN_CONFIGURE_CALLBACK_PREFIX,
     CASCADE_CHAIN_DELETE_CALLBACK_PREFIX,
@@ -40,11 +40,7 @@ from core.navigation import (
 )
 from core.state import INPUT_REQUEST_MSGS
 from services.cascade.applier import (
-    apply_cascade_candidate,
-    apply_cascade_replacement_candidate,
-    build_cascade_candidate,
     build_cascade_removal_candidate,
-    build_cascade_replacement_candidate,
     remove_cascade_outbound,
 )
 from services.cascade.config_builder import parse_vless_reality_link
@@ -96,6 +92,20 @@ def cascade_node_cancel_kb():
         )
     )
     return kb
+
+
+def _cascade_node_flag(node):
+    """Return a node's country flag, or a neutral server icon if unknown."""
+    if not isinstance(node, dict):
+        return "🖥"
+    formatted_location = format_cascade_location(node.get("location"))
+    country_flag = formatted_location.split(maxsplit=1)[0]
+    if (
+        len(country_flag) == 2
+        and all(0x1F1E6 <= ord(char) <= 0x1F1FF for char in country_flag)
+    ):
+        return country_flag
+    return "🖥"
 
 
 def format_cascade_location(location):
@@ -342,8 +352,8 @@ def cascade_nodes_kb(nodes=None):
         callback_data=CASCADE_ADD_CALLBACK,
     )
     back_button = types.InlineKeyboardButton(
-        "↩️ Назад",
-        callback_data="nav:cascade",
+        "⬅️ Назад",
+        callback_data=CASCADE_ADVANCED_CALLBACK,
     )
     kb.row(add_button, back_button)
     return kb
@@ -539,8 +549,8 @@ def cascade_chains_kb(chains=None):
         callback_data=CASCADE_CHAIN_ADD_CALLBACK,
     )
     back_button = types.InlineKeyboardButton(
-        "↩️ Назад",
-        callback_data="nav:cascade",
+        "⬅️ Назад",
+        callback_data=CASCADE_ADVANCED_CALLBACK,
     )
     kb.row(add_button, back_button)
     return kb
@@ -629,10 +639,17 @@ def show_cascade_outbounds(bot, cid, call, data):
                     else "Входной узел"
                 )
                 route_exit_name = exit_name or display_name
+                route_entry_label = (
+                    f"{_cascade_node_flag(entry_node)} "
+                    f"{html.escape(entry_name)}"
+                )
+                route_exit_label = (
+                    f"{_cascade_node_flag(exit_node)} "
+                    f"{html.escape(route_exit_name)}"
+                )
                 lines.append(
                     f"<b>Маршрут:</b> "
-                    f"{html.escape(entry_name)} → "
-                    f"{html.escape(route_exit_name)}"
+                    f"{route_entry_label} → {route_exit_label}"
                 )
             else:
                 lines.append("⚪ не привязан к существующей цепочке")
@@ -726,7 +743,11 @@ def show_cascade_outbounds(bot, cid, call, data):
     kb = types.InlineKeyboardMarkup(row_width=2)
     for index in range(0, len(delete_buttons), 2):
         kb.row(*delete_buttons[index : index + 2])
-    kb.add(types.InlineKeyboardButton("↩️ Назад", callback_data="nav:cascade"))
+    kb.add(
+        types.InlineKeyboardButton(
+            "⬅️ Назад", callback_data=CASCADE_ADVANCED_CALLBACK
+        )
+    )
 
     bot.edit_message_text(
         "\n".join(lines),
@@ -825,7 +846,7 @@ def cascade_chain_entry_kb(nodes):
         kb.row(*node_buttons[index : index + 2])
     kb.add(
         types.InlineKeyboardButton(
-            "↩️ К списку цепочек",
+            "⬅️ Назад",
             callback_data=CASCADE_CHAINS_CALLBACK,
         )
     )
@@ -1107,8 +1128,8 @@ def show_routing_policy(bot, cid, call, data, notice=None):
         lines.insert(1, f"\n{html.escape(notice)}")
 
     back_button = types.InlineKeyboardButton(
-        "↩️ Назад к VPN-каскаду",
-        callback_data="nav:cascade",
+        "⬅️ Назад",
+        callback_data=CASCADE_ADVANCED_CALLBACK,
     )
     if apply_button is not None:
         keyboard.add(apply_button, back_button)
@@ -1567,15 +1588,6 @@ def show_cascade_chain(bot, cid, call, data):
                 callback_data=f"{CASCADE_CHAIN_CHECK_CALLBACK_PREFIX}{chain_id}",
             )
         )
-        if check and check.get("success") is True and outbound_state in (False, True):
-            action_buttons.append(
-                types.InlineKeyboardButton(
-                    "🔄 Обновить исходящее подключение"
-                    if outbound_state is True
-                    else "📥 Применить исходящее подключение",
-                    callback_data=f"{CASCADE_CHAIN_APPLY_CALLBACK_PREFIX}{chain_id}",
-                )
-            )
     if outbound_state is True:
         action_buttons.append(
             types.InlineKeyboardButton(
@@ -1592,7 +1604,7 @@ def show_cascade_chain(bot, cid, call, data):
             callback_data=f"{CASCADE_CHAIN_CONFIGURE_CALLBACK_PREFIX}{chain_id}",
         ),
         types.InlineKeyboardButton(
-            "↩️ К списку цепочек",
+            "⬅️ Назад",
             callback_data=CASCADE_CHAINS_CALLBACK,
         ),
     )
@@ -1649,106 +1661,6 @@ def check_cascade_chain_connection(bot, cid, call, data):
         cid,
         call,
         f"{CASCADE_CHAIN_VIEW_CALLBACK_PREFIX}{chain_id}",
-    )
-    return CallbackResponse()
-
-
-def apply_cascade_chain(bot, cid, call, data):
-    if not is_admin(cid):
-        return CallbackResponse("Недостаточно прав", show_alert=True)
-
-    chain_id = data.removeprefix(CASCADE_CHAIN_APPLY_CALLBACK_PREFIX)
-    registry = load_registry()
-    chain = registry["chains"].get(chain_id)
-    if chain is None:
-        return CallbackResponse("Цепочка не найдена", show_alert=True)
-
-    outbound_state = _cascade_outbound_state(chain_id)
-    if outbound_state is None:
-        return CallbackResponse(
-            "Не удалось прочитать конфигурацию Xray. Применение отменено.",
-            show_alert=True,
-        )
-
-    connection = get_cascade_credentials(chain_id)
-    if not connection:
-        return CallbackResponse(
-            "Сначала настройте исходящее подключение", show_alert=True
-        )
-
-    previous_check = get_connection_check(chain_id)
-    if not previous_check or previous_check.get("success") is not True:
-        return CallbackResponse(
-            "Сначала выполните успешную проверку связи", show_alert=True
-        )
-
-    bot.edit_message_text(
-        "⏳ <b>Применение исходящего подключения</b>\n\n"
-        "Повторно проверяем VLESS Reality. Работающий Xray не перезапускается.",
-        cid,
-        call.message.message_id,
-        parse_mode="HTML",
-    )
-
-    try:
-        result = check_cascade_connection(connection, chain_id)
-    except Exception:
-        result = {
-            "success": False,
-            "message": "Во время проверки произошла внутренняя ошибка.",
-        }
-
-    save_connection_check(
-        chain_id,
-        {
-            "checked_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-            "success": bool(result.get("success")),
-            "message": str(result.get("message", "Результат проверки отсутствует.")),
-        },
-    )
-
-    if not result.get("success"):
-        show_cascade_chain(
-            bot, cid, call, f"{CASCADE_CHAIN_VIEW_CALLBACK_PREFIX}{chain_id}"
-        )
-        return CallbackResponse("Повторная проверка не пройдена", show_alert=True)
-
-    try:
-        original_config = config_manager.load_xray_config()
-        if outbound_state is True:
-            candidate, tag = build_cascade_replacement_candidate(
-                original_config, connection, chain_id
-            )
-            backup_path = apply_cascade_replacement_candidate(
-                candidate, original_config, chain_id
-            )
-            operation_label = "обновлено"
-        else:
-            candidate, tag = build_cascade_candidate(
-                original_config, connection, chain_id
-            )
-            backup_path = apply_cascade_candidate(candidate, original_config)
-            operation_label = "добавлено"
-    except Exception as error:
-        show_cascade_chain(
-            bot, cid, call, f"{CASCADE_CHAIN_VIEW_CALLBACK_PREFIX}{chain_id}"
-        )
-        return CallbackResponse(
-            f"Не удалось применить исходящее подключение: {type(error).__name__}",
-            show_alert=True,
-        )
-
-    bot.send_message(
-        cid,
-        f"✅ <b>Исходящее подключение {operation_label}</b>\n\n"
-        f"Тег: <code>{html.escape(str(tag))}</code>\n"
-        f"Резервная копия: <code>{html.escape(str(backup_path))}</code>\n\n"
-        "Статус цепочки: Черновик. Назначение клиентов не менялось.\n"
-        "Xray не перезапускался; работающий трафик не переключался.",
-        parse_mode="HTML",
-    )
-    show_cascade_chain(
-        bot, cid, call, f"{CASCADE_CHAIN_VIEW_CALLBACK_PREFIX}{chain_id}"
     )
     return CallbackResponse()
 

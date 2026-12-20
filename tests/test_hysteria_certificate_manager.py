@@ -1,5 +1,6 @@
 import grp
 import subprocess
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
 import pytest
@@ -11,14 +12,15 @@ def test_validate_ip_certificate_checks_ip_san_and_expiry(tmp_path, monkeypatch)
     cert = tmp_path / "fullchain.pem"
     cert.write_text("certificate", encoding="utf-8")
     calls = []
+    future_expiry = (datetime.now(timezone.utc) + timedelta(days=30)).strftime(
+        "notAfter=%b %d %H:%M:%S %Y GMT"
+    )
 
     def fake_run(args, timeout=300):
         calls.append(args)
         if "-checkip" in args:
             return subprocess.CompletedProcess(args, 0, "IP ok", "")
-        return subprocess.CompletedProcess(
-            args, 0, "notAfter=Dec 20 12:00:00 2026 GMT", ""
-        )
+        return subprocess.CompletedProcess(args, 0, future_expiry, "")
 
     monkeypatch.setattr(cm, "_run", fake_run)
 

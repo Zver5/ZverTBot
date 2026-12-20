@@ -132,8 +132,7 @@ def cascade_menu_kb():
         )
     )
     kb.add(
-        types.InlineKeyboardButton("↩️ Назад", callback_data=NAV_BACK_CALLBACK),
-        types.InlineKeyboardButton("🏠 Главное меню", callback_data=NAV_HOME_CALLBACK),
+        types.InlineKeyboardButton("⬅️ Назад", callback_data=NAV_BACK_CALLBACK)
     )
     return kb
 
@@ -155,7 +154,7 @@ def cascade_advanced_kb():
     )
     kb.add(
         types.InlineKeyboardButton(
-            "↩️ В меню каскада", callback_data=NAV_CASCADE_CALLBACK
+            "⬅️ Назад", callback_data=NAV_CASCADE_CALLBACK
         )
     )
     return kb

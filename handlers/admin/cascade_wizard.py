@@ -29,6 +29,7 @@ from services.cascade.credentials import (
     get_cascade_credentials,
     save_cascade_credentials,
 )
+from services.cascade.location import format_cascade_location
 from services.cascade.models import validate_cascade_host
 from services.cascade.repository import (
     create_chain,
@@ -316,6 +317,7 @@ def start_cascade_wizard(bot, cid, call, data):
             "entry_node": entry,
             "new_exit": None,
             "new_entry": False,
+            "entry_step_skipped": True,
             "stage": "exit_choice",
         }
         _show_exit_choice(cid, bot=bot, call=call)
@@ -467,6 +469,7 @@ def process_wizard_entry_location(message):
         {
             "entry_node": entry,
             "new_entry": new_entry,
+            "entry_step_skipped": False,
             "new_exit": None,
             "stage": "exit_choice",
         }
@@ -482,6 +485,18 @@ def process_wizard_entry_location(message):
     _show_exit_choice(cid)
 
 
+def _node_country_flag(node):
+    formatted_location = format_cascade_location(node.get("location"))
+    location_parts = formatted_location.split(maxsplit=1)
+    country_flag = location_parts[0] if location_parts else ""
+    if not (
+        len(country_flag) == 2
+        and all(0x1F1E6 <= ord(char) <= 0x1F1FF for char in country_flag)
+    ):
+        return "🖥"
+    return country_flag
+
+
 def _show_exit_choice(cid, bot=None, call=None):
     draft = CASCADE_WIZARD_DRAFTS[cid]
     entry = draft["entry_node"]
@@ -491,18 +506,20 @@ def _show_exit_choice(cid, bot=None, call=None):
         if "exit" in node.get("roles", []) and node["id"] != entry["id"]
     ]
     keyboard = types.InlineKeyboardMarkup(row_width=2)
-    buttons = [
-        types.InlineKeyboardButton(
-            f"🌐 {str(node['name'])[:48]}",
-            callback_data=CASCADE_WIZARD_EXIT_PREFIX + node["id"],
+    buttons = []
+    for node in sorted(exits, key=lambda item: item["name"].lower()):
+        country_flag = _node_country_flag(node)
+        buttons.append(
+            types.InlineKeyboardButton(
+                f"{country_flag} {str(node['name'])[:48]}",
+                callback_data=CASCADE_WIZARD_EXIT_PREFIX + node["id"],
+            )
         )
-        for node in sorted(exits, key=lambda item: item["name"].lower())
-    ]
     if buttons:
         keyboard.add(*buttons)
     keyboard.add(
         types.InlineKeyboardButton(
-            "➕ Добавить выходной сервер",
+            "➕ Исходящий узел",
             callback_data=CASCADE_WIZARD_EXIT_ADD_CALLBACK,
         ),
         types.InlineKeyboardButton(
@@ -510,9 +527,17 @@ def _show_exit_choice(cid, bot=None, call=None):
         ),
     )
     message_text = (
-        f"📥 Вход: <b>{html.escape(str(entry['name']))}</b>\n\n"
-        "<b>Шаг 2 из 5 · Выходной сервер</b>\n"
-        "Выберите зарегистрированный сервер или добавьте новый."
+        f"{_node_country_flag(entry)} Входной узел: "
+        f"<b>{html.escape(str(entry['name']))}</b>\n"
+        + (
+            "\nℹ️ Входной узел уже зарегистрирован — поэтому первый этап "
+            "пропущен. Если вам нужен другой входной узел, добавьте его "
+            "в Дополнительное управление → Узлы.\n"
+            if draft.get("entry_step_skipped")
+            else ""
+        )
+        + "\n<b>Шаг 2 из 5 · Исходящий узел</b>\n"
+        "Выберите зарегистрированный узел или добавьте новый."
     )
     target = bot or telegram_bot
     if call:
@@ -534,6 +559,7 @@ def handle_wizard_entry(bot, cid, call, data):
         "entry_node": entry,
         "new_exit": None,
         "new_entry": False,
+        "entry_step_skipped": False,
         "stage": "exit_choice",
     }
     _show_exit_choice(cid, bot=bot, call=call)
@@ -1372,7 +1398,7 @@ def _success_keyboard():
         types.InlineKeyboardButton(
             "📊 Состояние каскада", callback_data="cascade:status"
         ),
-        types.InlineKeyboardButton("↩️ В меню каскада", callback_data="nav:cascade"),
+        types.InlineKeyboardButton("⬅️ Назад", callback_data="nav:cascade"),
     )
     return keyboard
 
@@ -1393,9 +1419,27 @@ def cancel_cascade_wizard(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
     failure_type = cancel_cascade_wizard_state(cid)
+    if failure_type is None:
+        # Мастер запускается из главного меню каскада, а не из экрана состояния.
+        from ui.keyboards import cascade_menu_kb
+
+        _edit(
+            bot,
+            cid,
+            call,
+            "🔗 <b>VPN-каскад</b>\n\n"
+            "Мастер поможет подключить выходной сервер и направить через него "
+            "трафик выбранных VLESS-клиентов.\n\n"
+            "Выберите настройку каскада — бот проверит соединение, покажет маршрут "
+            "и запросит подтверждение до изменения Xray.\n\n"
+            "При ошибке применения предусмотрено восстановление исходной конфигурации.",
+            cascade_menu_kb(),
+        )
+        return CallbackResponse("Настройка отменена")
+
     keyboard = types.InlineKeyboardMarkup()
     keyboard.add(
-        types.InlineKeyboardButton("↩️ В меню каскада", callback_data="nav:cascade")
+        types.InlineKeyboardButton("⬅️ Назад", callback_data="nav:cascade")
     )
 
     if failure_type == "rollback":
@@ -1425,7 +1469,7 @@ def show_cascade_status(bot, cid, call, data):
         types.InlineKeyboardButton(
             "🧭 Настроить каскад", callback_data="cascade:wizard:start"
         ),
-        types.InlineKeyboardButton("↩️ В меню каскада", callback_data="nav:cascade"),
+        types.InlineKeyboardButton("⬅️ Назад", callback_data="nav:cascade"),
     )
     bot.edit_message_text(
         get_cascade_status_text(),

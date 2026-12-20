@@ -34,9 +34,19 @@ def test_start_wizard_explains_flow_and_lists_entry_nodes(monkeypatch):
         "load_registry",
         lambda: {
             "nodes": {
-                "entry-1": {"id": "entry-1", "name": "Germany", "roles": ["entry"]},
+                "entry-1": {
+                    "id": "entry-1",
+                    "name": "Germany",
+                    "location": "DE-Германия",
+                    "roles": ["entry"],
+                },
                 "entry-2": {"id": "entry-2", "name": "Russia", "roles": ["entry"]},
-                "exit-1": {"id": "exit-1", "name": "Finland", "roles": ["exit"]},
+                "exit-1": {
+                    "id": "exit-1",
+                    "name": "Finland",
+                    "location": "FI-Финляндия",
+                    "roles": ["exit"],
+                },
             },
             "chains": {},
         },
@@ -65,7 +75,12 @@ def test_wizard_entry_offers_existing_exit_and_add_new(monkeypatch):
         "load_registry",
         lambda: {
             "nodes": {
-                "entry-1": {"id": "entry-1", "name": "Germany", "roles": ["entry"]},
+                "entry-1": {
+                        "id": "entry-1",
+                        "name": "Germany",
+                        "location": "DE-Германия",
+                        "roles": ["entry"],
+                    },
                 "exit-1": {"id": "exit-1", "name": "Finland", "roles": ["exit"]},
             },
             "chains": {},
@@ -87,6 +102,11 @@ def test_wizard_entry_offers_existing_exit_and_add_new(monkeypatch):
     )
     assert any(button.callback_data == "cascade:wizard:add_exit" for button in buttons)
     assert wizard.CASCADE_WIZARD_DRAFTS[457]["entry_node"]["name"] == "Germany"
+    assert wizard.CASCADE_WIZARD_DRAFTS[457]["entry_step_skipped"] is False
+    assert (
+        "Входной сервер уже зарегистрирован"
+        not in bot.edit_message_text.call_args.args[0]
+    )
     wizard.CASCADE_WIZARD_DRAFTS.clear()
 
 
@@ -251,8 +271,18 @@ def test_single_existing_entry_resumes_at_exit_selection(monkeypatch):
         "load_registry",
         lambda: {
             "nodes": {
-                "entry-1": {"id": "entry-1", "name": "Germany", "roles": ["entry"]},
-                "exit-1": {"id": "exit-1", "name": "Finland", "roles": ["exit"]},
+                "entry-1": {
+                    "id": "entry-1",
+                    "name": "Germany",
+                    "location": "DE-Германия",
+                    "roles": ["entry"],
+                },
+                "exit-1": {
+                    "id": "exit-1",
+                    "name": "Finland",
+                    "location": "FI-Финляндия",
+                    "roles": ["exit"],
+                },
             },
             "chains": {},
         },
@@ -269,7 +299,31 @@ def test_single_existing_entry_resumes_at_exit_selection(monkeypatch):
         for row in bot.edit_message_text.call_args.kwargs["reply_markup"].keyboard
         for button in row
     ]
-    assert "Шаг 2 из 5" in text
+    assert "🇩🇪 Входной узел: <b>Germany</b>" in text
+    assert (
+        "Входной узел уже зарегистрирован — поэтому первый этап пропущен."
+        in text
+    )
+    assert (
+        "Если вам нужен другой входной узел, добавьте его "
+        "в Дополнительное управление → Узлы."
+        in text
+    )
+    assert "<b>Шаг 2 из 5 · Исходящий узел</b>" in text
+    assert "Выберите зарегистрированный узел или добавьте новый." in text
+    exit_button = next(
+        button
+        for button in buttons
+        if button.callback_data == "cascade:wizard:exit:exit-1"
+    )
+    assert exit_button.text == "🇫🇮 Finland"
+    add_button = next(
+        button
+        for button in buttons
+        if button.callback_data == "cascade:wizard:add_exit"
+    )
+    assert add_button.text == "➕ Исходящий узел"
+    assert wizard.CASCADE_WIZARD_DRAFTS[902]["entry_step_skipped"] is True
     assert any(
         button.callback_data == "cascade:wizard:exit:exit-1" for button in buttons
     )
@@ -485,6 +539,31 @@ def test_cancel_state_returns_cleanup_failure(monkeypatch):
     assert result == "cleanup"
     bot.clear_step_handler_by_chat_id.assert_called_once_with(cid)
     assert cid not in wizard.CASCADE_WIZARD_DRAFTS
+
+
+def test_cancel_callback_returns_to_cascade_main_menu(monkeypatch):
+    cid = 9081
+    bot = Mock()
+    call = Mock()
+    monkeypatch.setattr(wizard, "is_admin", lambda chat_id: True)
+    monkeypatch.setattr(wizard, "telegram_bot", bot)
+    monkeypatch.setattr(
+        wizard, "CASCADE_WIZARD_DRAFTS", {cid: {"stage": "exit_choice"}}
+    )
+    edit_mock = Mock()
+    monkeypatch.setattr(wizard, "_edit", edit_mock)
+
+    result = wizard.cancel_cascade_wizard(bot, cid, call, "cascade:wizard:cancel")
+
+    assert result is not None
+    edit_mock.assert_called_once()
+    assert "VPN-каскад" in edit_mock.call_args.args[3]
+    keyboard = edit_mock.call_args.args[4]
+    callbacks = [button.callback_data for row in keyboard.keyboard for button in row]
+    assert "cascade:wizard:start" in callbacks
+    assert "cascade:status" in callbacks
+    assert "nav:back" in callbacks
+    bot.clear_step_handler_by_chat_id.assert_called_once_with(cid)
 
 
 def test_cancel_callback_warns_after_cleanup_failure(monkeypatch):
