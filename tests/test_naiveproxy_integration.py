@@ -2,6 +2,7 @@ from unittest.mock import Mock
 
 from core import callback_router
 from handlers.admin.vpn_config import _format_summary, _parameter_text
+from handlers.client import menu as client_menu
 from services import client_service
 from ui import keyboards, messages
 
@@ -129,3 +130,28 @@ def test_naiveproxy_client_card_uses_real_line_breaks(monkeypatch):
 
     assert "\n" in card
     assert "\\n" not in card
+
+
+def test_naiveproxy_client_help_uses_real_line_breaks(monkeypatch):
+    rendered = []
+    monkeypatch.setattr(
+        client_menu,
+        "get_client_bindings",
+        lambda _chat_id: ["alice"],
+    )
+    monkeypatch.setattr(
+        client_menu,
+        "get_users_list",
+        lambda protocol: ["alice"] if protocol == "naiveproxy" else [],
+    )
+    monkeypatch.setattr(
+        client_menu,
+        "safe_edit_message",
+        lambda _bot, text, *_args, **_kwargs: rendered.append(text),
+    )
+
+    client_menu.render_client_help(Mock(), 123, 456)
+
+    assert "\n" in rendered[0]
+    assert "\\n" not in rendered[0]
+
