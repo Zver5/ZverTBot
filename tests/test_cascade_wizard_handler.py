@@ -262,7 +262,12 @@ def test_single_existing_entry_resumes_at_exit_selection(monkeypatch):
         lambda: {
             "nodes": {
                 "entry-1": {"id": "entry-1", "name": "Germany", "roles": ["entry"]},
-                "exit-1": {"id": "exit-1", "name": "Finland", "roles": ["exit"]},
+                "exit-1": {
+                    "id": "exit-1",
+                    "name": "Finland",
+                    "location": "FI-Финляндия",
+                    "roles": ["exit"],
+                },
             },
             "chains": {},
         },
@@ -291,9 +296,15 @@ def test_single_existing_entry_resumes_at_exit_selection(monkeypatch):
     )
     assert "<b>Шаг 2 из 5 · Исходящий узел</b>" in text
     assert "Выберите зарегистрированный узел или добавьте новый." in text
-    exit_button = next(button for button in buttons if button.callback_data == "cascade:wizard:exit:exit-1")
+    exit_button = next(
+        button
+        for button in buttons
+        if button.callback_data == "cascade:wizard:exit:exit-1"
+    )
     assert exit_button.text == "🇫🇮 Finland"
-    add_button = next(button for button in buttons if button.callback_data == "cascade:wizard:add_exit")
+    add_button = next(
+        button for button in buttons if button.callback_data == "cascade:wizard:add_exit"
+    )
     assert add_button.text == "➕ Исходящий узел"
     assert wizard.CASCADE_WIZARD_DRAFTS[902]["entry_step_skipped"] is True
     assert any(
