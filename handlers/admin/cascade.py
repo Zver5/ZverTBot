@@ -722,7 +722,7 @@ def show_cascade_outbounds(bot, cid, call, data):
     kb = types.InlineKeyboardMarkup(row_width=2)
     for index in range(0, len(delete_buttons), 2):
         kb.row(*delete_buttons[index : index + 2])
-    kb.add(types.InlineKeyboardButton("↩️ Назад", callback_data="nav:cascade"))
+    kb.add(types.InlineKeyboardButton("⬅️ Назад", callback_data=CASCADE_ADVANCED_CALLBACK))
 
     bot.edit_message_text(
         "\n".join(lines),
@@ -1104,7 +1104,7 @@ def show_routing_policy(bot, cid, call, data, notice=None):
 
     back_button = types.InlineKeyboardButton(
         "↩️ Назад к VPN-каскаду",
-        callback_data="nav:cascade",
+        callback_data=CASCADE_ADVANCED_CALLBACK,
     )
     if apply_button is not None:
         keyboard.add(apply_button, back_button)
