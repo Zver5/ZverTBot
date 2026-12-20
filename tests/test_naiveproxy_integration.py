@@ -9,6 +9,9 @@ def test_naiveproxy_callbacks_are_registered():
     assert callback_router.resolve("add_naiveproxy") is not None
     assert callback_router.resolve("nav:clients_naiveproxy") is not None
     assert callback_router.resolve("nav:clients_search_naiveproxy") is not None
+    assert callback_router.resolve("system_service:naiveproxy") is not None
+    assert callback_router.resolve("restart_naiveproxy") is not None
+    assert callback_router.resolve("log_naiveproxy") is not None
 
 
 def test_get_client_protocol_detects_naiveproxy_user(monkeypatch):
@@ -92,3 +95,15 @@ def test_naiveproxy_client_card_offers_qr_and_delete():
 
     assert "qr:naiveproxy:alice" in callbacks
     assert "nav:home" in callbacks
+
+
+
+def test_naiveproxy_system_service_is_visible(monkeypatch):
+    monkeypatch.setattr(keyboards, "get_installed_protocols", lambda: {"naiveproxy"})
+    markup = keyboards.system_services_menu_kb()
+    callbacks = [
+        button.callback_data
+        for row in markup.keyboard
+        for button in row
+    ]
+    assert "system_service:naiveproxy" in callbacks

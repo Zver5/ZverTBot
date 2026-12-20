@@ -50,6 +50,7 @@ from core.navigation import (
     SYSTEM_SERVICE_AWG_CALLBACK,
     SYSTEM_SERVICE_BOT_CALLBACK,
     SYSTEM_SERVICE_HYSTERIA_CALLBACK,
+    SYSTEM_SERVICE_NAIVEPROXY_CALLBACK,
     SYSTEM_SERVICE_STATS_HTTP_CALLBACK,
     SYSTEM_SERVICE_VPS_MONITOR_CALLBACK,
     SYSTEM_SERVICE_XRAY_CALLBACK,
@@ -896,6 +897,12 @@ def system_services_menu_kb():
                 "🚀 Hysteria 2", callback_data=SYSTEM_SERVICE_HYSTERIA_CALLBACK
             )
         )
+    if "naiveproxy" in installed:
+        buttons.append(
+            types.InlineKeyboardButton(
+                "🕶 NaiveProxy", callback_data=SYSTEM_SERVICE_NAIVEPROXY_CALLBACK
+            )
+        )
 
     kb.add(*buttons, row_width=2)
     kb.add(types.InlineKeyboardButton("↩️ Назад", callback_data=NAV_BACK_CALLBACK))
@@ -928,6 +935,10 @@ def system_service_xray_kb():
 
 def system_service_hysteria_kb():
     return _system_service_actions_kb("restart_hysteria", "log_hysteria")
+
+
+def system_service_naiveproxy_kb():
+    return _system_service_actions_kb("restart_naiveproxy", "log_naiveproxy")
 
 
 def system_service_stats_http_kb():

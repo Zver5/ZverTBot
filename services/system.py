@@ -200,6 +200,7 @@ def get_service_logs(service_name):
     services = {
         "xray": "xray",
         "hysteria": "hysteria-server",
+        "naiveproxy": "naiveproxy.service",
         "bot": "zvertbot",
         "stats_http": "stats-http.service",
         "vps_monitor": "zvertbot-vps-monitor.service",
@@ -220,6 +221,10 @@ def get_service_logs(service_name):
             + ", "
             + BT
             + "hysteria"
+            + BT
+            + ", "
+            + BT
+            + "naiveproxy"
             + BT
             + ", "
             + BT

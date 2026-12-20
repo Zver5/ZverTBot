@@ -102,6 +102,7 @@ from core.navigation import (
     SYSTEM_SERVICE_AWG_CALLBACK,
     SYSTEM_SERVICE_BOT_CALLBACK,
     SYSTEM_SERVICE_HYSTERIA_CALLBACK,
+    SYSTEM_SERVICE_NAIVEPROXY_CALLBACK,
     SYSTEM_SERVICE_STATS_HTTP_CALLBACK,
     SYSTEM_SERVICE_VPS_MONITOR_CALLBACK,
     SYSTEM_SERVICE_XRAY_CALLBACK,
@@ -506,6 +507,11 @@ CALLBACK_ROUTES = (
         CallbackAccess.ADMIN,
     ),
     CallbackRoute(
+        SYSTEM_SERVICE_NAIVEPROXY_CALLBACK,
+        handle_navigation_callback,
+        CallbackAccess.ADMIN,
+    ),
+    CallbackRoute(
         SYSTEM_SERVICE_STATS_HTTP_CALLBACK,
         handle_navigation_callback,
         CallbackAccess.ADMIN,
@@ -684,6 +690,11 @@ CALLBACK_ROUTES = (
         CallbackAccess.ADMIN,
     ),
     CallbackRoute(
+        "log_naiveproxy",
+        handle_management_part1_callback,
+        CallbackAccess.ADMIN,
+    ),
+    CallbackRoute(
         "log_stats_http",
         handle_management_part1_callback,
         CallbackAccess.ADMIN,
@@ -705,6 +716,11 @@ CALLBACK_ROUTES = (
     ),
     CallbackRoute(
         "restart_hysteria",
+        handle_management_part1_callback,
+        CallbackAccess.ADMIN,
+    ),
+    CallbackRoute(
+        "restart_naiveproxy",
         handle_management_part1_callback,
         CallbackAccess.ADMIN,
     ),

@@ -46,6 +46,7 @@ from ui.keyboards import (
     system_service_awg_kb,
     system_service_bot_kb,
     system_service_hysteria_kb,
+    system_service_naiveproxy_kb,
     system_service_stats_http_kb,
     system_service_vps_monitor_kb,
     system_service_xray_kb,
@@ -73,6 +74,7 @@ def _service_restart_keyboard(service):
         "xray": system_service_xray_kb,
         "awg-quick@awg0": system_service_awg_kb,
         "hysteria-server": system_service_hysteria_kb,
+        "naiveproxy.service": system_service_naiveproxy_kb,
         "zvertbot": system_service_bot_kb,
         "stats-http.service": system_service_stats_http_kb,
         "zvertbot-vps-monitor.service": system_service_vps_monitor_kb,
@@ -430,6 +432,8 @@ def handle_management_part1_callback(bot, cid, call, data):
         "log_awg": ("awg", "AWG"),
         "restart_hysteria": ("hysteria", "Hysteria 2"),
         "log_hysteria": ("hysteria", "Hysteria 2"),
+        "restart_naiveproxy": ("naiveproxy", "NaiveProxy"),
+        "log_naiveproxy": ("naiveproxy", "NaiveProxy"),
     }
     protocol_action = protocol_actions.get(data)
     if protocol_action:
@@ -442,6 +446,7 @@ def handle_management_part1_callback(bot, cid, call, data):
             "restart_xray": ("xray", "Xray"),
             "restart_awg": ("awg-quick@awg0", "AWG"),
             "restart_hysteria": ("hysteria-server", "Hysteria 2"),
+            "restart_naiveproxy": ("naiveproxy.service", "NaiveProxy"),
             "restart_bot": ("zvertbot", "Бот"),
             "restart_stats_http": ("stats-http.service", "Stats HTTP"),
             "restart_vps_monitor": ("zvertbot-vps-monitor.service", "VPS Monitor"),

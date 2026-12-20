@@ -47,6 +47,7 @@ NAV_CALLBACK_CONSTANTS = {
     "SYSTEM_SERVICE_AWG_CALLBACK": "system_service:awg",
     "SYSTEM_SERVICE_XRAY_CALLBACK": "system_service:xray",
     "SYSTEM_SERVICE_HYSTERIA_CALLBACK": "system_service:hysteria",
+    "SYSTEM_SERVICE_NAIVEPROXY_CALLBACK": "system_service:naiveproxy",
     "SYSTEM_SERVICE_STATS_HTTP_CALLBACK": "system_service:stats_http",
     "SYSTEM_SERVICE_VPS_MONITOR_CALLBACK": "system_service:vps_monitor",
     "NAV_NETWORK_CALLBACK": "nav:network",
