@@ -527,7 +527,8 @@ def _show_exit_choice(cid, bot=None, call=None):
         ),
     )
     message_text = (
-        f"{_node_country_flag(entry)} Входной узел: <b>{html.escape(str(entry['name']))}</b>\n"
+        f"{_node_country_flag(entry)} Входной узел: "
+        f"<b>{html.escape(str(entry['name']))}</b>\n"
         + (
             "\nℹ️ Входной узел уже зарегистрирован — поэтому первый этап "
             "пропущен. Если вам нужен другой входной узел, добавьте его "
