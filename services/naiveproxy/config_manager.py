@@ -12,7 +12,7 @@ from config.paths import NAIVEPROXY_CONF
 from utils.atomic import atomic_write
 
 _USERNAME_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
-_PASSWORD_RE = re.compile(r"^[A-Za-z0-9_-]{16,128}$")
+_PASSWORD_RE = re.compile(r"^[A-Za-z0-9_./~-]{16,128}$")
 
 
 def _valid_port(value: object) -> bool:
@@ -47,7 +47,9 @@ def validate_naive_config(config: dict) -> tuple[bool, list[str]]:
     key = config.get("private_key")
     if not isinstance(cert, str) or not re.fullmatch(r"/[A-Za-z0-9_./-]+", cert):
         problems.append("Некорректный абсолютный путь TLS-сертификата")
-    if not isinstance(key, str) or not re.fullmatch(r"/[A-Za-z0-9_./-]+", key):
+    if not isinstance(key, str) or not key:
+        problems.append("Не указан приватный ключ TLS")
+    elif not re.fullmatch(r"/[A-Za-z0-9_./-]+", key):
         problems.append("Некорректный абсолютный путь приватного ключа TLS")
 
     users = config.get("users")
