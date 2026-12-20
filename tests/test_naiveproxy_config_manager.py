@@ -54,6 +54,7 @@ def test_save_and_load_config_round_trip(tmp_path):
 def test_caddyfile_contains_naive_forward_proxy_and_no_access_logging():
     caddyfile = cm.build_caddyfile(make_config())
     assert "route {" in caddyfile
+    assert "http.log.error" not in caddyfile
     assert "forward_proxy" in caddyfile
     assert "basic_auth alice " + "a" * 32 in caddyfile
     assert "hide_ip" in caddyfile
