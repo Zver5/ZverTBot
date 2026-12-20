@@ -28,8 +28,8 @@ from core.navigation import (
     NAV_CLIENTS_AWG_CALLBACK,
     NAV_CLIENTS_CALLBACK,
     NAV_CLIENTS_HYSTERIA_CALLBACK,
-    NAV_CLIENTS_NAIVEPROXY_CALLBACK,
     NAV_CLIENTS_MANAGE_CALLBACK,
+    NAV_CLIENTS_NAIVEPROXY_CALLBACK,
     NAV_CLIENTS_RENAME_CALLBACK,
     NAV_CLIENTS_SEARCH_AWG_CALLBACK,
     NAV_CLIENTS_SEARCH_HYSTERIA_CALLBACK,
@@ -605,7 +605,11 @@ def client_card_kb(proto, username):
 
     if proto in ("awg", "hysteria", "naiveproxy"):
         # AWG/Hysteria/NaiveProxy: QR уже выдаёт полный конфиг/ссылку.
-        label = "📤 QR + ссылка" if proto in ("hysteria", "naiveproxy") else "📤 QR + Конфиг"
+        label = (
+            "📤 QR + ссылка"
+            if proto in ("hysteria", "naiveproxy")
+            else "📤 QR + Конфиг"
+        )
         kb.add(
             types.InlineKeyboardButton(
                 label,

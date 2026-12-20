@@ -77,7 +77,9 @@ def parse_custom_parameters(protocol: str, raw: str, base_params=None) -> dict:
         defaults = {"port": AWG_DEFAULT_PORT, **AWG_DEFAULT_PARAMS}
     elif protocol in ("hysteria", "naiveproxy"):
         if raw.strip():
-            raise ValueError(f"Параметры {_protocol_name(protocol)} генерируются автоматически")
+            raise ValueError(
+                f"Параметры {_protocol_name(protocol)} генерируются автоматически"
+            )
         return {}
     else:
         raise ValueError("Неизвестный протокол")
@@ -399,17 +401,13 @@ def _hysteria_current_summary() -> str:
 
 def _format_summary(protocol: str, params: dict) -> str:
     if protocol == "naiveproxy":
-        values = (
-            "TCP-порт=автоматически (8443 или свободный 20000–60000)\n"
-            "TLS=Let's Encrypt IP certificate\n"
-            "Транспорт=HTTP/2 + Naive padding\n"
-            "Авторизация=индивидуальные логин и пароль"
-        )
-        explanation = (
-            "NaiveProxy использует Caddy с Naive forward_proxy module. "
-            "Порт выбирается автоматически, TLS-сертификат выпускается "
-            "на публичный IPv4 VPS. Для управления пользователями "
-            "используется отдельная служба naiveproxy.service."
+        return (
+            "🕶 <b>NaiveProxy — параметры настройки</b>\n\n"
+            "TCP-порт: <code>автоматически (8443 или свободный 20000–60000)</code>\n"
+            "TLS: <code>Let's Encrypt, IP-сертификат</code>\n"
+            "Транспорт: <code>HTTP/2 + Naive padding</code>\n"
+            "Авторизация: <code>индивидуальные логин и пароль</code>\n"
+            "Probe resistance: <code>включена</code>"
         )
     elif protocol == "hysteria":
         return (

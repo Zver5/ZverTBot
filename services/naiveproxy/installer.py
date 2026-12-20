@@ -91,7 +91,9 @@ def _initial_username() -> str:
 
 def _ensure_service_accounts() -> None:
     if not shutil.which("groupadd") or not shutil.which("useradd"):
-        raise RuntimeError("Для создания системного пользователя нужны groupadd/useradd")
+        raise RuntimeError(
+            "Для создания системного пользователя нужны groupadd/useradd"
+        )
     if not _group_exists("hysteria"):
         _run("groupadd", "--system", "hysteria")
     if not _group_exists("caddy"):
@@ -173,7 +175,9 @@ def _validate_caddyfile() -> None:
     )
     modules = _run(BINARY, "list-modules", timeout=30).splitlines()
     if "http.handlers.forward_proxy" not in modules:
-        raise RuntimeError("Caddy binary does not contain the Naive forward_proxy module")
+        raise RuntimeError(
+            "Caddy binary does not contain the Naive forward_proxy module"
+        )
 
 
 def _systemctl(*args: str) -> None:
