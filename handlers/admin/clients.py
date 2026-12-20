@@ -17,6 +17,7 @@ from core.navigation import (
     NAV_BACK_CALLBACK,
     NAV_CLIENTS_SEARCH_AWG_CALLBACK,
     NAV_CLIENTS_SEARCH_HYSTERIA_CALLBACK,
+    NAV_CLIENTS_SEARCH_NAIVEPROXY_CALLBACK,
     NAV_CLIENTS_SEARCH_VLESS_CALLBACK,
     navigation,
 )
@@ -355,6 +356,7 @@ def handle_search_callback(bot, cid, call, data):
         NAV_CLIENTS_SEARCH_VLESS_CALLBACK: "vless",
         NAV_CLIENTS_SEARCH_AWG_CALLBACK: "awg",
         NAV_CLIENTS_SEARCH_HYSTERIA_CALLBACK: "hysteria",
+        NAV_CLIENTS_SEARCH_NAIVEPROXY_CALLBACK: "naiveproxy",
     }
 
     proto = search_protocols.get(data)
@@ -419,16 +421,18 @@ def process_search_input(message, proto):
 
 def handle_create_client_callback(bot, cid, call, data):
     """Обрабатывает создание клиентов: add_vless, add_awg"""
-    if data in ["add_vless", "add_awg", "add_hysteria"]:
+    if data in ["add_vless", "add_awg", "add_hysteria", "add_naiveproxy"]:
         protocol_key = {
             "add_vless": "xray",
             "add_awg": "awg",
             "add_hysteria": "hysteria",
+            "add_naiveproxy": "naiveproxy",
         }[data]
         proto = {
             "add_vless": "VLESS",
             "add_awg": "AmneziaWG",
             "add_hysteria": "Hysteria 2",
+            "add_naiveproxy": "NaiveProxy",
         }[data]
 
         if protocol_key not in get_installed_protocols():
@@ -436,6 +440,7 @@ def handle_create_client_callback(bot, cid, call, data):
                 "xray": "Xray",
                 "awg": "AmneziaWG",
                 "hysteria": "Hysteria 2",
+                "naiveproxy": "NaiveProxy",
             }
             missing = protocol_names[protocol_key]
             return CallbackResponse(
@@ -506,6 +511,14 @@ def handle_add_input(message, add_type):
         from services.hysteria.client_manager import hysteria_add_user
 
         proto, ok, res = "hysteria", *hysteria_add_user(username)
+    elif add_type == "add_naiveproxy":
+        logger.info(
+            "admin_clients.add.started | protocol=naiveproxy | username=%s",
+            username,
+        )
+        from services.naiveproxy.client_manager import naiveproxy_add_user
+
+        proto, ok, res = "naiveproxy", *naiveproxy_add_user(username)
     else:
         safe_delete(bot, cid, progress_msg.message_id)
         bot.send_message(
@@ -749,7 +762,7 @@ def handle_qr_config_callback(bot, cid, call, data):
 
         _, proto, username = parts
 
-        if proto not in ("vless", "awg", "hysteria"):
+        if proto not in ("vless", "awg", "hysteria", "naiveproxy"):
             return CallbackResponse("❌ Неизвестный протокол")
 
         callback_response = CallbackResponse(f"📤 Отправляю для {username}")

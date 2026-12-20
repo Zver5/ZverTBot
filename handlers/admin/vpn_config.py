@@ -924,7 +924,24 @@ def handle_vpn_config_callback(bot, cid, call, data):
         navigation.render(ADMIN_VPN_CONFIG_RESULT, bot, cid, message_id)
         bot.answer_callback_query(call.id)
 
-        if protocol == "hysteria" and result.created:
+        if protocol == "naiveproxy" and result.created and result.username:
+            for config_only in (False, True):
+                try:
+                    send_qr_or_conf(
+                        bot,
+                        cid,
+                        result.username,
+                        "naiveproxy",
+                        config_only=config_only,
+                    )
+                except Exception as exc:
+                    kind = "QR-код" if not config_only else "ссылку"
+                    bot.send_message(
+                        cid,
+                        f"⚠️ Не удалось отправить {kind} NaiveProxy: "
+                        f"{escape(str(exc))}",
+                    )
+        elif protocol == "hysteria" and result.created:
             try:
                 send_qr_or_conf(bot, cid, "hysteria", "hysteria")
             except Exception as exc:

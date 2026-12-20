@@ -419,6 +419,7 @@ def handle_navigation_callback(bot, cid, call, data):
         NAV_CLIENTS_VLESS_CALLBACK: "xray",
         NAV_CLIENTS_AWG_CALLBACK: "awg",
         NAV_CLIENTS_HYSTERIA_CALLBACK: "hysteria",
+        NAV_CLIENTS_NAIVEPROXY_CALLBACK: "naiveproxy",
     }.get(data)
 
     if required_protocol and required_protocol not in get_installed_protocols():
@@ -426,6 +427,7 @@ def handle_navigation_callback(bot, cid, call, data):
             "xray": "Xray",
             "awg": "AmneziaWG",
             "hysteria": "Hysteria 2",
+            "naiveproxy": "NaiveProxy",
         }
         missing = protocol_names[required_protocol]
         return CallbackResponse(
