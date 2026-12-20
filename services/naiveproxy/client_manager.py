@@ -78,24 +78,23 @@ def naiveproxy_add_user(username: str) -> tuple[bool, str]:
     if not _valid_username(username):
         return False, "Имя клиента: латиница, цифры, _ и -, максимум 64 символа"
     try:
-        if not is_username_unique_vless(username):
-            return False, f"Имя {username} уже занято в VLESS"
-        if not is_username_unique_awg(username):
-            return False, f"Имя {username} уже занято в AWG"
-        if not is_username_unique_hysteria(username):
-            return False, f"Имя {username} уже занято в Hysteria 2"
-
         config = load_naive_config()
         previous = deepcopy(config)
         if any(name.casefold() == username.casefold() for name in config["users"]):
             return False, f"Клиент {username} уже существует"
+        if not is_username_unique_vless(username):
+            return False, f"Имя {username} уже занято в другом протоколе"
+        if not is_username_unique_awg(username):
+            return False, f"Имя {username} уже занято в другом протоколе"
+        if not is_username_unique_hysteria(username):
+            return False, f"Имя {username} уже занято в другом протоколе"
+
         password = secrets.token_urlsafe(32)
         config["users"][username] = password
         _apply(config, previous)
         return True, password
     except Exception as exc:
         return False, str(exc)
-
 
 @client_operation_lock
 def naiveproxy_delete_user(username: str) -> tuple[bool, str]:
@@ -126,12 +125,6 @@ def naiveproxy_rename_user(old_name: str, new_name: str) -> tuple[bool, str]:
     if not _valid_username(new_name):
         return False, "Некорректное имя клиента"
     try:
-        if not is_username_unique_vless(new_name):
-            return False, f"Имя {new_name} уже занято в VLESS"
-        if not is_username_unique_awg(new_name):
-            return False, f"Имя {new_name} уже занято в AWG"
-        if not is_username_unique_hysteria(new_name):
-            return False, f"Имя {new_name} уже занято в Hysteria 2"
         config = load_naive_config()
         previous = deepcopy(config)
         actual = next(
@@ -150,6 +143,15 @@ def naiveproxy_rename_user(old_name: str, new_name: str) -> tuple[bool, str]:
             if name != actual
         ):
             return False, f"Клиент {new_name} уже существует"
+        if actual.casefold() != new_name.casefold():
+            if not is_username_unique_vless(new_name):
+                return False, f"Имя {new_name} уже занято в другом протоколе"
+            if not is_username_unique_awg(new_name):
+                return False, f"Имя {new_name} уже занято в другом протоколе"
+            if not is_username_unique_hysteria(new_name):
+                return False, f"Имя {new_name} уже занято в другом протоколе"
+        if actual == new_name:
+            return True, "Имя клиента не изменилось"
         config["users"][new_name] = config["users"].pop(actual)
         _apply(config, previous)
         return True, "Клиент переименован"

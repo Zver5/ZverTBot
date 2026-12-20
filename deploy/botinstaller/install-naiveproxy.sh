@@ -6,7 +6,7 @@ if [ "$EUID" -ne 0 ]; then
     exit 1
 fi
 
-for command in curl python3 tar sha256sum git; do
+for command in curl python3 tar sha256sum git systemctl; do
     command -v "$command" >/dev/null 2>&1 || {
         echo "Required command is missing: $command" >&2
         exit 1
@@ -52,7 +52,24 @@ go version
 go install github.com/caddyserver/xcaddy/cmd/xcaddy@v0.4.7
 
 BUILD_DIR="$(mktemp -d /tmp/zvertbot-naiveproxy.XXXXXX)"
-trap 'rm -rf "$BUILD_DIR"' EXIT
+CADDY_BIN="/usr/local/bin/caddy-naive"
+CADDY_BACKUP=""
+CADDY_REPLACED=0
+
+cleanup() {
+    local exit_code=$?
+    if [ "$exit_code" -ne 0 ] && [ "$CADDY_REPLACED" -eq 1 ]; then
+        if [ -n "$CADDY_BACKUP" ] && [ -f "$CADDY_BACKUP" ]; then
+            install -o root -g root -m 0755 "$CADDY_BACKUP" "$CADDY_BIN" || true
+            systemctl restart naiveproxy.service || true
+        fi
+    fi
+    rm -rf "$BUILD_DIR"
+    if [ -n "$CADDY_BACKUP" ]; then
+        rm -f "$CADDY_BACKUP"
+    fi
+}
+trap cleanup EXIT
 
 xcaddy build v2.11.9 \
     --with github.com/caddyserver/forwardproxy=github.com/klzgrad/forwardproxy@e747854e78743dba85c039b38ed185fb11d93667 \
@@ -66,8 +83,16 @@ if ! "$BUILD_DIR/caddy-naive" list-modules | grep -Fxq "http.handlers.forward_pr
 fi
 
 "$BUILD_DIR/caddy-naive" version
-install -o root -g root -m 0755 "$BUILD_DIR/caddy-naive" /usr/local/bin/caddy-naive
-/usr/local/bin/caddy-naive list-modules | grep -Fx "http.handlers.forward_proxy"
+if [ -x "$CADDY_BIN" ]; then
+    CADDY_BACKUP="$(mktemp /tmp/caddy-naive.backup.XXXXXX)"
+    cp -p "$CADDY_BIN" "$CADDY_BACKUP"
+fi
+CADDY_REPLACED=1
+install -o root -g root -m 0755 "$BUILD_DIR/caddy-naive" "$CADDY_BIN"
+"$CADDY_BIN" list-modules | grep -Fx "http.handlers.forward_proxy"
+if systemctl is-active --quiet naiveproxy.service; then
+    systemctl restart naiveproxy.service
+fi
 
 if [ ! -x /opt/zvertbot-certbot/bin/certbot ]; then
     python3 -m venv /opt/zvertbot-certbot

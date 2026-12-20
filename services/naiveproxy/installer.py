@@ -239,7 +239,8 @@ def setup_naiveproxy_server() -> NaiveProxySetupResult:
         _set_permissions()
         _validate_caddyfile()
         _systemctl("daemon-reload")
-        _systemctl("enable", "--now", SERVICE_NAME)
+        _systemctl("enable", SERVICE_NAME)
+        _systemctl("restart", SERVICE_NAME)
         active = subprocess.run(
             ["systemctl", "is-active", SERVICE_NAME],
             capture_output=True,

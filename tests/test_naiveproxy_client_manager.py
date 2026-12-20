@@ -1,0 +1,100 @@
+from copy import deepcopy
+
+from services.naiveproxy import client_manager as manager
+
+
+def sample_config(users=None):
+    return {
+        "host": "203.0.113.10",
+        "port": 8443,
+        "certificate": "/etc/hysteria/certs/current/fullchain.pem",
+        "private_key": "/etc/hysteria/certs/current/privkey.pem",
+        "web_root": "/var/www/naiveproxy",
+        "users": dict(users or {}),
+    }
+
+
+def allow_cross_protocol_names(monkeypatch):
+    monkeypatch.setattr(manager, "is_username_unique_vless", lambda _name: True)
+    monkeypatch.setattr(manager, "is_username_unique_awg", lambda _name: True)
+    monkeypatch.setattr(manager, "is_username_unique_hysteria", lambda _name: True)
+
+
+def test_add_user_persists_generated_password(monkeypatch):
+    config = sample_config()
+    applied = []
+    monkeypatch.setattr(manager, "load_naive_config", lambda: deepcopy(config))
+    monkeypatch.setattr(manager, "_apply", lambda new, old: applied.append((new, old)))
+    monkeypatch.setattr(manager.secrets, "token_urlsafe", lambda _size: "p" * 32)
+    allow_cross_protocol_names(monkeypatch)
+
+    ok, password = manager.naiveproxy_add_user("alice")
+
+    assert ok is True
+    assert password == "p" * 32
+    assert applied[0][0]["users"] == {"alice": "p" * 32}
+    assert applied[0][1]["users"] == {}
+
+
+def test_add_user_reports_duplicate_naiveproxy_account_before_cross_checks(
+    monkeypatch,
+):
+    config = sample_config({"Alice": "p" * 32})
+    monkeypatch.setattr(manager, "load_naive_config", lambda: deepcopy(config))
+
+    def unexpected_cross_check(_name):
+        raise AssertionError("cross-check should not run")
+
+    monkeypatch.setattr(
+        manager, "is_username_unique_vless", unexpected_cross_check
+    )
+
+    ok, message = manager.naiveproxy_add_user("alice")
+
+    assert ok is False
+    assert "уже существует" in message
+
+
+def test_rename_user_preserves_password(monkeypatch):
+    config = sample_config({"Alice": "secret" * 4, "bob": "other-secret" * 3})
+    applied = []
+    monkeypatch.setattr(manager, "load_naive_config", lambda: deepcopy(config))
+    monkeypatch.setattr(manager, "_apply", lambda new, old: applied.append((new, old)))
+    allow_cross_protocol_names(monkeypatch)
+
+    ok, message = manager.naiveproxy_rename_user("alice", "carol")
+
+    assert ok is True
+    assert message == "Клиент переименован"
+    assert applied[0][0]["users"] == {
+        "carol": "secret" * 4,
+        "bob": "other-secret" * 3,
+    }
+
+
+def test_delete_user_refuses_to_remove_last_account(monkeypatch):
+    config = sample_config({"alice": "p" * 32})
+    monkeypatch.setattr(manager, "load_naive_config", lambda: deepcopy(config))
+
+    def unexpected_apply(*_args):
+        raise AssertionError("must not apply")
+
+    monkeypatch.setattr(manager, "_apply", unexpected_apply)
+
+    ok, message = manager.naiveproxy_delete_user("alice")
+
+    assert ok is False
+    assert "последнего пользователя" in message
+
+
+def test_delete_user_removes_selected_account(monkeypatch):
+    config = sample_config({"alice": "p" * 32, "bob": "q" * 32})
+    applied = []
+    monkeypatch.setattr(manager, "load_naive_config", lambda: deepcopy(config))
+    monkeypatch.setattr(manager, "_apply", lambda new, old: applied.append((new, old)))
+
+    ok, message = manager.naiveproxy_delete_user("ALICE")
+
+    assert ok is True
+    assert message == "Клиент удалён"
+    assert applied[0][0]["users"] == {"bob": "q" * 32}

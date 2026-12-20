@@ -70,6 +70,12 @@ def test_hysteria_is_an_explicit_optional_installer_component():
 def test_naiveproxy_installer_is_pinned_and_shell_valid():
     script = BOTINSTALLER / "install-naiveproxy.sh"
     content = script.read_text(encoding="utf-8")
+    service_installer = (
+        ROOT / "services" / "naiveproxy" / "installer.py"
+    ).read_text(encoding="utf-8")
+    renewal_hook = (
+        ROOT / "scripts" / "naiveproxy-cert-renew-hook.sh"
+    ).read_text(encoding="utf-8")
 
     assert "v2.11.9" in content
     assert "xcaddy@v0.4.7" in content
@@ -77,6 +83,11 @@ def test_naiveproxy_installer_is_pinned_and_shell_valid():
     assert "golang.org/x/net@v0.64.0" in content
     assert "github.com/klauspost/compress@v1.20.3" in content
     assert "sha256sum -c" in content
+    assert "CADDY_BACKUP" in content
+    assert "systemctl restart naiveproxy.service" in content
+    assert '_systemctl("enable", SERVICE_NAME)' in service_installer
+    assert '_systemctl("restart", SERVICE_NAME)' in service_installer
+    assert "restart hysteria-server.service" in renewal_hook
 
     subprocess.run(["bash", "-n", str(script)], check=True)
     subprocess.run(

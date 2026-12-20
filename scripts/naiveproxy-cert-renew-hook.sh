@@ -44,9 +44,11 @@ ln -s "releases/$(basename "$RELEASE_DIR")" "$TEMP_LINK"
 mv -Tf "$TEMP_LINK" "$CERT_DIR/current"
 
 restart_shared_services() {
-    "$SYSTEMCTL_BIN" restart naiveproxy.service
+    if ! "$SYSTEMCTL_BIN" restart naiveproxy.service; then
+        return 1
+    fi
     if "$SYSTEMCTL_BIN" is-active --quiet hysteria-server.service; then
-        "$SYSTEMCTL_BIN" restart hysteria-server.service
+        "$SYSTEMCTL_BIN" restart hysteria-server.service || return 1
     fi
 }
 
