@@ -62,6 +62,18 @@ def test_caddyfile_contains_naive_forward_proxy_and_no_access_logging():
     assert "file_server" in caddyfile
 
 
+
+def test_caddyfile_accepts_uri_safe_password_with_slash():
+    config = make_config(users={"alice": "pass/word" + "x" * 24})
+    assert "basic_auth alice pass/word" in cm.build_caddyfile(config)
+
+
+def test_password_rejects_whitespace_and_caddyfile_injection():
+    with pytest.raises(ValueError, match="пользователя"):
+        make_config(users={"alice": "bad password" + "x" * 20})
+    with pytest.raises(ValueError, match="пользователя"):
+        make_config(users={"alice": "bad\n}" + "x" * 20)
+
 def test_link_generator_quotes_password_and_returns_empty_for_missing_user(
     monkeypatch,
 ):
