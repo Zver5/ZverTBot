@@ -338,7 +338,7 @@ def cascade_nodes_kb(nodes=None):
         callback_data=CASCADE_ADD_CALLBACK,
     )
     back_button = types.InlineKeyboardButton(
-        "↩️ Назад",
+        "⬅️ Назад",
         callback_data=CASCADE_ADVANCED_CALLBACK,
     )
     kb.row(add_button, back_button)
@@ -535,8 +535,8 @@ def cascade_chains_kb(chains=None):
         callback_data=CASCADE_CHAIN_ADD_CALLBACK,
     )
     back_button = types.InlineKeyboardButton(
-        "↩️ Назад",
-        callback_data="nav:cascade",
+        "⬅️ Назад",
+        callback_data=CASCADE_ADVANCED_CALLBACK,
     )
     kb.row(add_button, back_button)
     return kb
@@ -1103,7 +1103,7 @@ def show_routing_policy(bot, cid, call, data, notice=None):
         lines.insert(1, f"\n{html.escape(notice)}")
 
     back_button = types.InlineKeyboardButton(
-        "↩️ Назад к VPN-каскаду",
+        "⬅️ Назад",
         callback_data=CASCADE_ADVANCED_CALLBACK,
     )
     if apply_button is not None:
