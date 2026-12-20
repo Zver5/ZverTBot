@@ -38,6 +38,12 @@ from services.hysteria.client_manager import (
 )
 from services.hysteria.config_manager import get_hysteria_users, load_hysteria_config
 from services.hysteria.link_generator import hysteria_get_link
+from services.naiveproxy.client_manager import (
+    naiveproxy_delete_user,
+    naiveproxy_rename_user,
+)
+from services.naiveproxy.config_manager import load_naive_config
+from services.naiveproxy.link_generator import naiveproxy_get_link
 from services.xray.client_manager import reload_xray
 from services.xray.config_manager import (
     get_all_vless_clients,
@@ -74,6 +80,11 @@ def get_users_list(proto):
             users = list(get_hysteria_users(load_hysteria_config()).keys())
         except FileNotFoundError:
             users = []
+    elif proto == "naiveproxy":
+        try:
+            users = list(load_naive_config()["users"].keys())
+        except FileNotFoundError:
+            users = []
     return list(set(users))
 
 
@@ -82,6 +93,7 @@ def get_client_protocol(username: str) -> str | None:
     vless_users = set(get_users_list("vless"))
     awg_users = set(get_users_list("awg"))
     hysteria_users = set(get_users_list("hysteria"))
+    naiveproxy_users = set(get_users_list("naiveproxy"))
 
     target = username.casefold()
     protocols = [
@@ -90,6 +102,7 @@ def get_client_protocol(username: str) -> str | None:
             ("vless", vless_users),
             ("awg", awg_users),
             ("hysteria", hysteria_users),
+            ("naiveproxy", naiveproxy_users),
         )
         if any(user.casefold() == target for user in users)
     ]
@@ -149,11 +162,18 @@ def rename_client(old_name, new_name):
     awg_changed = False
     awg_config_changed = False
     hysteria_changed = False
+    naiveproxy_changed = False
     hysteria_users = set()
+    naiveproxy_users = set()
     try:
         hysteria_users = set(get_users_list("hysteria"))
     except Exception as e:
         errors.append(f"Hysteria 2: {e}")
+
+    try:
+        naiveproxy_users = set(get_users_list("naiveproxy"))
+    except Exception as e:
+        errors.append(f"NaiveProxy: {e}")
 
     original_xray = None
     original_awg = None
@@ -168,7 +188,9 @@ def rename_client(old_name, new_name):
         original_xray = copy.deepcopy(load_xray_config())
     except FileNotFoundError as e:
         if original_awg is None or (
-            old_name not in original_awg and old_name not in hysteria_users
+            old_name not in original_awg
+            and old_name not in hysteria_users
+            and old_name not in naiveproxy_users
         ):
             errors.append(f"Xray: {e}")
         else:
@@ -254,6 +276,18 @@ def rename_client(old_name, new_name):
                 errors.append(f"Hysteria 2: {e}")
                 raise
 
+        # NaiveProxy
+        if old_name in naiveproxy_users:
+            try:
+                renamed, message = naiveproxy_rename_user(old_name, new_name)
+                if not renamed:
+                    raise RuntimeError(message or "Не удалось переименовать NaiveProxy")
+                naiveproxy_changed = True
+                success = True
+            except Exception as e:
+                errors.append(f"NaiveProxy: {e}")
+                raise
+
         # bindings
         try:
             bindings = copy.deepcopy(original_bindings)
@@ -299,6 +333,14 @@ def rename_client(old_name, new_name):
             except Exception as rollback_error:
                 errors.append(f"rollback Hysteria 2: {rollback_error}")
 
+        if naiveproxy_changed:
+            try:
+                renamed, message = naiveproxy_rename_user(new_name, old_name)
+                if not renamed:
+                    raise RuntimeError(message or "Не удалось откатить NaiveProxy rename")
+            except Exception as rollback_error:
+                errors.append(f"rollback NaiveProxy: {rollback_error}")
+
         if xray_changed:
             try:
                 save_xray_config(copy.deepcopy(original_xray))
@@ -343,6 +385,10 @@ def delete_client(username: str, proto: str) -> None:
             raise RuntimeError(message)
     elif proto == "hysteria":
         ok, message = hysteria_delete_user(username)
+        if not ok:
+            raise RuntimeError(message)
+    elif proto == "naiveproxy":
+        ok, message = naiveproxy_delete_user(username)
         if not ok:
             raise RuntimeError(message)
     else:
@@ -520,6 +566,28 @@ def send_qr_or_conf(bot, chat_id, username, proto, config_only=False):
                 f"🔗 *Конфигурация для: {escape_md(username)}*\n"
                 f"*📱 Hysteria 2 · порт: {port}*\n"
                 f"```{link}```"
+            )
+
+        elif proto == "naiveproxy":
+            link = naiveproxy_get_link(username)
+            if not link:
+                raise ValueError("NaiveProxy link not found")
+            if config_only:
+                bot.send_message(
+                    chat_id,
+                    f"🔗 *Конфигурация NaiveProxy — {escape_md(username)}*\\n"
+                    f"`{link}`",
+                    parse_mode="Markdown",
+                )
+                return
+            subprocess.run(
+                ["qrencode", "-t", "png", "-o", qr_path, "-l", "L", "-s", "3", link],
+                check=True,
+            )
+            caption = (
+                f"🕶 *NaiveProxy QR:* `{escape_md(username)}`\\n"
+                f"🌐 Сервер: `{SERVER_IP}`\\n"
+                "🔌 Транспорт: `TCP + TLS + HTTP/2`"
             )
 
         elif proto == "awg":

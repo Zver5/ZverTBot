@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import shutil
 import subprocess
+from pathlib import Path
 from dataclasses import dataclass
 
 from config import SERVER_IP
-from config.paths import AWG_CONF, HYSTERIA_CERT, HYSTERIA_CONF, XRAY_CONF
+from config.paths import AWG_CONF, HYSTERIA_CERT, HYSTERIA_CONF, NAIVEPROXY_CONF, XRAY_CONF
 from services.awg.config_manager import get_awg_readiness
 from services.awg.runtime import is_awg_installed
 from services.hysteria.certificate_manager import validate_ip_certificate
@@ -16,6 +17,11 @@ from services.hysteria.config_manager import (
     validate_hysteria_config,
 )
 from services.hysteria.runtime import is_hysteria_installed
+from services.naiveproxy.config_manager import load_naive_config
+from services.naiveproxy.runtime import (
+    is_naiveproxy_installed,
+    is_naiveproxy_service_active,
+)
 from services.xray.config_manager import get_xray_readiness, load_xray_config
 
 
@@ -45,6 +51,9 @@ def get_installed_protocols() -> list[str]:
 
     if is_hysteria_installed():
         installed.append("hysteria")
+
+    if is_naiveproxy_installed():
+        installed.append("naiveproxy")
 
     return installed
 
@@ -147,12 +156,41 @@ def get_hysteria_status() -> VpnConfigStatus:
         return VpnConfigStatus("hysteria", True, False, (str(exc),))
 
 
+
+def get_naiveproxy_status() -> VpnConfigStatus:
+    if not is_naiveproxy_installed():
+        return VpnConfigStatus(
+            "naiveproxy", False, False, ("NaiveProxy не установлен",)
+        )
+    if not NAIVEPROXY_CONF.is_file():
+        return VpnConfigStatus(
+            "naiveproxy", True, False, ("Конфиг NaiveProxy не найден",)
+        )
+    try:
+        config = load_naive_config()
+        problems = []
+        if not Path(config["certificate"]).is_file():
+            problems.append(f"TLS-сертификат не найден: {config['certificate']}")
+        if not Path(config["private_key"]).is_file():
+            problems.append(f"Приватный ключ TLS не найден: {config['private_key']}")
+        if problems:
+            return VpnConfigStatus("naiveproxy", True, False, tuple(problems))
+        if not is_naiveproxy_service_active():
+            return VpnConfigStatus(
+                "naiveproxy", True, False, ("Служба NaiveProxy не активна",)
+            )
+        return VpnConfigStatus("naiveproxy", True, True)
+    except Exception as exc:
+        return VpnConfigStatus("naiveproxy", True, False, (str(exc),))
+
+
 def get_vpn_config_status() -> dict[str, VpnConfigStatus]:
     """Возвращает состояние Xray, AWG и Hysteria 2."""
     return {
         "xray": get_xray_status(),
         "awg": get_awg_status(),
         "hysteria": get_hysteria_status(),
+        "naiveproxy": get_naiveproxy_status(),
     }
 
 
@@ -172,6 +210,7 @@ def get_initial_setup_protocols() -> list[str]:
         "xray": XRAY_CONF,
         "awg": AWG_CONF,
         "hysteria": HYSTERIA_CONF,
+        "naiveproxy": NAIVEPROXY_CONF,
     }
     return [
         protocol

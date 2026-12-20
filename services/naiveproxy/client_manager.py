@@ -103,7 +103,11 @@ def naiveproxy_delete_user(username: str) -> tuple[bool, str]:
         config = load_naive_config()
         previous = deepcopy(config)
         actual = next(
-            (name for name in config["users"] if name.casefold() == username.casefold()),
+            (
+                name
+                for name in config["users"]
+                if name.casefold() == username.casefold()
+            ),
             None,
         )
         if actual is None:
@@ -131,7 +135,11 @@ def naiveproxy_rename_user(old_name: str, new_name: str) -> tuple[bool, str]:
         config = load_naive_config()
         previous = deepcopy(config)
         actual = next(
-            (name for name in config["users"] if name.casefold() == old_name.casefold()),
+            (
+                name
+                for name in config["users"]
+                if name.casefold() == old_name.casefold()
+            ),
             None,
         )
         if actual is None:

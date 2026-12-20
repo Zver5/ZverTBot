@@ -9,7 +9,7 @@ import json
 import os
 import re
 
-from config.paths import AWG_USERS_JSON, HYSTERIA_CONF, XRAY_CONF
+from config.paths import AWG_USERS_JSON, HYSTERIA_CONF, NAIVEPROXY_CONF, XRAY_CONF
 
 
 def validate_username(username: str) -> bool:
@@ -84,6 +84,26 @@ def is_username_unique_hysteria(
         with open(config_path, encoding="utf-8") as file:
             config = json.load(file)
         users = config.get("auth", {}).get("userpass", {})
+        if not isinstance(users, dict):
+            return False
+        return not any(
+            isinstance(name, str) and name.casefold() == username.casefold()
+            for name in users
+        )
+    except Exception:
+        return False
+
+
+def is_username_unique_naiveproxy(
+    username: str, config_path: str | os.PathLike = NAIVEPROXY_CONF
+) -> bool:
+    """Проверяет уникальность имени клиента NaiveProxy (case-insensitive)."""
+    try:
+        if not os.path.exists(config_path):
+            return True
+        with open(config_path, encoding="utf-8") as file:
+            config = json.load(file)
+        users = config.get("users", {})
         if not isinstance(users, dict):
             return False
         return not any(
