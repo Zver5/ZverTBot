@@ -94,6 +94,20 @@ def cascade_node_cancel_kb():
     return kb
 
 
+def _cascade_node_flag(node):
+    """Return a node's country flag, or a neutral server icon if unknown."""
+    if not isinstance(node, dict):
+        return "🖥"
+    formatted_location = format_cascade_location(node.get("location"))
+    country_flag = formatted_location.split(maxsplit=1)[0]
+    if (
+        len(country_flag) == 2
+        and all(0x1F1E6 <= ord(char) <= 0x1F1FF for char in country_flag)
+    ):
+        return country_flag
+    return "🖥"
+
+
 def format_cascade_location(location):
     """Format ISO 3166-1 alpha-2 country codes with flags and Russian names."""
     value = str(location or "").strip()
@@ -625,10 +639,17 @@ def show_cascade_outbounds(bot, cid, call, data):
                     else "Входной узел"
                 )
                 route_exit_name = exit_name or display_name
+                route_entry_label = (
+                    f"{_cascade_node_flag(entry_node)} "
+                    f"{html.escape(entry_name)}"
+                )
+                route_exit_label = (
+                    f"{_cascade_node_flag(exit_node)} "
+                    f"{html.escape(route_exit_name)}"
+                )
                 lines.append(
                     f"<b>Маршрут:</b> "
-                    f"{html.escape(entry_name)} → "
-                    f"{html.escape(route_exit_name)}"
+                    f"{route_entry_label} → {route_exit_label}"
                 )
             else:
                 lines.append("⚪ не привязан к существующей цепочке")
