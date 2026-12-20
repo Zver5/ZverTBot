@@ -9,6 +9,7 @@ from handlers.admin.bindings import (
 from handlers.admin.clients import (
     _render_awg_screen,
     _render_hysteria_screen,
+    _render_naiveproxy_screen,
     _render_rename_screen,
     _render_vless_screen,
 )
@@ -56,6 +57,7 @@ from ui.screens import (
     ACTION_HISTORY,
     ADMIN_CLIENTS_AWG,
     ADMIN_CLIENTS_HYSTERIA,
+    ADMIN_CLIENTS_NAIVEPROXY,
     ADMIN_CLIENTS_RENAME,
     ADMIN_CLIENTS_VLESS,
     ADMIN_UPDATE,
@@ -112,6 +114,7 @@ def register_navigation_screens():
     navigation.register(ADMIN_CLIENTS_VLESS, _render_vless_screen)
     navigation.register(ADMIN_CLIENTS_AWG, _render_awg_screen)
     navigation.register(ADMIN_CLIENTS_HYSTERIA, _render_hysteria_screen)
+    navigation.register(ADMIN_CLIENTS_NAIVEPROXY, _render_naiveproxy_screen)
     navigation.register(ADMIN_CLIENTS_RENAME, _render_rename_screen)
 
     # Bindings.

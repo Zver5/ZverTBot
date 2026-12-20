@@ -78,10 +78,12 @@ from core.navigation import (
     NAV_CLIENTS_AWG_CALLBACK,
     NAV_CLIENTS_CALLBACK,
     NAV_CLIENTS_HYSTERIA_CALLBACK,
+    NAV_CLIENTS_NAIVEPROXY_CALLBACK,
     NAV_CLIENTS_MANAGE_CALLBACK,
     NAV_CLIENTS_RENAME_CALLBACK,
     NAV_CLIENTS_SEARCH_AWG_CALLBACK,
     NAV_CLIENTS_SEARCH_HYSTERIA_CALLBACK,
+    NAV_CLIENTS_SEARCH_NAIVEPROXY_CALLBACK,
     NAV_CLIENTS_SEARCH_VLESS_CALLBACK,
     NAV_CLIENTS_VLESS_CALLBACK,
     NAV_CREATE_CALLBACK,
@@ -261,6 +263,11 @@ CALLBACK_ROUTES = (
     ),
     CallbackRoute(
         NAV_CLIENTS_HYSTERIA_CALLBACK,
+        handle_navigation_callback,
+        CallbackAccess.ADMIN,
+    ),
+    CallbackRoute(
+        NAV_CLIENTS_NAIVEPROXY_CALLBACK,
         handle_navigation_callback,
         CallbackAccess.ADMIN,
     ),
@@ -812,6 +819,11 @@ CALLBACK_ROUTES = (
         CallbackAccess.ADMIN,
     ),
     CallbackRoute(
+        NAV_CLIENTS_SEARCH_NAIVEPROXY_CALLBACK,
+        handle_search_callback,
+        CallbackAccess.ADMIN,
+    ),
+    CallbackRoute(
         "add_vless",
         handle_create_client_callback,
         CallbackAccess.ADMIN,
@@ -823,6 +835,11 @@ CALLBACK_ROUTES = (
     ),
     CallbackRoute(
         "add_hysteria",
+        handle_create_client_callback,
+        CallbackAccess.ADMIN,
+    ),
+    CallbackRoute(
+        "add_naiveproxy",
         handle_create_client_callback,
         CallbackAccess.ADMIN,
     ),

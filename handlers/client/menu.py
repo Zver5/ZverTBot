@@ -86,9 +86,11 @@ def render_client_help(bot, cid, message_id):
 
     users_vless = get_users_list("vless")
     users_awg = get_users_list("awg")
+    users_naiveproxy = get_users_list("naiveproxy")
 
     has_vless = any(acc in users_vless for acc in client_list)
     has_awg = any(acc in users_awg for acc in client_list)
+    has_naiveproxy = any(acc in users_naiveproxy for acc in client_list)
 
     text = "📖 *ИНСТРУКЦИЯ ПО ПОДКЛЮЧЕНИЮ*\n\n"
 
@@ -120,6 +122,15 @@ def render_client_help(bot, cid, message_id):
             "*«+»* → *«Импортировать»*.\n"
             "3️⃣ Также можно импортировать полученный *файл конфигурации*.\n"
             "4️⃣ Готово — выберите подключение и включите VPN.\n\n"
+        )
+
+    if has_naiveproxy:
+        text += "🕶 Протокол *NaiveProxy*\\n"
+        text += (
+            "*Приложение:* клиент с поддержкой NaiveProxy (например, NekoBox).\\n"
+            "1️⃣ Откройте аккаунт и нажмите *«QR-код и ссылка»*.\\n"
+            "2️⃣ Импортируйте профиль в приложении.\\n"
+            "3️⃣ Включите подключение.\\n\\n"
         )
 
     text += "💡 Если возникли проблемы — создайте тикет, и администратор вам ответит."

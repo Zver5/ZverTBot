@@ -59,6 +59,7 @@ def _protocol_name(protocol: str) -> str:
         "xray": "VLESS Reality",
         "awg": "AmneziaWG",
         "hysteria": "Hysteria 2",
+        "naiveproxy": "NaiveProxy",
     }.get(protocol, protocol)
 
 
@@ -74,9 +75,9 @@ def parse_custom_parameters(protocol: str, raw: str, base_params=None) -> dict:
         }
     elif protocol == "awg":
         defaults = {"port": AWG_DEFAULT_PORT, **AWG_DEFAULT_PARAMS}
-    elif protocol == "hysteria":
+    elif protocol in ("hysteria", "naiveproxy"):
         if raw.strip():
-            raise ValueError("Параметры Hysteria 2 генерируются автоматически")
+            raise ValueError(f"Параметры {_protocol_name(protocol)} генерируются автоматически")
         return {}
     else:
         raise ValueError("Неизвестный протокол")
@@ -220,7 +221,7 @@ def _xray_inbound_defaults(inbound: dict) -> dict:
 
 def _initial_protocol_params(protocol: str, config_exists: bool) -> dict:
     """Загружает текущие параметры протокола для нового черновика."""
-    if protocol == "hysteria":
+    if protocol in ("hysteria", "naiveproxy"):
         return {}
     if not config_exists:
         return parse_custom_parameters(protocol, "")
@@ -397,7 +398,20 @@ def _hysteria_current_summary() -> str:
 
 
 def _format_summary(protocol: str, params: dict) -> str:
-    if protocol == "hysteria":
+    if protocol == "naiveproxy":
+        values = (
+            "TCP-порт=автоматически (8443 или свободный 20000–60000)\n"
+            "TLS=Let's Encrypt IP certificate\n"
+            "Транспорт=HTTP/2 + Naive padding\n"
+            "Авторизация=индивидуальные логин и пароль"
+        )
+        explanation = (
+            "NaiveProxy использует Caddy с Naive forward_proxy module. "
+            "Порт выбирается автоматически, TLS-сертификат выпускается "
+            "на публичный IPv4 VPS. Для управления пользователями "
+            "используется отдельная служба naiveproxy.service."
+        )
+    elif protocol == "hysteria":
         return (
             "🌊 <b>Hysteria 2 — параметры настройки</b>\n\n"
             "Публичный IP: <code>SERVER_IP из .env</code>\n"
@@ -571,7 +585,7 @@ def _render_params_screen(bot, cid, message_id):
     _SCREEN_MESSAGES[str(cid)] = message_id
     error = _SCREEN_ERRORS.pop(str(cid), None)
     bot.clear_step_handler_by_chat_id(cid)
-    if draft["protocol"] != "hysteria":
+    if draft["protocol"] not in ("hysteria", "naiveproxy"):
         bot.register_next_step_handler_by_chat_id(cid, _handle_custom_input)
 
     return _edit(
@@ -873,6 +887,10 @@ def handle_vpn_config_callback(bot, cid, call, data):
             from services.hysteria.installer import setup_hysteria_server
 
             result = setup_hysteria_server()
+        elif protocol == "naiveproxy":
+            from services.naiveproxy.installer import setup_naiveproxy_server
+
+            result = setup_naiveproxy_server()
         else:
             bot.answer_callback_query(call.id, "Неизвестный протокол", show_alert=True)
             return True

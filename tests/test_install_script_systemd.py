@@ -203,6 +203,7 @@ def test_all_flag_enables_all_components_and_default_settings():
     assert "INSTALL_XRAY=true" in all_block
     assert "INSTALL_AWG=true" in all_block
     assert "INSTALL_HYSTERIA=true" in all_block
+    assert "INSTALL_NAIVEPROXY=true" in all_block
     assert "SET_MOSCOW_TIMEZONE=true" in all_block
     assert "SET_ROOT_BASHRC2=true" in all_block
     assert "SET_ROOT_BASHRC1=true" not in all_block
@@ -273,3 +274,14 @@ def test_root_bashrc_prompt_runs_after_root_and_os_checks():
     os_pos = INSTALL.index("\ncheck_os\n", root_pos)
     prompt_pos = INSTALL.index("\nset_root_bashrc_prompt\n", os_pos)
     assert root_pos < os_pos < prompt_pos
+
+
+
+def test_naiveproxy_service_is_started_only_when_requested():
+    start = INSTALL.index('    OPTIONAL_DIR="')
+    end = INSTALL.index('    ok "Systemd services installed"', start)
+    optional_block = INSTALL[start:end]
+
+    assert 'if [[ "$name" == naiveproxy* && "$INSTALL_NAIVEPROXY" != true ]]' in optional_block
+    assert 'OPTIONAL_SERVICES="naiveproxy.service' in optional_block
+    assert "naiveproxy-cert-renew.timer" in optional_block

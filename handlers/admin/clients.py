@@ -345,6 +345,10 @@ def _render_hysteria_screen(bot, cid, message_id):
     )
 
 
+def _render_naiveproxy_screen(bot, cid, message_id):
+    return render_protocol_screen(bot, cid, message_id, "naiveproxy")
+
+
 def handle_search_callback(bot, cid, call, data):
     """Обрабатывает поиск клиентов через навигационный callback."""
     search_protocols = {

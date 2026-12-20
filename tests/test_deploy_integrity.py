@@ -11,6 +11,7 @@ def test_deploy_required_files_exist():
         "deploy/botinstaller/install.sh",
         "deploy/botinstaller/system_tuning.sh",
         "deploy/botinstaller/packages.txt",
+        "deploy/botinstaller/install-naiveproxy.sh",
     ]
 
     for item in required:

@@ -28,10 +28,12 @@ from core.navigation import (
     NAV_CLIENTS_AWG_CALLBACK,
     NAV_CLIENTS_CALLBACK,
     NAV_CLIENTS_HYSTERIA_CALLBACK,
+    NAV_CLIENTS_NAIVEPROXY_CALLBACK,
     NAV_CLIENTS_MANAGE_CALLBACK,
     NAV_CLIENTS_RENAME_CALLBACK,
     NAV_CLIENTS_SEARCH_AWG_CALLBACK,
     NAV_CLIENTS_SEARCH_HYSTERIA_CALLBACK,
+    NAV_CLIENTS_SEARCH_NAIVEPROXY_CALLBACK,
     NAV_CLIENTS_SEARCH_VLESS_CALLBACK,
     NAV_CLIENTS_VLESS_CALLBACK,
     NAV_CREATE_CALLBACK,
@@ -65,7 +67,8 @@ from services.xray.link_generator import xray_get_ports
 def main_menu_kb():
     kb = types.InlineKeyboardMarkup(row_width=2)
     total_clients = sum(
-        len(get_users_list(proto)) for proto in ("vless", "awg", "hysteria")
+        len(get_users_list(proto))
+        for proto in ("vless", "awg", "hysteria", "naiveproxy")
     )
 
     kb.add(
@@ -209,6 +212,11 @@ def create_menu_kb():
             types.InlineKeyboardButton("🌊 Hysteria 2", callback_data="add_hysteria")
         )
 
+    if "naiveproxy" in installed:
+        protocol_buttons.append(
+            types.InlineKeyboardButton("🕶 NaiveProxy", callback_data="add_naiveproxy")
+        )
+
     protocol_buttons.append(
         types.InlineKeyboardButton("↩️ Назад", callback_data=NAV_BACK_CALLBACK)
     )
@@ -278,6 +286,14 @@ def clients_manage_menu_kb():
             types.InlineKeyboardButton(
                 f"🌊 Hysteria 2 ({len(get_users_list('hysteria'))})",
                 callback_data=NAV_CLIENTS_HYSTERIA_CALLBACK,
+            )
+        )
+
+    if "naiveproxy" in installed:
+        protocol_buttons.append(
+            types.InlineKeyboardButton(
+                f"🕶 NaiveProxy ({len(get_users_list('naiveproxy'))})",
+                callback_data=NAV_CLIENTS_NAIVEPROXY_CALLBACK,
             )
         )
 
@@ -515,6 +531,15 @@ def protocol_list_kb(proto, users):
                     callback_data=f"stats_{proto}_{u}",
                 ),
             )
+        elif proto == "naiveproxy":
+            kb.add(
+                types.InlineKeyboardButton(
+                    f"{u} 🗑", callback_data=f"ask_del:{proto}:{u}"
+                ),
+                types.InlineKeyboardButton(
+                    "📤 QR + ссылка", callback_data=f"qr:{proto}:{u}"
+                ),
+            )
         elif proto == "hysteria":
             kb.add(
                 types.InlineKeyboardButton(
@@ -561,6 +586,8 @@ def protocol_list_kb(proto, users):
                 if proto == "vless"
                 else NAV_CLIENTS_SEARCH_HYSTERIA_CALLBACK
                 if proto == "hysteria"
+                else NAV_CLIENTS_SEARCH_NAIVEPROXY_CALLBACK
+                if proto == "naiveproxy"
                 else NAV_CLIENTS_SEARCH_AWG_CALLBACK
             ),
         ),
@@ -576,9 +603,9 @@ def protocol_list_kb(proto, users):
 def client_card_kb(proto, username):
     kb = types.InlineKeyboardMarkup(row_width=2)
 
-    if proto in ("awg", "hysteria"):
-        # AWG/Hysteria: QR уже выдаёт полный конфиг/ссылку.
-        label = "📤 QR + ссылка" if proto == "hysteria" else "📤 QR + Конфиг"
+    if proto in ("awg", "hysteria", "naiveproxy"):
+        # AWG/Hysteria/NaiveProxy: QR уже выдаёт полный конфиг/ссылку.
+        label = "📤 QR + ссылка" if proto in ("hysteria", "naiveproxy") else "📤 QR + Конфиг"
         kb.add(
             types.InlineKeyboardButton(
                 label,
@@ -613,7 +640,11 @@ def client_card_kb(proto, username):
 
 
 def client_accounts_kb(
-    client_list, users_vless=None, users_awg=None, users_hysteria=None
+    client_list,
+    users_vless=None,
+    users_awg=None,
+    users_hysteria=None,
+    users_naiveproxy=None,
 ):
     """
     Главное меню клиента: выбор аккаунтов.
@@ -624,13 +655,19 @@ def client_accounts_kb(
     users_vless = users_vless or []
     users_awg = users_awg or []
     users_hysteria = users_hysteria or []
+    users_naiveproxy = users_naiveproxy or []
 
     kb = types.InlineKeyboardMarkup(row_width=2)
 
     buttons = []
 
     for acc in client_list:
-        icon = "🚀" if acc in users_vless else "🌊" if acc in users_hysteria else "🛡️"
+        icon = (
+            "🚀" if acc in users_vless
+            else "🌊" if acc in users_hysteria
+            else "🕶️" if acc in users_naiveproxy
+            else "🛡️"
+        )
         buttons.append(
             types.InlineKeyboardButton(
                 f"{icon} {acc}", callback_data=f"client:account:{acc}"
@@ -651,15 +688,20 @@ def client_accounts_kb(
 
 
 def client_account_kb(username, proto):
-    """
-    Меню выбранного аккаунта.
-    """
+    """Меню выбранного аккаунта."""
 
     from telebot import types
 
     kb = types.InlineKeyboardMarkup(row_width=2)
 
-    if proto == "hysteria":
+    if proto == "naiveproxy":
+        kb.add(
+            types.InlineKeyboardButton(
+                "📱 QR-код и ссылка",
+                callback_data=f"{CLIENT_CONF_CALLBACK_PREFIX}{username}",
+            )
+        )
+    elif proto == "hysteria":
         kb.add(
             types.InlineKeyboardButton(
                 "📊 Статистика", callback_data=f"client:stats:{username}"
@@ -689,6 +731,11 @@ def client_account_kb(username, proto):
                 callback_data=f"{CLIENT_CONF_RU_CALLBACK_PREFIX}{username}",
             ),
         )
+        kb.add(
+            types.InlineKeyboardButton(
+                "📖 Инструкция", callback_data=NAV_CLIENT_HELP_CALLBACK
+            )
+        )
     else:
         kb.add(
             types.InlineKeyboardButton(
@@ -697,13 +744,6 @@ def client_account_kb(username, proto):
             types.InlineKeyboardButton(
                 "📖 Инструкция", callback_data=NAV_CLIENT_HELP_CALLBACK
             ),
-        )
-
-    if proto == "vless":
-        kb.add(
-            types.InlineKeyboardButton(
-                "📖 Инструкция", callback_data=NAV_CLIENT_HELP_CALLBACK
-            )
         )
 
     return kb

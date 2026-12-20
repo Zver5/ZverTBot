@@ -61,3 +61,23 @@ if ! "$SYSTEMCTL_BIN" restart hysteria-server.service; then
 
     exit 1
 fi
+
+# NaiveProxy uses the same immutable certificate release. Restart it after the
+# Hysteria restart so both daemons begin using the newly activated certificate.
+if "$SYSTEMCTL_BIN" is-active --quiet naiveproxy.service; then
+    if ! "$SYSTEMCTL_BIN" restart naiveproxy.service; then
+        echo "NaiveProxy restart failed; restoring previous certificate" >&2
+        if [ -n "$PREVIOUS_TARGET" ]; then
+            rm -f "$TEMP_LINK"
+            ln -s "$PREVIOUS_TARGET" "$TEMP_LINK"
+            mv -Tf "$TEMP_LINK" "$CERT_DIR/current"
+            "$SYSTEMCTL_BIN" restart hysteria-server.service || true
+            "$SYSTEMCTL_BIN" restart naiveproxy.service || true
+        else
+            rm -f "$CERT_DIR/current"
+            "$SYSTEMCTL_BIN" stop hysteria-server.service || true
+            "$SYSTEMCTL_BIN" stop naiveproxy.service || true
+        fi
+        exit 1
+    fi
+fi

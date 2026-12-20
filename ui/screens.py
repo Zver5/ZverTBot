@@ -17,6 +17,7 @@ SSH_DELETE = "ssh_delete"
 ADMIN_CLIENTS_VLESS = "clients_vless"
 ADMIN_CLIENTS_AWG = "clients_awg"
 ADMIN_CLIENTS_HYSTERIA = "clients_hysteria"
+ADMIN_CLIENTS_NAIVEPROXY = "clients_naiveproxy"
 ADMIN_CLIENTS_RENAME = "clients_rename"
 
 

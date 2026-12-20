@@ -1,0 +1,25 @@
+[Unit]
+Description=NaiveProxy server (Caddy with Naive forward_proxy)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=caddy
+Group=caddy
+SupplementaryGroups=hysteria
+ExecStart=/usr/local/bin/caddy-naive run --config /etc/naiveproxy/Caddyfile --adapter caddyfile
+Restart=on-failure
+RestartSec=3s
+LimitNOFILE=65535
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadOnlyPaths=/etc/naiveproxy /etc/hysteria/certs/current /var/www/naiveproxy
+StateDirectory=caddy
+StateDirectoryMode=0750
+ReadWritePaths=/var/lib/caddy
+
+[Install]
+WantedBy=multi-user.target

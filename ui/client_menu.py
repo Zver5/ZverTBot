@@ -26,6 +26,7 @@ def get_client_menu(chat_id):
     users_vless = get_users_list("vless")
     users_awg = get_users_list("awg")
     users_hysteria = get_users_list("hysteria")
+    users_naiveproxy = get_users_list("naiveproxy")
 
     if len(client_list) == 1:
         username = client_list[0]
@@ -44,6 +45,7 @@ def get_client_menu(chat_id):
             users_vless,
             users_awg,
             users_hysteria,
+            users_naiveproxy,
         ),
         "👋 Привет! Выберите аккаунт:",
         False,

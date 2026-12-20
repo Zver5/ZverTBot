@@ -174,6 +174,7 @@ ZVERTBOT_PROMPT
 INSTALL_XRAY=false
 INSTALL_AWG=false
 INSTALL_HYSTERIA=false
+INSTALL_NAIVEPROXY=false
 SET_MOSCOW_TIMEZONE=false
 SET_ROOT_BASHRC1=false
 SET_ROOT_BASHRC2=false
@@ -184,6 +185,7 @@ for arg in "$@"; do
             INSTALL_XRAY=true
             INSTALL_AWG=true
             INSTALL_HYSTERIA=true
+            INSTALL_NAIVEPROXY=true
             SET_MOSCOW_TIMEZONE=true
             SET_ROOT_BASHRC2=true
             ;;
@@ -195,6 +197,9 @@ for arg in "$@"; do
             ;;
         -hysteria)
             INSTALL_HYSTERIA=true
+            ;;
+        -naiveproxy)
+            INSTALL_NAIVEPROXY=true
             ;;
         -tm)
             SET_MOSCOW_TIMEZONE=true
@@ -758,6 +763,22 @@ install_rclone() {
     else
         ok "rclone installed"
     fi
+}
+
+
+install_naiveproxy() {
+    info "Building NaiveProxy Caddy runtime"
+
+    local installer_script="${INSTALL_DIR}/deploy/botinstaller/install-naiveproxy.sh"
+    if [ ! -f "$installer_script" ]; then
+        fail "NaiveProxy installer script not found: $installer_script"
+    fi
+
+    if ! bash "$installer_script"; then
+        fail "NaiveProxy runtime installation failed"
+    fi
+
+    ok "NaiveProxy runtime installed"
 }
 
 
@@ -1493,6 +1514,9 @@ zvertbot-vps-monitor.service
             if [[ ( "$name" == hysteria-* || "$name" == zvertbot-hysteria-cert-renew.* ) && "$INSTALL_HYSTERIA" != true ]]; then
                 continue
             fi
+            if [[ "$name" == naiveproxy* && "$INSTALL_NAIVEPROXY" != true ]]; then
+                continue
+            fi
 
             sed \
                 "s#{{INSTALL_DIR}}#${INSTALL_DIR}#g" \
@@ -1515,6 +1539,14 @@ ${OPTIONAL_SERVICES}"
         if [ "$INSTALL_HYSTERIA" = true ]; then
             OPTIONAL_SERVICES="zvertbot-hysteria-cert-renew.timer
 ${OPTIONAL_SERVICES}"
+        fi
+        if [ "$INSTALL_NAIVEPROXY" = true ]; then
+            OPTIONAL_SERVICES="naiveproxy.service
+${OPTIONAL_SERVICES}"
+            if [ "$INSTALL_HYSTERIA" != true ]; then
+                OPTIONAL_SERVICES="naiveproxy-cert-renew.timer
+${OPTIONAL_SERVICES}"
+            fi
         fi
 
         for service in $OPTIONAL_SERVICES
@@ -1782,6 +1814,40 @@ verify_install() {
         verify_skip "Hysteria 2" "not requested"
     fi
 
+
+    if [ "$INSTALL_NAIVEPROXY" = true ]; then
+        if [ -x /usr/local/bin/caddy-naive ] && /usr/local/bin/caddy-naive list-modules | grep -Fxq "http.handlers.forward_proxy"; then
+            verify_pass "NaiveProxy Caddy" "forward_proxy module installed"
+        else
+            verify_fail "NaiveProxy Caddy" "binary or forward_proxy module missing"
+        fi
+
+        if [ -f /etc/naiveproxy/config.json ] && [ -f /etc/naiveproxy/Caddyfile ]; then
+            verify_pass "NaiveProxy config" "created"
+        else
+            verify_fail "NaiveProxy config" "not found"
+        fi
+
+        if systemctl is-active --quiet naiveproxy.service; then
+            verify_pass "naiveproxy.service" "active"
+        else
+            verify_fail "naiveproxy.service" "not active"
+        fi
+
+        if [ "$INSTALL_HYSTERIA" = true ]; then
+            CERT_TIMER="zvertbot-hysteria-cert-renew.timer"
+        else
+            CERT_TIMER="naiveproxy-cert-renew.timer"
+        fi
+        if systemctl is-enabled --quiet "$CERT_TIMER" 2>/dev/null; then
+            verify_pass "NaiveProxy cert timer" "$CERT_TIMER enabled"
+        else
+            verify_fail "NaiveProxy cert timer" "$CERT_TIMER disabled"
+        fi
+    else
+        verify_skip "NaiveProxy" "not requested"
+    fi
+
     echo
     echo -e "${CYAN}VERIFICATION RESULT${NC}"
     echo
@@ -1907,10 +1973,26 @@ if [ "$INSTALL_HYSTERIA" = true ]; then
     install_hysteria
 fi
 
+if [ "$INSTALL_NAIVEPROXY" = true ]; then
+    install_naiveproxy
+fi
+
 create_env
 enable_ip_forwarding
 create_runtime_files
 create_venv
+
+if [ "$INSTALL_NAIVEPROXY" = true ]; then
+    .venv/bin/python - <<'PYNAIVEPROXY'
+from services.naiveproxy.installer import setup_naiveproxy_server
+
+result = setup_naiveproxy_server()
+print(result.message)
+if result.username and result.password:
+    print(f"Первый клиент: {result.username}")
+    print(f"Пароль NaiveProxy: {result.password}")
+PYNAIVEPROXY
+fi
 
 if [ "$INSTALL_XRAY" = true ]; then
     if [ "$XRAY_RESTART_REQUIRED" = true ]; then
