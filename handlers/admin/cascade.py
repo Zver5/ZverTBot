@@ -1583,7 +1583,7 @@ def show_cascade_chain(bot, cid, call, data):
             callback_data=f"{CASCADE_CHAIN_CONFIGURE_CALLBACK_PREFIX}{chain_id}",
         ),
         types.InlineKeyboardButton(
-            "↩️ К списку цепочек",
+            "⬅️ Назад",
             callback_data=CASCADE_CHAINS_CALLBACK,
         ),
     )
