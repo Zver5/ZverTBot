@@ -271,7 +271,12 @@ def test_single_existing_entry_resumes_at_exit_selection(monkeypatch):
         "load_registry",
         lambda: {
             "nodes": {
-                "entry-1": {"id": "entry-1", "name": "Germany", "roles": ["entry"]},
+                "entry-1": {
+                    "id": "entry-1",
+                    "name": "Germany",
+                    "location": "DE-Германия",
+                    "roles": ["entry"],
+                },
                 "exit-1": {
                     "id": "exit-1",
                     "name": "Finland",
