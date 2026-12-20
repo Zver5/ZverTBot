@@ -760,7 +760,8 @@ def test_show_cascade_chain_displays_details(setup_cascade):
     assert "WAWA-DE" in text
     assert "203.0.113.10" in text
     assert "192.0.2.10" in text
-    assert "🚦 Состояние каскада" in text
+    assert "🚦 Состояние каскада" not in text
+    assert "⚪ <b>Каскад не задействован</b>" in text
     assert "Черновик" not in text
     assert "chain-1" not in text
 
@@ -1014,7 +1015,7 @@ def test_check_cascade_chain_connection_saves_success(setup_cascade, monkeypatch
     assert saved["checked_at"]
     final_screen = bot.edit_message_text.call_args.args[0]
     assert "🟢" in final_screen
-    assert "Соединение успешно" in final_screen
+    assert "🟢 <b>HTTPS-запрос выполнен</b>" in final_screen
 
 
 def test_check_cascade_chain_connection_saves_failure(setup_cascade, monkeypatch):
@@ -1049,7 +1050,7 @@ def test_check_cascade_chain_connection_saves_failure(setup_cascade, monkeypatch
     assert saved["message"] == "Нет связи с выходным узлом"
     final_screen = bot.edit_message_text.call_args.args[0]
     assert "🔴" in final_screen
-    assert "Нет связи с выходным узлом" in final_screen
+    assert "🔴 <b>HTTPS-запрос не выполнен</b>" in final_screen
 
 
 def test_check_cascade_chain_connection_rejects_missing_credentials(
