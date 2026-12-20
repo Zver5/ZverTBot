@@ -303,7 +303,9 @@ def test_single_existing_entry_resumes_at_exit_selection(monkeypatch):
     )
     assert exit_button.text == "🇫🇮 Finland"
     add_button = next(
-        button for button in buttons if button.callback_data == "cascade:wizard:add_exit"
+        button
+        for button in buttons
+        if button.callback_data == "cascade:wizard:add_exit"
     )
     assert add_button.text == "➕ Исходящий узел"
     assert wizard.CASCADE_WIZARD_DRAFTS[902]["entry_step_skipped"] is True
