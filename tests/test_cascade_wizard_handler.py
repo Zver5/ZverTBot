@@ -34,7 +34,12 @@ def test_start_wizard_explains_flow_and_lists_entry_nodes(monkeypatch):
         "load_registry",
         lambda: {
             "nodes": {
-                "entry-1": {"id": "entry-1", "name": "Germany", "roles": ["entry"]},
+                "entry-1": {
+                    "id": "entry-1",
+                    "name": "Germany",
+                    "location": "DE-Германия",
+                    "roles": ["entry"],
+                },
                 "entry-2": {"id": "entry-2", "name": "Russia", "roles": ["entry"]},
                 "exit-1": {
                     "id": "exit-1",
@@ -284,7 +289,7 @@ def test_single_existing_entry_resumes_at_exit_selection(monkeypatch):
         for row in bot.edit_message_text.call_args.kwargs["reply_markup"].keyboard
         for button in row
     ]
-    assert "📥 Входной узел: <b>Germany</b>" in text
+    assert "🇩🇪 Входной узел: <b>Germany</b>" in text
     assert (
         "Входной узел уже зарегистрирован — поэтому первый этап пропущен."
         in text
