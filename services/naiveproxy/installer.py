@@ -17,6 +17,7 @@ from config.paths import HYSTERIA_CERT, HYSTERIA_KEY, NAIVEPROXY_CONF, PROJECT_R
 from services.hysteria.certificate_manager import (
     check_http_challenge_port,
     ensure_ip_certificate,
+    validate_ip_certificate,
 )
 from services.naiveproxy.config_manager import (
     build_caddyfile,
@@ -90,6 +91,12 @@ def _initial_username() -> str:
         ):
             return candidate
         index += 1
+
+
+def _preflight_http01_if_needed(ip: str) -> None:
+    certificate_valid, _ = validate_ip_certificate(HYSTERIA_CERT, ip)
+    if not certificate_valid:
+        check_http_challenge_port()
 
 
 def _ensure_service_accounts() -> None:
@@ -229,7 +236,7 @@ def setup_naiveproxy_server() -> NaiveProxySetupResult:
         users=users,
     )
 
-    check_http_challenge_port()
+    _preflight_http01_if_needed(str(address))
     _ensure_service_accounts()
     ensure_ip_certificate(str(address))
     _ensure_service_file()
