@@ -1425,7 +1425,7 @@ def show_cascade_status(bot, cid, call, data):
         types.InlineKeyboardButton(
             "🧭 Настроить каскад", callback_data="cascade:wizard:start"
         ),
-        types.InlineKeyboardButton("↩️ В меню каскада", callback_data="nav:cascade"),
+        types.InlineKeyboardButton("⬅️ Назад", callback_data="nav:cascade"),
     )
     bot.edit_message_text(
         get_cascade_status_text(),
