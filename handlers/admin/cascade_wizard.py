@@ -511,7 +511,13 @@ def _show_exit_choice(cid, bot=None, call=None):
     )
     message_text = (
         f"📥 Вход: <b>{html.escape(str(entry['name']))}</b>\n\n"
-        "<b>Шаг 2 из 5 · Выходной сервер</b>\n"
+        + (
+            "ℹ️ Входной сервер уже зарегистрирован — поэтому первый этап "
+            "пропущен.\n\n"
+            if not draft.get("new_entry")
+            else ""
+        )
+        + "<b>Шаг 2 из 5 · Выходной сервер</b>\n"
         "Выберите зарегистрированный сервер или добавьте новый."
     )
     target = bot or telegram_bot
@@ -1393,9 +1399,13 @@ def cancel_cascade_wizard(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
     failure_type = cancel_cascade_wizard_state(cid)
+    if failure_type is None:
+        # Обычная отмена возвращает на экран, с которого был запущен мастер.
+        return show_cascade_status(bot, cid, call, data)
+
     keyboard = types.InlineKeyboardMarkup()
     keyboard.add(
-        types.InlineKeyboardButton("↩️ В меню каскада", callback_data="nav:cascade")
+        types.InlineKeyboardButton("⬅️ Назад", callback_data="nav:cascade")
     )
 
     if failure_type == "rollback":
