@@ -36,7 +36,12 @@ def test_start_wizard_explains_flow_and_lists_entry_nodes(monkeypatch):
             "nodes": {
                 "entry-1": {"id": "entry-1", "name": "Germany", "roles": ["entry"]},
                 "entry-2": {"id": "entry-2", "name": "Russia", "roles": ["entry"]},
-                "exit-1": {"id": "exit-1", "name": "Finland", "roles": ["exit"]},
+                "exit-1": {
+                    "id": "exit-1",
+                    "name": "Finland",
+                    "location": "FI-Финляндия",
+                    "roles": ["exit"],
+                },
             },
             "chains": {},
         },
