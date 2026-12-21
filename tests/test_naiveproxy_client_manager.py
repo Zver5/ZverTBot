@@ -37,45 +37,77 @@ def test_add_user_persists_generated_password(monkeypatch):
 
 
 
-def test_apply_timeout_restores_config_without_second_restart(monkeypatch, tmp_path):
+def test_apply_uses_caddy_reload_without_systemd_restart(monkeypatch, tmp_path):
     caddyfile = tmp_path / "Caddyfile"
     caddyfile.write_text("old-config", encoding="utf-8")
     config_writes = []
-    restart_calls = []
+    reload_calls = []
 
     monkeypatch.setattr(manager, "CADDYFILE", caddyfile)
+    monkeypatch.setattr(manager, "_service_is_active", lambda: True)
     monkeypatch.setattr(
         manager,
         "save_naive_config",
         lambda config: config_writes.append(deepcopy(config)),
     )
+    monkeypatch.setattr(manager, "build_caddyfile", lambda _config: "new-config")
 
     def atomic_write(path, content):
         path.write_text(content, encoding="utf-8")
 
-    def timeout_restart():
-        restart_calls.append(True)
-        raise manager.subprocess.TimeoutExpired(
-            cmd=["systemctl", "restart", manager.SERVICE_NAME],
-            timeout=45,
-        )
+    def reload_service():
+        reload_calls.append(caddyfile.read_text(encoding="utf-8"))
 
     monkeypatch.setattr(manager, "atomic_write", atomic_write)
-    monkeypatch.setattr(manager, "_restart_service", timeout_restart)
+    monkeypatch.setattr(manager, "_reload_service", reload_service)
 
     old_config = sample_config({"existing": "p" * 32})
-    new_config = sample_config(
-        {"existing": "p" * 32, "new-user": "q" * 32}
-    )
+    new_config = sample_config({"existing": "p" * 32, "new-user": "q" * 32})
 
+    manager._apply(new_config, old_config)
+
+    assert caddyfile.read_text(encoding="utf-8") == "new-config"
+    assert config_writes == [new_config]
+    assert reload_calls == ["new-config"]
+
+
+def test_apply_restores_previous_config_when_caddy_reload_fails(monkeypatch, tmp_path):
     import pytest
 
-    with pytest.raises(RuntimeError, match="second restart was intentionally skipped"):
+    caddyfile = tmp_path / "Caddyfile"
+    caddyfile.write_text("old-config", encoding="utf-8")
+    config_writes = []
+    reload_calls = []
+
+    monkeypatch.setattr(manager, "CADDYFILE", caddyfile)
+    monkeypatch.setattr(manager, "_service_is_active", lambda: True)
+    monkeypatch.setattr(
+        manager,
+        "save_naive_config",
+        lambda config: config_writes.append(deepcopy(config)),
+    )
+    monkeypatch.setattr(manager, "build_caddyfile", lambda _config: "new-config")
+
+    def atomic_write(path, content):
+        path.write_text(content, encoding="utf-8")
+
+    def reload_service():
+        reload_calls.append(caddyfile.read_text(encoding="utf-8"))
+        if len(reload_calls) == 1:
+            raise RuntimeError("reload failed")
+
+    monkeypatch.setattr(manager, "atomic_write", atomic_write)
+    monkeypatch.setattr(manager, "_reload_service", reload_service)
+
+    old_config = sample_config({"existing": "p" * 32})
+    new_config = sample_config({"existing": "p" * 32, "new-user": "q" * 32})
+
+    with pytest.raises(RuntimeError, match="reload failed"):
         manager._apply(new_config, old_config)
 
     assert caddyfile.read_text(encoding="utf-8") == "old-config"
     assert config_writes == [new_config, old_config]
-    assert restart_calls == [True]
+    assert reload_calls == ["new-config", "old-config"]
 
 
 def test_add_user_reports_duplicate_naiveproxy_account_before_cross_checks(
