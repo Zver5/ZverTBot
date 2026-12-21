@@ -300,16 +300,29 @@ def test_naiveproxy_service_waits_for_first_configuration():
     assert 'if [[ "$service" == "naiveproxy.service" ]]' in block
     assert "[ ! -s /etc/naiveproxy/config.json ]" in block
     assert "[ ! -s /etc/naiveproxy/Caddyfile ]" in block
-    assert "NaiveProxy will be started after its first configuration in Telegram" in block
+    assert (
+        "NaiveProxy will be started after its first configuration in Telegram"
+        in block
+    )
     assert "continue" in block
 
 
 def test_naiveproxy_verification_allows_pending_telegram_setup():
     verify_start = INSTALL.index("verify_install()")
     start = INSTALL.index('if [ "$INSTALL_NAIVEPROXY" = true ]; then', verify_start)
-    end = INSTALL.index('    else\n        verify_skip "NaiveProxy" "not requested"', start)
+    end_marker = '    else\n        verify_skip "NaiveProxy" "not requested"'
+    end = INSTALL.index(end_marker, start)
     block = INSTALL[start:end]
 
-    assert 'verify_skip "NaiveProxy config" "initial setup is pending in Telegram"' in block
-    assert 'verify_skip "naiveproxy.service" "starts after initial configuration"' in block
-    assert 'verify_skip "NaiveProxy cert timer" "activated during initial configuration"' in block
+    assert (
+        'verify_skip "NaiveProxy config" "initial setup is pending in Telegram"'
+        in block
+    )
+    assert (
+        'verify_skip "naiveproxy.service" "starts after initial configuration"'
+        in block
+    )
+    assert (
+        'verify_skip "NaiveProxy cert timer" "activated during initial configuration"'
+        in block
+    )
