@@ -157,11 +157,11 @@ jobs:
               web_root="/var/www/naiveproxy",
               users={"ci_user": "ci_password_0123456789"},
           )
-          Path("$RUNNER_TEMP/naiveproxy.Caddyfile").write_text(
+          Path("/tmp/naiveproxy.Caddyfile").write_text(
               build_caddyfile(config), encoding="utf-8"
           )
           PY
           sudo /usr/local/bin/caddy-naive validate \
-            --config "$RUNNER_TEMP/naiveproxy.Caddyfile" \
+            --config /tmp/naiveproxy.Caddyfile \
             --adapter caddyfile
           sudo /usr/local/bin/caddy-naive list-modules | grep -Fx "http.handlers.forward_proxy"
