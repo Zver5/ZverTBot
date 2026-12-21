@@ -36,6 +36,48 @@ def test_add_user_persists_generated_password(monkeypatch):
     assert applied[0][1]["users"] == {}
 
 
+
+def test_apply_timeout_restores_config_without_second_restart(monkeypatch, tmp_path):
+    caddyfile = tmp_path / "Caddyfile"
+    caddyfile.write_text("old-config", encoding="utf-8")
+    config_writes = []
+    restart_calls = []
+
+    monkeypatch.setattr(manager, "CADDYFILE", caddyfile)
+    monkeypatch.setattr(
+        manager,
+        "save_naive_config",
+        lambda config: config_writes.append(deepcopy(config)),
+    )
+
+    def atomic_write(path, content):
+        path.write_text(content, encoding="utf-8")
+
+    def timeout_restart():
+        restart_calls.append(True)
+        raise manager.subprocess.TimeoutExpired(
+            cmd=["systemctl", "restart", manager.SERVICE_NAME],
+            timeout=45,
+        )
+
+    monkeypatch.setattr(manager, "atomic_write", atomic_write)
+    monkeypatch.setattr(manager, "_restart_service", timeout_restart)
+
+    old_config = sample_config({"existing": "p" * 32})
+    new_config = sample_config(
+        {"existing": "p" * 32, "new-user": "q" * 32}
+    )
+
+    import pytest
+
+    with pytest.raises(RuntimeError, match="second restart was intentionally skipped"):
+        manager._apply(new_config, old_config)
+
+    assert caddyfile.read_text(encoding="utf-8") == "old-config"
+    assert config_writes == [new_config, old_config]
+    assert restart_calls == [True]
+
+
 def test_add_user_reports_duplicate_naiveproxy_account_before_cross_checks(
     monkeypatch,
 ):
