@@ -992,3 +992,41 @@ def test_awg_existing_real_config_does_not_create_first_client(monkeypatch, tmp_
     _confirm_awg(bot)
 
     assert create == []
+
+
+def test_naiveproxy_first_setup_sends_qr_and_link_once(monkeypatch):
+    nav = setup_admin(monkeypatch, exists=False, protocols=["naiveproxy"])
+    bot = FakeBot()
+    setup_calls = []
+    delivery_calls = []
+
+    import services.naiveproxy.installer as installer
+
+    monkeypatch.setattr(
+        installer,
+        "setup_naiveproxy_server",
+        lambda: (
+            setup_calls.append("called")
+            or SimpleNamespace(
+                created=True,
+                username="naiveproxy",
+                password="test-password",
+                message="NaiveProxy configured",
+            )
+        ),
+    )
+    monkeypatch.setattr(
+        handler,
+        "send_qr_or_conf",
+        lambda *args, **kwargs: delivery_calls.append((args, kwargs)),
+    )
+
+    select_protocol(bot, "naiveproxy")
+    handled = handler.handle_vpn_config_callback(
+        bot, 501, make_call(), "vpn_config:confirm:naiveproxy"
+    )
+
+    assert handled is True
+    assert setup_calls == ["called"]
+    assert delivery_calls == [((bot, 501, "naiveproxy", "naiveproxy"), {})]
+    assert ("replace", 501, handler.ADMIN_VPN_CONFIG_RESULT) in nav.calls
