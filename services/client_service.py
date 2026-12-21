@@ -591,6 +591,10 @@ def send_qr_or_conf(bot, chat_id, username, proto, config_only=False):
                 f"🌐 Сервер: `{SERVER_IP}`\n"
                 "🔌 Транспорт: `TCP + TLS + HTTP/2`"
             )
+            post_qr_message = (
+                f"🔗 *Конфигурация NaiveProxy — {escape_md(username)}*\n"
+                f"```{link}```"
+            )
 
         elif proto == "awg":
             conf = awg_get_config(username)
