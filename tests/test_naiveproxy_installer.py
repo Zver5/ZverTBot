@@ -25,3 +25,34 @@ def test_invalid_managed_certificate_checks_http01_port(monkeypatch):
 
     validate.assert_called_once_with(installer.HYSTERIA_CERT, "203.0.113.10")
     check_port.assert_called_once_with()
+
+
+def test_ensure_service_file_updates_existing_stale_unit(monkeypatch, tmp_path):
+    source = tmp_path / "template.service"
+    destination = tmp_path / "system" / "naiveproxy.service"
+    source.write_text("TimeoutStopSec=15s\\n", encoding="utf-8")
+    destination.parent.mkdir(parents=True)
+    destination.write_text("TimeoutStopSec=90s\\n", encoding="utf-8")
+    monkeypatch.setattr(installer, "PROJECT_ROOT", tmp_path)
+    monkeypatch.setattr(installer, "SERVICE_FILE", destination)
+
+    installer._ensure_service_file()
+
+    assert destination.read_text(encoding="utf-8") == "TimeoutStopSec=15s\\n"
+
+
+def test_ensure_service_file_does_not_rewrite_matching_unit(
+    monkeypatch, tmp_path
+):
+    source = tmp_path / "template.service"
+    destination = tmp_path / "system" / "naiveproxy.service"
+    source.write_text("TimeoutStopSec=15s\\n", encoding="utf-8")
+    destination.parent.mkdir(parents=True)
+    destination.write_text("TimeoutStopSec=15s\\n", encoding="utf-8")
+    monkeypatch.setattr(installer, "PROJECT_ROOT", tmp_path)
+    monkeypatch.setattr(installer, "SERVICE_FILE", destination)
+
+    installer._ensure_service_file()
+
+    assert destination.read_text(encoding="utf-8") == "TimeoutStopSec=15s\\n"
+\n
