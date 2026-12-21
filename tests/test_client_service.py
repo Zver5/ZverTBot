@@ -1405,4 +1405,4 @@ def test_send_qr_or_conf_naiveproxy_caption_uses_real_line_breaks(monkeypatch):
     caption = bot.send_photo.call_args.kwargs["caption"]
     assert "NaiveProxy QR:* `user`\n" in caption
     assert "Сервер: `1.2.3.4`\n" in caption
-    assert "\\\\n" not in caption
+    assert r"\n" not in caption

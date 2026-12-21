@@ -876,6 +876,7 @@ def test_check_all_contains_only_monitoring_targets(
         "xray",
         "awg",
         "hysteria",
+        "naiveproxy",
         "ssh",
         "fail2ban",
         "home_assistant",
