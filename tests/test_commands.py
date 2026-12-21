@@ -346,7 +346,9 @@ def test_rename_success(mock_bot):
         patch("handlers.commands.rename_client", return_value=None),
         patch("handlers.commands.log_action") as mock_log,
     ):
-        mock_protocol.side_effect = lambda username: "hysteria" if username == "old" else None
+        mock_protocol.side_effect = (
+            lambda username: "hysteria" if username == "old" else None
+        )
         commands.cmd_rename(msg)
         assert mock_bot.reply_to.call_count == 1
         mock_bot.send_message.assert_called_once()
@@ -364,7 +366,9 @@ def test_rename_with_errors(mock_bot):
         patch("handlers.commands.get_client_protocol") as mock_protocol,
         patch("handlers.commands.rename_client", return_value=["Ошибка 1", "Ошибка 2"]),
     ):
-        mock_protocol.side_effect = lambda username: "hysteria" if username == "old" else None
+        mock_protocol.side_effect = (
+            lambda username: "hysteria" if username == "old" else None
+        )
         commands.cmd_rename(msg)
         assert mock_bot.reply_to.call_count == 1
         mock_bot.send_message.assert_called_once()
