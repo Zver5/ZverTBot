@@ -297,7 +297,7 @@ def test_clients_menu_shows_total_clients_count(monkeypatch):
     )
 
     assert client_button.text == "👥 Управление (4)"
-    assert calls == ["vless", "awg", "hysteria"]
+    assert calls == ["vless", "awg", "hysteria", "naiveproxy"]
 
 
 def test_main_menu_shows_zero_clients_count(monkeypatch):
