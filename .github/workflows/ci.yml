@@ -118,7 +118,7 @@ jobs:
 
   naiveproxy-build:
     name: Build and validate NaiveProxy Caddy
-    if: github.event_name == 'pull_request' && github.head_ref == 'feature/naiveproxy'
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 25
 
@@ -126,10 +126,15 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
 
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
       - name: Build pinned Caddy runtime
         run: sudo bash deploy/botinstaller/install-naiveproxy.sh
 
-      - name: Validate generated NaiveProxy Caddyfile
+      - name: Generate and validate NaiveProxy Caddyfile
         run: |
           sudo install -d -o root -g root -m 0755 /etc/hysteria/certs/current
           sudo install -d -o root -g root -m 0755 /var/www/naiveproxy
@@ -138,27 +143,24 @@ jobs:
             -out /etc/hysteria/certs/current/fullchain.pem \
             -days 1 -subj "/CN=127.0.0.1" \
             -addext "subjectAltName=IP:127.0.0.1"
-          cat > "$RUNNER_TEMP/naiveproxy.Caddyfile" <<'EOF'
-          {
-              admin off
-              order forward_proxy before file_server
-          }
+          python - <<'PY'
+          from pathlib import Path
 
-          :8443, 127.0.0.1 {
-              tls /etc/hysteria/certs/current/fullchain.pem /etc/hysteria/certs/current/privkey.pem
-              route {
-                  forward_proxy {
-                      basic_auth ci_user ci_password_0123456789
-                      hide_ip
-                      hide_via
-                      probe_resistance
-                  }
-                  file_server {
-                      root /var/www/naiveproxy
-                  }
-              }
-          }
-          EOF
+          from config.paths import HYSTERIA_CERT, HYSTERIA_KEY
+          from services.naiveproxy.config_manager import build_caddyfile, build_naive_config
+
+          config = build_naive_config(
+              host="127.0.0.1",
+              port=8443,
+              certificate=str(HYSTERIA_CERT),
+              private_key=str(HYSTERIA_KEY),
+              web_root="/var/www/naiveproxy",
+              users={"ci_user": "ci_password_0123456789"},
+          )
+          Path("$RUNNER_TEMP/naiveproxy.Caddyfile").write_text(
+              build_caddyfile(config), encoding="utf-8"
+          )
+          PY
           sudo /usr/local/bin/caddy-naive validate \
             --config "$RUNNER_TEMP/naiveproxy.Caddyfile" \
             --adapter caddyfile
