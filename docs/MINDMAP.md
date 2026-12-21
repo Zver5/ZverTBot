@@ -164,8 +164,20 @@
 - `config_manager.py`: `add_peer_to_config()`, `remove_peer_from_config()` (поиск по PublicKey, удаление 4 строк), `rename_peer_in_config()` (с сохранением line endings)
 - `ip_manager.py`: `get_used_awg_ips()` (реестр + `awg show awg0`), `find_free_awg_ip()` (диапазон 10.66.66.8-99)
 
+### Hysteria 2 (`services/hysteria/`)
+- `client_manager.py`: создание, удаление и переименование клиентских учётных записей.
+- `config_manager.py`: загрузка и сохранение серверной конфигурации, получение списка клиентов.
+- `link_generator.py`: генерация клиентской ссылки с параметрами Hysteria 2.
+
+### NaiveProxy (`services/naiveproxy/`)
+- `client_manager.py`: создание, удаление и переименование пользователей NaiveProxy.
+- `config_manager.py`: хранение JSON-конфигурации и генерация Caddyfile.
+- `link_generator.py`: формирование `naive+https://` share URI.
+- `installer.py` и `runtime.py`: отдельная сборка Caddy с Naive forward_proxy, установка и управление службой.
+- `firewall.py`: транзакционное управление собственными TCP firewall-правилами.
+
 ### Прочие сервисы
-- `client_service.py`: `rename_client()` (rollback-логика с флагом `awg_config_changed`), `delete_client()`, `send_qr_or_conf()`, `show_history_action()`
+- `client_service.py`: общие операции с клиентами четырёх протоколов — `rename_client()`, `delete_client()`, `send_qr_or_conf()`, `show_history_action()`.
 - `stats.py`: `get_status_text()` (uptime, cpu, ram, swap, disk, services), `get_bot_stats_text()`, `get_client_stats_text()`
 - `backup.py`: `get_backup_history_text()` (локальные ls + `rclone size` с `BACKUP_REMOTE` + `RCLONE_STATUS_JSON`)
 - `llm_diagnosis.py`: `analyze_logs_with_llm()` (sanitize_logs, `_has_problem_events`, retry по моделям, filter_unconfirmed_recommendations)
