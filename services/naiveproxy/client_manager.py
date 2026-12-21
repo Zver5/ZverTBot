@@ -30,7 +30,7 @@ def _restart_service() -> None:
         capture_output=True,
         text=True,
         check=False,
-        timeout=30,
+        timeout=45,
     )
     if result.returncode:
         raise RuntimeError(
@@ -53,10 +53,21 @@ def _apply(config: dict, previous: dict) -> None:
             atomic_write(CADDYFILE, previous_caddyfile)
         except Exception as exc:
             rollback_errors.append(f"config restore: {exc}")
-        try:
-            _restart_service()
-        except Exception as exc:
-            rollback_errors.append(f"service restore: {exc}")
+
+        # A timed-out systemctl client may leave the original systemd job running.
+        # Do not queue a second restart behind it: restore files and report that
+        # service state must be inspected instead.
+        if isinstance(original_error, subprocess.TimeoutExpired):
+            rollback_errors.append(
+                "service state unknown after restart timeout; "
+                "a second restart was intentionally skipped"
+            )
+        else:
+            try:
+                _restart_service()
+            except Exception as exc:
+                rollback_errors.append(f"service restore: {exc}")
+
         if rollback_errors:
             raise RuntimeError(
                 f"{original_error}; ошибки отката: {'; '.join(rollback_errors)}"
