@@ -1074,6 +1074,28 @@ def test_get_client_protocol_vless_success(monkeypatch):
     assert cs.get_client_protocol("user1") == "vless"
 
 
+
+def test_get_users_list_naiveproxy(monkeypatch):
+    monkeypatch.setattr(
+        cs,
+        "load_naive_config",
+        lambda: {"users": {"naive_user": "p" * 32}},
+    )
+
+    assert cs.get_users_list("naiveproxy") == ["naive_user"]
+
+
+def test_get_client_protocol_naiveproxy_success(monkeypatch):
+    monkeypatch.setattr(
+        cs,
+        "get_users_list",
+        lambda proto: ["Naive_User"] if proto == "naiveproxy" else [],
+    )
+
+    assert cs.get_client_protocol("naive_user") == "naiveproxy"
+
+
+
 def test_get_client_protocol_awg_success(monkeypatch):
     monkeypatch.setattr(
         cs, "get_users_list", lambda proto: ["user1"] if proto == "awg" else []
