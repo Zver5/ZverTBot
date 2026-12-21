@@ -786,11 +786,7 @@ def vpn_config_menu_kb(protocols=None):
     kb = types.InlineKeyboardMarkup(row_width=2)
     buttons = []
     for protocol in protocols:
-        label = {
-            "xray": "⚡ VLESS",
-            "awg": "🛡 AmneziaWG",
-            "hysteria": "🌊 Hysteria 2",
-        }.get(protocol, protocol)
+        label = protocol_label(protocol, short=True)
         buttons.append(
             types.InlineKeyboardButton(
                 label,
