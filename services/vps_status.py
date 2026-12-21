@@ -17,6 +17,7 @@ class VPSStatus:
     awg_clients: list[dict[str, Any]] = field(default_factory=list)
     xray_clients: list[dict[str, Any]] = field(default_factory=list)
     hysteria_clients: list[dict[str, Any]] = field(default_factory=list)
+    naiveproxy: dict[str, Any] = field(default_factory=dict)
     updated_at: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
@@ -39,6 +40,7 @@ class VPSStatus:
             "hysteria": {
                 "clients": self.hysteria_clients,
             },
+            "naiveproxy": self.naiveproxy,
             "updated_at": self.updated_at,
         }
 
@@ -89,6 +91,7 @@ def build_vps_status(raw: dict[str, Any]) -> VPSStatus:
         awg_clients=_public_clients(raw.get("awg_clients")),
         xray_clients=_public_clients(raw.get("xray_clients")),
         hysteria_clients=_public_clients(raw.get("hysteria_clients")),
+        naiveproxy=_public_naiveproxy(raw.get("naiveproxy")),
         updated_at=raw.get("vps_stats_last_check"),
     )
 
@@ -177,3 +180,15 @@ def _public_connections(value: Any) -> list[dict[str, Any]]:
         result.append({key: connection[key] for key in allowed if key in connection})
 
     return result
+
+
+def _public_naiveproxy(value: Any) -> dict[str, Any]:
+    """Expose operational metadata only; never publish proxy credentials."""
+    if not isinstance(value, dict):
+        return {}
+    return {
+        "port": value.get("port"),
+        "tls": value.get("tls"),
+        "status": value.get("status"),
+        "users_count": value.get("users_count"),
+    }

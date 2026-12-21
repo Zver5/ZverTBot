@@ -103,6 +103,7 @@ def get_services_status():
     for service in [
         "xray",
         "hysteria-server",
+        "naiveproxy",
         "stats-http",
         "zvertbot",
         "zvertbot-vps-monitor",
@@ -590,6 +591,25 @@ def collect_stats():
     except Exception as exc:
         logger.warning("vps_stats.hysteria_clients.load_failed | error=%s", exc)
 
+    # --- 7.2 NaiveProxy operational metadata (no per-client traffic stats) ---
+    naiveproxy_status = {}
+    try:
+        from config.paths import NAIVEPROXY_CONF
+        from services.naiveproxy.config_manager import load_naive_config
+
+        if NAIVEPROXY_CONF.is_file():
+            naive_config = load_naive_config(NAIVEPROXY_CONF)
+            naiveproxy_status = {
+                "port": naive_config["port"],
+                "tls": True,
+                "status": get_services_status().get("naiveproxy.service", {}).get(
+                    "status"
+                ),
+                "users_count": len(naive_config["users"]),
+            }
+    except Exception as exc:
+        logger.warning("vps_stats.naiveproxy.load_failed | error=%s", exc)
+
     # --- 8. Rclone backup status ---
     rclone_status = {
         "status": "unknown",
@@ -635,6 +655,7 @@ def collect_stats():
         "awg_clients": awg_clients,
         "xray_clients": xray_clients,
         "hysteria_clients": hysteria_clients,
+        "naiveproxy": naiveproxy_status,
         "connections": all_conns,
         "fail2ban": f2b_stats,
         "rclone": rclone_status,

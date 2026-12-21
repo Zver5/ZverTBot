@@ -24,6 +24,7 @@ from config.paths import (
     DATA_DIR,
     HYSTERIA_CERT,
     HYSTERIA_CONF,
+    NAIVEPROXY_CONF,
     RCLONE_STATUS_JSON,
 )
 from services.awg.runtime import (
@@ -38,6 +39,8 @@ from services.hysteria.config_manager import (
     validate_hysteria_config,
 )
 from services.hysteria.runtime import is_hysteria_installed
+from services.naiveproxy.config_manager import load_naive_config
+from services.naiveproxy.runtime import is_naiveproxy_installed
 from services.xray.config_manager import load_xray_config
 from utils.service_control import run_systemctl
 
@@ -87,7 +90,7 @@ class StateTransition:
 CRITICAL_COMPONENTS = frozenset({"zvertbot", "stats-http"})
 
 OPTIONAL_COMPONENTS = frozenset(
-    {"backup", "backup_cloud", "xray", "awg", "hysteria", "ssh", "fail2ban"}
+    {"backup", "backup_cloud", "xray", "awg", "hysteria", "naiveproxy", "ssh", "fail2ban"}
 )
 
 DATA_COLLECTORS = frozenset({"xray-traffic-collect", "geoip-collect"})
@@ -397,6 +400,57 @@ def check_xray() -> MonitorResult:
         healthy=False,
         details=f"active; TCP {port} unreachable",
         failure=MonitorFailure.TCP_FAILED,
+    )
+
+
+def check_naiveproxy() -> MonitorResult:
+    """Check NaiveProxy systemd service and its configured TCP listener."""
+    if not is_naiveproxy_installed() or not NAIVEPROXY_CONF.is_file():
+        return MonitorResult(
+            name="naiveproxy",
+            category=MonitorCategory.OPTIONAL,
+            healthy=False,
+            details="NaiveProxy not installed or not configured",
+            skipped=True,
+        )
+
+    service = check_long_running_service("naiveproxy", MonitorCategory.OPTIONAL)
+    if not service.healthy:
+        return MonitorResult(
+            name="naiveproxy",
+            category=MonitorCategory.OPTIONAL,
+            healthy=False,
+            details=service.details,
+            failure=service.failure,
+        )
+
+    try:
+        config = load_naive_config(NAIVEPROXY_CONF)
+        port = int(config["port"])
+        users = len(config["users"])
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        return MonitorResult(
+            name="naiveproxy",
+            category=MonitorCategory.OPTIONAL,
+            healthy=False,
+            details=f"active; configuration invalid: {exc}",
+            failure=MonitorFailure.CONFIG_FAILED,
+        )
+
+    if not _tcp_check("127.0.0.1", port):
+        return MonitorResult(
+            name="naiveproxy",
+            category=MonitorCategory.OPTIONAL,
+            healthy=False,
+            details=f"active; TCP {port} unreachable",
+            failure=MonitorFailure.TCP_FAILED,
+        )
+
+    return MonitorResult(
+        name="naiveproxy",
+        category=MonitorCategory.OPTIONAL,
+        healthy=True,
+        details=f"active; TCP {port} reachable; {users} users",
     )
 
 
@@ -960,6 +1014,7 @@ def check_all() -> list[MonitorResult]:
         check_xray(),
         check_awg_service(),
         check_hysteria(),
+        check_naiveproxy(),
         check_ssh(),
         check_fail2ban(),
         *check_external_monitors(),

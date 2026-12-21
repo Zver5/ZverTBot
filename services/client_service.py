@@ -577,7 +577,7 @@ def send_qr_or_conf(bot, chat_id, username, proto, config_only=False):
             if config_only:
                 bot.send_message(
                     chat_id,
-                    f"🔗 *Конфигурация NaiveProxy — {escape_md(username)}*\\n"
+                    f"🔗 *Конфигурация NaiveProxy — {escape_md(username)}*\n"
                     f"`{link}`",
                     parse_mode="Markdown",
                 )
@@ -587,8 +587,8 @@ def send_qr_or_conf(bot, chat_id, username, proto, config_only=False):
                 check=True,
             )
             caption = (
-                f"🕶 *NaiveProxy QR:* `{escape_md(username)}`\\n"
-                f"🌐 Сервер: `{SERVER_IP}`\\n"
+                f"🕶 *NaiveProxy QR:* `{escape_md(username)}`\n"
+                f"🌐 Сервер: `{SERVER_IP}`\n"
                 "🔌 Транспорт: `TCP + TLS + HTTP/2`"
             )
 
