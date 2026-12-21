@@ -1828,27 +1828,29 @@ verify_install() {
             verify_fail "NaiveProxy Caddy" "binary or forward_proxy module missing"
         fi
 
-        if [ -f /etc/naiveproxy/config.json ] && [ -f /etc/naiveproxy/Caddyfile ]; then
+        if [ -s /etc/naiveproxy/config.json ] && [ -s /etc/naiveproxy/Caddyfile ]; then
             verify_pass "NaiveProxy config" "created"
-        else
-            verify_fail "NaiveProxy config" "not found"
-        fi
 
-        if systemctl is-active --quiet naiveproxy.service; then
-            verify_pass "naiveproxy.service" "active"
-        else
-            verify_fail "naiveproxy.service" "not active"
-        fi
+            if systemctl is-active --quiet naiveproxy.service; then
+                verify_pass "naiveproxy.service" "active"
+            else
+                verify_fail "naiveproxy.service" "not active"
+            fi
 
-        if systemctl is-enabled --quiet zvertbot-hysteria-cert-renew.timer 2>/dev/null; then
-            CERT_TIMER="zvertbot-hysteria-cert-renew.timer"
+            if systemctl is-enabled --quiet zvertbot-hysteria-cert-renew.timer 2>/dev/null; then
+                CERT_TIMER="zvertbot-hysteria-cert-renew.timer"
+            else
+                CERT_TIMER="naiveproxy-cert-renew.timer"
+            fi
+            if systemctl is-enabled --quiet "$CERT_TIMER" 2>/dev/null; then
+                verify_pass "NaiveProxy cert timer" "$CERT_TIMER enabled"
+            else
+                verify_fail "NaiveProxy cert timer" "$CERT_TIMER disabled"
+            fi
         else
-            CERT_TIMER="naiveproxy-cert-renew.timer"
-        fi
-        if systemctl is-enabled --quiet "$CERT_TIMER" 2>/dev/null; then
-            verify_pass "NaiveProxy cert timer" "$CERT_TIMER enabled"
-        else
-            verify_fail "NaiveProxy cert timer" "$CERT_TIMER disabled"
+            verify_skip "NaiveProxy config" "initial setup is pending in Telegram"
+            verify_skip "naiveproxy.service" "starts after initial configuration"
+            verify_skip "NaiveProxy cert timer" "activated during initial configuration"
         fi
     else
         verify_skip "NaiveProxy" "not requested"
