@@ -48,6 +48,7 @@ def test_monitoring_classification_is_fixed():
         "xray",
         "awg",
         "hysteria",
+        "naiveproxy",
         "ssh",
         "fail2ban",
     }
@@ -773,6 +774,7 @@ def test_fail2ban_client_failure_is_down(mock_systemctl):
 @patch("services.vps_monitor.check_fail2ban")
 @patch("services.vps_monitor.check_ssh")
 @patch("services.vps_monitor.check_awg_service")
+@patch("services.vps_monitor.check_naiveproxy")
 @patch("services.vps_monitor.check_hysteria")
 @patch("services.vps_monitor.check_xray")
 @patch("services.vps_monitor.check_backup_cloud")
@@ -786,6 +788,7 @@ def test_check_all_contains_only_monitoring_targets(
     mock_backup_cloud,
     mock_xray,
     mock_hysteria,
+    mock_naiveproxy,
     mock_awg,
     mock_ssh,
     mock_fail2ban,
@@ -831,6 +834,11 @@ def test_check_all_contains_only_monitoring_targets(
     )
     mock_hysteria.return_value = MonitorResult(
         name="hysteria",
+        category=MonitorCategory.OPTIONAL,
+        healthy=True,
+    )
+    mock_naiveproxy.return_value = MonitorResult(
+        name="naiveproxy",
         category=MonitorCategory.OPTIONAL,
         healthy=True,
     )
@@ -1200,3 +1208,32 @@ def test_hysteria_monitor_warns_before_certificate_expiry(
     assert not result.healthy
     assert result.failure == MonitorFailure.CONFIG_FAILED
     assert "expires in 12h" in result.details
+
+
+def test_check_naiveproxy_checks_service_and_tcp_listener(monkeypatch, tmp_path):
+    from services.vps_monitor import check_naiveproxy
+
+    config = tmp_path / "naiveproxy.json"
+    config.write_text("{}", encoding="utf-8")
+    monkeypatch.setattr("services.vps_monitor.NAIVEPROXY_CONF", config)
+    monkeypatch.setattr("services.vps_monitor.is_naiveproxy_installed", lambda: True)
+    monkeypatch.setattr(
+        "services.vps_monitor.check_long_running_service",
+        lambda *_args, **_kwargs: MonitorResult(
+            name="naiveproxy",
+            category=MonitorCategory.OPTIONAL,
+            healthy=True,
+            details="active",
+        ),
+    )
+    monkeypatch.setattr(
+        "services.vps_monitor.load_naive_config",
+        lambda _path: {"port": 8443, "users": {"first": "secret"}},
+    )
+    monkeypatch.setattr("services.vps_monitor._tcp_check", lambda *_args: True)
+
+    result = check_naiveproxy()
+
+    assert result.healthy is True
+    assert "TCP 8443 reachable" in result.details
+    assert "1 users" in result.details
