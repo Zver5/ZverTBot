@@ -63,6 +63,12 @@ def test_caddyfile_contains_naive_forward_proxy_and_no_access_logging():
     assert "log {" not in caddyfile
     assert "http.log.access" not in caddyfile
     assert "file_server" in caddyfile
+    # Bind only the configured listener port. Adding the host as a second
+    # site address enables automatic HTTPS listeners on privileged ports.
+    assert ":8443 {" in caddyfile
+    assert ", 203.0.113.10" not in caddyfile
+    assert ":80" not in caddyfile
+    assert ":443" not in caddyfile
 
 
 
