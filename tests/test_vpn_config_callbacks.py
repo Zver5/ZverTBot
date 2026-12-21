@@ -708,7 +708,7 @@ def test_xray_confirm_sends_qr_then_link_only_on_first_setup(monkeypatch):
         ((bot, 501, "xray", "vless"), {"config_only": True}),
     ]
     result = handler._RESULTS["501"]
-    assert result == "✅ <b>VLESS Reality</b>\n\n"
+    assert result == "✅ <b>⚡ VLESS Reality</b>\n\n"
     assert "/usr/local/etc/xray/config.json" not in result
     assert ("replace", 501, handler.ADMIN_VPN_CONFIG_RESULT) in nav.calls
 
