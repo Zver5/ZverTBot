@@ -14,6 +14,7 @@ def test_empty_status_has_public_structure():
         "awg": {"clients": []},
         "xray": {"clients": []},
         "hysteria": {"clients": []},
+        "naiveproxy": {},
         "updated_at": None,
     }
 
