@@ -1,55 +1,81 @@
 # NaiveProxy
 
-NaiveProxy is a separate protocol implemented with a custom Caddy binary and the Naive-aware `forward_proxy` module. It does not run inside Xray and does not modify existing VLESS, AmneziaWG, or Hysteria services.
+NaiveProxy — четвёртый поддерживаемый VPN-протокол ZverTBot. Серверная часть работает как отдельный Caddy runtime с модулем Naive `forward_proxy`. Она не запускается внутри Xray и не заменяет системный Caddy; существующие службы VLESS, AmneziaWG и Hysteria 2 остаются независимыми.
 
-## Server build
+## Архитектура сервера
 
-- Caddy `v2.11.9`, built with `xcaddy` `v0.4.7`.
-- Naive `forward_proxy` module pinned to commit `e747854e78743dba85c039b38ed185fb11d93667`.
-- Go archive is selected from official distribution metadata and SHA-256 verified before extraction.
-- `golang.org/x/net` and `github.com/klauspost/compress` are pinned to patched versions during the build.
-- Dedicated binary: `/usr/local/bin/caddy-naive`; a system Caddy binary is not overwritten.
+- Caddy `v2.11.9`, сборка через xcaddy `v0.4.7`.
+- Naive `forward_proxy` закреплён на commit `e747854e78743dba85c039b38ed185fb11d93667`.
+- Go archive выбирается по официальным метаданным дистрибутива; SHA-256 проверяется до распаковки.
+- `golang.org/x/net` и `github.com/klauspost/compress` фиксируются на исправленных версиях.
+- Выделенный бинарник: `/usr/local/bin/caddy-naive`.
+- systemd unit: `naiveproxy.service`; служба работает от отдельного пользователя `caddy`.
+- Конфигурация: `/etc/naiveproxy/config.json` и генерируемый `/etc/naiveproxy/Caddyfile`.
+- Caddy admin API отключён.
 
-The CI workflow builds this binary and runs `caddy validate` against the generated NaiveProxy Caddyfile.
+Системный Caddy не перезаписывается. CI собирает pinned runtime и проверяет сгенерированный Caddyfile командой `caddy validate`.
 
-## Installation
+## Установка
+
+Для установки из deploy-пакета:
 
 ```bash
-./install.sh -naiveproxy
+sudo ./install.sh -naiveproxy
 ```
 
-The `-all` option includes NaiveProxy as well.
+Параметр `-all` также включает NaiveProxy. Установщик разворачивает бинарник и unit, но первичная серверная конфигурация и учётные записи создаются позднее через VPN-мастер в Telegram. Если конфигурация ещё не создана, установщик не должен запускать незаполненную службу.
 
-Requirements:
-- Public IPv4 configured as `SERVER_IP`.
-- TCP/80 available for Let's Encrypt IP certificate issuance and renewal.
-- TCP/8443 is preferred; if occupied, the installer searches the configured high-port range.
-- The selected TCP port is managed with the dedicated `ZverTBot-NaiveProxy` firewall marker.
+### Требования и сеть
 
-The service uses the managed certificate release at `/etc/hysteria/certs/current`. If Hysteria is installed, its renewal timer is reused; otherwise NaiveProxy enables its own daily Certbot timer. Both deploy hooks restart every active service using the shared certificate and roll the certificate symlink back if a restart fails.
+- Публичный IPv4 VPS должен быть задан в `SERVER_IP`.
+- TCP/80 должен быть доступен для выпуска и продления IP-сертификата Let's Encrypt по HTTP-01.
+- Предпочтительный порт NaiveProxy — TCP/8443. Если он занят, установщик выбирает свободный порт из настроенного диапазона.
+- Для выбранного порта создаётся отдельное firewall-правило с маркером `ZverTBot-NaiveProxy`; при изменениях удаляются только правила, принадлежащие NaiveProxy.
+- Для работы требуется доступность TCP-порта сервера со стороны клиента.
 
-## Client accounts
+## TLS и продление сертификата
 
-The root-only JSON config is `/etc/naiveproxy/config.json`; the generated Caddyfile is `/etc/naiveproxy/Caddyfile`. Each account has its own password. The Telegram share URI is:
+Используется управляемый сертификат из каталога `/etc/hysteria/certs/current`. Если на VPS установлен Hysteria 2, используется его механизм продления. Если Hysteria не установлен, для NaiveProxy включается собственный ежедневный Certbot timer.
+
+Deploy hooks после обновления сертификата перезапускают активные службы, которые используют этот сертификат. Если перезапуск завершается ошибкой, ссылка на текущую версию сертификата откатывается на предыдущую. TCP/80 — обязательная точка входа для HTTP-01; перед настройкой необходимо убедиться, что существующая служба на этом порту не будет затронута.
+
+## Клиентские аккаунты и ссылки
+
+Конфигурация с учётными данными хранится в root-only файле `/etc/naiveproxy/config.json`. Каждый клиент имеет индивидуальный пароль. Ссылка для импорта:
 
 ```text
 naive+https://USER:PASSWORD@SERVER:PORT?padding=true#NaiveProxy
 ```
 
-The admin interface supports account creation, deletion, rename, search, QR generation, and link delivery. Usernames are checked across VLESS, AmneziaWG, Hysteria 2, and NaiveProxy. The final account cannot be deleted, because an empty authentication list could otherwise expose an unauthenticated forward proxy.
+Telegram-интерфейс администратора поддерживает:
 
-NaiveProxy-capable clients include NekoBox, Exclave, Husi, and v2rayN; import behavior depends on the client version and platform.
+- создание и удаление учётных записей;
+- переименование и поиск клиентов;
+- генерацию QR-кода;
+- отправку share URI пользователю;
+- просмотр состояния службы, перезапуск и просмотр журнала.
 
-## Security
+Проверка уникальности имён выполняется между VLESS, AmneziaWG, Hysteria 2 и NaiveProxy. Удаление последней учётной записи запрещено: пустой список Basic Auth мог бы привести к работе открытого прокси без аутентификации.
 
-- Per-user HTTP Basic authentication.
-- Caddy admin API disabled.
-- Dedicated `caddy` service user with read-only access to the managed certificate and web root.
-- Atomic config updates with previous-config restoration if the service cannot apply a change.
-- Transactional TCP firewall setup that only removes NaiveProxy-owned rules.
-- Access log output excluded from the Caddy configuration.
-- Separate TCP service; no Xray ports or existing protocol firewall rules are rewritten.
+Совместимые клиенты включают NekoBox, Exclave, Husi и v2rayN. Поддержка формата импорта зависит от версии клиента и платформы; перед массовой выдачей конфигураций проверьте импорт на целевом приложении.
 
-## Current limitations
+## Безопасность и отказоустойчивость
 
-Per-client traffic statistics and VPN-cascade integration are not implemented yet. The UI does not advertise these capabilities.
+- Для каждого клиента используется HTTP Basic Authentication с индивидуальным паролем.
+- Caddy admin API отключён.
+- Служба запускается от отдельного пользователя `caddy`.
+- Доступ к сертификату и web root ограничен необходимыми правами.
+- Изменения конфигурации выполняются атомарно; при неудачном применении восстанавливается предыдущая версия.
+- Firewall обновляется транзакционно и затрагивает только правила с собственным маркером.
+- NaiveProxy использует отдельный TCP listener и не переписывает порты Xray или правила других VPN-протоколов.
+- Конфигурация не включает access log.
+
+## Интеграция с ZverTBot
+
+NaiveProxy доступен в меню настройки VPN, управлении клиентами, поиске аккаунтов и клиентском Telegram-меню. Привязка аккаунта к Telegram выполняется тем же механизмом, что и для других протоколов. Команда `/my_id` показывает привязанные NaiveProxy-аккаунты наряду с Xray / VLESS, AmneziaWG и Hysteria 2.
+
+## Ограничения текущей реализации
+
+- Пер-клиентная статистика трафика NaiveProxy пока не реализована.
+- Интеграция NaiveProxy-клиентов в VPN-каскады пока не реализована.
+- Не следует считать доступность службы подтверждением успешного подключения клиента: проверка импорта и сетевой доступности выполняется отдельно.
