@@ -12,6 +12,7 @@ from services.naiveproxy.config_manager import (
     load_naive_config,
     save_naive_config,
 )
+from services.naiveproxy.runtime import BINARY
 from utils.atomic import atomic_write
 from utils.client_operation_lock import client_operation_lock
 from utils.validators import (
@@ -24,9 +25,46 @@ CADDYFILE = Path("/etc/naiveproxy/Caddyfile")
 SERVICE_NAME = "naiveproxy.service"
 
 
-def _restart_service() -> None:
+def _service_is_active() -> bool:
     result = subprocess.run(
-        ["systemctl", "restart", SERVICE_NAME],
+        ["systemctl", "is-active", SERVICE_NAME],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=10,
+    )
+    return result.returncode == 0 and result.stdout.strip() == "active"
+
+
+def _reload_service() -> None:
+    """Apply a new Caddyfile through Caddy's loopback admin API."""
+    result = subprocess.run(
+        [
+            BINARY,
+            "reload",
+            "--config",
+            str(CADDYFILE),
+            "--adapter",
+            "caddyfile",
+            "--address",
+            "127.0.0.1:2019",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=20,
+    )
+    if result.returncode:
+        raise RuntimeError(
+            result.stderr.strip()
+            or result.stdout.strip()
+            or "Не удалось применить конфигурацию NaiveProxy через Caddy reload"
+        )
+
+
+def _start_service() -> None:
+    result = subprocess.run(
+        ["systemctl", "start", SERVICE_NAME],
         capture_output=True,
         text=True,
         check=False,
@@ -36,16 +74,20 @@ def _restart_service() -> None:
         raise RuntimeError(
             result.stderr.strip()
             or result.stdout.strip()
-            or "Не удалось перезапустить NaiveProxy"
+            or "Не удалось запустить NaiveProxy"
         )
 
 
 def _apply(config: dict, previous: dict) -> None:
     previous_caddyfile = CADDYFILE.read_text(encoding="utf-8")
+    was_active = _service_is_active()
     try:
         save_naive_config(config)
         atomic_write(CADDYFILE, build_caddyfile(config))
-        _restart_service()
+        if was_active:
+            _reload_service()
+        else:
+            _start_service()
     except Exception as original_error:
         rollback_errors = []
         try:
@@ -54,19 +96,17 @@ def _apply(config: dict, previous: dict) -> None:
         except Exception as exc:
             rollback_errors.append(f"config restore: {exc}")
 
-        # A timed-out systemctl client may leave the original systemd job running.
-        # Do not queue a second restart behind it: restore files and report that
-        # service state must be inspected instead.
-        if isinstance(original_error, subprocess.TimeoutExpired):
-            rollback_errors.append(
-                "service state unknown after restart timeout; "
-                "a second restart was intentionally skipped"
-            )
-        else:
+        # A Caddy reload is an in-process config swap. Restore the old files
+        # and make one bounded reload attempt; never queue a systemd restart.
+        if was_active:
             try:
-                _restart_service()
+                _reload_service()
             except Exception as exc:
-                rollback_errors.append(f"service restore: {exc}")
+                rollback_errors.append(f"service config restore: {exc}")
+        elif isinstance(original_error, subprocess.TimeoutExpired):
+            rollback_errors.append(
+                "service start timed out; service state requires inspection"
+            )
 
         if rollback_errors:
             raise RuntimeError(
