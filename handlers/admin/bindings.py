@@ -45,14 +45,20 @@ def _get_bound_users(bindings):
     """Возвращает множество всех уже привязанных клиентов."""
     bound_users = set()
     for clients in bindings.values():
-        bound_users.update(normalize_client_list(clients))
+        bound_users.update(
+            client.casefold()
+            for client in normalize_client_list(clients)
+            if isinstance(client, str)
+        )
     return bound_users
 
 
 def _get_unbound_users(bindings):
     """Возвращает клиентов, которые ещё ни к одному чату не привязаны."""
     bound_users = _get_bound_users(bindings)
-    return [user for user in _get_all_users() if user not in bound_users]
+    return [
+        user for user in _get_all_users() if user.casefold() not in bound_users
+    ]
 
 
 def _build_bind_keyboard(target_cid, users):
