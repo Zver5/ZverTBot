@@ -40,6 +40,23 @@ def mock_call():
     return call
 
 
+def test_get_all_users_includes_naiveproxy():
+    with (
+        patch("handlers.admin.bindings.get_users_list", side_effect=[
+            ["vless_user"], ["awg_user"], ["hysteria_user"], ["naive_user"]
+        ]) as get_users,
+    ):
+        from handlers.admin.bindings import _get_all_users
+
+        assert _get_all_users() == [
+            "awg_user", "hysteria_user", "naive_user", "vless_user"
+        ]
+
+    assert [call.args[0] for call in get_users.call_args_list] == [
+        "vless", "awg", "hysteria", "naiveproxy"
+    ]
+
+
 class TestHandleBindingsPart1Callback:
     """Тесты для handle_bindings_part1_callback.
 
