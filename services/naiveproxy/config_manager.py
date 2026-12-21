@@ -8,7 +8,9 @@ import re
 from copy import deepcopy
 from pathlib import Path
 
-from config.paths import HYSTERIA_CERT, HYSTERIA_KEY, NAIVEPROXY_CONF
+HYSTERIA_CERT = Path("/etc/hysteria/certs/current/fullchain.pem")
+HYSTERIA_KEY = Path("/etc/hysteria/certs/current/privkey.pem")
+NAIVEPROXY_CONF = Path("/etc/naiveproxy/config.json")
 from utils.atomic import atomic_write
 
 _USERNAME_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
