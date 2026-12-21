@@ -158,6 +158,30 @@ def test_my_id_client(mock_bot):
 
 
 @patch("handlers.commands.bot")
+def test_my_id_client_with_only_hysteria_and_naiveproxy(mock_bot):
+    msg = DummyMessage(100)
+
+    with (
+        patch("handlers.commands.is_client", return_value=True),
+        patch(
+            "handlers.commands.get_client_accounts_by_chat",
+            return_value={
+                "xray": [],
+                "awg": [],
+                "hysteria": ["HysteriaUser"],
+                "naiveproxy": ["NaiveUser"],
+            },
+        ),
+    ):
+        commands.cmd_my_id(msg)
+
+    message_text = mock_bot.send_message.call_args.args[1]
+    assert "📱 Ваши аккаунты:" in message_text
+    assert "🌊 Hysteria 2: HysteriaUser" in message_text
+    assert "🕶️ NaiveProxy: NaiveUser" in message_text
+
+
+@patch("handlers.commands.bot")
 def test_my_id_guest(mock_bot):
 
     msg = DummyMessage(101)
@@ -749,7 +773,7 @@ def test_bind_success_notification_exception(mock_bot):
         patch("handlers.commands.validate_chat_id", return_value=True),
         patch(
             "handlers.commands.get_client_protocol",
-            side_effect=lambda proto: ["user"] if proto == "vless" else [],
+            return_value="vless",
         ),
         patch("handlers.commands.add_client_binding", return_value="success"),
         patch("handlers.commands.log_action"),
