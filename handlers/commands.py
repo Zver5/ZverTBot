@@ -247,7 +247,9 @@ def cmd_my_id(message):
                 accounts_text += "\n🌊 Hysteria 2: " + ", ".join(accounts["hysteria"])
 
             if accounts["naiveproxy"]:
-                accounts_text += "\n🕶️ NaiveProxy: " + ", ".join(accounts["naiveproxy"])
+                accounts_text += (
+                    "\n🕶️ NaiveProxy: " + ", ".join(accounts["naiveproxy"])
+                )
 
         msg = bot.send_message(
             cid, f"✅ Вы уже привязаны!\n🆔 Ваш chat_id: {cid}{accounts_text}"
