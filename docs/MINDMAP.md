@@ -142,7 +142,7 @@
 
 ## ⚙️ КОМАНДЫ БОТА (`handlers/commands.py`)
 - `/start`, `/help` → `cmd_start()`: очистка степа, `is_admin` → `ADMIN_HOME`, `is_client` → `CLIENT_HOME`, иначе → кнопка `request_bind`
-- `/my_id` → `cmd_my_id()`: если клиент → список аккаунтов, иначе → `add_pending_binding()` + уведомление ADMIN_CHATS с кнопками approve/reject
+- `/my_id` → `cmd_my_id()`: если клиент → Chat ID и список аккаунтов, сгруппированный по Xray / VLESS, AmneziaWG, Hysteria 2 и NaiveProxy; иначе → `add_pending_binding()` + уведомление ADMIN_CHATS с кнопками approve/reject
 - `/rename` → `cmd_rename()`: валидация → `rename_client()`
 - `/bind` → `cmd_bind()`: `add_client_binding()` (лимит 4)
 - `/unbind` → `cmd_unbind()`: `remove_client_binding()`
