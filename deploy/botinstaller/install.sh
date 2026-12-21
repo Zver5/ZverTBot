@@ -1551,6 +1551,12 @@ ${OPTIONAL_SERVICES}"
 
         for service in $OPTIONAL_SERVICES
         do
+            if [[ "$service" == "naiveproxy.service" ]] &&
+                { [ ! -s /etc/naiveproxy/config.json ] || [ ! -s /etc/naiveproxy/Caddyfile ]; }; then
+                info "NaiveProxy will be started after its first configuration in Telegram"
+                continue
+            fi
+
             if [[ "$service" == *.timer ]]; then
                 if ! systemctl enable --now "$service" >/dev/null 2>&1; then
                     fail "Failed to enable/start optional $service"
