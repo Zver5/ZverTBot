@@ -28,31 +28,47 @@ def test_invalid_managed_certificate_checks_http01_port(monkeypatch):
 
 
 def test_ensure_service_file_updates_existing_stale_unit(monkeypatch, tmp_path):
-    source = tmp_path / "template.service"
+    source = (
+        tmp_path
+        / "deploy"
+        / "botinstaller"
+        / "systemd"
+        / "optional"
+        / "naiveproxy.service"
+    )
     destination = tmp_path / "system" / "naiveproxy.service"
-    source.write_text("TimeoutStopSec=15s\\n", encoding="utf-8")
+    source.parent.mkdir(parents=True)
+    source.write_text("TimeoutStopSec=15s\n", encoding="utf-8")
     destination.parent.mkdir(parents=True)
-    destination.write_text("TimeoutStopSec=90s\\n", encoding="utf-8")
+    destination.write_text("TimeoutStopSec=90s\n", encoding="utf-8")
     monkeypatch.setattr(installer, "PROJECT_ROOT", tmp_path)
     monkeypatch.setattr(installer, "SERVICE_FILE", destination)
 
     installer._ensure_service_file()
 
-    assert destination.read_text(encoding="utf-8") == "TimeoutStopSec=15s\\n"
+    assert destination.read_text(encoding="utf-8") == "TimeoutStopSec=15s\n"
 
 
 def test_ensure_service_file_does_not_rewrite_matching_unit(
     monkeypatch, tmp_path
 ):
-    source = tmp_path / "template.service"
+    source = (
+        tmp_path
+        / "deploy"
+        / "botinstaller"
+        / "systemd"
+        / "optional"
+        / "naiveproxy.service"
+    )
     destination = tmp_path / "system" / "naiveproxy.service"
-    source.write_text("TimeoutStopSec=15s\\n", encoding="utf-8")
+    source.parent.mkdir(parents=True)
+    source.write_text("TimeoutStopSec=15s\n", encoding="utf-8")
     destination.parent.mkdir(parents=True)
-    destination.write_text("TimeoutStopSec=15s\\n", encoding="utf-8")
+    destination.write_text("TimeoutStopSec=15s\n", encoding="utf-8")
     monkeypatch.setattr(installer, "PROJECT_ROOT", tmp_path)
     monkeypatch.setattr(installer, "SERVICE_FILE", destination)
 
     installer._ensure_service_file()
 
-    assert destination.read_text(encoding="utf-8") == "TimeoutStopSec=15s\\n"
-\n
+    assert destination.read_text(encoding="utf-8") == "TimeoutStopSec=15s\n"
+
