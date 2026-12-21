@@ -236,6 +236,7 @@ class TestHandleBindExistingCallback:
                     ["client1", "client2"],
                     ["client1", "client3"],
                     ["hysteria_client"],
+                    ["naive_client"],
                 ],
             ),
         ):
@@ -260,6 +261,7 @@ class TestHandleBindExistingCallback:
         assert "do_bind_123_client2" in callbacks
         assert "do_bind_123_client3" in callbacks
         assert "do_bind_123_hysteria_client" in callbacks
+        assert "do_bind_123_naive_client" in callbacks
         assert "nav:back" in callbacks
 
     def test_bind_existing_limit_returns_response(self, mock_bot, mock_call):
