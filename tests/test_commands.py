@@ -520,6 +520,7 @@ def test_bind_success_new_chat(mock_bot):
         patch("handlers.commands.validate_username", return_value=True),
         patch("handlers.commands.validate_chat_id", return_value=True),
         patch("handlers.commands.get_client_protocol") as mock_protocol,
+        patch("handlers.commands.get_users_list", return_value=["user"]),
         patch("services.bindings.load_client_bindings", return_value={}),
         patch("services.bindings.save_client_bindings") as mock_save,
         patch("handlers.commands.log_action") as mock_log,
@@ -542,6 +543,7 @@ def test_bind_success_existing_chat(mock_bot):
         patch("handlers.commands.validate_username", return_value=True),
         patch("handlers.commands.validate_chat_id", return_value=True),
         patch("handlers.commands.get_client_protocol") as mock_protocol,
+        patch("handlers.commands.get_users_list", return_value=["user2"]),
         patch(
             "services.bindings.load_client_bindings", return_value={"123": ["user1"]}
         ),
