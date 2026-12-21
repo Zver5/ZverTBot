@@ -63,13 +63,13 @@ def test_caddyfile_contains_naive_forward_proxy_and_no_access_logging():
     assert "log {" not in caddyfile
     assert "http.log.access" not in caddyfile
     assert "file_server" in caddyfile
-    # Bind only the configured listener port. Adding the host as a second
-    # site address enables automatic HTTPS listeners on privileged ports.
+    # Bind only the configured listener port and disable Caddy's implicit
+    # HTTP redirect listener, which requires privileged port 80.
+    assert "auto_https disable_redirects" in caddyfile
     assert ":8443 {" in caddyfile
     assert ", 203.0.113.10" not in caddyfile
     assert ":80" not in caddyfile
     assert ":443" not in caddyfile
-
 
 
 def test_caddyfile_accepts_uri_safe_password_with_slash():
@@ -82,6 +82,7 @@ def test_password_rejects_whitespace_and_caddyfile_injection():
         make_config(users={"alice": "bad password" + "x" * 20})
     with pytest.raises(ValueError, match="пользователя"):
         make_config(users={"alice": "bad\n}" + "x" * 20})
+
 
 def test_link_generator_quotes_password_and_returns_empty_for_missing_user(
     monkeypatch,
