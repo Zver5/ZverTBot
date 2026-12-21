@@ -65,6 +65,8 @@ def test_caddyfile_contains_naive_forward_proxy_and_no_access_logging():
     assert "file_server" in caddyfile
     # Bind only the configured listener port and disable Caddy's implicit
     # HTTP redirect listener, which requires privileged port 80.
+    assert "admin 127.0.0.1:2019" in caddyfile
+    assert "admin off" not in caddyfile
     assert "auto_https disable_redirects" in caddyfile
     assert ":8443 {" in caddyfile
     assert ", 203.0.113.10" not in caddyfile
