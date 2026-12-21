@@ -787,6 +787,30 @@ def test_bind_success_notification_exception(mock_bot):
     mock_bot.reply_to.assert_called_once()
 
 
+@patch("handlers.commands.bot")
+def test_bind_naiveproxy_client(mock_bot):
+    msg = DummyMessage(1)
+    msg.text = "/bind naive_user 123456"
+
+    with (
+        patch("handlers.commands.is_admin", return_value=True),
+        patch("handlers.commands.validate_username", return_value=True),
+        patch("handlers.commands.validate_chat_id", return_value=True),
+        patch(
+            "handlers.commands.get_client_protocol",
+            return_value="naiveproxy",
+        ),
+        patch("handlers.commands.add_client_binding", return_value="added"),
+        patch("handlers.commands.log_action"),
+        patch("handlers.commands.bot.send_message"),
+    ):
+        commands.cmd_bind(msg)
+
+    mock_bot.reply_to.assert_called_once()
+    assert "naive_user" in mock_bot.reply_to.call_args.args[1]
+
+
+
 # ==========================================================
 # /unbind
 # ==========================================================
