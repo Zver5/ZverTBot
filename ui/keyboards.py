@@ -229,7 +229,8 @@ def create_menu_kb():
 def clients_menu_kb():
     kb = types.InlineKeyboardMarkup(row_width=2)
     total_clients = sum(
-        len(get_users_list(proto)) for proto in ("vless", "awg", "hysteria", "naiveproxy")
+        len(get_users_list(proto))
+        for proto in ("vless", "awg", "hysteria", "naiveproxy")
     )
 
     kb.add(

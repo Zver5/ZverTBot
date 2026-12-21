@@ -90,7 +90,16 @@ class StateTransition:
 CRITICAL_COMPONENTS = frozenset({"zvertbot", "stats-http"})
 
 OPTIONAL_COMPONENTS = frozenset(
-    {"backup", "backup_cloud", "xray", "awg", "hysteria", "naiveproxy", "ssh", "fail2ban"}
+    {
+        "backup",
+        "backup_cloud",
+        "xray",
+        "awg",
+        "hysteria",
+        "naiveproxy",
+        "ssh",
+        "fail2ban",
+    }
 )
 
 DATA_COLLECTORS = frozenset({"xray-traffic-collect", "geoip-collect"})
