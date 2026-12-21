@@ -290,3 +290,15 @@ def test_naiveproxy_installer_flag_and_optional_services():
     )
     assert 'OPTIONAL_SERVICES="naiveproxy.service' in optional_block
     assert "naiveproxy-cert-renew.timer" in optional_block
+
+
+def test_naiveproxy_service_waits_for_first_configuration():
+    start = INSTALL.index("        for service in $OPTIONAL_SERVICES")
+    end = INSTALL.index("\n        done", start)
+    block = INSTALL[start:end]
+
+    assert 'if [[ "$service" == "naiveproxy.service" ]]' in block
+    assert "[ ! -s /etc/naiveproxy/config.json ]" in block
+    assert "[ ! -s /etc/naiveproxy/Caddyfile ]" in block
+    assert "NaiveProxy will be started after its first configuration in Telegram" in block
+    assert "continue" in block
