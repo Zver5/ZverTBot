@@ -77,7 +77,7 @@ def test_get_client_accounts_empty():
 
 def test_get_client_accounts():
 
-    bindings = {"1": ["user1", "user2"]}
+    bindings = {"1": ["user1", "user2", "user3", "user4"]}
 
     with (
         patch("handlers.commands.get_client_bindings", return_value=bindings["1"]),
@@ -308,9 +308,9 @@ def test_rename_old_not_found(mock_bot):
     with (
         patch("handlers.commands.is_admin", return_value=True),
         patch("handlers.commands.validate_username", return_value=True),
-        patch("handlers.commands.get_users_list") as mock_users,
+        patch("handlers.commands.get_client_protocol") as mock_protocol,
     ):
-        mock_users.return_value = []
+        mock_protocol.return_value = None
         commands.cmd_rename(msg)
         mock_bot.reply_to.assert_called_once()
         assert "не найден" in mock_bot.reply_to.call_args[0][1]
@@ -326,8 +326,8 @@ def test_rename_new_already_exists(mock_bot):
         patch("handlers.commands.validate_username", return_value=True),
         patch("handlers.commands.get_users_list") as mock_users,
     ):
-        mock_users.side_effect = lambda proto: (
-            ["old", "new"] if proto == "vless" else []
+        mock_protocol.side_effect = lambda username: (
+            "hysteria" if username == "old" else "naiveproxy"
         )
         commands.cmd_rename(msg)
         mock_bot.reply_to.assert_called_once()
@@ -346,7 +346,7 @@ def test_rename_success(mock_bot):
         patch("handlers.commands.rename_client", return_value=None),
         patch("handlers.commands.log_action") as mock_log,
     ):
-        mock_users.side_effect = lambda proto: ["old"] if proto == "vless" else []
+        mock_protocol.side_effect = lambda username: "hysteria" if username == "old" else None
         commands.cmd_rename(msg)
         assert mock_bot.reply_to.call_count == 1
         mock_bot.send_message.assert_called_once()
@@ -458,7 +458,7 @@ def test_bind_limit_exceeded(mock_bot):
             return_value={"123": ["u1", "u2", "u3", "u4"]},
         ),
     ):
-        mock_users.side_effect = lambda proto: ["user"] if proto == "vless" else []
+        mock_protocol.return_value = "naiveproxy"
         commands.cmd_bind(msg)
         mock_bot.reply_to.assert_called_once()
         assert "лимит" in mock_bot.reply_to.call_args[0][1].lower()
