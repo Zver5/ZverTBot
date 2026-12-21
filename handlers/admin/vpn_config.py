@@ -937,22 +937,15 @@ def handle_vpn_config_callback(bot, cid, call, data):
         bot.answer_callback_query(call.id)
 
         if protocol == "naiveproxy" and result.created and result.username:
-            for config_only in (False, True):
-                try:
-                    send_qr_or_conf(
-                        bot,
-                        cid,
-                        result.username,
-                        "naiveproxy",
-                        config_only=config_only,
-                    )
-                except Exception as exc:
-                    kind = "QR-код" if not config_only else "ссылку"
-                    bot.send_message(
-                        cid,
-                        f"⚠️ Не удалось отправить {kind} NaiveProxy: "
-                        f"{escape(str(exc))}",
-                    )
+            try:
+                # The default delivery sends the QR code and its URI together.
+                send_qr_or_conf(bot, cid, result.username, "naiveproxy")
+            except Exception as exc:
+                bot.send_message(
+                    cid,
+                    f"⚠️ Не удалось отправить QR-код и ссылку NaiveProxy: "
+                    f"{escape(str(exc))}",
+                )
         elif protocol == "hysteria" and result.created:
             try:
                 send_qr_or_conf(bot, cid, "hysteria", "hysteria")
