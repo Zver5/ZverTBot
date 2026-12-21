@@ -26,7 +26,6 @@ from services.bindings import (
 )
 from services.client_service import (
     get_client_protocol,
-    get_users_list,
     rename_client,
     show_history_action,
 )
