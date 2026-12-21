@@ -1030,3 +1030,15 @@ def test_naiveproxy_first_setup_sends_qr_and_link_once(monkeypatch):
     assert setup_calls == ["called"]
     assert delivery_calls == [((bot, 501, "naiveproxy", "naiveproxy"), {})]
     assert ("replace", 501, handler.ADMIN_VPN_CONFIG_RESULT) in nav.calls
+
+@pytest.mark.parametrize(
+    ("protocol", "expected"),
+    [
+        ("xray", "⚡ VLESS Reality"),
+        ("awg", "🛡️ AmneziaWG"),
+        ("hysteria", "🌊 Hysteria 2"),
+        ("naiveproxy", "🕶️ NaiveProxy"),
+    ],
+)
+def test_protocol_name_uses_canonical_icon(protocol, expected):
+    assert handler._protocol_name(protocol) == expected
