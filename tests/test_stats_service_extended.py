@@ -426,3 +426,23 @@ def test_build_status_text_handles_unknown_wan_interface(monkeypatch):
     text = st._build_status_text()
 
     assert "🔗 WAN-интерфейс: не определён" in text
+
+def test_build_status_text_places_naiveproxy_in_vpn_group(monkeypatch):
+    monkeypatch.setattr(
+        st,
+        "load_prepared_vps_payload",
+        lambda: {
+            "services": {
+                "naiveproxy.service": {
+                    "status": 1,
+                    "uptime": "4ч 20м",
+                },
+            },
+        },
+    )
+
+    text = st._build_status_text()
+
+    assert "🔐 *VPN*" in text
+    assert "🟢 `naiveproxy.service` · 4ч 20м" in text
+    assert "Другие службы" not in text
