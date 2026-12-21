@@ -141,14 +141,17 @@ def _user_exists(name: str) -> bool:
 
 
 def _ensure_service_file() -> None:
-    if SERVICE_FILE.is_file():
-        return
+    """Install the bundled unit and refresh it when the template changes."""
     source = (
         PROJECT_ROOT
         / "deploy/botinstaller/systemd/optional/naiveproxy.service"
     )
     if not source.is_file():
         raise FileNotFoundError(f"NaiveProxy systemd template not found: {source}")
+
+    if SERVICE_FILE.is_file() and SERVICE_FILE.read_bytes() == source.read_bytes():
+        return
+
     SERVICE_FILE.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(source, SERVICE_FILE)
 
