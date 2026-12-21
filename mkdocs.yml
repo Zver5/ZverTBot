@@ -61,4 +61,5 @@ nav:
   - Развёртывание и перенос VPS: DEPLOY.md
   - Home Assistant: HASS.md
   - Технический паспорт: BOT-PASSPORT.md
+  - NaiveProxy: NAIVEPROXY.md
   - Архитектура и навигация: MINDMAP.md
