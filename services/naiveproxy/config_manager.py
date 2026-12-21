@@ -143,7 +143,7 @@ def build_caddyfile(config: dict) -> str:
         "    admin off\n"
 
         "}\n\n"
-        f":{config['port']}, {config['host']} {{\n"
+        f":{config['port']} {{\n"
         f"    tls {config['certificate']} {config['private_key']}\n"
         "    encode zstd gzip\n"
         "    route {\n"
