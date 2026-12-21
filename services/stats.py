@@ -116,7 +116,13 @@ def _build_status_text():
             (
                 "🔐 *VPN*",
                 lambda name: (
-                    name in {"xray.service", "hysteria-server.service", "naiveproxy.service", "xray"}
+                    name
+                    in {
+                        "xray.service",
+                        "hysteria-server.service",
+                        "naiveproxy.service",
+                        "xray",
+                    }
                     or name.startswith("awg-quick@")
                     or name == "awg"
                 ),
