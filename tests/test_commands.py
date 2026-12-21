@@ -481,6 +481,7 @@ def test_bind_limit_exceeded(mock_bot):
         patch("handlers.commands.validate_username", return_value=True),
         patch("handlers.commands.validate_chat_id", return_value=True),
         patch("handlers.commands.get_client_protocol") as mock_protocol,
+        patch("handlers.commands.get_users_list", return_value=["user"]),
         patch(
             "services.bindings.load_client_bindings",
             return_value={"123": ["u1", "u2", "u3", "u4"]},
@@ -502,6 +503,7 @@ def test_bind_duplicate(mock_bot):
         patch("handlers.commands.validate_username", return_value=True),
         patch("handlers.commands.validate_chat_id", return_value=True),
         patch("handlers.commands.get_client_protocol") as mock_protocol,
+        patch("handlers.commands.get_users_list", return_value=["user"]),
         patch("services.bindings.load_client_bindings", return_value={"123": ["user"]}),
     ):
         mock_protocol.return_value = "naiveproxy"
