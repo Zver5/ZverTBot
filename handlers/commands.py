@@ -26,6 +26,7 @@ from services.bindings import (
 )
 from services.client_service import (
     get_client_protocol,
+    get_users_list,
     rename_client,
     show_history_action,
 )
@@ -327,9 +328,32 @@ def cmd_bind(message):
     if not validate_chat_id(chat_id):
         bot.reply_to(message, "❌ chat_id должен состоять только из цифр")
         return
-    if get_client_protocol(username) is None:
+    try:
+        protocol = get_client_protocol(username)
+    except ValueError as exc:
+        bot.reply_to(message, f"❌ Невозможно определить протокол клиента: {exc}")
+        return
+
+    if protocol is None:
         bot.reply_to(message, f"❌ Клиент `{username}` не найден")
         return
+
+    canonical_username = next(
+        (
+            name
+            for name in get_users_list(protocol)
+            if name.casefold() == username.casefold()
+        ),
+        None,
+    )
+    if canonical_username is None:
+        bot.reply_to(
+            message,
+            f"❌ Клиент `{username}` не найден в списке {protocol}",
+        )
+        return
+
+    username = canonical_username
     binding_result = add_client_binding(chat_id, username)
 
     if binding_result == "limit":
