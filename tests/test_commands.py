@@ -437,7 +437,7 @@ def test_bind_user_not_found(mock_bot):
         patch("handlers.commands.validate_chat_id", return_value=True),
         patch("handlers.commands.get_client_protocol") as mock_protocol,
     ):
-        mock_protocol.return_value = []
+        mock_protocol.return_value = None
         commands.cmd_bind(msg)
         mock_bot.reply_to.assert_called_once()
         assert "не найден" in mock_bot.reply_to.call_args[0][1]
