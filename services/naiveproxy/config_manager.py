@@ -141,7 +141,7 @@ def build_caddyfile(config: dict) -> str:
         "{\n"
         "    order forward_proxy before file_server\n"
         "    admin off\n"
-
+        "    auto_https disable_redirects\n"
         "}\n\n"
         f":{config['port']} {{\n"
         f"    tls {config['certificate']} {config['private_key']}\n"
