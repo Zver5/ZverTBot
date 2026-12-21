@@ -84,6 +84,8 @@ SERVICE_DISPLAY = {
     "backup_cloud": ("☁️", "Облачное хранилище"),
     "xray": ("🚀", "Xray"),
     "awg": ("🛡️", "AWG"),
+    "hysteria": ("🌊", "Hysteria 2"),
+    "naiveproxy": ("🕶️", "NaiveProxy"),
     "ssh": ("🔑", "SSH"),
     "fail2ban": ("🔐", "Fail2Ban"),
     "home_assistant": ("🏠", "Home Assistant"),
