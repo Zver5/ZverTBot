@@ -32,7 +32,13 @@ def _get_all_users():
     users_vless = get_users_list("vless")
     users_awg = get_users_list("awg")
     users_hysteria = get_users_list("hysteria")
-    return sorted(set(users_vless) | set(users_awg) | set(users_hysteria))
+    users_naiveproxy = get_users_list("naiveproxy")
+    return sorted(
+        set(users_vless)
+        | set(users_awg)
+        | set(users_hysteria)
+        | set(users_naiveproxy)
+    )
 
 
 def _get_bound_users(bindings):
