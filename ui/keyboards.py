@@ -216,7 +216,9 @@ def create_menu_kb():
 
     if "naiveproxy" in installed:
         protocol_buttons.append(
-            types.InlineKeyboardButton("🕶 NaiveProxy", callback_data="add_naiveproxy")
+            types.InlineKeyboardButton(
+                protocol_label("naiveproxy", short=True), callback_data="add_naiveproxy"
+            )
         )
 
     protocol_buttons.append(
@@ -295,7 +297,7 @@ def clients_manage_menu_kb():
     if "naiveproxy" in installed:
         protocol_buttons.append(
             types.InlineKeyboardButton(
-                f"🕶 NaiveProxy ({len(get_users_list('naiveproxy'))})",
+                f"{protocol_label('naiveproxy', short=True)} ({len(get_users_list('naiveproxy'))})",
                 callback_data=NAV_CLIENTS_NAIVEPROXY_CALLBACK,
             )
         )
@@ -898,7 +900,8 @@ def system_services_menu_kb():
     if "naiveproxy" in installed:
         buttons.append(
             types.InlineKeyboardButton(
-                "🕶 NaiveProxy", callback_data=SYSTEM_SERVICE_NAIVEPROXY_CALLBACK
+                protocol_label("naiveproxy", short=True),
+                callback_data=SYSTEM_SERVICE_NAIVEPROXY_CALLBACK
             )
         )
 
