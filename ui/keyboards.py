@@ -297,7 +297,10 @@ def clients_manage_menu_kb():
     if "naiveproxy" in installed:
         protocol_buttons.append(
             types.InlineKeyboardButton(
-                f"{protocol_label('naiveproxy', short=True)} ({len(get_users_list('naiveproxy'))})",
+                (
+                    f"{protocol_label('naiveproxy', short=True)} "
+                    f"({len(get_users_list('naiveproxy'))})"
+                ),
                 callback_data=NAV_CLIENTS_NAIVEPROXY_CALLBACK,
             )
         )
