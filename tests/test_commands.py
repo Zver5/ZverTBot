@@ -67,7 +67,12 @@ def test_get_client_accounts_empty():
     with patch("handlers.commands.get_client_bindings", return_value=[]):
         result = commands.get_client_accounts_by_chat(1)
 
-        assert result == {"xray": [], "awg": []}
+        assert result == {
+            "xray": [],
+            "awg": [],
+            "hysteria": [],
+            "naiveproxy": [],
+        }
 
 
 def test_get_client_accounts():
@@ -78,13 +83,22 @@ def test_get_client_accounts():
         patch("handlers.commands.get_client_bindings", return_value=bindings["1"]),
         patch(
             "handlers.commands.get_client_protocol",
-            side_effect=lambda username: "vless" if username == "user1" else "awg",
+            side_effect=lambda username: {
+                "user1": "vless",
+                "user2": "awg",
+                "user3": "hysteria",
+                "user4": "naiveproxy",
+            }[username],
         ),
     ):
         result = commands.get_client_accounts_by_chat(1)
 
-        assert result["xray"] == ["user1"]
-        assert result["awg"] == ["user2"]
+        assert result == {
+            "xray": ["user1"],
+            "awg": ["user2"],
+            "hysteria": ["user3"],
+            "naiveproxy": ["user4"],
+        }
 
 
 @patch("handlers.commands.bot")
@@ -126,11 +140,21 @@ def test_my_id_client(mock_bot):
         patch("handlers.commands.is_client", return_value=True),
         patch("handlers.commands.get_client_accounts_by_chat") as accounts,
     ):
-        accounts.return_value = {"xray": ["User1"], "awg": ["User2"]}
+        accounts.return_value = {
+            "xray": ["User1"],
+            "awg": ["User2"],
+            "hysteria": ["User3"],
+            "naiveproxy": ["User4"],
+        }
 
         commands.cmd_my_id(msg)
 
         assert mock_bot.send_message.call_count == 1
+        message_text = mock_bot.send_message.call_args.args[1]
+        assert "User1" in message_text
+        assert "User2" in message_text
+        assert "🌊 Hysteria 2: User3" in message_text
+        assert "🕶️ NaiveProxy: User4" in message_text
 
 
 @patch("handlers.commands.bot")
