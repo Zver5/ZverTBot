@@ -56,12 +56,7 @@ _DRAFTS = TTLDict(ttl=1800)
 
 
 def _protocol_name(protocol: str) -> str:
-    return {
-        "xray": "VLESS Reality",
-        "awg": "AmneziaWG",
-        "hysteria": "Hysteria 2",
-        "naiveproxy": "NaiveProxy",
-    }.get(protocol, protocol)
+    return protocol_label(protocol)
 
 
 def parse_custom_parameters(protocol: str, raw: str, base_params=None) -> dict:
