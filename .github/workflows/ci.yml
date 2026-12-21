@@ -146,14 +146,13 @@ jobs:
           python - <<'PY'
           from pathlib import Path
 
-          from config.paths import HYSTERIA_CERT, HYSTERIA_KEY
           from services.naiveproxy.config_manager import build_caddyfile, build_naive_config
 
           config = build_naive_config(
               host="127.0.0.1",
               port=8443,
-              certificate=str(HYSTERIA_CERT),
-              private_key=str(HYSTERIA_KEY),
+              certificate="/etc/hysteria/certs/current/fullchain.pem",
+              private_key="/etc/hysteria/certs/current/privkey.pem",
               web_root="/var/www/naiveproxy",
               users={"ci_user": "ci_password_0123456789"},
           )
