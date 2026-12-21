@@ -475,7 +475,7 @@ def test_xray_reconfigure_does_not_send_qr_or_link(monkeypatch):
     assert setup_calls[0]["inbound_port"] == 8443
     assert qr_calls == []
     assert handler._RESULTS["501"] == (
-        "✅ <b>VLESS Reality</b>\n\nExisting VLESS updated"
+        "✅ <b>⚡ VLESS Reality</b>\n\nExisting VLESS updated"
     )
     assert ("replace", 501, handler.ADMIN_VPN_CONFIG_RESULT) in nav.calls
 
