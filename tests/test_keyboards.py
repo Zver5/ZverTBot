@@ -447,3 +447,23 @@ def test_protocol_list_vless_has_three_buttons(monkeypatch):
         "qr:vless:alice",
         "stats_vless_alice",
     ]
+
+def test_vpn_config_menu_uses_canonical_icons_for_all_protocols():
+    buttons = get_buttons(
+        keyboards.vpn_config_menu_kb(
+            ["xray", "awg", "hysteria", "naiveproxy"]
+        )
+    )
+
+    protocol_buttons = {
+        button.callback_data: button.text
+        for button in buttons
+        if button.callback_data.startswith("vpn_config:protocol:")
+    }
+
+    assert protocol_buttons == {
+        "vpn_config:protocol:xray": "⚡ VLESS",
+        "vpn_config:protocol:awg": "🛡️ AmneziaWG",
+        "vpn_config:protocol:hysteria": "🌊 Hysteria 2",
+        "vpn_config:protocol:naiveproxy": "🕶️ NaiveProxy",
+    }
