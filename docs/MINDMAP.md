@@ -1,5 +1,5 @@
 # ZverTBot — MINDMAP навигации и архитектуры
-**Актуализировано:** 14.10.2026 (обновление технической карты по изменениям проекта)
+**Актуализировано:** 21.12.2026 (добавлены Hysteria 2 и NaiveProxy)
 
 ## 🏠 ГЛАВНОЕ МЕНЮ АДМИНА
 `main_menu_kb()` @ `ui/keyboards.py`
@@ -9,7 +9,9 @@
 │       └── `clients_menu_kb()`
 │           ├── 👤 **Создать** (`nav:create`) → `create_menu_kb()`
 │           │   ├── ⚡ VLESS (`add_vless`) → `handle_create_client_callback()` → `INPUT_REQUEST_MSGS` → `handle_add_input()` → `xray_add_user()`
-│           │   └── 🛡 AWG (`add_awg`) → `handle_create_client_callback()` → `awg_add_user()`
+│           │   ├── 🛡 AWG (`add_awg`) → `handle_create_client_callback()` → `awg_add_user()`
+│           │   ├── 🌊 Hysteria 2 (`add_hysteria`) → `handle_create_client_callback()` → `hysteria_add_user()`
+│           │   └── 🕶 NaiveProxy (`add_naiveproxy`) → `handle_create_client_callback()` → `naiveproxy_add_user()`
 │           │
 │           ├── 👥 **Управление** (`nav:clients_manage`) → `clients_manage_menu_kb()`
 │           │   ├── ⚡ VLESS (`nav:clients_vless`) → `render_vless_screen()` → `protocol_list_kb("vless")`
@@ -24,6 +26,14 @@
 │           │       ├── 📤 QR + config (`qr:awg:{username}`) → `send_qr_or_conf()`
 │           │       ├── 📊 Статистика (`stats_awg_{username}`) → `_run_client_stats()`
 │           │       └── 🔍 Поиск (`nav:clients_search_awg`) → `handle_search_callback()`
+│           │
+│           ├── 🌊 Hysteria 2 (`NAV_CLIENTS_HYSTERIA_CALLBACK`) → `_render_hysteria_screen()` → `protocol_list_kb("hysteria")`
+│           │   ├── Удаление, QR + ссылка и статистика клиента.
+│           │   └── Поиск (`NAV_CLIENTS_SEARCH_HYSTERIA_CALLBACK`) → `handle_search_callback()`
+│           │
+│           └── 🕶 NaiveProxy (`NAV_CLIENTS_NAIVEPROXY_CALLBACK`) → `_render_naiveproxy_screen()` → `protocol_list_kb("naiveproxy")`
+│               ├── Удаление и QR + ссылка (без клиентской статистики).
+│               └── Поиск (`NAV_CLIENTS_SEARCH_NAIVEPROXY_CALLBACK`) → `handle_search_callback()`
 │           │
 │           ├── ✏️ **Сменить имя** (`nav:clients_rename`) → `render_rename_screen()` → `process_rename_menu()` ("СтароеИмя НовоеИмя") → `rename_client()`
 │           ├── 🔗 **Привязки** (`bindings_menu`) → `handle_bindings_part2_callback()` → `render_bindings_menu()`
