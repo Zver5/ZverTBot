@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import secrets
 import subprocess
 from copy import deepcopy
@@ -62,6 +63,28 @@ def _reload_service() -> None:
         )
 
 
+def _restart_service() -> None:
+    """Restart once when migrating a legacy Caddyfile with admin API disabled."""
+    result = subprocess.run(
+        ["systemctl", "restart", SERVICE_NAME],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=120,
+    )
+    if result.returncode:
+        raise RuntimeError(
+            result.stderr.strip()
+            or result.stdout.strip()
+            or "Не удалось перезапустить NaiveProxy для включения Caddy Admin API"
+        )
+
+
+def _admin_api_disabled(caddyfile: str) -> bool:
+    """Detect the legacy global admin-off setting."""
+    return bool(re.search(r"(?m)^\s*admin\s+off\s*(?:#.*)?$", caddyfile))
+
+
 def _start_service() -> None:
     result = subprocess.run(
         ["systemctl", "start", SERVICE_NAME],
@@ -81,10 +104,18 @@ def _start_service() -> None:
 def _apply(config: dict, previous: dict) -> None:
     previous_caddyfile = CADDYFILE.read_text(encoding="utf-8")
     was_active = _service_is_active()
+    # Caddy cannot enable its Admin API through that same API. Existing
+    # installations created with admin-off need one controlled restart;
+    # subsequent account changes can use the normal graceful reload path.
+    needs_admin_api_migration = was_active and _admin_api_disabled(
+        previous_caddyfile
+    )
     try:
         save_naive_config(config)
         atomic_write(CADDYFILE, build_caddyfile(config))
-        if was_active:
+        if needs_admin_api_migration:
+            _restart_service()
+        elif was_active:
             _reload_service()
         else:
             _start_service()
@@ -96,9 +127,14 @@ def _apply(config: dict, previous: dict) -> None:
         except Exception as exc:
             rollback_errors.append(f"config restore: {exc}")
 
-        # A Caddy reload is an in-process config swap. Restore the old files
-        # and make one bounded reload attempt; never queue a systemd restart.
-        if was_active:
+        # A failed migration restart may leave systemd/Caddy in an uncertain
+        # transition. Do not issue a second restart or reload against an Admin
+        # API that was disabled in the original process.
+        if was_active and needs_admin_api_migration:
+            rollback_errors.append(
+                "service state requires inspection after Admin API migration restart"
+            )
+        elif was_active:
             try:
                 _reload_service()
             except Exception as exc:
