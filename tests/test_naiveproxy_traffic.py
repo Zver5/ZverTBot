@@ -77,6 +77,8 @@ def test_sync_and_archive_keeps_naiveproxy_clients_active(monkeypatch, tmp_path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
 
+    from unittest.mock import Mock
+
     from config import paths as config_paths
     from services.naiveproxy import config_manager
 
@@ -87,6 +89,11 @@ def test_sync_and_archive_keeps_naiveproxy_clients_active(monkeypatch, tmp_path)
         config_manager,
         "load_naive_config",
         lambda _path: {"users": {"alice": "secret"}},
+    )
+    monkeypatch.setattr(
+        module,
+        "load_xray_config",
+        Mock(side_effect=FileNotFoundError("Xray is not installed")),
     )
     monkeypatch.setattr(module, "XRAY_CONF", tmp_path / "missing-xray.json")
     monkeypatch.setattr(module, "AWG_USERS_JSON", tmp_path / "missing-awg.json")
