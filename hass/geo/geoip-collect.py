@@ -50,6 +50,7 @@ from config.paths import (  # noqa: E402
     GEOIP_CITY_DB,
     GEOIP_JSON,
     LOG_DIR,
+    NAIVEPROXY_ACCESS_LOG,
     XRAY_ACCESS_LOG,
 )
 
@@ -165,6 +166,21 @@ def get_hysteria_clients_from_log() -> dict[str, str]:
         return get_last_client_ips(5000)
     except Exception as exc:
         logger.error("geoip.hysteria.log_parse_failed | error=%s", exc)
+        return {}
+
+
+def get_naiveproxy_clients_from_log() -> dict[str, str]:
+    """Return the last known IP for each authenticated NaiveProxy user."""
+    try:
+        from services.naiveproxy.access_log import get_last_client_activity
+
+        return {
+            name: item["last_ip"]
+            for name, item in get_last_client_activity(NAIVEPROXY_ACCESS_LOG).items()
+            if item.get("last_ip")
+        }
+    except Exception as exc:
+        logger.error("geoip.naiveproxy.log_parse_failed | error=%s", exc)
         return {}
 
 
@@ -400,6 +416,7 @@ def main() -> None:
     awg_peers = get_awg_peers()
     xray_clients = get_xray_clients_from_log()
     hysteria_clients = get_hysteria_clients_from_log()
+    naiveproxy_clients = get_naiveproxy_clients_from_log()
 
     city_db = maxminddb.open_database(str(GEOIP_CITY_DB))
     asn_db = maxminddb.open_database(str(GEOIP_ASN_DB))
@@ -464,6 +481,23 @@ def main() -> None:
                 info=info,
             )
 
+            updated_count += 1
+
+        # ============================================================
+        # NAIVEPROXY
+        # ============================================================
+        for username, ip in naiveproxy_clients.items():
+            old = geoip_data.get(username, {})
+            if old.get("ip") == ip:
+                continue
+            info = classify_ip(ip, city_db, asn_db, cache)
+            geoip_data[username] = build_client_record(
+                old=old,
+                ip=ip,
+                protocol="naiveproxy",
+                pubkey=None,
+                info=info,
+            )
             updated_count += 1
 
         # ============================================================
