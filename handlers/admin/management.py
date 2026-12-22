@@ -214,10 +214,11 @@ def _format_weekly_report(data):
         for stats in clients.values()
         if isinstance(stats, dict)
     )
+    updated_date = str(data.get("updated", "N/A")).split("T")[0]
     lines = [
         "📊 <b>ОТЧЁТ ПО ТРАФИКУ</b>",
         "━━━━━━━━━━━━━━━━━━━━",
-        f"🗓 Обновлено: <code>{html.escape(str(data.get('updated', 'N/A')).split('T')[0])}</code>",
+        f"🗓 Обновлено: <code>{html.escape(updated_date)}</code>",
         (
             "🌐 Общий трафик сервера: "
             f"<code>{html.escape(fmt_traffic(total_server_traffic))}</code>"
@@ -245,7 +246,7 @@ def _format_weekly_report(data):
                 ),
             ]
         )
-    return "\\n".join(lines)
+    return "\n".join(lines)
 
 
 def _run_weekly_report(cid, message_id):
