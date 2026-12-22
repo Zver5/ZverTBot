@@ -89,3 +89,51 @@ def test_botinstaller_all_option_enables_naiveproxy_installation():
     assert "-naiveproxy)" in script
     assert 'if [ "$INSTALL_NAIVEPROXY" = true ]; then' in script
     assert "install_naiveproxy" in script
+
+
+
+def test_access_log_directory_is_owned_by_caddy_and_writable(monkeypatch, tmp_path):
+    from pathlib import Path
+
+    log_dir = tmp_path / "var" / "log" / "naiveproxy"
+    original_path = Path
+
+    def mapped_path(value):
+        if str(value) == "/var/log/naiveproxy":
+            return log_dir
+        return original_path(value)
+
+    chowns = []
+    chmods = []
+    monkeypatch.setattr(installer, "Path", mapped_path)
+    monkeypatch.setattr(
+        installer.grp,
+        "getgrnam",
+        lambda _name: type("Group", (), {"gr_gid": 2345})(),
+    )
+    monkeypatch.setattr(
+        __import__("pwd"),
+        "getpwnam",
+        lambda _name: type("User", (), {"pw_uid": 1234})(),
+    )
+    monkeypatch.setattr(
+        installer.os,
+        "chown",
+        lambda path, uid, gid: chowns.append((str(path), uid, gid)),
+    )
+    monkeypatch.setattr(
+        installer.os,
+        "chmod",
+        lambda path, mode: chmods.append((str(path), mode)),
+    )
+    monkeypatch.setattr(installer, "CADDYFILE", tmp_path / "Caddyfile")
+    monkeypatch.setattr(installer, "NAIVEPROXY_CONF", tmp_path / "config.json")
+    monkeypatch.setattr(installer, "WEB_ROOT", tmp_path / "www")
+    monkeypatch.setattr(installer, "atomic_write", lambda *_args: None)
+
+    installer.CADDYFILE.write_text("{}", encoding="utf-8")
+    installer.NAIVEPROXY_CONF.write_text("{}", encoding="utf-8")
+    installer._set_permissions()
+
+    assert (str(log_dir), 1234, 2345) in chowns
+    assert (str(log_dir), 0o750) in chmods
