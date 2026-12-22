@@ -6,7 +6,7 @@
 ![License](https://img.shields.io/badge/license-MIT-green)
 ![Tests](https://img.shields.io/badge/tests-pytest-blue)
 
-**ZverTBot** объединяет управление VPN-клиентами, серверными компонентами и состоянием VPS в одном Telegram-интерфейсе. Проект поддерживает **Xray / VLESS**, **AmneziaWG** и **Hysteria 2**, предоставляет инструменты диагностики и обслуживания, резервное копирование и интеграцию с **Home Assistant**.
+**ZverTBot** объединяет управление VPN-клиентами, серверными компонентами и состоянием VPS в одном Telegram-интерфейсе. Проект поддерживает **Xray / VLESS**, **AmneziaWG**, **Hysteria 2** и **NaiveProxy**, предоставляет инструменты диагностики и обслуживания, резервное копирование и интеграцию с **Home Assistant**.
 
 Отдельное направление проекта — управление **VPN-каскадами**: регистрация серверных узлов, построение цепочек «вход → выход», проверка соединения и управление маршрутизацией трафика через Telegram.
 
@@ -18,7 +18,7 @@
 
 ![ZverTBot](docs/images/bot.png)
 
-- Поддержка трёх VPN-решений: **Xray / VLESS**, **AmneziaWG** и **Hysteria 2**.
+- Поддержка четырёх VPN-решений: **Xray / VLESS**, **AmneziaWG**, **Hysteria 2** и **NaiveProxy**.
 - Создание, удаление и обслуживание VPN-клиентов.
 - Генерация конфигураций, ссылок подключения и QR-кодов.
 - Привязка VPN-аккаунтов к пользователям Telegram.
@@ -28,6 +28,7 @@
 - Автоматическое чтение действующих параметров Xray / VLESS и AmneziaWG при перенастройке.
 - Для VLESS Reality используются параметры активной конфигурации; неоднозначные конфигурации не должны молча заменяться предположительными значениями.
 - Для Hysteria 2 предусмотрено управление сертификатами, клиентскими параметрами и статистикой.
+- Для NaiveProxy используется отдельный Caddy runtime с Naive forward_proxy module и индивидуальными учётными записями.
 
 ### VPN-каскады
 
@@ -47,7 +48,7 @@
 ### Мониторинг и диагностика
 
 - Контроль состояния ZverTBot и системных служб.
-- Мониторинг Xray, AmneziaWG и Hysteria 2, если соответствующие компоненты установлены.
+- Мониторинг Xray, AmneziaWG, Hysteria 2 и NaiveProxy, если соответствующие компоненты установлены.
 - Проверка дополнительных служб и сборщиков данных.
 - Контроль доступности внешних ресурсов, если заданы адреса мониторинга Home Assistant или QNAP.
 - Подтверждение изменений состояния несколькими проверками, чтобы уменьшить ложные срабатывания.
@@ -77,7 +78,7 @@
 - канонический снимок состояния VPS через `/vps-status.json`;
 - CPU, RAM, диски и состояние системных служб;
 - состояние VPN-компонентов и клиентских подключений;
-- накопительный трафик Xray, AmneziaWG и Hysteria 2;
+- накопительный трафик Xray, AmneziaWG, Hysteria 2 и NaiveProxy (по Caddy access log);
 - GeoIP-информация по подключениям;
 - состояние резервного копирования и Fail2ban;
 - получение данных через локальный SSH-туннель или Direct SSH с контролируемой обработкой ошибок;
@@ -89,7 +90,7 @@
 
 Архитектура ZverTBot представлена на схеме ниже.
 
-![Архитектура проекта ZverTBot](docs/images/arch.png)
+![Актуальная архитектура проекта ZverTBot](docs/images/arch.png)
 
 ### Основные слои проекта
 
@@ -140,6 +141,7 @@
 - Xray / VLESS — если используется соответствующий VPN-компонент.
 - AmneziaWG — если используется соответствующий VPN-компонент.
 - Hysteria 2 — если используется соответствующий VPN-компонент; для IP-сертификатов требуется Certbot 5.4+.
+- NaiveProxy — отдельный Caddy runtime с Naive forward_proxy module; использует TCP и управляемый IP-сертификат Let's Encrypt.
 
 Установщик готового релиза проверяет систему и устанавливает необходимые системные зависимости. VPN-компоненты можно устанавливать отдельно.
 
@@ -171,6 +173,7 @@ sudo ./install.sh
 sudo ./install.sh -xray
 sudo ./install.sh -awg
 sudo ./install.sh -hysteria
+sudo ./install.sh -naiveproxy
 ```
 
 Можно комбинировать параметры:
@@ -178,6 +181,7 @@ sudo ./install.sh -hysteria
 ```bash
 sudo ./install.sh -xray -awg
 sudo ./install.sh -xray -awg -hysteria
+sudo ./install.sh -xray -awg -hysteria -naiveproxy
 ```
 
 Для полной установки всех VPN-компонентов и дополнительных настроек:
@@ -186,7 +190,7 @@ sudo ./install.sh -xray -awg -hysteria
 sudo ./install.sh -all
 ```
 
-Параметр `-all` включает Xray, AmneziaWG, Hysteria 2, часовой пояс `Europe/Moscow` и оформление приглашения root по варианту `-bashrc2`.
+Параметр `-all` включает Xray, AmneziaWG, Hysteria 2 и NaiveProxy, часовой пояс `Europe/Moscow` и оформление приглашения root по варианту `-bashrc2`.
 
 Дополнительные параметры:
 
@@ -195,10 +199,11 @@ sudo ./install.sh -all
 | `-xray` | Установить Xray |
 | `-awg` | Установить AmneziaWG |
 | `-hysteria` | Установить Hysteria 2 и Certbot |
+| `-naiveproxy` | Установить отдельный Caddy runtime с Naive forward_proxy и TLS |
 | `-tm` | Установить часовой пояс `Europe/Moscow` |
 | `-bashrc1` | Установить первый вариант приглашения терминала root |
 | `-bashrc2` | Установить второй вариант приглашения терминала root |
-| `-all` | Включить все три VPN-компонента, часовой пояс и `-bashrc2` |
+| `-all` | Включить все четыре VPN-компонента, часовой пояс и `-bashrc2` |
 
 Примеры настройки часового пояса:
 
@@ -207,7 +212,8 @@ sudo ./install.sh -tm
 sudo ./install.sh -xray -tm
 sudo ./install.sh -awg -tm
 sudo ./install.sh -hysteria -tm
-sudo ./install.sh -xray -awg -hysteria -tm
+sudo ./install.sh -naiveproxy -tm
+sudo ./install.sh -xray -awg -hysteria -naiveproxy -tm
 ```
 
 Без `-tm` часовой пояс сервера не изменяется.
@@ -338,6 +344,7 @@ git diff --check
 - [Развёртывание и перенос VPS](docs/DEPLOY.md) — сборка deploy-архива, установка, параметры установщика, конфигурация и перенос.
 - [Home Assistant](docs/HASS.md) — интеграция, SSH-доступ, получение данных и диагностика.
 - [Технический паспорт](docs/BOT-PASSPORT.md) — функциональность и пользовательские сценарии.
+- [NaiveProxy](docs/NAIVEPROXY.md) — архитектура, установка, TLS, клиенты и ограничения протокола.
 - [Архитектура и навигация](docs/MINDMAP.md) — структура меню, callback-маршрутизация и связи компонентов.
 - [CHANGELOG](CHANGELOG.md) — история изменений проекта.
 

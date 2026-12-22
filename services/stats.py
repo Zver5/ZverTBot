@@ -116,7 +116,13 @@ def _build_status_text():
             (
                 "🔐 *VPN*",
                 lambda name: (
-                    name in {"xray.service", "hysteria-server.service", "xray"}
+                    name
+                    in {
+                        "xray.service",
+                        "hysteria-server.service",
+                        "naiveproxy.service",
+                        "xray",
+                    }
                     or name.startswith("awg-quick@")
                     or name == "awg"
                 ),
@@ -239,8 +245,10 @@ def get_bot_stats_text():
         "restart_bot": "🔁 Перезапуск бота",
         "restart_stats_http": "🔁 Перезапуск статистики HTTP",
         "restart_vps_monitor": "🔁 Перезапуск мониторинга VPS",
+        "restart_naiveproxy": "🔁 Перезапуск NaiveProxy",
         "log_xray": "📜 Лог Xray",
         "log_awg": "📜 Лог AWG",
+        "log_naiveproxy": "📜 Лог NaiveProxy",
         "log_bot": "📜 Лог бота",
         "speedtest": "🚀 Speedtest",
         "create_backup": "💾 Создать бэкап",
@@ -252,6 +260,7 @@ def get_bot_stats_text():
         "list_awg": "🛡️ Список AWG",
         "list_vless": "⚡ Список VLESS",
         "add_awg": "➕ Создать AWG",
+        "add_naiveproxy": "➕ Создать NaiveProxy",
         "confirm_cleanup": "🧹 Очистка диска",
         "exec_cleanup": "🧹 Выполнить очистку",
         "show_history": "📜 История действий",
@@ -315,10 +324,12 @@ def get_bot_stats_text():
             "nav:clients_vless": "⚡ Клиенты VLESS",
             "nav:clients_awg": "🛡️ Клиенты AWG",
             "nav:clients_hysteria": "🌊 Клиенты Hysteria 2",
+            "nav:clients_naiveproxy": "🧭 Клиенты NaiveProxy",
             "nav:clients_rename": "✏️ Переименование клиента",
             "nav:clients_search_vless": "🔍 Поиск VLESS-клиента",
             "nav:clients_search_awg": "🔍 Поиск AWG-клиента",
             "nav:clients_search_hysteria": "🔍 Поиск Hysteria-клиента",
+            "nav:clients_search_naiveproxy": "🔍 Поиск NaiveProxy-клиента",
             "nav:create": "➕ Создание конфигурации",
             "nav:vpn_config": "🔐 VPN-конфигурация",
             "nav:system": "⚙️ Система",
@@ -334,7 +345,55 @@ def get_bot_stats_text():
             "nav:admin_tickets_new": "🆕 Новые обращения",
             "nav:admin_tickets_working": "🛠️ Обращения в работе",
             "nav:admin_tickets_closed": "✅ Закрытые обращения",
+            "nav:cascade": "🧭 VPN-каскады",
+            "nav:update": "🔄 Проверка обновлений",
         }
+        CASCADE_NAMES = {
+            "cascade:nodes": "🖥️ Cascade: узлы",
+            "cascade:add": "➕ Cascade: добавить узел",
+            "cascade:add:cancel": "❌ Cascade: отмена добавления узла",
+            "cascade:chains": "🔗 Cascade: цепочки",
+            "cascade:outbounds": "🚀 Cascade: исходящие подключения",
+            "cascade:chain:add": "➕ Cascade: создать цепочку",
+            "cascade:connection:cancel": "❌ Cascade: отмена подключения",
+            "cascade:policy": "⚖️ Cascade: политика маршрутизации",
+            "cascade:policy:apply": "✅ Cascade: применить политику",
+            "cascade:status": "📊 Cascade: состояние",
+            "cascade:advanced": "⚙️ Cascade: дополнительное управление",
+            "cascade:wizard:start": "🧙 Cascade: мастер настройки",
+            "cascade:wizard:add_exit": "➕ Cascade: добавить выходной узел",
+            "cascade:wizard:clients:all": "👥 Cascade: выбрать всех клиентов",
+            "cascade:wizard:clients:specific": "👥 Cascade: выбрать клиентов",
+            "cascade:wizard:clients:done": "✅ Cascade: завершить выбор клиентов",
+            "cascade:wizard:confirm": "✅ Cascade: подтвердить настройку",
+            "cascade:wizard:cancel": "❌ Cascade: отменить мастер",
+        }
+        CASCADE_DYNAMIC_NAMES = (
+            ("cascade:chain:entry:", "🔗 Cascade: выбор входного узла"),
+            ("cascade:chain:exit:", "🔗 Cascade: выбор выходного узла"),
+            ("cascade:chain:view:", "🔎 Cascade: просмотр цепочки"),
+            ("cascade:node:delete_confirm:", "🗑️ Cascade: подтверждение удаления узла"),
+            ("cascade:node:delete:", "🗑️ Cascade: удаление узла"),
+            (
+                "cascade:chain:delete_confirm:",
+                "🗑️ Cascade: подтверждение удаления цепочки",
+            ),
+            ("cascade:chain:delete:", "🗑️ Cascade: удаление цепочки"),
+            ("cascade:chain:configure:", "⚙️ Cascade: настройка цепочки"),
+            ("cascade:chain:check:", "🧪 Cascade: проверка цепочки"),
+            (
+                "cascade:outbound:delete_confirm:",
+                "🗑️ Cascade: подтверждение удаления подключения",
+            ),
+            ("cascade:outbound:delete:", "🗑️ Cascade: удаление подключения"),
+            ("cascade:route:on:", "🟢 Cascade: включение маршрута"),
+            ("cascade:route:off:", "⚪ Cascade: отключение маршрута"),
+            ("cascade:policy:toggle:", "⚖️ Cascade: переключение правила маршрутизации"),
+            ("cascade:role:", "🔧 Cascade: выбор роли узла"),
+            ("cascade:wizard:entry:", "🧙 Cascade: выбор входного узла"),
+            ("cascade:wizard:exit:", "🧙 Cascade: выбор выходного узла"),
+            ("cascade:wizard:client:", "👥 Cascade: выбор клиента"),
+        )
         EXTRA_NAMES = {
             "start": "🚀 Запуск бота",
             "/start": "🚀 Запуск бота",
@@ -391,13 +450,14 @@ def get_bot_stats_text():
                 or CMD_NAMES.get(normalized_cmd)
                 or NAV_NAMES.get(normalized_cmd)
                 or EXTRA_NAMES.get(normalized_cmd)
+                or CASCADE_NAMES.get(normalized_cmd)
             )
 
             if cmd_display is None and normalized_cmd.startswith("test:"):
                 cmd_display = "🧪 Тестовое действие"
 
             if cmd_display is None:
-                for prefix, label in DYNAMIC_NAMES:
+                for prefix, label in (*CASCADE_DYNAMIC_NAMES, *DYNAMIC_NAMES):
                     if normalized_cmd.startswith(prefix):
                         cmd_display = label
                         break
@@ -406,8 +466,25 @@ def get_bot_stats_text():
                 nav_action = normalized_cmd[4:].replace("_", " ").title()
                 cmd_display = f"🧭 Навигация: {nav_action}"
 
+            if cmd_display is None and normalized_cmd.startswith("system_service:"):
+                service = normalized_cmd.split(":", 1)[1]
+                service_names = {
+                    "bot": "🤖 Бот",
+                    "awg": "🛡️ AmneziaWG",
+                    "xray": "⚡ Xray",
+                    "hysteria": "🌊 Hysteria 2",
+                    "naiveproxy": "🧭 NaiveProxy",
+                    "stats_http": "📊 Статистика HTTP",
+                    "vps_monitor": "📡 Мониторинг VPS",
+                }
+                service_name = service_names.get(service, "другая служба")
+                cmd_display = f"⚙️ Управление службой: {service_name}"
+
+            if cmd_display is None and normalized_cmd.startswith("test:"):
+                cmd_display = "🧪 Тестовое действие"
+
             if cmd_display is None:
-                cmd_display = raw_cmd.replace("_", " ").title()
+                cmd_display = "⚙️ Другое действие"
 
             percent = (count / total * 100) if total > 0 else 0
             text += f"{i}. {cmd_display} — {count} ({percent:.1f}%){NL}"

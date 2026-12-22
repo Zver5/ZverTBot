@@ -107,12 +107,10 @@ def cmd_rename(message):
             message, "❌ Новое имя должно содержать только латиницу, цифры, _ или -"
         )
         return
-    users_vless = get_users_list("vless")
-    users_awg = get_users_list("awg")
-    if old_name not in users_vless and old_name not in users_awg:
+    if get_client_protocol(old_name) is None:
         bot.reply_to(message, f"❌ Клиент {old_name} не найден")
         return
-    if new_name in users_vless or new_name in users_awg:
+    if get_client_protocol(new_name) is not None:
         bot.reply_to(message, f"❌ Имя {new_name} уже занято")
         return
     bot.reply_to(message, f"Переименовываю {old_name} -> {new_name}...")
@@ -173,22 +171,28 @@ def cmd_history(message):
 def get_client_accounts_by_chat(cid: int) -> dict:
     """
     Возвращает аккаунты клиента, сгруппированные по протоколам.
-    Формат: {'xray': ['Zver', 'Zver1'], 'awg': ['ZverAWG']}
+    Формат: {'xray': [...], 'awg': [...], 'hysteria': [...], 'naiveproxy': [...]}
     """
     usernames = get_client_bindings(str(cid))
+    result = {
+        "xray": [],
+        "awg": [],
+        "hysteria": [],
+        "naiveproxy": [],
+    }
 
-    if not usernames:
-        return {"xray": [], "awg": []}
-
-    result = {"xray": [], "awg": []}
+    protocol_groups = {
+        "vless": "xray",
+        "awg": "awg",
+        "hysteria": "hysteria",
+        "naiveproxy": "naiveproxy",
+    }
 
     for username in usernames:
         proto = get_client_protocol(username)
-
-        if proto == "vless":
-            result["xray"].append(username)
-        elif proto == "awg":
-            result["awg"].append(username)
+        group = protocol_groups.get(proto)
+        if group is not None:
+            result[group].append(username)
 
     return result
 
@@ -231,14 +235,22 @@ def cmd_my_id(message):
 
         # Формируем список аккаунтов по протоколам
         accounts_text = ""
-        if accounts["xray"] or accounts["awg"]:
+        if any(accounts.values()):
             accounts_text = "\n📱 Ваши аккаунты:"
 
             if accounts["xray"]:
-                accounts_text += "\n🚀 Xray : " + ", ".join(accounts["xray"])
+                accounts_text += "\n🚀 Xray / VLESS: " + ", ".join(accounts["xray"])
 
             if accounts["awg"]:
                 accounts_text += "\n🛡️ AmneziaWG: " + ", ".join(accounts["awg"])
+
+            if accounts["hysteria"]:
+                accounts_text += "\n🌊 Hysteria 2: " + ", ".join(accounts["hysteria"])
+
+            if accounts["naiveproxy"]:
+                accounts_text += (
+                    "\n🕶️ NaiveProxy: " + ", ".join(accounts["naiveproxy"])
+                )
 
         msg = bot.send_message(
             cid, f"✅ Вы уже привязаны!\n🆔 Ваш chat_id: {cid}{accounts_text}"
@@ -316,11 +328,32 @@ def cmd_bind(message):
     if not validate_chat_id(chat_id):
         bot.reply_to(message, "❌ chat_id должен состоять только из цифр")
         return
-    users_vless = get_users_list("vless")
-    users_awg = get_users_list("awg")
-    if username not in users_vless and username not in users_awg:
+    try:
+        protocol = get_client_protocol(username)
+    except ValueError as exc:
+        bot.reply_to(message, f"❌ Невозможно определить протокол клиента: {exc}")
+        return
+
+    if protocol is None:
         bot.reply_to(message, f"❌ Клиент `{username}` не найден")
         return
+
+    canonical_username = next(
+        (
+            name
+            for name in get_users_list(protocol)
+            if name.casefold() == username.casefold()
+        ),
+        None,
+    )
+    if canonical_username is None:
+        bot.reply_to(
+            message,
+            f"❌ Клиент `{username}` не найден в списке {protocol}",
+        )
+        return
+
+    username = canonical_username
     binding_result = add_client_binding(chat_id, username)
 
     if binding_result == "limit":

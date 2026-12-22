@@ -21,6 +21,7 @@ from services.vpn_config_status import (
     get_configurable_protocols,
     protocol_config_exists,
 )
+from services.vpn_protocols import protocol_label
 from services.vpn_server_setup import (
     AWG_DEFAULT_ADDRESS,
     AWG_DEFAULT_PARAMS,
@@ -55,11 +56,7 @@ _DRAFTS = TTLDict(ttl=1800)
 
 
 def _protocol_name(protocol: str) -> str:
-    return {
-        "xray": "VLESS Reality",
-        "awg": "AmneziaWG",
-        "hysteria": "Hysteria 2",
-    }.get(protocol, protocol)
+    return protocol_label(protocol)
 
 
 def parse_custom_parameters(protocol: str, raw: str, base_params=None) -> dict:
@@ -74,9 +71,11 @@ def parse_custom_parameters(protocol: str, raw: str, base_params=None) -> dict:
         }
     elif protocol == "awg":
         defaults = {"port": AWG_DEFAULT_PORT, **AWG_DEFAULT_PARAMS}
-    elif protocol == "hysteria":
+    elif protocol in ("hysteria", "naiveproxy"):
         if raw.strip():
-            raise ValueError("Параметры Hysteria 2 генерируются автоматически")
+            raise ValueError(
+                f"Параметры {_protocol_name(protocol)} генерируются автоматически"
+            )
         return {}
     else:
         raise ValueError("Неизвестный протокол")
@@ -220,7 +219,7 @@ def _xray_inbound_defaults(inbound: dict) -> dict:
 
 def _initial_protocol_params(protocol: str, config_exists: bool) -> dict:
     """Загружает текущие параметры протокола для нового черновика."""
-    if protocol == "hysteria":
+    if protocol in ("hysteria", "naiveproxy"):
         return {}
     if not config_exists:
         return parse_custom_parameters(protocol, "")
@@ -397,7 +396,16 @@ def _hysteria_current_summary() -> str:
 
 
 def _format_summary(protocol: str, params: dict) -> str:
-    if protocol == "hysteria":
+    if protocol == "naiveproxy":
+        return (
+            "🕶 <b>NaiveProxy — параметры настройки</b>\n\n"
+            "TCP-порт: <code>автоматически (8443 или свободный 20000–60000)</code>\n"
+            "TLS: <code>Let's Encrypt, IP-сертификат</code>\n"
+            "Транспорт: <code>HTTP/2 + Naive padding</code>\n"
+            "Авторизация: <code>индивидуальные логин и пароль</code>\n"
+            "Probe resistance: <code>включена</code>"
+        )
+    elif protocol in ("hysteria", "naiveproxy"):
         return (
             "🌊 <b>Hysteria 2 — параметры настройки</b>\n\n"
             "Публичный IP: <code>SERVER_IP из .env</code>\n"
@@ -475,6 +483,20 @@ def _parameter_text(protocol, params, error=None):
             "Сертификат Let's Encrypt выпускается непосредственно на публичный "
             "IPv4 сервера. Для клиентов будет сформирован SNI, равный IP VPS.\n\n"
             "UDP-порт и секреты генерируются автоматически; Salamander включена."
+        )
+    elif protocol == "naiveproxy":
+        values = (
+            "TCP-порт=автоматически (8443 или свободный 20000–60000)\n"
+            "TLS=Let's Encrypt IP certificate\n"
+            "Транспорт=HTTP/2 + Naive padding\n"
+            "Авторизация=индивидуальные логин и пароль"
+        )
+        explanation = (
+            "NaiveProxy будет настроен автоматически через Caddy "
+            "с Naive forward_proxy module. Для выпуска IP-сертификата "
+            "нужен публичный IPv4 VPS и доступность TCP/80. "
+            "Порт выбирается автоматически; пользователи получают "
+            "индивидуальные учётные данные."
         )
     elif protocol == "xray":
         values = (
@@ -571,7 +593,7 @@ def _render_params_screen(bot, cid, message_id):
     _SCREEN_MESSAGES[str(cid)] = message_id
     error = _SCREEN_ERRORS.pop(str(cid), None)
     bot.clear_step_handler_by_chat_id(cid)
-    if draft["protocol"] != "hysteria":
+    if draft["protocol"] not in ("hysteria", "naiveproxy"):
         bot.register_next_step_handler_by_chat_id(cid, _handle_custom_input)
 
     return _edit(
@@ -873,6 +895,10 @@ def handle_vpn_config_callback(bot, cid, call, data):
             from services.hysteria.installer import setup_hysteria_server
 
             result = setup_hysteria_server()
+        elif protocol == "naiveproxy":
+            from services.naiveproxy.installer import setup_naiveproxy_server
+
+            result = setup_naiveproxy_server()
         else:
             bot.answer_callback_query(call.id, "Неизвестный протокол", show_alert=True)
             return True
@@ -906,7 +932,17 @@ def handle_vpn_config_callback(bot, cid, call, data):
         navigation.render(ADMIN_VPN_CONFIG_RESULT, bot, cid, message_id)
         bot.answer_callback_query(call.id)
 
-        if protocol == "hysteria" and result.created:
+        if protocol == "naiveproxy" and result.created and result.username:
+            try:
+                # The default delivery sends the QR code and its URI together.
+                send_qr_or_conf(bot, cid, result.username, "naiveproxy")
+            except Exception as exc:
+                bot.send_message(
+                    cid,
+                    f"⚠️ Не удалось отправить QR-код и ссылку NaiveProxy: "
+                    f"{escape(str(exc))}",
+                )
+        elif protocol == "hysteria" and result.created:
             try:
                 send_qr_or_conf(bot, cid, "hysteria", "hysteria")
             except Exception as exc:

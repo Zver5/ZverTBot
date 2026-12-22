@@ -176,6 +176,28 @@ class TestClientBindings:
 
         assert result == ["client1"]
 
+    def test_add_client_binding_duplicate_is_case_insensitive(self):
+        with patch(
+            "services.bindings.load_client_bindings",
+            return_value={"123": ["NaiveUser"]},
+        ), patch("services.bindings.save_client_bindings") as save:
+            result = bindings.add_client_binding("123", "naiveuser")
+
+        assert result == "duplicate"
+        save.assert_not_called()
+
+    def test_remove_client_binding_is_case_insensitive(self):
+        data = {"123": ["NaiveUser", "Other"]}
+        with (
+            patch("services.bindings.load_client_bindings", return_value=data),
+            patch("services.bindings.save_client_bindings") as save,
+        ):
+            result = bindings.remove_client_binding("123", "naiveuser")
+
+        assert result is True
+        assert data == {"123": ["Other"]}
+        save.assert_called_once_with(data)
+
     def test_get_all_client_bindings(self):
         expected = {
             "123": ["client1"],

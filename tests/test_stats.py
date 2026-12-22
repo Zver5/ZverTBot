@@ -50,7 +50,8 @@ def test_bot_stats_unknown_command(mock_load):
 
     text = get_bot_stats_text()
 
-    assert "My Super Command" in text
+    assert "⚙️ Другое действие" in text
+    assert "my_super_command" not in text
 
 
 @patch("services.stats.load_stats")
@@ -102,3 +103,34 @@ def test_bot_stats_localizes_new_service_restart_actions(mock_load):
     text = get_bot_stats_text()
     assert "🔁 Перезапуск статистики HTTP" in text
     assert "🔁 Перезапуск мониторинга VPS" in text
+
+
+@patch("services.stats.load_stats")
+def test_bot_stats_localizes_cascade_navigation_and_dynamic_actions(mock_load):
+    mock_load.return_value = {
+        "commands": {
+            "nav:cascade": 1,
+            "cascade:advanced": 1,
+            "cascade:chains": 1,
+            "cascade:chain:view:chain-123": 1,
+            "cascade:route:on:alice": 1,
+            "cascade:wizard:client:alice": 1,
+            "cascade:policy:toggle:block_ads": 1,
+            "system_service:naiveproxy": 1,
+        },
+        "total_commands": 8,
+        "start_date": "2026-12-22",
+    }
+
+    text = get_bot_stats_text()
+
+    assert "🧭 VPN-каскады" in text
+    assert "⚙️ Cascade: дополнительное управление" in text
+    assert "🔗 Cascade: цепочки" in text
+    assert "🔎 Cascade: просмотр цепочки" in text
+    assert "🟢 Cascade: включение маршрута" in text
+    assert "👥 Cascade: выбор клиента" in text
+    assert "⚖️ Cascade: переключение правила маршрутизации" in text
+    assert "🧭 NaiveProxy" in text
+    assert "chain-123" not in text
+    assert "block_ads" not in text

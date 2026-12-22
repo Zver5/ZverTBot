@@ -475,7 +475,7 @@ def test_xray_reconfigure_does_not_send_qr_or_link(monkeypatch):
     assert setup_calls[0]["inbound_port"] == 8443
     assert qr_calls == []
     assert handler._RESULTS["501"] == (
-        "✅ <b>VLESS Reality</b>\n\nExisting VLESS updated"
+        "✅ <b>⚡ VLESS Reality</b>\n\nExisting VLESS updated"
     )
     assert ("replace", 501, handler.ADMIN_VPN_CONFIG_RESULT) in nav.calls
 
@@ -708,7 +708,7 @@ def test_xray_confirm_sends_qr_then_link_only_on_first_setup(monkeypatch):
         ((bot, 501, "xray", "vless"), {"config_only": True}),
     ]
     result = handler._RESULTS["501"]
-    assert result == "✅ <b>VLESS Reality</b>\n\n"
+    assert result == "✅ <b>⚡ VLESS Reality</b>\n\n"
     assert "/usr/local/etc/xray/config.json" not in result
     assert ("replace", 501, handler.ADMIN_VPN_CONFIG_RESULT) in nav.calls
 
@@ -992,3 +992,53 @@ def test_awg_existing_real_config_does_not_create_first_client(monkeypatch, tmp_
     _confirm_awg(bot)
 
     assert create == []
+
+
+def test_naiveproxy_first_setup_sends_qr_and_link_once(monkeypatch):
+    nav = setup_admin(monkeypatch, exists=False, protocols=["naiveproxy"])
+    bot = FakeBot()
+    setup_calls = []
+    delivery_calls = []
+
+    import services.naiveproxy.installer as installer
+
+    monkeypatch.setattr(
+        installer,
+        "setup_naiveproxy_server",
+        lambda: (
+            setup_calls.append("called")
+            or SimpleNamespace(
+                created=True,
+                username="naiveproxy",
+                password="test-password",
+                message="NaiveProxy configured",
+            )
+        ),
+    )
+    monkeypatch.setattr(
+        handler,
+        "send_qr_or_conf",
+        lambda *args, **kwargs: delivery_calls.append((args, kwargs)),
+    )
+
+    select_protocol(bot, "naiveproxy")
+    handled = handler.handle_vpn_config_callback(
+        bot, 501, make_call(), "vpn_config:confirm:naiveproxy"
+    )
+
+    assert handled is True
+    assert setup_calls == ["called"]
+    assert delivery_calls == [((bot, 501, "naiveproxy", "naiveproxy"), {})]
+    assert ("replace", 501, handler.ADMIN_VPN_CONFIG_RESULT) in nav.calls
+
+@pytest.mark.parametrize(
+    ("protocol", "expected"),
+    [
+        ("xray", "⚡ VLESS Reality"),
+        ("awg", "🛡️ AmneziaWG"),
+        ("hysteria", "🌊 Hysteria 2"),
+        ("naiveproxy", "🕶️ NaiveProxy"),
+    ],
+)
+def test_protocol_name_uses_canonical_icon(protocol, expected):
+    assert handler._protocol_name(protocol) == expected

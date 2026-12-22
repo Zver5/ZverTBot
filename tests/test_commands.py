@@ -67,24 +67,38 @@ def test_get_client_accounts_empty():
     with patch("handlers.commands.get_client_bindings", return_value=[]):
         result = commands.get_client_accounts_by_chat(1)
 
-        assert result == {"xray": [], "awg": []}
+        assert result == {
+            "xray": [],
+            "awg": [],
+            "hysteria": [],
+            "naiveproxy": [],
+        }
 
 
 def test_get_client_accounts():
 
-    bindings = {"1": ["user1", "user2"]}
+    bindings = {"1": ["user1", "user2", "user3", "user4"]}
 
     with (
         patch("handlers.commands.get_client_bindings", return_value=bindings["1"]),
         patch(
             "handlers.commands.get_client_protocol",
-            side_effect=lambda username: "vless" if username == "user1" else "awg",
+            side_effect=lambda username: {
+                "user1": "vless",
+                "user2": "awg",
+                "user3": "hysteria",
+                "user4": "naiveproxy",
+            }[username],
         ),
     ):
         result = commands.get_client_accounts_by_chat(1)
 
-        assert result["xray"] == ["user1"]
-        assert result["awg"] == ["user2"]
+        assert result == {
+            "xray": ["user1"],
+            "awg": ["user2"],
+            "hysteria": ["user3"],
+            "naiveproxy": ["user4"],
+        }
 
 
 @patch("handlers.commands.bot")
@@ -126,11 +140,45 @@ def test_my_id_client(mock_bot):
         patch("handlers.commands.is_client", return_value=True),
         patch("handlers.commands.get_client_accounts_by_chat") as accounts,
     ):
-        accounts.return_value = {"xray": ["User1"], "awg": ["User2"]}
+        accounts.return_value = {
+            "xray": ["User1"],
+            "awg": ["User2"],
+            "hysteria": ["User3"],
+            "naiveproxy": ["User4"],
+        }
 
         commands.cmd_my_id(msg)
 
         assert mock_bot.send_message.call_count == 1
+        message_text = mock_bot.send_message.call_args.args[1]
+        assert "User1" in message_text
+        assert "User2" in message_text
+        assert "🌊 Hysteria 2: User3" in message_text
+        assert "🕶️ NaiveProxy: User4" in message_text
+
+
+@patch("handlers.commands.bot")
+def test_my_id_client_with_only_hysteria_and_naiveproxy(mock_bot):
+    msg = DummyMessage(100)
+
+    with (
+        patch("handlers.commands.is_client", return_value=True),
+        patch(
+            "handlers.commands.get_client_accounts_by_chat",
+            return_value={
+                "xray": [],
+                "awg": [],
+                "hysteria": ["HysteriaUser"],
+                "naiveproxy": ["NaiveUser"],
+            },
+        ),
+    ):
+        commands.cmd_my_id(msg)
+
+    message_text = mock_bot.send_message.call_args.args[1]
+    assert "📱 Ваши аккаунты:" in message_text
+    assert "🌊 Hysteria 2: HysteriaUser" in message_text
+    assert "🕶️ NaiveProxy: NaiveUser" in message_text
 
 
 @patch("handlers.commands.bot")
@@ -284,9 +332,9 @@ def test_rename_old_not_found(mock_bot):
     with (
         patch("handlers.commands.is_admin", return_value=True),
         patch("handlers.commands.validate_username", return_value=True),
-        patch("handlers.commands.get_users_list") as mock_users,
+        patch("handlers.commands.get_client_protocol") as mock_protocol,
     ):
-        mock_users.return_value = []
+        mock_protocol.return_value = None
         commands.cmd_rename(msg)
         mock_bot.reply_to.assert_called_once()
         assert "не найден" in mock_bot.reply_to.call_args[0][1]
@@ -300,10 +348,10 @@ def test_rename_new_already_exists(mock_bot):
     with (
         patch("handlers.commands.is_admin", return_value=True),
         patch("handlers.commands.validate_username", return_value=True),
-        patch("handlers.commands.get_users_list") as mock_users,
+        patch("handlers.commands.get_client_protocol") as mock_protocol,
     ):
-        mock_users.side_effect = lambda proto: (
-            ["old", "new"] if proto == "vless" else []
+        mock_protocol.side_effect = lambda username: (
+            "hysteria" if username == "old" else "naiveproxy"
         )
         commands.cmd_rename(msg)
         mock_bot.reply_to.assert_called_once()
@@ -318,11 +366,13 @@ def test_rename_success(mock_bot):
     with (
         patch("handlers.commands.is_admin", return_value=True),
         patch("handlers.commands.validate_username", return_value=True),
-        patch("handlers.commands.get_users_list") as mock_users,
+        patch("handlers.commands.get_client_protocol") as mock_protocol,
         patch("handlers.commands.rename_client", return_value=None),
         patch("handlers.commands.log_action") as mock_log,
     ):
-        mock_users.side_effect = lambda proto: ["old"] if proto == "vless" else []
+        mock_protocol.side_effect = (
+            lambda username: "hysteria" if username == "old" else None
+        )
         commands.cmd_rename(msg)
         assert mock_bot.reply_to.call_count == 1
         mock_bot.send_message.assert_called_once()
@@ -337,10 +387,12 @@ def test_rename_with_errors(mock_bot):
     with (
         patch("handlers.commands.is_admin", return_value=True),
         patch("handlers.commands.validate_username", return_value=True),
-        patch("handlers.commands.get_users_list") as mock_users,
+        patch("handlers.commands.get_client_protocol") as mock_protocol,
         patch("handlers.commands.rename_client", return_value=["Ошибка 1", "Ошибка 2"]),
     ):
-        mock_users.side_effect = lambda proto: ["old"] if proto == "vless" else []
+        mock_protocol.side_effect = (
+            lambda username: "hysteria" if username == "old" else None
+        )
         commands.cmd_rename(msg)
         assert mock_bot.reply_to.call_count == 1
         mock_bot.send_message.assert_called_once()
@@ -411,9 +463,9 @@ def test_bind_user_not_found(mock_bot):
         patch("handlers.commands.is_admin", return_value=True),
         patch("handlers.commands.validate_username", return_value=True),
         patch("handlers.commands.validate_chat_id", return_value=True),
-        patch("handlers.commands.get_users_list") as mock_users,
+        patch("handlers.commands.get_client_protocol") as mock_protocol,
     ):
-        mock_users.return_value = []
+        mock_protocol.return_value = None
         commands.cmd_bind(msg)
         mock_bot.reply_to.assert_called_once()
         assert "не найден" in mock_bot.reply_to.call_args[0][1]
@@ -428,13 +480,14 @@ def test_bind_limit_exceeded(mock_bot):
         patch("handlers.commands.is_admin", return_value=True),
         patch("handlers.commands.validate_username", return_value=True),
         patch("handlers.commands.validate_chat_id", return_value=True),
-        patch("handlers.commands.get_users_list") as mock_users,
+        patch("handlers.commands.get_client_protocol") as mock_protocol,
+        patch("handlers.commands.get_users_list", return_value=["user"]),
         patch(
             "services.bindings.load_client_bindings",
             return_value={"123": ["u1", "u2", "u3", "u4"]},
         ),
     ):
-        mock_users.side_effect = lambda proto: ["user"] if proto == "vless" else []
+        mock_protocol.return_value = "naiveproxy"
         commands.cmd_bind(msg)
         mock_bot.reply_to.assert_called_once()
         assert "лимит" in mock_bot.reply_to.call_args[0][1].lower()
@@ -449,10 +502,11 @@ def test_bind_duplicate(mock_bot):
         patch("handlers.commands.is_admin", return_value=True),
         patch("handlers.commands.validate_username", return_value=True),
         patch("handlers.commands.validate_chat_id", return_value=True),
-        patch("handlers.commands.get_users_list") as mock_users,
+        patch("handlers.commands.get_client_protocol") as mock_protocol,
+        patch("handlers.commands.get_users_list", return_value=["user"]),
         patch("services.bindings.load_client_bindings", return_value={"123": ["user"]}),
     ):
-        mock_users.side_effect = lambda proto: ["user"] if proto == "vless" else []
+        mock_protocol.return_value = "naiveproxy"
         commands.cmd_bind(msg)
         mock_bot.reply_to.assert_called_once()
         assert "уже привязан" in mock_bot.reply_to.call_args[0][1]
@@ -467,12 +521,13 @@ def test_bind_success_new_chat(mock_bot):
         patch("handlers.commands.is_admin", return_value=True),
         patch("handlers.commands.validate_username", return_value=True),
         patch("handlers.commands.validate_chat_id", return_value=True),
-        patch("handlers.commands.get_users_list") as mock_users,
+        patch("handlers.commands.get_client_protocol") as mock_protocol,
+        patch("handlers.commands.get_users_list", return_value=["user"]),
         patch("services.bindings.load_client_bindings", return_value={}),
         patch("services.bindings.save_client_bindings") as mock_save,
         patch("handlers.commands.log_action") as mock_log,
     ):
-        mock_users.side_effect = lambda proto: ["user"] if proto == "vless" else []
+        mock_protocol.return_value = "naiveproxy"
         commands.cmd_bind(msg)
         mock_save.assert_called_once()
         mock_log.assert_called_once()
@@ -489,15 +544,14 @@ def test_bind_success_existing_chat(mock_bot):
         patch("handlers.commands.is_admin", return_value=True),
         patch("handlers.commands.validate_username", return_value=True),
         patch("handlers.commands.validate_chat_id", return_value=True),
-        patch("handlers.commands.get_users_list") as mock_users,
+        patch("handlers.commands.get_client_protocol") as mock_protocol,
+        patch("handlers.commands.get_users_list", return_value=["user2"]),
         patch(
             "services.bindings.load_client_bindings", return_value={"123": ["user1"]}
         ),
         patch("services.bindings.save_client_bindings") as mock_save,
     ):
-        mock_users.side_effect = lambda proto: (
-            ["user1", "user2"] if proto == "vless" else []
-        )
+        mock_protocol.return_value = "hysteria"
         commands.cmd_bind(msg)
         mock_save.assert_called_once()
         saved_bindings = mock_save.call_args[0][0]
@@ -722,8 +776,8 @@ def test_bind_success_notification_exception(mock_bot):
         patch("handlers.commands.validate_username", return_value=True),
         patch("handlers.commands.validate_chat_id", return_value=True),
         patch(
-            "handlers.commands.get_users_list",
-            side_effect=lambda proto: ["user"] if proto == "vless" else [],
+            "handlers.commands.get_client_protocol",
+            return_value="vless",
         ),
         patch("handlers.commands.add_client_binding", return_value="success"),
         patch("handlers.commands.log_action"),
@@ -735,6 +789,30 @@ def test_bind_success_notification_exception(mock_bot):
         commands.cmd_bind(msg)
 
     mock_bot.reply_to.assert_called_once()
+
+
+@patch("handlers.commands.bot")
+def test_bind_naiveproxy_client(mock_bot):
+    msg = DummyMessage(1)
+    msg.text = "/bind naive_user 123456"
+
+    with (
+        patch("handlers.commands.is_admin", return_value=True),
+        patch("handlers.commands.validate_username", return_value=True),
+        patch("handlers.commands.validate_chat_id", return_value=True),
+        patch(
+            "handlers.commands.get_client_protocol",
+            return_value="naiveproxy",
+        ),
+        patch("handlers.commands.add_client_binding", return_value="added"),
+        patch("handlers.commands.log_action"),
+        patch("handlers.commands.bot.send_message"),
+    ):
+        commands.cmd_bind(msg)
+
+    mock_bot.reply_to.assert_called_once()
+    assert "naive_user" in mock_bot.reply_to.call_args.args[1]
+
 
 
 # ==========================================================

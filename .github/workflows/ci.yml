@@ -115,3 +115,52 @@ jobs:
           LLM_MODELS: "openai/gpt-oss-120b,gpt-4.1"
           BACKUP_REMOTE: "ci-test"
           BACKUP_ROOT_DIR: "ci-test-backups"
+
+  naiveproxy-build:
+    name: Build and validate NaiveProxy Caddy
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Build pinned Caddy runtime
+        run: sudo bash deploy/botinstaller/install-naiveproxy.sh
+
+      - name: Generate and validate NaiveProxy Caddyfile
+        run: |
+          sudo install -d -o root -g root -m 0755 /etc/hysteria/certs/current
+          sudo install -d -o root -g root -m 0755 /var/www/naiveproxy
+          sudo openssl req -x509 -newkey rsa:2048 -nodes \
+            -keyout /etc/hysteria/certs/current/privkey.pem \
+            -out /etc/hysteria/certs/current/fullchain.pem \
+            -days 1 -subj "/CN=127.0.0.1" \
+            -addext "subjectAltName=IP:127.0.0.1"
+          python - <<'PY'
+          from pathlib import Path
+
+          from services.naiveproxy.config_manager import build_caddyfile, build_naive_config
+
+          config = build_naive_config(
+              host="127.0.0.1",
+              port=8443,
+              certificate="/etc/hysteria/certs/current/fullchain.pem",
+              private_key="/etc/hysteria/certs/current/privkey.pem",
+              web_root="/var/www/naiveproxy",
+              users={"ci_user": "ci_password_0123456789"},
+          )
+          Path("/tmp/naiveproxy.Caddyfile").write_text(
+              build_caddyfile(config), encoding="utf-8"
+          )
+          PY
+          sudo /usr/local/bin/caddy-naive validate \
+            --config /tmp/naiveproxy.Caddyfile \
+            --adapter caddyfile
+          sudo /usr/local/bin/caddy-naive list-modules | grep -Fx "http.handlers.forward_proxy"

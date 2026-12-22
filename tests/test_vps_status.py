@@ -14,6 +14,7 @@ def test_empty_status_has_public_structure():
         "awg": {"clients": []},
         "xray": {"clients": []},
         "hysteria": {"clients": []},
+        "naiveproxy": {},
         "updated_at": None,
     }
 
@@ -147,3 +148,58 @@ def test_build_status_maps_current_stats():
         "port": 8080,
         "status": "active",
     }
+
+
+def test_build_status_exposes_naiveproxy_user_names_without_credentials():
+    raw = {
+        "server_ip": "1.2.3.4",
+        "naiveproxy": {
+            "port": 443,
+            "tls": True,
+            "status": "active",
+            "users_count": 2,
+            "users": ["alice", "bob", "", None, 123],
+            "clients": [
+                {
+                    "name": "alice",
+                    "online": True,
+                    "last_ip": "192.0.2.10",
+                    "last_seen": "22.12.2026 10:00:00",
+                    "geoip": {
+                        "city": "Helsinki",
+                        "isp": "Example ISP",
+                        "pubkey": "SECRET",
+                    },
+                    "password": "must-not-leak",
+                }
+            ],
+            "traffic_supported": False,
+            "activity_mode": "recent_request_5m",
+            "password": "SECRET_PASSWORD",
+            "credentials": {"alice": "SECRET_HASH"},
+        },
+    }
+
+    result = build_vps_status(raw).to_dict()
+
+    assert result["naiveproxy"] == {
+        "port": 443,
+        "tls": True,
+        "status": "active",
+        "users_count": 2,
+        "users": ["alice", "bob"],
+        "clients": [
+            {
+                "name": "alice",
+                "online": True,
+                "last_ip": "192.0.2.10",
+                "last_seen": "22.12.2026 10:00:00",
+                "geoip": {"city": "Helsinki", "isp": "Example ISP"},
+            }
+        ],
+        "traffic_supported": False,
+        "activity_mode": "recent_request_5m",
+    }
+    assert "must-not-leak" not in str(result)
+    assert "SECRET_PASSWORD" not in str(result)
+    assert "SECRET_HASH" not in str(result)

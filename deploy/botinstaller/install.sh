@@ -86,6 +86,22 @@ warn() {
     echo -e "${YELLOW}[WARN]${NC} $1"
 }
 
+# Protocol installer output is retained in the private log; the terminal shows
+# concise progress percentages instead of verbose package/build diagnostics.
+PROTOCOL_INSTALL_TOTAL=0
+PROTOCOL_INSTALL_DONE=0
+
+protocol_install() {
+    local label="$1"
+    shift
+    PROTOCOL_INSTALL_DONE=$((PROTOCOL_INSTALL_DONE + 1))
+    local start_percent=$(((PROTOCOL_INSTALL_DONE - 1) * 100 / PROTOCOL_INSTALL_TOTAL))
+    local done_percent=$((PROTOCOL_INSTALL_DONE * 100 / PROTOCOL_INSTALL_TOTAL))
+    printf "\r[%3d%%] %s..." "$start_percent" "$label"
+    "$@" >> "$LOG_FILE" 2>&1
+    printf "\r[%3d%%] %s — готово\n" "$done_percent" "$label"
+}
+
 fail() {
     echo -e "${RED}[FAIL]${NC} $1"
     exit 1
@@ -174,6 +190,7 @@ ZVERTBOT_PROMPT
 INSTALL_XRAY=false
 INSTALL_AWG=false
 INSTALL_HYSTERIA=false
+INSTALL_NAIVEPROXY=false
 SET_MOSCOW_TIMEZONE=false
 SET_ROOT_BASHRC1=false
 SET_ROOT_BASHRC2=false
@@ -184,6 +201,7 @@ for arg in "$@"; do
             INSTALL_XRAY=true
             INSTALL_AWG=true
             INSTALL_HYSTERIA=true
+            INSTALL_NAIVEPROXY=true
             SET_MOSCOW_TIMEZONE=true
             SET_ROOT_BASHRC2=true
             ;;
@@ -195,6 +213,9 @@ for arg in "$@"; do
             ;;
         -hysteria)
             INSTALL_HYSTERIA=true
+            ;;
+        -naiveproxy)
+            INSTALL_NAIVEPROXY=true
             ;;
         -tm)
             SET_MOSCOW_TIMEZONE=true
@@ -758,6 +779,22 @@ install_rclone() {
     else
         ok "rclone installed"
     fi
+}
+
+
+install_naiveproxy() {
+    info "Building NaiveProxy Caddy runtime"
+
+    local installer_script="${INSTALL_DIR}/deploy/botinstaller/install-naiveproxy.sh"
+    if [ ! -f "$installer_script" ]; then
+        fail "NaiveProxy installer script not found: $installer_script"
+    fi
+
+    if ! bash "$installer_script"; then
+        fail "NaiveProxy runtime installation failed"
+    fi
+
+    ok "NaiveProxy runtime installed"
 }
 
 
@@ -1487,10 +1524,13 @@ zvertbot-vps-monitor.service
 
             name=$(basename "$file")
 
-            if [[ "$name" == xray-traffic.* && "$INSTALL_XRAY" != true && "$INSTALL_AWG" != true && "$INSTALL_HYSTERIA" != true ]]; then
+            if [[ "$name" == xray-traffic.* && "$INSTALL_XRAY" != true && "$INSTALL_AWG" != true && "$INSTALL_HYSTERIA" != true && "$INSTALL_NAIVEPROXY" != true ]]; then
                 continue
             fi
             if [[ ( "$name" == hysteria-* || "$name" == zvertbot-hysteria-cert-renew.* ) && "$INSTALL_HYSTERIA" != true ]]; then
+                continue
+            fi
+            if [[ "$name" == naiveproxy* && "$INSTALL_NAIVEPROXY" != true ]]; then
                 continue
             fi
 
@@ -1508,7 +1548,7 @@ zvertbot-vps-monitor.service
 zvertbot-backup.timer
 "
 
-        if [ "$INSTALL_XRAY" = true ] || [ "$INSTALL_AWG" = true ] || [ "$INSTALL_HYSTERIA" = true ]; then
+        if [ "$INSTALL_XRAY" = true ] || [ "$INSTALL_AWG" = true ] || [ "$INSTALL_HYSTERIA" = true ] || [ "$INSTALL_NAIVEPROXY" = true ]; then
             OPTIONAL_SERVICES="xray-traffic.timer
 ${OPTIONAL_SERVICES}"
         fi
@@ -1516,9 +1556,23 @@ ${OPTIONAL_SERVICES}"
             OPTIONAL_SERVICES="zvertbot-hysteria-cert-renew.timer
 ${OPTIONAL_SERVICES}"
         fi
+        if [ "$INSTALL_NAIVEPROXY" = true ]; then
+            OPTIONAL_SERVICES="naiveproxy.service
+${OPTIONAL_SERVICES}"
+            if [ "$INSTALL_HYSTERIA" != true ] && ! systemctl is-enabled --quiet zvertbot-hysteria-cert-renew.timer 2>/dev/null; then
+                OPTIONAL_SERVICES="naiveproxy-cert-renew.timer
+${OPTIONAL_SERVICES}"
+            fi
+        fi
 
         for service in $OPTIONAL_SERVICES
         do
+            if [[ "$service" == "naiveproxy.service" ]] &&
+                { [ ! -s /etc/naiveproxy/config.json ] || [ ! -s /etc/naiveproxy/Caddyfile ]; }; then
+                info "NaiveProxy will be started after its first configuration in Telegram"
+                continue
+            fi
+
             if [[ "$service" == *.timer ]]; then
                 if ! systemctl enable --now "$service" >/dev/null 2>&1; then
                     fail "Failed to enable/start optional $service"
@@ -1716,7 +1770,7 @@ verify_install() {
         verify_skip "Xray" "not requested"
     fi
 
-    if [ "$INSTALL_XRAY" = true ] || [ "$INSTALL_AWG" = true ] || [ "$INSTALL_HYSTERIA" = true ]; then
+    if [ "$INSTALL_XRAY" = true ] || [ "$INSTALL_AWG" = true ] || [ "$INSTALL_HYSTERIA" = true ] || [ "$INSTALL_NAIVEPROXY" = true ]; then
         if systemctl is-enabled --quiet xray-traffic.timer 2>/dev/null; then
             verify_pass "xray-traffic.timer" "enabled"
         else
@@ -1780,6 +1834,42 @@ verify_install() {
         fi
     else
         verify_skip "Hysteria 2" "not requested"
+    fi
+
+
+    if [ "$INSTALL_NAIVEPROXY" = true ]; then
+        if [ -x /usr/local/bin/caddy-naive ] && /usr/local/bin/caddy-naive list-modules | grep -Fxq "http.handlers.forward_proxy"; then
+            verify_pass "NaiveProxy Caddy" "forward_proxy module installed"
+        else
+            verify_fail "NaiveProxy Caddy" "binary or forward_proxy module missing"
+        fi
+
+        if [ -s /etc/naiveproxy/config.json ] && [ -s /etc/naiveproxy/Caddyfile ]; then
+            verify_pass "NaiveProxy config" "created"
+
+            if systemctl is-active --quiet naiveproxy.service; then
+                verify_pass "naiveproxy.service" "active"
+            else
+                verify_fail "naiveproxy.service" "not active"
+            fi
+
+            if systemctl is-enabled --quiet zvertbot-hysteria-cert-renew.timer 2>/dev/null; then
+                CERT_TIMER="zvertbot-hysteria-cert-renew.timer"
+            else
+                CERT_TIMER="naiveproxy-cert-renew.timer"
+            fi
+            if systemctl is-enabled --quiet "$CERT_TIMER" 2>/dev/null; then
+                verify_pass "NaiveProxy cert timer" "$CERT_TIMER enabled"
+            else
+                verify_fail "NaiveProxy cert timer" "$CERT_TIMER disabled"
+            fi
+        else
+            verify_skip "NaiveProxy config" "initial setup is pending in Telegram"
+            verify_skip "naiveproxy.service" "starts after initial configuration"
+            verify_skip "NaiveProxy cert timer" "activated during initial configuration"
+        fi
+    else
+        verify_skip "NaiveProxy" "not requested"
     fi
 
     echo
@@ -1895,22 +1985,43 @@ else
 fi
 
 
+PROTOCOL_INSTALL_TOTAL=0
+[ "$INSTALL_XRAY" = true ] && PROTOCOL_INSTALL_TOTAL=$((PROTOCOL_INSTALL_TOTAL + 1))
+[ "$INSTALL_AWG" = true ] && PROTOCOL_INSTALL_TOTAL=$((PROTOCOL_INSTALL_TOTAL + 1))
+[ "$INSTALL_HYSTERIA" = true ] && PROTOCOL_INSTALL_TOTAL=$((PROTOCOL_INSTALL_TOTAL + 1))
+[ "$INSTALL_NAIVEPROXY" = true ] && PROTOCOL_INSTALL_TOTAL=$((PROTOCOL_INSTALL_TOTAL + 1))
+
 if [ "$INSTALL_XRAY" = true ]; then
-    install_xray
+    protocol_install "Xray" install_xray
 fi
-
 if [ "$INSTALL_AWG" = true ]; then
-    install_awg
+    protocol_install "AmneziaWG" install_awg
 fi
-
 if [ "$INSTALL_HYSTERIA" = true ]; then
-    install_hysteria
+    protocol_install "Hysteria 2" install_hysteria
+fi
+if [ "$INSTALL_NAIVEPROXY" = true ]; then
+    protocol_install "NaiveProxy" install_naiveproxy
 fi
 
 create_env
 enable_ip_forwarding
 create_runtime_files
 create_venv
+
+if [ "$INSTALL_NAIVEPROXY" = true ]; then
+    .venv/bin/python - <<'PYNAIVEPROXY'
+from services.naiveproxy.installer import setup_naiveproxy_server
+from services.naiveproxy.link_generator import naiveproxy_get_link
+
+result = setup_naiveproxy_server()
+print(result.message)
+if result.username and result.password:
+    print(f"Первый клиент: {result.username}")
+    print(f"Пароль NaiveProxy: {result.password}")
+    print(f"Ссылка для импорта: {naiveproxy_get_link(result.username)}")
+PYNAIVEPROXY
+fi
 
 if [ "$INSTALL_XRAY" = true ]; then
     if [ "$XRAY_RESTART_REQUIRED" = true ]; then

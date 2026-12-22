@@ -79,9 +79,11 @@ from core.navigation import (
     NAV_CLIENTS_CALLBACK,
     NAV_CLIENTS_HYSTERIA_CALLBACK,
     NAV_CLIENTS_MANAGE_CALLBACK,
+    NAV_CLIENTS_NAIVEPROXY_CALLBACK,
     NAV_CLIENTS_RENAME_CALLBACK,
     NAV_CLIENTS_SEARCH_AWG_CALLBACK,
     NAV_CLIENTS_SEARCH_HYSTERIA_CALLBACK,
+    NAV_CLIENTS_SEARCH_NAIVEPROXY_CALLBACK,
     NAV_CLIENTS_SEARCH_VLESS_CALLBACK,
     NAV_CLIENTS_VLESS_CALLBACK,
     NAV_CREATE_CALLBACK,
@@ -100,6 +102,7 @@ from core.navigation import (
     SYSTEM_SERVICE_AWG_CALLBACK,
     SYSTEM_SERVICE_BOT_CALLBACK,
     SYSTEM_SERVICE_HYSTERIA_CALLBACK,
+    SYSTEM_SERVICE_NAIVEPROXY_CALLBACK,
     SYSTEM_SERVICE_STATS_HTTP_CALLBACK,
     SYSTEM_SERVICE_VPS_MONITOR_CALLBACK,
     SYSTEM_SERVICE_XRAY_CALLBACK,
@@ -261,6 +264,11 @@ CALLBACK_ROUTES = (
     ),
     CallbackRoute(
         NAV_CLIENTS_HYSTERIA_CALLBACK,
+        handle_navigation_callback,
+        CallbackAccess.ADMIN,
+    ),
+    CallbackRoute(
+        NAV_CLIENTS_NAIVEPROXY_CALLBACK,
         handle_navigation_callback,
         CallbackAccess.ADMIN,
     ),
@@ -499,6 +507,11 @@ CALLBACK_ROUTES = (
         CallbackAccess.ADMIN,
     ),
     CallbackRoute(
+        SYSTEM_SERVICE_NAIVEPROXY_CALLBACK,
+        handle_navigation_callback,
+        CallbackAccess.ADMIN,
+    ),
+    CallbackRoute(
         SYSTEM_SERVICE_STATS_HTTP_CALLBACK,
         handle_navigation_callback,
         CallbackAccess.ADMIN,
@@ -677,6 +690,11 @@ CALLBACK_ROUTES = (
         CallbackAccess.ADMIN,
     ),
     CallbackRoute(
+        "log_naiveproxy",
+        handle_management_part1_callback,
+        CallbackAccess.ADMIN,
+    ),
+    CallbackRoute(
         "log_stats_http",
         handle_management_part1_callback,
         CallbackAccess.ADMIN,
@@ -698,6 +716,11 @@ CALLBACK_ROUTES = (
     ),
     CallbackRoute(
         "restart_hysteria",
+        handle_management_part1_callback,
+        CallbackAccess.ADMIN,
+    ),
+    CallbackRoute(
+        "restart_naiveproxy",
         handle_management_part1_callback,
         CallbackAccess.ADMIN,
     ),
@@ -812,6 +835,11 @@ CALLBACK_ROUTES = (
         CallbackAccess.ADMIN,
     ),
     CallbackRoute(
+        NAV_CLIENTS_SEARCH_NAIVEPROXY_CALLBACK,
+        handle_search_callback,
+        CallbackAccess.ADMIN,
+    ),
+    CallbackRoute(
         "add_vless",
         handle_create_client_callback,
         CallbackAccess.ADMIN,
@@ -823,6 +851,11 @@ CALLBACK_ROUTES = (
     ),
     CallbackRoute(
         "add_hysteria",
+        handle_create_client_callback,
+        CallbackAccess.ADMIN,
+    ),
+    CallbackRoute(
+        "add_naiveproxy",
         handle_create_client_callback,
         CallbackAccess.ADMIN,
     ),

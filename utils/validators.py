@@ -9,7 +9,7 @@ import json
 import os
 import re
 
-from config.paths import AWG_USERS_JSON, HYSTERIA_CONF, XRAY_CONF
+from config.paths import AWG_USERS_JSON, HYSTERIA_CONF, NAIVEPROXY_CONF, XRAY_CONF
 
 
 def validate_username(username: str) -> bool:
@@ -55,9 +55,9 @@ def is_username_unique_vless(username: str, config_path: str = XRAY_CONF) -> boo
                 )
             ):
                 return False
-        return True
+        return is_username_unique_naiveproxy(username)
     except FileNotFoundError:
-        return True  # Xray не установлен — VLESS-клиентов нет
+        return is_username_unique_naiveproxy(username)  # Xray не установлен
     except Exception:
         return False
 
@@ -66,10 +66,13 @@ def is_username_unique_awg(username: str, registry_path: str = AWG_USERS_JSON) -
     """Проверяет уникальность имени клиента AWG (case-insensitive)."""
     try:
         if not os.path.exists(registry_path):
-            return True
+            return is_username_unique_naiveproxy(username)
         with open(registry_path, encoding="utf-8") as f:
             registry = json.load(f)
-        return not any(k.lower() == username.lower() for k in registry)
+        return (
+            not any(k.lower() == username.lower() for k in registry)
+            and is_username_unique_naiveproxy(username)
+        )
     except Exception:
         return False
 
@@ -80,10 +83,33 @@ def is_username_unique_hysteria(
     """Проверяет уникальность имени клиента Hysteria 2 (case-insensitive)."""
     try:
         if not os.path.exists(config_path):
-            return True
+            return is_username_unique_naiveproxy(username)
         with open(config_path, encoding="utf-8") as file:
             config = json.load(file)
         users = config.get("auth", {}).get("userpass", {})
+        if not isinstance(users, dict):
+            return False
+        return (
+            not any(
+                isinstance(name, str) and name.casefold() == username.casefold()
+                for name in users
+            )
+            and is_username_unique_naiveproxy(username)
+        )
+    except Exception:
+        return False
+
+
+def is_username_unique_naiveproxy(
+    username: str, config_path: str | os.PathLike = NAIVEPROXY_CONF
+) -> bool:
+    """Проверяет уникальность имени клиента NaiveProxy (case-insensitive)."""
+    try:
+        if not os.path.exists(config_path):
+            return True
+        with open(config_path, encoding="utf-8") as file:
+            config = json.load(file)
+        users = config.get("users", {})
         if not isinstance(users, dict):
             return False
         return not any(

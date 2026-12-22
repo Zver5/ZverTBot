@@ -1074,6 +1074,28 @@ def test_get_client_protocol_vless_success(monkeypatch):
     assert cs.get_client_protocol("user1") == "vless"
 
 
+
+def test_get_users_list_naiveproxy(monkeypatch):
+    monkeypatch.setattr(
+        cs,
+        "load_naive_config",
+        lambda: {"users": {"naive_user": "p" * 32}},
+    )
+
+    assert cs.get_users_list("naiveproxy") == ["naive_user"]
+
+
+def test_get_client_protocol_naiveproxy_success(monkeypatch):
+    monkeypatch.setattr(
+        cs,
+        "get_users_list",
+        lambda proto: ["Naive_User"] if proto == "naiveproxy" else [],
+    )
+
+    assert cs.get_client_protocol("naive_user") == "naiveproxy"
+
+
+
 def test_get_client_protocol_awg_success(monkeypatch):
     monkeypatch.setattr(
         cs, "get_users_list", lambda proto: ["user1"] if proto == "awg" else []
@@ -1382,3 +1404,27 @@ def test_send_qr_or_conf_vless_config_caption_escapes_username(monkeypatch):
     assert "Конфигурация для Zver\\_2" in args[1]
     assert kwargs["parse_mode"] == "Markdown"
     print("Передано в Telegram:", repr(args[1].splitlines()[0]))
+
+
+def test_send_qr_or_conf_naiveproxy_caption_uses_real_line_breaks(monkeypatch):
+    bot = Mock()
+    link = "naive+https://user:password@1.2.3.4:8443?padding=true#NaiveProxy"
+    qr_file = Mock()
+    qr_file.name = "/tmp/qr_naiveproxy_linebreak_test.png"
+    monkeypatch.setattr(cs, "SERVER_IP", "1.2.3.4")
+
+    with (
+        patch("services.client_service.naiveproxy_get_link", return_value=link),
+        patch(
+            "services.client_service.tempfile.NamedTemporaryFile", return_value=qr_file
+        ),
+        patch("services.client_service.subprocess.run"),
+        patch("services.client_service.open", mock_open(read_data=b"qr")),
+        patch("services.client_service.os.path.exists", return_value=False),
+    ):
+        cs.send_qr_or_conf(bot, 100, "user", "naiveproxy")
+
+    caption = bot.send_photo.call_args.kwargs["caption"]
+    assert "NaiveProxy QR:* `user`\n" in caption
+    assert "Сервер: `1.2.3.4`\n" in caption
+    assert r"\n" not in caption

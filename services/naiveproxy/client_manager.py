@@ -1,0 +1,246 @@
+"""NaiveProxy account management with config and service rollback."""
+
+from __future__ import annotations
+
+import re
+import secrets
+import subprocess
+from copy import deepcopy
+from pathlib import Path
+
+from services.naiveproxy.config_manager import (
+    build_caddyfile,
+    load_naive_config,
+    save_naive_config,
+)
+from services.naiveproxy.runtime import BINARY
+from utils.atomic import atomic_write
+from utils.client_operation_lock import client_operation_lock
+from utils.validators import (
+    is_username_unique_awg,
+    is_username_unique_hysteria,
+    is_username_unique_vless,
+)
+
+CADDYFILE = Path("/etc/naiveproxy/Caddyfile")
+SERVICE_NAME = "naiveproxy.service"
+
+
+def _service_is_active() -> bool:
+    result = subprocess.run(
+        ["systemctl", "is-active", SERVICE_NAME],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=10,
+    )
+    return result.returncode == 0 and result.stdout.strip() == "active"
+
+
+def _reload_service() -> None:
+    """Apply a new Caddyfile through Caddy's loopback admin API."""
+    result = subprocess.run(
+        [
+            BINARY,
+            "reload",
+            "--config",
+            str(CADDYFILE),
+            "--adapter",
+            "caddyfile",
+            "--address",
+            "127.0.0.1:2019",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=20,
+    )
+    if result.returncode:
+        raise RuntimeError(
+            result.stderr.strip()
+            or result.stdout.strip()
+            or "Не удалось применить конфигурацию NaiveProxy через Caddy reload"
+        )
+
+
+def _restart_service() -> None:
+    """Restart once when migrating a legacy Caddyfile with admin API disabled."""
+    result = subprocess.run(
+        ["systemctl", "restart", SERVICE_NAME],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=150,
+    )
+    if result.returncode:
+        raise RuntimeError(
+            result.stderr.strip()
+            or result.stdout.strip()
+            or "Не удалось перезапустить NaiveProxy для включения Caddy Admin API"
+        )
+
+
+def _admin_api_disabled(caddyfile: str) -> bool:
+    """Detect the legacy global admin-off setting."""
+    return bool(re.search(r"(?m)^\s*admin\s+off\s*(?:#.*)?$", caddyfile))
+
+
+def _start_service() -> None:
+    result = subprocess.run(
+        ["systemctl", "start", SERVICE_NAME],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=45,
+    )
+    if result.returncode:
+        raise RuntimeError(
+            result.stderr.strip()
+            or result.stdout.strip()
+            or "Не удалось запустить NaiveProxy"
+        )
+
+
+def _apply(config: dict, previous: dict) -> None:
+    previous_caddyfile = CADDYFILE.read_text(encoding="utf-8")
+    was_active = _service_is_active()
+    # Caddy cannot enable its Admin API through that same API. Existing
+    # installations created with admin-off need one controlled restart;
+    # subsequent account changes can use the normal graceful reload path.
+    needs_admin_api_migration = was_active and _admin_api_disabled(
+        previous_caddyfile
+    )
+    try:
+        save_naive_config(config)
+        atomic_write(CADDYFILE, build_caddyfile(config))
+        if needs_admin_api_migration:
+            _restart_service()
+        elif was_active:
+            _reload_service()
+        else:
+            _start_service()
+    except Exception as original_error:
+        rollback_errors = []
+        try:
+            save_naive_config(previous)
+            atomic_write(CADDYFILE, previous_caddyfile)
+        except Exception as exc:
+            rollback_errors.append(f"config restore: {exc}")
+
+        # A failed migration restart may leave systemd/Caddy in an uncertain
+        # transition. Do not issue a second restart or reload against an Admin
+        # API that was disabled in the original process.
+        if was_active and needs_admin_api_migration:
+            rollback_errors.append(
+                "service state requires inspection after Admin API migration restart"
+            )
+        elif was_active:
+            try:
+                _reload_service()
+            except Exception as exc:
+                rollback_errors.append(f"service config restore: {exc}")
+        elif isinstance(original_error, subprocess.TimeoutExpired):
+            rollback_errors.append(
+                "service start timed out; service state requires inspection"
+            )
+
+        if rollback_errors:
+            raise RuntimeError(
+                f"{original_error}; ошибки отката: {'; '.join(rollback_errors)}"
+            ) from original_error
+        raise
+
+
+def _valid_username(username: str) -> bool:
+    return (
+        bool(username)
+        and username.isascii()
+        and all(ch.isalnum() or ch in "_-" for ch in username)
+        and len(username) <= 64
+    )
+
+
+@client_operation_lock
+def naiveproxy_add_user(username: str) -> tuple[bool, str]:
+    if not _valid_username(username):
+        return False, "Имя клиента: латиница, цифры, _ и -, максимум 64 символа"
+    try:
+        config = load_naive_config()
+        previous = deepcopy(config)
+        if any(name.casefold() == username.casefold() for name in config["users"]):
+            return False, f"Клиент {username} уже существует"
+        if not is_username_unique_vless(username):
+            return False, f"Имя {username} уже занято в другом протоколе"
+        if not is_username_unique_awg(username):
+            return False, f"Имя {username} уже занято в другом протоколе"
+        if not is_username_unique_hysteria(username):
+            return False, f"Имя {username} уже занято в другом протоколе"
+
+        password = secrets.token_urlsafe(32)
+        config["users"][username] = password
+        _apply(config, previous)
+        return True, password
+    except Exception as exc:
+        return False, str(exc)
+
+@client_operation_lock
+def naiveproxy_delete_user(username: str) -> tuple[bool, str]:
+    try:
+        config = load_naive_config()
+        previous = deepcopy(config)
+        actual = next(
+            (
+                name
+                for name in config["users"]
+                if name.casefold() == username.casefold()
+            ),
+            None,
+        )
+        if actual is None:
+            return False, f"Клиент {username} не найден"
+        del config["users"][actual]
+        if not config["users"]:
+            return False, "Нельзя удалить последнего пользователя NaiveProxy"
+        _apply(config, previous)
+        return True, "Клиент удалён"
+    except Exception as exc:
+        return False, str(exc)
+
+
+@client_operation_lock
+def naiveproxy_rename_user(old_name: str, new_name: str) -> tuple[bool, str]:
+    if not _valid_username(new_name):
+        return False, "Некорректное имя клиента"
+    try:
+        config = load_naive_config()
+        previous = deepcopy(config)
+        actual = next(
+            (
+                name
+                for name in config["users"]
+                if name.casefold() == old_name.casefold()
+            ),
+            None,
+        )
+        if actual is None:
+            return False, f"Клиент {old_name} не найден"
+        if any(
+            name.casefold() == new_name.casefold()
+            for name in config["users"]
+            if name != actual
+        ):
+            return False, f"Клиент {new_name} уже существует"
+        if actual.casefold() != new_name.casefold():
+            if not is_username_unique_vless(new_name):
+                return False, f"Имя {new_name} уже занято в другом протоколе"
+            if not is_username_unique_awg(new_name):
+                return False, f"Имя {new_name} уже занято в другом протоколе"
+            if not is_username_unique_hysteria(new_name):
+                return False, f"Имя {new_name} уже занято в другом протоколе"
+        if actual == new_name:
+            return True, "Имя клиента не изменилось"
+        config["users"][new_name] = config["users"].pop(actual)
+        _apply(config, previous)
+        return True, "Клиент переименован"
+    except Exception as exc:
+        return False, str(exc)

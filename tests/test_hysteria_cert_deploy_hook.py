@@ -131,7 +131,11 @@ def test_deploy_hook_installs_certificate_and_restarts_service(tmp_path, monkeyp
     assert current.is_symlink()
     assert (current / "fullchain.pem").read_text() == "test-certificate"
     assert (current / "privkey.pem").read_text() == "test-private-key"
-    assert log.read_text().splitlines() == ["restart hysteria-server.service"]
+    assert log.read_text().splitlines() == [
+        "restart hysteria-server.service",
+        "is-active --quiet naiveproxy.service",
+        "restart naiveproxy.service",
+    ]
 
 
 def test_deploy_hook_rejects_unexpected_lineage(tmp_path, monkeypatch):

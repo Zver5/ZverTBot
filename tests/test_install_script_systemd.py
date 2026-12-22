@@ -58,12 +58,15 @@ def test_traffic_collector_is_enabled_for_xray_or_awg():
 
     assert (
         'if [[ "$name" == xray-traffic.* && "$INSTALL_XRAY" != true '
-        '&& "$INSTALL_AWG" != true && "$INSTALL_HYSTERIA" != true ]]; then'
+        '&& "$INSTALL_AWG" != true '
+        '&& "$INSTALL_HYSTERIA" != true '
+        '&& "$INSTALL_NAIVEPROXY" != true ]]; then'
         in optional_block
     )
     assert (
         'if [ "$INSTALL_XRAY" = true ] || [ "$INSTALL_AWG" = true ] '
-        '|| [ "$INSTALL_HYSTERIA" = true ]; then' in optional_block
+        '|| [ "$INSTALL_HYSTERIA" = true ] '
+        '|| [ "$INSTALL_NAIVEPROXY" = true ]; then' in optional_block
     )
     assert (
         'OPTIONAL_SERVICES="xray-traffic.timer\n${OPTIONAL_SERVICES}"' in optional_block
@@ -83,7 +86,8 @@ def test_traffic_collector_is_enabled_for_xray_or_awg():
     assert 'verify_fail "xray-traffic.timer" "disabled"' in verification
     assert (
         'if [ "$INSTALL_XRAY" = true ] || [ "$INSTALL_AWG" = true ] '
-        '|| [ "$INSTALL_HYSTERIA" = true ]; then' in verification
+        '|| [ "$INSTALL_HYSTERIA" = true ] '
+        '|| [ "$INSTALL_NAIVEPROXY" = true ]; then' in verification
     )
 
 
@@ -273,3 +277,56 @@ def test_root_bashrc_prompt_runs_after_root_and_os_checks():
     os_pos = INSTALL.index("\ncheck_os\n", root_pos)
     prompt_pos = INSTALL.index("\nset_root_bashrc_prompt\n", os_pos)
     assert root_pos < os_pos < prompt_pos
+
+
+
+def test_naiveproxy_installer_flag_and_optional_services():
+    assert "-naiveproxy)" in INSTALL
+    assert "INSTALL_NAIVEPROXY=true" in INSTALL
+
+    start = INSTALL.index('    OPTIONAL_DIR="')
+    end = INSTALL.index('    ok "Systemd services installed"', start)
+    optional_block = INSTALL[start:end]
+
+    assert (
+        'if [[ "$name" == naiveproxy* && "$INSTALL_NAIVEPROXY" != true ]]; then'
+        in optional_block
+    )
+    assert 'OPTIONAL_SERVICES="naiveproxy.service' in optional_block
+    assert "naiveproxy-cert-renew.timer" in optional_block
+
+
+def test_naiveproxy_service_waits_for_first_configuration():
+    start = INSTALL.index("        for service in $OPTIONAL_SERVICES")
+    end = INSTALL.index("\n        done", start)
+    block = INSTALL[start:end]
+
+    assert 'if [[ "$service" == "naiveproxy.service" ]]' in block
+    assert "[ ! -s /etc/naiveproxy/config.json ]" in block
+    assert "[ ! -s /etc/naiveproxy/Caddyfile ]" in block
+    assert (
+        "NaiveProxy will be started after its first configuration in Telegram"
+        in block
+    )
+    assert "continue" in block
+
+
+def test_naiveproxy_verification_allows_pending_telegram_setup():
+    verify_start = INSTALL.index("verify_install()")
+    start = INSTALL.index('if [ "$INSTALL_NAIVEPROXY" = true ]; then', verify_start)
+    end_marker = '    else\n        verify_skip "NaiveProxy" "not requested"'
+    end = INSTALL.index(end_marker, start)
+    block = INSTALL[start:end]
+
+    assert (
+        'verify_skip "NaiveProxy config" "initial setup is pending in Telegram"'
+        in block
+    )
+    assert (
+        'verify_skip "naiveproxy.service" "starts after initial configuration"'
+        in block
+    )
+    assert (
+        'verify_skip "NaiveProxy cert timer" "activated during initial configuration"'
+        in block
+    )

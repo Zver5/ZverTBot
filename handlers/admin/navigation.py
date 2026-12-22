@@ -15,6 +15,7 @@ from core.navigation import (
     NAV_CLIENTS_CALLBACK,
     NAV_CLIENTS_HYSTERIA_CALLBACK,
     NAV_CLIENTS_MANAGE_CALLBACK,
+    NAV_CLIENTS_NAIVEPROXY_CALLBACK,
     NAV_CLIENTS_RENAME_CALLBACK,
     NAV_CLIENTS_VLESS_CALLBACK,
     NAV_CREATE_CALLBACK,
@@ -27,6 +28,7 @@ from core.navigation import (
     SYSTEM_SERVICE_AWG_CALLBACK,
     SYSTEM_SERVICE_BOT_CALLBACK,
     SYSTEM_SERVICE_HYSTERIA_CALLBACK,
+    SYSTEM_SERVICE_NAIVEPROXY_CALLBACK,
     SYSTEM_SERVICE_STATS_HTTP_CALLBACK,
     SYSTEM_SERVICE_VPS_MONITOR_CALLBACK,
     SYSTEM_SERVICE_XRAY_CALLBACK,
@@ -50,6 +52,7 @@ from ui.keyboards import (
     system_service_awg_kb,
     system_service_bot_kb,
     system_service_hysteria_kb,
+    system_service_naiveproxy_kb,
     system_service_stats_http_kb,
     system_service_vps_monitor_kb,
     system_service_xray_kb,
@@ -65,6 +68,7 @@ from ui.screens import (
     ADMIN_CLIENTS_AWG,
     ADMIN_CLIENTS_HYSTERIA,
     ADMIN_CLIENTS_MANAGE,
+    ADMIN_CLIENTS_NAIVEPROXY,
     ADMIN_CLIENTS_RENAME,
     ADMIN_CLIENTS_VLESS,
     ADMIN_CREATE,
@@ -75,6 +79,7 @@ from ui.screens import (
     ADMIN_SYSTEM_SERVICE_AWG,
     ADMIN_SYSTEM_SERVICE_BOT,
     ADMIN_SYSTEM_SERVICE_HYSTERIA,
+    ADMIN_SYSTEM_SERVICE_NAIVEPROXY,
     ADMIN_SYSTEM_SERVICE_STATS_HTTP,
     ADMIN_SYSTEM_SERVICE_VPS_MONITOR,
     ADMIN_SYSTEM_SERVICE_XRAY,
@@ -193,6 +198,10 @@ _STATIC_SCREENS = {
     ADMIN_SYSTEM_SERVICE_HYSTERIA: _render_static_screen(
         lambda: "🚀 *Hysteria 2*",
         system_service_hysteria_kb,
+    ),
+    ADMIN_SYSTEM_SERVICE_NAIVEPROXY: _render_static_screen(
+        lambda: "🕶 *NaiveProxy*",
+        system_service_naiveproxy_kb,
     ),
     ADMIN_SYSTEM_SERVICE_STATS_HTTP: _render_static_screen(
         lambda: "📊 *Stats HTTP*",
@@ -390,6 +399,7 @@ def handle_navigation_callback(bot, cid, call, data):
         NAV_CLIENTS_VLESS_CALLBACK: ADMIN_CLIENTS_VLESS,
         NAV_CLIENTS_AWG_CALLBACK: ADMIN_CLIENTS_AWG,
         NAV_CLIENTS_HYSTERIA_CALLBACK: ADMIN_CLIENTS_HYSTERIA,
+        NAV_CLIENTS_NAIVEPROXY_CALLBACK: ADMIN_CLIENTS_NAIVEPROXY,
         NAV_CLIENTS_RENAME_CALLBACK: ADMIN_CLIENTS_RENAME,
         NAV_MANAGE_CALLBACK: ADMIN_MANAGE,
         NAV_SYSTEM_CALLBACK: ADMIN_SYSTEM,
@@ -399,6 +409,7 @@ def handle_navigation_callback(bot, cid, call, data):
         SYSTEM_SERVICE_AWG_CALLBACK: ADMIN_SYSTEM_SERVICE_AWG,
         SYSTEM_SERVICE_XRAY_CALLBACK: ADMIN_SYSTEM_SERVICE_XRAY,
         SYSTEM_SERVICE_HYSTERIA_CALLBACK: ADMIN_SYSTEM_SERVICE_HYSTERIA,
+        SYSTEM_SERVICE_NAIVEPROXY_CALLBACK: ADMIN_SYSTEM_SERVICE_NAIVEPROXY,
         SYSTEM_SERVICE_STATS_HTTP_CALLBACK: ADMIN_SYSTEM_SERVICE_STATS_HTTP,
         SYSTEM_SERVICE_VPS_MONITOR_CALLBACK: ADMIN_SYSTEM_SERVICE_VPS_MONITOR,
         NAV_UPDATE_CALLBACK: ADMIN_UPDATE,
@@ -416,6 +427,7 @@ def handle_navigation_callback(bot, cid, call, data):
         NAV_CLIENTS_VLESS_CALLBACK: "xray",
         NAV_CLIENTS_AWG_CALLBACK: "awg",
         NAV_CLIENTS_HYSTERIA_CALLBACK: "hysteria",
+        NAV_CLIENTS_NAIVEPROXY_CALLBACK: "naiveproxy",
     }.get(data)
 
     if required_protocol and required_protocol not in get_installed_protocols():
@@ -423,6 +435,7 @@ def handle_navigation_callback(bot, cid, call, data):
             "xray": "Xray",
             "awg": "AmneziaWG",
             "hysteria": "Hysteria 2",
+            "naiveproxy": "NaiveProxy",
         }
         missing = protocol_names[required_protocol]
         return CallbackResponse(

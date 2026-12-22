@@ -3,6 +3,7 @@
 Все долгие операции вынесены в потоки.
 """
 
+import html
 import json
 import queue
 import subprocess
@@ -46,13 +47,14 @@ from ui.keyboards import (
     system_service_awg_kb,
     system_service_bot_kb,
     system_service_hysteria_kb,
+    system_service_naiveproxy_kb,
     system_service_stats_http_kb,
     system_service_vps_monitor_kb,
     system_service_xray_kb,
 )
 from ui.screens import ACTION_HISTORY, CLEANUP, SPEEDTEST
 from utils.error_handler import handle_errors
-from utils.helpers import escape_md, fmt_traffic, safe_delete, safe_edit_message
+from utils.helpers import fmt_traffic, safe_delete, safe_edit_message
 from utils.logger import logger
 from utils.notifications import log_action
 from utils.service_control import (
@@ -73,6 +75,7 @@ def _service_restart_keyboard(service):
         "xray": system_service_xray_kb,
         "awg-quick@awg0": system_service_awg_kb,
         "hysteria-server": system_service_hysteria_kb,
+        "naiveproxy.service": system_service_naiveproxy_kb,
         "zvertbot": system_service_bot_kb,
         "stats-http.service": system_service_stats_http_kb,
         "zvertbot-vps-monitor.service": system_service_vps_monitor_kb,
@@ -195,10 +198,60 @@ def _run_status(cid, message_id):
         safe_edit_message(bot, f"❌ Ошибка статуса: {e}", cid, message_id)
 
 
+def _format_weekly_report(data):
+    """Build a Telegram HTML report; escape all user-controlled names."""
+    clients = data.get("clients", {})
+    if not isinstance(clients, dict) or not clients:
+        return None
+
+    sorted_clients = sorted(
+        clients.items(),
+        key=lambda item: item[1].get("total", 0),
+        reverse=True,
+    )
+    total_server_traffic = sum(
+        stats.get("total", 0)
+        for stats in clients.values()
+        if isinstance(stats, dict)
+    )
+    updated_date = str(data.get("updated", "N/A")).split("T")[0]
+    lines = [
+        "📊 <b>ОТЧЁТ ПО ТРАФИКУ</b>",
+        "━━━━━━━━━━━━━━━━━━━━",
+        f"🗓 Обновлено: <code>{html.escape(updated_date)}</code>",
+        (
+            "🌐 Общий трафик сервера: "
+            f"<code>{html.escape(fmt_traffic(total_server_traffic))}</code>"
+        ),
+        "",
+        "🏆 <b>ТОП-7 КЛИЕНТОВ</b>",
+        "━━━━━━━━━━━━━━━━━━━━",
+    ]
+    for index, (name, stats) in enumerate(sorted_clients[:7], 1):
+        if not isinstance(stats, dict):
+            continue
+        lines.extend(
+            [
+                "",
+                f"{index}️⃣ <b>{html.escape(str(name))}</b>",
+                (
+                    "├ 🔹 Всего: "
+                    f"<code>{html.escape(fmt_traffic(stats.get('total', 0)))}</code>"
+                ),
+                (
+                    "└ ⬆️ "
+                    f"<code>{html.escape(fmt_traffic(stats.get('uplink', 0)))}</code>"
+                    " | ⬇️ "
+                    f"<code>{html.escape(fmt_traffic(stats.get('downlink', 0)))}</code>"
+                ),
+            ]
+        )
+    return "\n".join(lines)
+
+
 def _run_weekly_report(cid, message_id):
-    """Формирует недельный отчёт в фоне"""
+    """Формирует недельный отчёт в фоне."""
     try:
-        # Показываем "формирую"
         safe_edit_message(bot, "⏳ Формирую отчёт...", cid, message_id)
         from config.paths import USAGE_JSON
 
@@ -211,32 +264,10 @@ def _run_weekly_report(cid, message_id):
             )
             return
 
-        data = load_usage()
-
-        clients = data.get("clients", {})
-        if not clients:
+        text = _format_weekly_report(load_usage())
+        if text is None:
             safe_edit_message(bot, "📊 Клиентов для отчёта пока нет.", cid, message_id)
             return
-        sorted_clients = sorted(
-            clients.items(),
-            key=lambda x: x[1].get("total", 0),
-            reverse=True,
-        )
-        top_7 = sorted_clients[:7]
-        total_server_traffic = sum(c.get("total", 0) for c in clients.values())
-        text = "📊 *ОТЧЁТ ПО ТРАФИКУ*\n"
-        text += "━━━━━━━━━━━━━━━━━━━━\n"
-        text += f"🗓 Обновлено: `{data.get('updated', 'N/A').split('T')[0]}`\n"
-        text += f"🌐 Общий трафик сервера: `{fmt_traffic(total_server_traffic)}`\n"
-        text += "\n🏆 *ТОП-7 КЛИЕНТОВ*\n"
-        text += "━━━━━━━━━━━━━━━━━━━━\n"
-        for i, (name, stats) in enumerate(top_7, 1):
-            traffic = stats.get("total", 0)
-            up = stats.get("uplink", 0)
-            down = stats.get("downlink", 0)
-            text += f"\n{i}️⃣ *{escape_md(name)}*\n"
-            text += f"├ 🔹 Всего: `{fmt_traffic(traffic)}`\n"
-            text += f"└ ⬆️ `{fmt_traffic(up)}` | ⬇️ `{fmt_traffic(down)}`\n"
         kb = types.InlineKeyboardMarkup()
         kb.add(
             types.InlineKeyboardButton(
@@ -249,7 +280,7 @@ def _run_weekly_report(cid, message_id):
             text,
             cid,
             message_id,
-            parse_mode="Markdown",
+            parse_mode="HTML",
             reply_markup=kb,
         )
     except Exception as e:
@@ -430,6 +461,8 @@ def handle_management_part1_callback(bot, cid, call, data):
         "log_awg": ("awg", "AWG"),
         "restart_hysteria": ("hysteria", "Hysteria 2"),
         "log_hysteria": ("hysteria", "Hysteria 2"),
+        "restart_naiveproxy": ("naiveproxy", "NaiveProxy"),
+        "log_naiveproxy": ("naiveproxy", "NaiveProxy"),
     }
     protocol_action = protocol_actions.get(data)
     if protocol_action:
@@ -442,6 +475,7 @@ def handle_management_part1_callback(bot, cid, call, data):
             "restart_xray": ("xray", "Xray"),
             "restart_awg": ("awg-quick@awg0", "AWG"),
             "restart_hysteria": ("hysteria-server", "Hysteria 2"),
+            "restart_naiveproxy": ("naiveproxy.service", "NaiveProxy"),
             "restart_bot": ("zvertbot", "Бот"),
             "restart_stats_http": ("stats-http.service", "Stats HTTP"),
             "restart_vps_monitor": ("zvertbot-vps-monitor.service", "VPS Monitor"),

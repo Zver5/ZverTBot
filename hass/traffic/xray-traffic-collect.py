@@ -47,18 +47,34 @@ def get_xray_clients_from_config(cfg):
     return get_vless_clients(cfg)
 
 
+def get_naiveproxy_raw_stats():
+    """Return cumulative per-user byte counters from Caddy access-log events."""
+    from config.paths import NAIVEPROXY_ACCESS_LOG
+    from services.naiveproxy.traffic import collect_access_log_traffic
+
+    state_file = DATA_DIR / "naiveproxy_traffic_state.json"
+    try:
+        return collect_access_log_traffic(NAIVEPROXY_ACCESS_LOG, state_file)
+    except Exception as exc:
+        logger.warning("naiveproxy_traffic.collect_failed | error=%s", exc)
+        return {}
+
+
 def sync_and_archive(data):
     """Sync configured VPN users and archive removed users."""
     try:
         active_users = set()
         hysteria_users = set()
         awg_users = set()
+        naiveproxy_users = set()
 
         # A missing config means the protocol is not configured on this VPS.
         # A present but unreadable config blocks archiving to avoid false deletions.
         xray_config_loaded = False
         awg_config_loaded = not AWG_USERS_JSON.exists()
         hysteria_config_loaded = not HYSTERIA_CONF.exists()
+        from config.paths import NAIVEPROXY_CONF
+        naiveproxy_config_loaded = not NAIVEPROXY_CONF.exists()
 
         try:
             active_users.update(get_vless_client_names(load_xray_config()))
@@ -96,10 +112,26 @@ def sync_and_archive(data):
             except Exception as exc:
                 logger.warning("awg_traffic.registry.load_failed | error=%s", exc)
 
+        if NAIVEPROXY_CONF.is_file():
+            try:
+                from services.naiveproxy.config_manager import load_naive_config
+
+                naive_config = load_naive_config(NAIVEPROXY_CONF)
+                naiveproxy_users = {
+                    name
+                    for name in naive_config.get("users", {})
+                    if isinstance(name, str)
+                }
+                active_users.update(naiveproxy_users)
+                naiveproxy_config_loaded = True
+            except Exception as exc:
+                logger.warning("naiveproxy_traffic.config.load_failed | error=%s", exc)
+
         clients = data.get("clients", {})
         archive_file = ARCHIVE_JSON
         sources_loaded = (
             xray_config_loaded and awg_config_loaded and hysteria_config_loaded
+            and naiveproxy_config_loaded
         )
 
         # Do not archive anyone while a present protocol config is unreadable.
@@ -128,6 +160,8 @@ def sync_and_archive(data):
                     if user in hysteria_users
                     else "awg"
                     if user in awg_users
+                    else "naiveproxy"
+                    if user in naiveproxy_users
                     else "vless"
                 )
                 clients[user] = {
@@ -463,6 +497,26 @@ def collect():
                 f"Hysteria {username}: raw={r_up}/{r_dn} "
                 f"delta={delta_up}/{delta_dn} total={total_up}/{total_dn}"
             )
+
+    naiveproxy = get_naiveproxy_raw_stats()
+    for username, stat in naiveproxy.items():
+        history = old_cl.get(username, {})
+        total_up = max(0, int(stat.get("uplink", 0)))
+        total_dn = max(0, int(stat.get("downlink", 0)))
+        previous_up = int(history.get("uplink", 0))
+        previous_dn = int(history.get("downlink", 0))
+        delta = max(0, total_up - previous_up) + max(0, total_dn - previous_dn)
+        new["clients"][username] = {
+            "uplink": total_up,
+            "downlink": total_dn,
+            "total": total_up + total_dn,
+            "_snap_up": total_up,
+            "_snap_down": total_dn,
+            "_delta": delta,
+            "proto": "naiveproxy",
+            "last_seen": ts if delta > 100 else history.get("last_seen", "never"),
+        }
+        log(f"NaiveProxy {username}: delta={delta} total={total_up}/{total_dn}")
 
     sync_and_archive(new)
     content = json.dumps(new, indent=2)

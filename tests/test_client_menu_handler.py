@@ -240,6 +240,33 @@ class TestClientHelpCallback:
         assert "VLESS+Xray" in text
         assert "AmneziaWG" in text
 
+    def test_render_client_help_hysteria(
+        self,
+        mock_bot,
+    ):
+        with (
+            patch(
+                "handlers.client.menu.get_client_bindings",
+                return_value=["hysteria_user"],
+            ),
+            patch(
+                "handlers.client.menu.get_users_list",
+                side_effect=lambda proto: (
+                    ["hysteria_user"] if proto == "hysteria" else []
+                ),
+            ),
+        ):
+            result = render_client_help(
+                mock_bot,
+                111222,
+                67890,
+            )
+
+        assert result is True
+        text = mock_bot.edit_message_text.call_args.args[0]
+        assert "Hysteria 2" in text
+        assert "NaiveProxy" not in text
+
     def test_render_client_help_awg(
         self,
         mock_bot,

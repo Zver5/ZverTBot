@@ -1427,7 +1427,8 @@ def test_run_weekly_report_escapes_client_name(monkeypatch):
     management._run_weekly_report(123, 456)
 
     text = calls[-1][0][1]
-    assert "*user\\_test*" in text
+    assert "<b>user_test</b>" in text
+    assert calls[-1][1]["parse_mode"] == "HTML"
 
 
 def test_run_weekly_report_usage_file_missing(monkeypatch):
@@ -1564,3 +1565,39 @@ def test_render_backup_history_success(mock_bot):
         456,
     )
     assert kwargs["parse_mode"] == "Markdown"
+
+
+@pytest.mark.parametrize(
+    "client_name",
+    [
+        "Zver_2",
+        "a*b",
+        "[client]",
+        "(client)",
+        "name-with-dash",
+        "dot.name",
+        "bang!",
+        r"back\\slash",
+        "<tag>&",
+    ],
+)
+def test_weekly_report_escapes_client_names_as_html(client_name):
+    from handlers.admin.management import _format_weekly_report
+
+    report = _format_weekly_report(
+        {
+            "updated": "2026-12-22T10:00:00",
+            "clients": {
+                client_name: {"total": 100, "uplink": 40, "downlink": 60}
+            },
+        }
+    )
+
+    from html import escape
+
+    assert f"<b>{escape(client_name)}</b>" in report
+    assert "<b>" in report
+    assert "\\n" not in report
+    assert len(report.splitlines()) > 1
+    assert "&lt;tag&gt;&amp;" in report if "<" in client_name else True
+    assert "parse_mode" not in report

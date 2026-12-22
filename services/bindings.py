@@ -79,7 +79,10 @@ def add_client_binding(chat_id: str, username: str) -> str:
     bindings = load_client_bindings()
     current_list = normalize_bindings_list(bindings.get(chat_id, []))
 
-    if username in current_list:
+    if any(
+        isinstance(client, str) and client.casefold() == username.casefold()
+        for client in current_list
+    ):
         return "duplicate"
 
     if len(current_list) >= MAX_CLIENT_BINDINGS:
@@ -104,10 +107,22 @@ def remove_client_from_all_bindings(username: str) -> int:
     for chat_id, value in list(bindings.items()):
         clients = normalize_bindings_list(value)
 
-        if username not in clients:
+        matching = [
+            client
+            for client in clients
+            if isinstance(client, str) and client.casefold() == username.casefold()
+        ]
+        if not matching:
             continue
 
-        clients = [client for client in clients if client != username]
+        clients = [
+            client
+            for client in clients
+            if not (
+                isinstance(client, str)
+                and client.casefold() == username.casefold()
+            )
+        ]
         removed += 1
 
         if clients:
@@ -138,10 +153,19 @@ def remove_client_binding(chat_id: str, username: str) -> bool:
 
     clients = normalize_bindings_list(bindings[chat_id])
 
-    if username not in clients:
+    actual_username = next(
+        (
+            client
+            for client in clients
+            if isinstance(client, str)
+            and client.casefold() == username.casefold()
+        ),
+        None,
+    )
+    if actual_username is None:
         return False
 
-    clients.remove(username)
+    clients.remove(actual_username)
 
     if clients:
         bindings[chat_id] = clients

@@ -1,5 +1,5 @@
 # ZverTBot — MINDMAP навигации и архитектуры
-**Актуализировано:** 14.10.2026 (обновление технической карты по изменениям проекта)
+**Актуализировано:** 22.12.2026 (NaiveProxy traffic accounting и Home Assistant telemetry)
 
 ## 🏠 ГЛАВНОЕ МЕНЮ АДМИНА
 `main_menu_kb()` @ `ui/keyboards.py`
@@ -9,7 +9,9 @@
 │       └── `clients_menu_kb()`
 │           ├── 👤 **Создать** (`nav:create`) → `create_menu_kb()`
 │           │   ├── ⚡ VLESS (`add_vless`) → `handle_create_client_callback()` → `INPUT_REQUEST_MSGS` → `handle_add_input()` → `xray_add_user()`
-│           │   └── 🛡 AWG (`add_awg`) → `handle_create_client_callback()` → `awg_add_user()`
+│           │   ├── 🛡 AWG (`add_awg`) → `handle_create_client_callback()` → `awg_add_user()`
+│           │   ├── 🌊 Hysteria 2 (`add_hysteria`) → `handle_create_client_callback()` → `hysteria_add_user()`
+│           │   └── 🕶 NaiveProxy (`add_naiveproxy`) → `handle_create_client_callback()` → `naiveproxy_add_user()`
 │           │
 │           ├── 👥 **Управление** (`nav:clients_manage`) → `clients_manage_menu_kb()`
 │           │   ├── ⚡ VLESS (`nav:clients_vless`) → `render_vless_screen()` → `protocol_list_kb("vless")`
@@ -24,6 +26,14 @@
 │           │       ├── 📤 QR + config (`qr:awg:{username}`) → `send_qr_or_conf()`
 │           │       ├── 📊 Статистика (`stats_awg_{username}`) → `_run_client_stats()`
 │           │       └── 🔍 Поиск (`nav:clients_search_awg`) → `handle_search_callback()`
+│           │
+│           ├── 🌊 Hysteria 2 (`NAV_CLIENTS_HYSTERIA_CALLBACK`) → `_render_hysteria_screen()` → `protocol_list_kb("hysteria")`
+│           │   ├── Удаление, QR + ссылка и статистика клиента.
+│           │   └── Поиск (`NAV_CLIENTS_SEARCH_HYSTERIA_CALLBACK`) → `handle_search_callback()`
+│           │
+│           └── 🕶 NaiveProxy (`NAV_CLIENTS_NAIVEPROXY_CALLBACK`) → `_render_naiveproxy_screen()` → `protocol_list_kb("naiveproxy")`
+│               ├── Удаление, QR + ссылка, поиск; активность и накопительный трафик собираются из Caddy access log и передаются в VPS Status / Home Assistant.
+│               └── Поиск (`NAV_CLIENTS_SEARCH_NAIVEPROXY_CALLBACK`) → `handle_search_callback()`
 │           │
 │           ├── ✏️ **Сменить имя** (`nav:clients_rename`) → `render_rename_screen()` → `process_rename_menu()` ("СтароеИмя НовоеИмя") → `rename_client()`
 │           ├── 🔗 **Привязки** (`bindings_menu`) → `handle_bindings_part2_callback()` → `render_bindings_menu()`
@@ -142,7 +152,7 @@
 
 ## ⚙️ КОМАНДЫ БОТА (`handlers/commands.py`)
 - `/start`, `/help` → `cmd_start()`: очистка степа, `is_admin` → `ADMIN_HOME`, `is_client` → `CLIENT_HOME`, иначе → кнопка `request_bind`
-- `/my_id` → `cmd_my_id()`: если клиент → список аккаунтов, иначе → `add_pending_binding()` + уведомление ADMIN_CHATS с кнопками approve/reject
+- `/my_id` → `cmd_my_id()`: если клиент → Chat ID и список аккаунтов, сгруппированный по Xray / VLESS, AmneziaWG, Hysteria 2 и NaiveProxy; иначе → `add_pending_binding()` + уведомление ADMIN_CHATS с кнопками approve/reject
 - `/rename` → `cmd_rename()`: валидация → `rename_client()`
 - `/bind` → `cmd_bind()`: `add_client_binding()` (лимит 4)
 - `/unbind` → `cmd_unbind()`: `remove_client_binding()`
@@ -164,15 +174,27 @@
 - `config_manager.py`: `add_peer_to_config()`, `remove_peer_from_config()` (поиск по PublicKey, удаление 4 строк), `rename_peer_in_config()` (с сохранением line endings)
 - `ip_manager.py`: `get_used_awg_ips()` (реестр + `awg show awg0`), `find_free_awg_ip()` (диапазон 10.66.66.8-99)
 
+### Hysteria 2 (`services/hysteria/`)
+- `client_manager.py`: создание, удаление и переименование клиентских учётных записей.
+- `config_manager.py`: загрузка и сохранение серверной конфигурации, получение списка клиентов.
+- `link_generator.py`: генерация клиентской ссылки с параметрами Hysteria 2.
+
+### NaiveProxy (`services/naiveproxy/`)
+- `client_manager.py`: создание, удаление и переименование пользователей NaiveProxy.
+- `config_manager.py`: хранение JSON-конфигурации и генерация Caddyfile.
+- `link_generator.py`: формирование `naive+https://` share URI.
+- `installer.py` и `runtime.py`: отдельная сборка Caddy с Naive forward_proxy, установка и управление службой.
+- `firewall.py`: транзакционное управление собственными TCP firewall-правилами.
+
 ### Прочие сервисы
-- `client_service.py`: `rename_client()` (rollback-логика с флагом `awg_config_changed`), `delete_client()`, `send_qr_or_conf()`, `show_history_action()`
+- `client_service.py`: общие операции с клиентами четырёх протоколов — `rename_client()`, `delete_client()`, `send_qr_or_conf()`, `show_history_action()`.
 - `stats.py`: `get_status_text()` (uptime, cpu, ram, swap, disk, services), `get_bot_stats_text()`, `get_client_stats_text()`
 - `backup.py`: `get_backup_history_text()` (локальные ls + `rclone size` с `BACKUP_REMOTE` + `RCLONE_STATUS_JSON`)
 - `llm_diagnosis.py`: `analyze_logs_with_llm()` (sanitize_logs, `_has_problem_events`, retry по моделям, filter_unconfirmed_recommendations)
 
 ---
 
-## ⚙️ РЕГИСТРАЦИЯ ЭКРАНОВ И РОУТИНГ
+## 📊 СБОР ДАННЫХ И HOME ASSISTANT\n\n- `services/naiveproxy/access_log.py` — последняя активность NaiveProxy по username, IP и времени из Caddy JSON access log.\n- `services/naiveproxy/traffic.py` — инкрементальный учёт `bytes_read` / `size` с offset по inode и поддержкой ротации access log.\n- `hass/traffic/xray-traffic-collect.py` — объединяет пользователей четырёх протоколов и сохраняет накопительные счётчики; при ошибке чтения конфигурации протокола не архивирует пользователей.\n- `hass/stats/stats-http.py` — отдаёт единый `/vps-status.json` только при наличии свежего подготовленного снимка.\n- Home Assistant интеграция находится в отдельном репозитории `ZverTBot-ha`; получение данных выполняется через SSH / существующий SSH-туннель и общий Coordinator.\n\n## ⚙️ РЕГИСТРАЦИЯ ЭКРАНОВ И РОУТИНГ
 ### Точка входа (`main.py`)
 1. `load_handler_modules()`
 2. `register_navigation_screens()`

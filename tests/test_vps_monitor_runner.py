@@ -1087,3 +1087,23 @@ def test_skipped_services_discard_their_pending_notifications(tmp_path):
         ("zvertbot", "bot DOWN"),
         ("cheburcheck-ip", "IP event"),
     }
+
+
+def test_monitor_alert_uses_friendly_naiveproxy_name():
+    message = _format_update(
+        update("naiveproxy", MonitorState.UP, MonitorState.DOWN),
+        MonitorCategory.OPTIONAL,
+    )
+
+    assert "Сервис: NaiveProxy" in message
+    assert "Сервис: naiveproxy" not in message
+
+
+def test_monitor_alert_uses_friendly_hysteria_name():
+    message = _format_update(
+        update("hysteria", MonitorState.UP, MonitorState.DOWN),
+        MonitorCategory.OPTIONAL,
+    )
+
+    assert "Сервис: Hysteria 2" in message
+    assert "Сервис: hysteria" not in message

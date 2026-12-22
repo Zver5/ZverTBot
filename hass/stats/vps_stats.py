@@ -103,6 +103,7 @@ def get_services_status():
     for service in [
         "xray",
         "hysteria-server",
+        "naiveproxy",
         "stats-http",
         "zvertbot",
         "zvertbot-vps-monitor",
@@ -590,6 +591,56 @@ def collect_stats():
     except Exception as exc:
         logger.warning("vps_stats.hysteria_clients.load_failed | error=%s", exc)
 
+    # --- 7.2 NaiveProxy per-user recent activity (not byte accounting) ---
+    naiveproxy_status = {}
+    try:
+        from config.paths import NAIVEPROXY_ACCESS_LOG, NAIVEPROXY_CONF
+        from services.naiveproxy.access_log import get_last_client_activity
+        from services.naiveproxy.config_manager import load_naive_config
+
+        if NAIVEPROXY_CONF.is_file():
+            naive_config = load_naive_config(NAIVEPROXY_CONF)
+            activity = get_last_client_activity(NAIVEPROXY_ACCESS_LOG)
+            now = time.time()
+            naiveproxy_clients = []
+            for name in sorted(naive_config["users"], key=str.casefold):
+                record = activity.get(name, {})
+                timestamp = record.get("timestamp", 0)
+                last_ip = record.get("last_ip", "")
+                recently_active = bool(timestamp and 0 <= now - timestamp <= 300)
+                client_usage = usage_data.get("clients", {}).get(name, {})
+                downlink = client_usage.get("downlink", 0)
+                uplink = client_usage.get("uplink", 0)
+                naiveproxy_clients.append({
+                    "name": name,
+                    "online": recently_active,
+                    "hs": "active" if recently_active else "offline",
+                    "ip": last_ip if recently_active else "",
+                    "last_ip": last_ip,
+                    "last_seen": record.get("last_seen", "never"),
+                    "rx": fmt_size(downlink),
+                    "tx": fmt_size(uplink),
+                    "downlink": downlink,
+                    "uplink": uplink,
+                    "total": fmt_size(downlink + uplink),
+                    "total_bytes": downlink + uplink,
+                    "geoip": geoip_data.get(name, {}),
+                })
+            naiveproxy_status = {
+                "port": naive_config["port"],
+                "tls": True,
+                "status": get_services_status().get("naiveproxy.service", {}).get(
+                    "status"
+                ),
+                "users_count": len(naive_config["users"]),
+                "users": sorted(naive_config["users"].keys(), key=str.casefold),
+                "clients": naiveproxy_clients,
+                "traffic_supported": True,
+                "activity_mode": "recent_request_5m",
+            }
+    except Exception as exc:
+        logger.warning("vps_stats.naiveproxy.load_failed | error=%s", exc)
+
     # --- 8. Rclone backup status ---
     rclone_status = {
         "status": "unknown",
@@ -635,6 +686,7 @@ def collect_stats():
         "awg_clients": awg_clients,
         "xray_clients": xray_clients,
         "hysteria_clients": hysteria_clients,
+        "naiveproxy": naiveproxy_status,
         "connections": all_conns,
         "fail2ban": f2b_stats,
         "rclone": rclone_status,
