@@ -86,6 +86,21 @@ warn() {
     echo -e "${YELLOW}[WARN]${NC} $1"
 }
 
+# Protocol installer output is retained in the private log; the terminal shows
+# concise progress percentages instead of verbose package/build diagnostics.
+PROTOCOL_INSTALL_TOTAL=0
+PROTOCOL_INSTALL_DONE=0
+
+protocol_install() {
+    local label="$1"
+    shift
+    PROTOCOL_INSTALL_DONE=$((PROTOCOL_INSTALL_DONE + 1))
+    local percent=$((PROTOCOL_INSTALL_DONE * 100 / PROTOCOL_INSTALL_TOTAL))
+    printf "\r[%3d%%] %s..." "$percent" "$label"
+    "$@" >> "$LOG_FILE" 2>&1
+    printf "\r[%3d%%] %s — готово\n" "$percent" "$label"
+}
+
 fail() {
     echo -e "${RED}[FAIL]${NC} $1"
     exit 1
@@ -1508,10 +1523,10 @@ zvertbot-vps-monitor.service
 
             name=$(basename "$file")
 
-            if [[ "$name" == xray-traffic.* && "$INSTALL_XRAY" != true && "$INSTALL_AWG" != true && "$INSTALL_HYSTERIA" != true ]]; then
+            if [[ "$name" == xray-traffic.* && "$INSTALL_XRAY" != true && "$INSTALL_AWG" != true && "$INSTALL_HYSTERIA" != true && "$INSTALL_NAIVEPROXY" != true ]]; then
                 continue
             fi
-            if [[ ( "$name" == hysteria-* || "$name" == zvertbot-hysteria-cert-renew.* ) && "$INSTALL_HYSTERIA" != true ]]; then
+            if [[ ( "$name" == hysteria-* || "$name" == zvertbot-hysteria-cert-renew.* ) && "$INSTALL_HYSTERIA" != true && "$INSTALL_NAIVEPROXY" != true ]]; then
                 continue
             fi
             if [[ "$name" == naiveproxy* && "$INSTALL_NAIVEPROXY" != true ]]; then
@@ -1969,20 +1984,23 @@ else
 fi
 
 
+PROTOCOL_INSTALL_TOTAL=0
+[ "$INSTALL_XRAY" = true ] && PROTOCOL_INSTALL_TOTAL=$((PROTOCOL_INSTALL_TOTAL + 1))
+[ "$INSTALL_AWG" = true ] && PROTOCOL_INSTALL_TOTAL=$((PROTOCOL_INSTALL_TOTAL + 1))
+[ "$INSTALL_HYSTERIA" = true ] && PROTOCOL_INSTALL_TOTAL=$((PROTOCOL_INSTALL_TOTAL + 1))
+[ "$INSTALL_NAIVEPROXY" = true ] && PROTOCOL_INSTALL_TOTAL=$((PROTOCOL_INSTALL_TOTAL + 1))
+
 if [ "$INSTALL_XRAY" = true ]; then
-    install_xray
+    protocol_install "Xray" install_xray
 fi
-
 if [ "$INSTALL_AWG" = true ]; then
-    install_awg
+    protocol_install "AmneziaWG" install_awg
 fi
-
 if [ "$INSTALL_HYSTERIA" = true ]; then
-    install_hysteria
+    protocol_install "Hysteria 2" install_hysteria
 fi
-
 if [ "$INSTALL_NAIVEPROXY" = true ]; then
-    install_naiveproxy
+    protocol_install "NaiveProxy" install_naiveproxy
 fi
 
 create_env
