@@ -594,9 +594,9 @@ def collect_stats():
     # --- 7.2 NaiveProxy per-user recent activity (not byte accounting) ---
     naiveproxy_status = {}
     try:
-        from config.paths import NAIVEPROXY_CONF, NAIVEPROXY_ACCESS_LOG
-        from services.naiveproxy.config_manager import load_naive_config
+        from config.paths import NAIVEPROXY_ACCESS_LOG, NAIVEPROXY_CONF
         from services.naiveproxy.access_log import get_last_client_activity
+        from services.naiveproxy.config_manager import load_naive_config
 
         if NAIVEPROXY_CONF.is_file():
             naive_config = load_naive_config(NAIVEPROXY_CONF)
