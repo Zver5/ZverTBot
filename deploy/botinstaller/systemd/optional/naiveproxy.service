@@ -22,7 +22,7 @@ ProtectSystem=strict
 ReadOnlyPaths=/etc/naiveproxy /etc/hysteria/certs /var/www/naiveproxy
 StateDirectory=caddy
 StateDirectoryMode=0750
-ReadWritePaths=/var/lib/caddy
+ReadWritePaths=/var/lib/caddy /var/log/naiveproxy
 
 [Install]
 WantedBy=multi-user.target
