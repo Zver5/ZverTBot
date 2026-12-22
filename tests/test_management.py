@@ -1592,7 +1592,9 @@ def test_weekly_report_escapes_client_names_as_html(client_name):
         }
     )
 
-    assert f"<b>{client_name}</b>" not in report
+    from html import escape
+
+    assert f"<b>{escape(client_name)}</b>" in report
     assert "<b>" in report
     assert "\\n" not in report
     assert len(report.splitlines()) > 1
