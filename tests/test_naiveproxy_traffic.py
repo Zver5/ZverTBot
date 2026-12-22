@@ -47,3 +47,18 @@ def test_collect_access_log_traffic_ignores_events_without_user_and_bad_lines(tm
     )
 
     assert collect_access_log_traffic(log, state) == {}
+
+
+
+def test_collect_access_log_traffic_reads_caddy_rotated_files(tmp_path):
+    log = tmp_path / "access.log"
+    rotated = tmp_path / "access-2026-12-22T19-00-00.log"
+    state = tmp_path / "traffic-state.json"
+    log.write_text(_event("alice", 100, 200) + "\n", encoding="utf-8")
+    collect_access_log_traffic(log, state)
+
+    log.rename(rotated)
+    log.write_text(_event("alice", 5, 15) + "\n", encoding="utf-8")
+    result = collect_access_log_traffic(log, state)
+
+    assert result["alice"] == {"uplink": 105, "downlink": 215}
