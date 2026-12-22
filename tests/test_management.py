@@ -1427,7 +1427,8 @@ def test_run_weekly_report_escapes_client_name(monkeypatch):
     management._run_weekly_report(123, 456)
 
     text = calls[-1][0][1]
-    assert "*user\\_test*" in text
+    assert "<b>user_test</b>" in text
+    assert calls[-1][1]["parse_mode"] == "HTML"
 
 
 def test_run_weekly_report_usage_file_missing(monkeypatch):
