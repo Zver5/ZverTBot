@@ -23,8 +23,8 @@ def collect_access_log_traffic(
     """Consume new Caddy events and persist cumulative upload/download bytes.
 
     Caddy records bytes_read (client -> proxy) and size (proxy -> client).
-    The persisted inode/offset prevents recounting on each timer run; a new
-    inode or truncated file starts a fresh read while retaining client totals.
+    Offsets are tracked per inode so both the active log and Caddy's rotated
+    files are consumed without counting the same event twice.
     """
     log_file = Path(log_path)
     state_file = Path(state_path)
@@ -47,40 +47,64 @@ def collect_access_log_traffic(
         if isinstance(name, str) and isinstance(value, dict)
     }
 
-    try:
-        stat = log_file.stat()
-        inode = int(stat.st_ino)
-        offset = _counter(state.get("offset", 0))
-        if state.get("inode") != inode or stat.st_size < offset:
-            offset = 0
-        with log_file.open("rb") as stream:
-            stream.seek(offset)
-            for raw_line in stream:
-                try:
-                    event = json.loads(raw_line)
-                except (json.JSONDecodeError, UnicodeDecodeError, TypeError):
-                    continue
-                if not isinstance(event, dict):
-                    continue
-                username = event.get("user_id")
-                if not isinstance(username, str) or not username:
-                    request = event.get("request")
-                    username = (
-                        request.get("user_id") if isinstance(request, dict) else None
+    file_offsets = state.get("files", {})
+    if not isinstance(file_offsets, dict):
+        file_offsets = {}
+    # Migrate state written by the original single-file collector.
+    if state.get("inode") is not None:
+        file_offsets.setdefault(str(state["inode"]), _counter(state.get("offset", 0)))
+
+    rotated = sorted(log_file.parent.glob(f"{log_file.stem}-*{log_file.suffix}"))
+    log_files = [*rotated, log_file]
+    seen_inodes = set()
+
+    for current_file in log_files:
+        try:
+            stat = current_file.stat()
+            inode = str(stat.st_ino)
+            seen_inodes.add(inode)
+            offset = _counter(file_offsets.get(inode, 0))
+            if stat.st_size < offset:
+                offset = 0
+            with current_file.open("rb") as stream:
+                stream.seek(offset)
+                for raw_line in stream:
+                    try:
+                        event = json.loads(raw_line)
+                    except (json.JSONDecodeError, UnicodeDecodeError, TypeError):
+                        continue
+                    if not isinstance(event, dict):
+                        continue
+                    username = event.get("user_id")
+                    if not isinstance(username, str) or not username:
+                        request = event.get("request")
+                        username = (
+                            request.get("user_id")
+                            if isinstance(request, dict)
+                            else None
+                        )
+                    if not isinstance(username, str) or not username:
+                        continue
+                    current = clients.setdefault(
+                        username, {"uplink": 0, "downlink": 0}
                     )
-                if not isinstance(username, str) or not username:
-                    continue
-                current = clients.setdefault(
-                    username, {"uplink": 0, "downlink": 0}
-                )
-                current["uplink"] += _counter(event.get("bytes_read"))
-                current["downlink"] += _counter(event.get("size"))
-            offset = stream.tell()
-    except OSError:
+                    current["uplink"] += _counter(event.get("bytes_read"))
+                    current["downlink"] += _counter(event.get("size"))
+                file_offsets[inode] = stream.tell()
+        except OSError:
+            continue
+
+    if not seen_inodes:
         return clients
 
+    # Discard offsets for rotated files Caddy has already removed.
+    file_offsets = {
+        inode: offset
+        for inode, offset in file_offsets.items()
+        if inode in seen_inodes
+    }
     atomic_write(
         state_file,
-        json.dumps({"inode": inode, "offset": offset, "clients": clients}, indent=2),
+        json.dumps({"files": file_offsets, "clients": clients}, indent=2),
     )
     return clients
