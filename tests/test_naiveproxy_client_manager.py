@@ -220,6 +220,7 @@ def test_add_second_user_migrates_legacy_admin_off_service(
         "second": "q" * 32,
     }
 
+
 def test_apply_does_not_attempt_reload_rollback_after_legacy_restart_failure(
     monkeypatch, tmp_path
 ):
