@@ -1,3 +1,5 @@
+# isort: skip_file
+
 from importlib import util
 from pathlib import Path
 
