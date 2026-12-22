@@ -196,7 +196,8 @@ def _public_naiveproxy(value: Any) -> dict[str, Any]:
         "tls": value.get("tls"),
         "status": value.get("status"),
         "users_count": value.get("users_count"),
-        "users": [
-            name for name in users if isinstance(name, str) and name
-        ],
+        "users": [name for name in users if isinstance(name, str) and name],
+        "clients": _public_clients(value.get("clients")),
+        "traffic_supported": value.get("traffic_supported", False),
+        "activity_mode": value.get("activity_mode"),
     }
