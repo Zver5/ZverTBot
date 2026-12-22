@@ -172,3 +172,84 @@ def test_delete_user_removes_selected_account(monkeypatch):
     assert ok is True
     assert message == "Клиент удалён"
     assert applied[0][0]["users"] == {"bob": "q" * 32}
+
+
+
+def test_apply_restarts_once_to_enable_admin_api_on_legacy_config(
+    monkeypatch, tmp_path
+):
+    caddyfile = tmp_path / "Caddyfile"
+    caddyfile.write_text("{\\n    admin off\\n}\\n\\nold-config\\n", encoding="utf-8")
+    config_writes = []
+    restart_calls = []
+    reload_calls = []
+
+    monkeypatch.setattr(manager, "CADDYFILE", caddyfile)
+    monkeypatch.setattr(manager, "_service_is_active", lambda: True)
+    monkeypatch.setattr(
+        manager,
+        "save_naive_config",
+        lambda config: config_writes.append(deepcopy(config)),
+    )
+    monkeypatch.setattr(manager, "build_caddyfile", lambda _config: "new-config")
+
+    def atomic_write(path, content):
+        path.write_text(content, encoding="utf-8")
+
+    monkeypatch.setattr(manager, "atomic_write", atomic_write)
+    monkeypatch.setattr(manager, "_restart_service", lambda: restart_calls.append(True))
+    monkeypatch.setattr(manager, "_reload_service", lambda: reload_calls.append(True))
+
+    old_config = sample_config({"existing": "p" * 32})
+    new_config = sample_config({"existing": "p" * 32, "second": "q" * 32})
+
+    manager._apply(new_config, old_config)
+
+    assert restart_calls == [True]
+    assert reload_calls == []
+    assert caddyfile.read_text(encoding="utf-8") == "new-config"
+    assert config_writes == [new_config]
+
+
+def test_apply_does_not_attempt_reload_rollback_after_legacy_restart_failure(
+    monkeypatch, tmp_path
+):
+    import pytest
+
+    caddyfile = tmp_path / "Caddyfile"
+    previous_caddyfile = "{\\n    admin off\\n}\\n"
+    caddyfile.write_text(previous_caddyfile, encoding="utf-8")
+    config_writes = []
+    restart_calls = []
+    reload_calls = []
+
+    monkeypatch.setattr(manager, "CADDYFILE", caddyfile)
+    monkeypatch.setattr(manager, "_service_is_active", lambda: True)
+    monkeypatch.setattr(
+        manager,
+        "save_naive_config",
+        lambda config: config_writes.append(deepcopy(config)),
+    )
+    monkeypatch.setattr(manager, "build_caddyfile", lambda _config: "new-config")
+
+    def atomic_write(path, content):
+        path.write_text(content, encoding="utf-8")
+
+    def restart_service():
+        restart_calls.append(True)
+        raise RuntimeError("restart timed out")
+
+    monkeypatch.setattr(manager, "atomic_write", atomic_write)
+    monkeypatch.setattr(manager, "_restart_service", restart_service)
+    monkeypatch.setattr(manager, "_reload_service", lambda: reload_calls.append(True))
+
+    old_config = sample_config({"existing": "p" * 32})
+    new_config = sample_config({"existing": "p" * 32, "second": "q" * 32})
+
+    with pytest.raises(RuntimeError, match="service state requires inspection"):
+        manager._apply(new_config, old_config)
+
+    assert restart_calls == [True]
+    assert reload_calls == []
+    assert caddyfile.read_text(encoding="utf-8") == previous_caddyfile
+    assert config_writes == [new_config, old_config]
