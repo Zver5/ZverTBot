@@ -374,11 +374,17 @@ def get_bot_stats_text():
             ("cascade:chain:view:", "🔎 Cascade: просмотр цепочки"),
             ("cascade:node:delete_confirm:", "🗑️ Cascade: подтверждение удаления узла"),
             ("cascade:node:delete:", "🗑️ Cascade: удаление узла"),
-            ("cascade:chain:delete_confirm:", "🗑️ Cascade: подтверждение удаления цепочки"),
+            (
+                "cascade:chain:delete_confirm:",
+                "🗑️ Cascade: подтверждение удаления цепочки",
+            ),
             ("cascade:chain:delete:", "🗑️ Cascade: удаление цепочки"),
             ("cascade:chain:configure:", "⚙️ Cascade: настройка цепочки"),
             ("cascade:chain:check:", "🧪 Cascade: проверка цепочки"),
-            ("cascade:outbound:delete_confirm:", "🗑️ Cascade: подтверждение удаления подключения"),
+            (
+                "cascade:outbound:delete_confirm:",
+                "🗑️ Cascade: подтверждение удаления подключения",
+            ),
             ("cascade:outbound:delete:", "🗑️ Cascade: удаление подключения"),
             ("cascade:route:on:", "🟢 Cascade: включение маршрута"),
             ("cascade:route:off:", "⚪ Cascade: отключение маршрута"),
@@ -471,7 +477,8 @@ def get_bot_stats_text():
                     "stats_http": "📊 Статистика HTTP",
                     "vps_monitor": "📡 Мониторинг VPS",
                 }
-                cmd_display = f"⚙️ Управление службой: {service_names.get(service, 'другая служба')}"
+                service_name = service_names.get(service, "другая служба")
+                cmd_display = f"⚙️ Управление службой: {service_name}"
 
             if cmd_display is None and normalized_cmd.startswith("test:"):
                 cmd_display = "🧪 Тестовое действие"
