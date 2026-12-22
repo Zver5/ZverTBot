@@ -165,7 +165,11 @@ def test_build_status_exposes_naiveproxy_user_names_without_credentials():
                     "online": True,
                     "last_ip": "192.0.2.10",
                     "last_seen": "22.12.2026 10:00:00",
-                    "geoip": {"city": "Helsinki", "isp": "Example ISP", "pubkey": "SECRET"},
+                    "geoip": {
+                        "city": "Helsinki",
+                        "isp": "Example ISP",
+                        "pubkey": "SECRET",
+                    },
                     "password": "must-not-leak",
                 }
             ],
