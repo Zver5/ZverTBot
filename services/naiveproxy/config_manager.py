@@ -130,7 +130,7 @@ def save_naive_config(config: dict, path: Path | str | None = None) -> None:
 
 
 def build_caddyfile(config: dict) -> str:
-    """Render a minimal, non-logging Caddyfile for NaiveProxy."""
+    """Render Caddyfile with bounded JSON access logging for client activity."""
     valid, problems = validate_naive_config(config)
     if not valid:
         raise ValueError("; ".join(problems))
@@ -147,6 +147,14 @@ def build_caddyfile(config: dict) -> str:
         "}\n\n"
         f":{config['port']} {{\n"
         f"    tls {config['certificate']} {config['private_key']}\n"
+        "    log {\n"
+        "        output file /var/log/naiveproxy/access.log {\n"
+        "            roll_size 10MiB\n"
+        "            roll_keep 5\n"
+        "            roll_keep_for 168h\n"
+        "        }\n"
+        "        format json\n"
+        "    }\n"
         "    encode zstd gzip\n"
         "    route {\n"
         "        forward_proxy {\n"
