@@ -1548,7 +1548,7 @@ zvertbot-vps-monitor.service
 zvertbot-backup.timer
 "
 
-        if [ "$INSTALL_XRAY" = true ] || [ "$INSTALL_AWG" = true ] || [ "$INSTALL_HYSTERIA" = true ]; then
+        if [ "$INSTALL_XRAY" = true ] || [ "$INSTALL_AWG" = true ] || [ "$INSTALL_HYSTERIA" = true ] || [ "$INSTALL_NAIVEPROXY" = true ]; then
             OPTIONAL_SERVICES="xray-traffic.timer
 ${OPTIONAL_SERVICES}"
         fi
@@ -1770,7 +1770,7 @@ verify_install() {
         verify_skip "Xray" "not requested"
     fi
 
-    if [ "$INSTALL_XRAY" = true ] || [ "$INSTALL_AWG" = true ] || [ "$INSTALL_HYSTERIA" = true ]; then
+    if [ "$INSTALL_XRAY" = true ] || [ "$INSTALL_AWG" = true ] || [ "$INSTALL_HYSTERIA" = true ] || [ "$INSTALL_NAIVEPROXY" = true ]; then
         if systemctl is-enabled --quiet xray-traffic.timer 2>/dev/null; then
             verify_pass "xray-traffic.timer" "enabled"
         else
