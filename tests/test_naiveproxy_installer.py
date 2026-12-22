@@ -87,5 +87,5 @@ def test_botinstaller_all_option_enables_naiveproxy_installation():
     all_case = script.split("-all)", 1)[1].split(";;", 1)[0]
     assert "INSTALL_NAIVEPROXY=true" in all_case
     assert "-naiveproxy)" in script
-    assert "if [ "$INSTALL_NAIVEPROXY" = true ]; then" in script
+    assert 'if [ "$INSTALL_NAIVEPROXY" = true ]; then' in script
     assert "install_naiveproxy" in script
