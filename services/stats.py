@@ -345,7 +345,7 @@ def get_bot_stats_text():
             "nav:admin_tickets_new": "🆕 Новые обращения",
             "nav:admin_tickets_working": "🛠️ Обращения в работе",
             "nav:admin_tickets_closed": "✅ Закрытые обращения",
-            "nav:cascade": "🧭 Навигация: Cascade",
+            "nav:cascade": "🧭 VPN-каскады",
             "nav:update": "🔄 Проверка обновлений",
         }
         CASCADE_NAMES = {

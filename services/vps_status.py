@@ -183,12 +183,20 @@ def _public_connections(value: Any) -> list[dict[str, Any]]:
 
 
 def _public_naiveproxy(value: Any) -> dict[str, Any]:
-    """Expose operational metadata only; never publish proxy credentials."""
+    """Expose safe operational metadata and account names only."""
     if not isinstance(value, dict):
         return {}
+
+    users = value.get("users")
+    if not isinstance(users, list):
+        users = []
+
     return {
         "port": value.get("port"),
         "tls": value.get("tls"),
         "status": value.get("status"),
         "users_count": value.get("users_count"),
+        "users": [
+            name for name in users if isinstance(name, str) and name
+        ],
     }

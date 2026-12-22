@@ -148,3 +148,31 @@ def test_build_status_maps_current_stats():
         "port": 8080,
         "status": "active",
     }
+
+
+def test_build_status_exposes_naiveproxy_user_names_without_credentials():
+    raw = {
+        "server_ip": "1.2.3.4",
+        "naiveproxy": {
+            "port": 443,
+            "tls": True,
+            "status": "active",
+            "users_count": 2,
+            "users": ["alice", "bob", "", None, 123],
+            "password": "SECRET_PASSWORD",
+            "credentials": {"alice": "SECRET_HASH"},
+            "traffic_supported": False,
+        },
+    }
+
+    result = build_vps_status(raw).to_dict()
+
+    assert result["naiveproxy"] == {
+        "port": 443,
+        "tls": True,
+        "status": "active",
+        "users_count": 2,
+        "users": ["alice", "bob"],
+    }
+    assert "SECRET_PASSWORD" not in str(result)
+    assert "SECRET_HASH" not in str(result)
