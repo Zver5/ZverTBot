@@ -81,6 +81,9 @@ XRAY_TRAFFIC_LOG = Path(os.getenv("XRAY_TRAFFIC_LOG", "/var/log/xray-traffic.log
 
 # NaiveProxy (Caddy with the Naive forward_proxy module)
 NAIVEPROXY_CONF = Path(os.getenv("NAIVEPROXY_CONF", "/etc/naiveproxy/config.json"))
+NAIVEPROXY_ACCESS_LOG = Path(
+    os.getenv("NAIVEPROXY_ACCESS_LOG", "/var/log/naiveproxy/access.log")
+)
 
 # Hysteria 2
 HYSTERIA_CONF = Path("/etc/hysteria/config.json")
