@@ -179,7 +179,7 @@ def test_apply_restarts_once_to_enable_admin_api_on_legacy_config(
     monkeypatch, tmp_path
 ):
     caddyfile = tmp_path / "Caddyfile"
-    caddyfile.write_text("{\\n    admin off\\n}\\n\\nold-config\\n", encoding="utf-8")
+    caddyfile.write_text("{\n    admin off\n}\n\nold-config\n", encoding="utf-8")
     config_writes = []
     restart_calls = []
     reload_calls = []
@@ -197,8 +197,12 @@ def test_apply_restarts_once_to_enable_admin_api_on_legacy_config(
         path.write_text(content, encoding="utf-8")
 
     monkeypatch.setattr(manager, "atomic_write", atomic_write)
-    monkeypatch.setattr(manager, "_restart_service", lambda: restart_calls.append(True))
-    monkeypatch.setattr(manager, "_reload_service", lambda: reload_calls.append(True))
+    monkeypatch.setattr(
+        manager, "_restart_service", lambda: restart_calls.append(True)
+    )
+    monkeypatch.setattr(
+        manager, "_reload_service", lambda: reload_calls.append(True)
+    )
 
     old_config = sample_config({"existing": "p" * 32})
     new_config = sample_config({"existing": "p" * 32, "second": "q" * 32})
@@ -217,7 +221,7 @@ def test_apply_does_not_attempt_reload_rollback_after_legacy_restart_failure(
     import pytest
 
     caddyfile = tmp_path / "Caddyfile"
-    previous_caddyfile = "{\\n    admin off\\n}\\n"
+    previous_caddyfile = "{\n    admin off\n}\n"
     caddyfile.write_text(previous_caddyfile, encoding="utf-8")
     config_writes = []
     restart_calls = []
