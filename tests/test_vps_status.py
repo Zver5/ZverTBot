@@ -159,9 +159,20 @@ def test_build_status_exposes_naiveproxy_user_names_without_credentials():
             "status": "active",
             "users_count": 2,
             "users": ["alice", "bob", "", None, 123],
+            "clients": [
+                {
+                    "name": "alice",
+                    "online": True,
+                    "last_ip": "192.0.2.10",
+                    "last_seen": "22.12.2026 10:00:00",
+                    "geoip": {"city": "Helsinki", "isp": "Example ISP", "pubkey": "SECRET"},
+                    "password": "must-not-leak",
+                }
+            ],
+            "traffic_supported": False,
+            "activity_mode": "recent_request_5m",
             "password": "SECRET_PASSWORD",
             "credentials": {"alice": "SECRET_HASH"},
-            "traffic_supported": False,
         },
     }
 
@@ -173,6 +184,18 @@ def test_build_status_exposes_naiveproxy_user_names_without_credentials():
         "status": "active",
         "users_count": 2,
         "users": ["alice", "bob"],
+        "clients": [
+            {
+                "name": "alice",
+                "online": True,
+                "last_ip": "192.0.2.10",
+                "last_seen": "22.12.2026 10:00:00",
+                "geoip": {"city": "Helsinki", "isp": "Example ISP"},
+            }
+        ],
+        "traffic_supported": False,
+        "activity_mode": "recent_request_5m",
     }
+    assert "must-not-leak" not in str(result)
     assert "SECRET_PASSWORD" not in str(result)
     assert "SECRET_HASH" not in str(result)
