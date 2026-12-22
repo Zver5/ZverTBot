@@ -58,12 +58,15 @@ def test_traffic_collector_is_enabled_for_xray_or_awg():
 
     assert (
         'if [[ "$name" == xray-traffic.* && "$INSTALL_XRAY" != true '
-        '&& "$INSTALL_AWG" != true && "$INSTALL_HYSTERIA" != true && "$INSTALL_NAIVEPROXY" != true ]]; then'
+        '&& "$INSTALL_AWG" != true '
+        '&& "$INSTALL_HYSTERIA" != true '
+        '&& "$INSTALL_NAIVEPROXY" != true ]]; then'
         in optional_block
     )
     assert (
         'if [ "$INSTALL_XRAY" = true ] || [ "$INSTALL_AWG" = true ] '
-        '|| [ "$INSTALL_HYSTERIA" = true ] || [ "$INSTALL_NAIVEPROXY" = true ]; then' in optional_block
+        '|| [ "$INSTALL_HYSTERIA" = true ] '
+        '|| [ "$INSTALL_NAIVEPROXY" = true ]; then' in optional_block
     )
     assert (
         'OPTIONAL_SERVICES="xray-traffic.timer\n${OPTIONAL_SERVICES}"' in optional_block
@@ -83,7 +86,8 @@ def test_traffic_collector_is_enabled_for_xray_or_awg():
     assert 'verify_fail "xray-traffic.timer" "disabled"' in verification
     assert (
         'if [ "$INSTALL_XRAY" = true ] || [ "$INSTALL_AWG" = true ] '
-        '|| [ "$INSTALL_HYSTERIA" = true ] || [ "$INSTALL_NAIVEPROXY" = true ]; then' in verification
+        '|| [ "$INSTALL_HYSTERIA" = true ] '
+        '|| [ "$INSTALL_NAIVEPROXY" = true ]; then' in verification
     )
 
 
