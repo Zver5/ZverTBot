@@ -12,8 +12,8 @@ ExecStart=/usr/local/bin/caddy-naive run --config /etc/naiveproxy/Caddyfile --ad
 Restart=on-failure
 RestartSec=3s
 TimeoutStartSec=30s
-TimeoutStopSec=15s
-SendSIGKILL=yes
+# Preserve the existing 90-second graceful-stop window for long-lived proxy sessions.
+TimeoutStopSec=90s
 LimitNOFILE=65535
 NoNewPrivileges=true
 PrivateTmp=true
