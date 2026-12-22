@@ -95,10 +95,11 @@ protocol_install() {
     local label="$1"
     shift
     PROTOCOL_INSTALL_DONE=$((PROTOCOL_INSTALL_DONE + 1))
-    local percent=$((PROTOCOL_INSTALL_DONE * 100 / PROTOCOL_INSTALL_TOTAL))
-    printf "\r[%3d%%] %s..." "$percent" "$label"
+    local start_percent=$(((PROTOCOL_INSTALL_DONE - 1) * 100 / PROTOCOL_INSTALL_TOTAL))
+    local done_percent=$((PROTOCOL_INSTALL_DONE * 100 / PROTOCOL_INSTALL_TOTAL))
+    printf "\r[%3d%%] %s..." "$start_percent" "$label"
     "$@" >> "$LOG_FILE" 2>&1
-    printf "\r[%3d%%] %s — готово\n" "$percent" "$label"
+    printf "\r[%3d%%] %s — готово\n" "$done_percent" "$label"
 }
 
 fail() {
