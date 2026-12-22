@@ -175,16 +175,18 @@ def test_delete_user_removes_selected_account(monkeypatch):
 
 
 
-def test_apply_restarts_once_to_enable_admin_api_on_legacy_config(
+def test_add_second_user_migrates_legacy_admin_off_service(
     monkeypatch, tmp_path
 ):
     caddyfile = tmp_path / "Caddyfile"
     caddyfile.write_text("{\n    admin off\n}\n\nold-config\n", encoding="utf-8")
+    old_config = sample_config({"existing": "p" * 32})
     config_writes = []
     restart_calls = []
     reload_calls = []
 
     monkeypatch.setattr(manager, "CADDYFILE", caddyfile)
+    monkeypatch.setattr(manager, "load_naive_config", lambda: deepcopy(old_config))
     monkeypatch.setattr(manager, "_service_is_active", lambda: True)
     monkeypatch.setattr(
         manager,
@@ -192,6 +194,8 @@ def test_apply_restarts_once_to_enable_admin_api_on_legacy_config(
         lambda config: config_writes.append(deepcopy(config)),
     )
     monkeypatch.setattr(manager, "build_caddyfile", lambda _config: "new-config")
+    monkeypatch.setattr(manager.secrets, "token_urlsafe", lambda _size: "q" * 32)
+    allow_cross_protocol_names(monkeypatch)
 
     def atomic_write(path, content):
         path.write_text(content, encoding="utf-8")
@@ -204,16 +208,17 @@ def test_apply_restarts_once_to_enable_admin_api_on_legacy_config(
         manager, "_reload_service", lambda: reload_calls.append(True)
     )
 
-    old_config = sample_config({"existing": "p" * 32})
-    new_config = sample_config({"existing": "p" * 32, "second": "q" * 32})
+    ok, password = manager.naiveproxy_add_user("second")
 
-    manager._apply(new_config, old_config)
-
+    assert ok is True
+    assert password == "q" * 32
     assert restart_calls == [True]
     assert reload_calls == []
     assert caddyfile.read_text(encoding="utf-8") == "new-config"
-    assert config_writes == [new_config]
-
+    assert config_writes[0]["users"] == {
+        "existing": "p" * 32,
+        "second": "q" * 32,
+    }
 
 def test_apply_does_not_attempt_reload_rollback_after_legacy_restart_failure(
     monkeypatch, tmp_path
