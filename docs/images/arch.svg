@@ -1,89 +1,74 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1536" height="1024" viewBox="0 0 1536 1024" role="img" aria-labelledby="title desc">
-<title id="title">ZverTBot — архитектура платформы</title>
-<desc id="desc">Telegram control plane, четыре VPN-протокола, VLESS-only cascade, VPS Status API, Home Assistant integration, monitoring and operations.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1100" viewBox="0 0 1600 1100" role="img" aria-labelledby="title desc">
+<title id="title">ZverTBot — архитектура платформы</title><desc id="desc">Telegram Bot and Control Center, four VPN protocols, VLESS-only cascade, VPS Status API, Home Assistant integration and operations.</desc>
 <defs>
- <linearGradient id="bg" x2="0" y2="1"><stop stop-color="#06142e"/><stop offset="1" stop-color="#020a1c"/></linearGradient>
- <linearGradient id="blue" x2="1" y2="1"><stop stop-color="#0b438d"/><stop offset="1" stop-color="#071d48"/></linearGradient>
- <linearGradient id="purple" x2="1" y2="1"><stop stop-color="#48217b"/><stop offset="1" stop-color="#17133d"/></linearGradient>
- <linearGradient id="green" x2="1" y2="1"><stop stop-color="#087b70"/><stop offset="1" stop-color="#063d48"/></linearGradient>
- <linearGradient id="cyan" x2="1" y2="1"><stop stop-color="#075b87"/><stop offset="1" stop-color="#08264e"/></linearGradient>
- <filter id="glow"><feGaussianBlur stdDeviation="5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
- <style>
- .h{font:700 29px Arial,sans-serif;fill:#fff}.sub{font:18px Arial,sans-serif;fill:#dcecff}
- .cardh{font:700 20px Arial,sans-serif;fill:#fff}.body{font:16px Arial,sans-serif;fill:#e5f1ff}
- .small{font:14px Arial,sans-serif;fill:#d5e7ff}.line{fill:none;stroke:#4dd7ff;stroke-width:6;stroke-linecap:round;filter:url(#glow)}
- .panel{stroke-width:3;rx:24}.tile{fill:#071c3a;stroke:#398ee8;stroke-width:2;rx:16}
- </style>
-</defs>
-<rect width="1536" height="1024" fill="url(#bg)"/>
-<g filter="url(#glow)"><rect x="480" y="18" width="576" height="92" rx="28" fill="#071b3d" stroke="#438dff" stroke-width="4"/></g>
-<text x="768" y="63" text-anchor="middle" font-family="Arial" font-size="46" font-weight="700" fill="#fff">ZverTBot</text>
-<text x="768" y="91" text-anchor="middle" class="sub">Telegram • VPN • Monitoring • Home Assistant</text>
+<linearGradient id="bg" x2="0" y2="1"><stop stop-color="#06152f"/><stop offset="1" stop-color="#020817"/></linearGradient>
+<linearGradient id="blue" x2="1" y2="1"><stop stop-color="#10488e"/><stop offset="1" stop-color="#071d45"/></linearGradient>
+<linearGradient id="purple" x2="1" y2="1"><stop stop-color="#49277b"/><stop offset="1" stop-color="#171437"/></linearGradient>
+<linearGradient id="teal" x2="1" y2="1"><stop stop-color="#087b72"/><stop offset="1" stop-color="#07384a"/></linearGradient>
+<linearGradient id="cyan" x2="1" y2="1"><stop stop-color="#075b87"/><stop offset="1" stop-color="#08234a"/></linearGradient>
+<filter id="glow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+<style>
+.h{font:700 29px Arial,sans-serif;fill:#fff}.sub{font:18px Arial,sans-serif;fill:#d7eaff}
+.th{font:700 20px Arial,sans-serif;fill:#fff}.tx{font:16px Arial,sans-serif;fill:#e6f2ff}.sm{font:14px Arial,sans-serif;fill:#c7dcf7}
+.panel{stroke-width:3;rx:25}.tile{fill:#071a37;stroke:#398ee8;stroke-width:2;rx:17}
+.wire{fill:none;stroke:#56d8ff;stroke-width:5;stroke-linecap:round;stroke-linejoin:round;filter:url(#glow)}
+</style></defs>
+<rect width="1600" height="1100" fill="url(#bg)"/>
+<circle cx="220" cy="320" r="220" fill="#0876d0" opacity=".10"/><circle cx="1370" cy="730" r="260" fill="#00b99b" opacity=".08"/>
+<rect x="520" y="24" width="560" height="104" rx="28" fill="#071b3d" stroke="#438dff" stroke-width="4" filter="url(#glow)"/>
+<circle cx="585" cy="76" r="34" fill="#0d3d76" stroke="#66caff" stroke-width="2"/><path d="M566 83 L571 63 L585 53 L599 63 L604 83 L585 98 Z" fill="none" stroke="#dff5ff" stroke-width="3"/><path d="M575 73 L581 70 L585 74 L589 70 L595 73 L592 84 L585 89 L578 84 Z" fill="#dff5ff"/>
+<text x="635" y="78" font-family="Arial" font-size="52" font-weight="700" fill="#fff">ZverT<tspan fill="#42baff">Bot</tspan></text><text x="800" y="110" text-anchor="middle" class="sub">Telegram • VPN • Monitoring • Home Assistant</text>
 
-<!-- Telegram -->
-<rect x="24" y="132" width="866" height="206" fill="url(#blue)" stroke="#299bff" class="panel"/>
-<text x="56" y="174" class="h">Telegram Control Plane</text><text x="56" y="202" class="sub">Управление и взаимодействие через Telegram</text>
-<g>
-<rect x="48" y="222" width="190" height="94" class="tile"/><text x="143" y="260" text-anchor="middle" class="cardh">Admin</text><text x="143" y="286" text-anchor="middle" class="body">Панель администратора</text>
-<rect x="252" y="222" width="190" height="94" class="tile"/><text x="347" y="260" text-anchor="middle" class="cardh">Clients</text><text x="347" y="286" text-anchor="middle" class="body">Клиентские функции</text>
-<rect x="456" y="222" width="190" height="94" class="tile"/><text x="551" y="260" text-anchor="middle" class="cardh">VPN Setup</text><text x="551" y="286" text-anchor="middle" class="body">Мастера настройки</text>
-<rect x="660" y="222" width="206" height="94" class="tile"/><text x="763" y="260" text-anchor="middle" class="cardh">Callback Router</text><text x="763" y="286" text-anchor="middle" class="body">Навигация и доступ</text>
-</g>
+<rect x="28" y="158" width="850" height="218" fill="url(#blue)" stroke="#299bff" class="panel"/>
+<circle cx="76" cy="205" r="25" fill="#19a9e8"/><path d="M61 204 L91 191 L84 220 L75 212 L70 218 L70 208 Z" fill="#fff"/>
+<text x="116" y="207" class="h">Telegram Bot &amp; Control Center</text><text x="116" y="235" class="sub">Единая точка управления ботом и VPN-функциями</text>
+<g><rect x="52" y="263" width="190" height="88" class="tile"/><text x="147" y="298" text-anchor="middle" class="th">Admin</text><text x="147" y="326" text-anchor="middle" class="tx">Панель администратора</text>
+<rect x="258" y="263" width="190" height="88" class="tile"/><text x="353" y="298" text-anchor="middle" class="th">Clients</text><text x="353" y="326" text-anchor="middle" class="tx">Клиентские функции</text>
+<rect x="464" y="263" width="190" height="88" class="tile"/><text x="559" y="298" text-anchor="middle" class="th">VPN Setup</text><text x="559" y="326" text-anchor="middle" class="tx">Мастера настройки</text>
+<rect x="670" y="263" width="184" height="88" class="tile"/><text x="762" y="298" text-anchor="middle" class="th">Callback Router</text><text x="762" y="326" text-anchor="middle" class="tx">Навигация и доступ</text></g>
 
-<!-- VPS status API -->
-<rect x="934" y="132" width="578" height="206" fill="url(#green)" stroke="#20e6c1" class="panel"/>
-<text x="966" y="174" class="h">VPS Status API</text><text x="966" y="202" class="sub">Единый подготовленный снимок данных</text>
-<rect x="958" y="222" width="164" height="94" fill="#063847" stroke="#16b99e" stroke-width="2" rx="15"/>
-<text x="1040" y="260" text-anchor="middle" class="cardh">Collectors</text><text x="1040" y="286" text-anchor="middle" class="body">Сбор метрик</text>
-<rect x="1136" y="222" width="164" height="94" fill="#063847" stroke="#16b99e" stroke-width="2" rx="15"/>
-<text x="1218" y="260" text-anchor="middle" class="cardh">JSON State</text><text x="1218" y="286" text-anchor="middle" class="body">/vps-status.json</text>
-<rect x="1314" y="222" width="174" height="94" fill="#063847" stroke="#16b99e" stroke-width="2" rx="15"/>
-<text x="1401" y="260" text-anchor="middle" class="cardh">stats-http</text><text x="1401" y="286" text-anchor="middle" class="body">127.0.0.1:8080</text>
+<rect x="922" y="158" width="650" height="218" fill="url(#teal)" stroke="#20e6c1" class="panel"/>
+<path d="M970 185 L994 196 L994 221 L970 238 L946 221 L946 196 Z" fill="#d9fff8"/><path d="M958 211 L970 199 L982 211 M970 199 V226" stroke="#087e79" stroke-width="4" fill="none"/>
+<text x="1010" y="207" class="h">VPS Status API</text><text x="1010" y="235" class="sub">Подготовка и публикация состояния VPS</text>
+<g><rect x="946" y="263" width="190" height="88" fill="#063847" stroke="#16b99e" stroke-width="2" rx="16"/><text x="1041" y="298" text-anchor="middle" class="th">Collectors</text><text x="1041" y="326" text-anchor="middle" class="tx">Сбор метрик и трафика</text>
+<rect x="1150" y="263" width="190" height="88" fill="#063847" stroke="#16b99e" stroke-width="2" rx="16"/><text x="1245" y="298" text-anchor="middle" class="th">JSON State</text><text x="1245" y="326" text-anchor="middle" class="tx">/vps-status.json</text>
+<rect x="1354" y="263" width="190" height="88" fill="#063847" stroke="#16b99e" stroke-width="2" rx="16"/><text x="1449" y="298" text-anchor="middle" class="th">stats-http</text><text x="1449" y="326" text-anchor="middle" class="tx">HTTP API статистики</text></g>
 
-<!-- VPN protocols -->
-<path d="M450 338 V374" class="line"/><path d="M450 366 l-12 -14 m12 14 l12 -14" class="line"/>
-<rect x="24" y="384" width="866" height="204" fill="url(#purple)" stroke="#b17bff" class="panel"/>
-<text x="56" y="428" class="h">VPN Infrastructure</text><text x="56" y="456" class="sub">Независимые серверные VPN-службы</text>
-<g>
-<rect x="48" y="476" width="190" height="88" fill="#101b4a" stroke="#5d7dff" stroke-width="2" rx="15"/><text x="143" y="512" text-anchor="middle" class="cardh">Xray</text><text x="143" y="540" text-anchor="middle" class="body">VLESS • REALITY</text>
-<rect x="252" y="476" width="190" height="88" fill="#101b4a" stroke="#5d7dff" stroke-width="2" rx="15"/><text x="347" y="512" text-anchor="middle" class="cardh">AmneziaWG</text><text x="347" y="540" text-anchor="middle" class="body">WireGuard • obfs</text>
-<rect x="456" y="476" width="190" height="88" fill="#101b4a" stroke="#5d7dff" stroke-width="2" rx="15"/><text x="551" y="512" text-anchor="middle" class="cardh">Hysteria 2</text><text x="551" y="540" text-anchor="middle" class="body">QUIC • UDP</text>
-<rect x="660" y="476" width="206" height="88" fill="#101b4a" stroke="#5d7dff" stroke-width="2" rx="15"/><text x="763" y="512" text-anchor="middle" class="cardh">NaiveProxy</text><text x="763" y="540" text-anchor="middle" class="body">Caddy forward_proxy • TCP</text>
-</g>
+<path d="M453 376 V407 M441 395 L453 407 L465 395 M1247 376 V407 M1235 395 L1247 407 L1259 395" class="wire"/>
+<rect x="28" y="418" width="850" height="218" fill="url(#purple)" stroke="#ad7cff" class="panel"/>
+<path d="M70 455 L91 443 L112 455 L112 481 L91 493 L70 481 Z" fill="#dbeaff"/><path d="M84 465 V460 A7 7 0 0 1 98 460 V465 M81 465 H101 V481 H81 Z" stroke="#3b2b78" stroke-width="3" fill="none"/>
+<text x="132" y="467" class="h">VPN Infrastructure</text><text x="132" y="495" class="sub">Независимые серверные VPN-службы и конфигурации</text>
+<g><rect x="52" y="523" width="190" height="88" fill="#101b4a" stroke="#657fff" stroke-width="2" rx="16"/><text x="147" y="558" text-anchor="middle" class="th">Xray</text><text x="147" y="586" text-anchor="middle" class="tx">VLESS / REALITY</text>
+<rect x="258" y="523" width="190" height="88" fill="#101b4a" stroke="#657fff" stroke-width="2" rx="16"/><text x="353" y="558" text-anchor="middle" class="th">AmneziaWG</text><text x="353" y="586" text-anchor="middle" class="tx">WireGuard • obfs</text>
+<rect x="464" y="523" width="190" height="88" fill="#101b4a" stroke="#657fff" stroke-width="2" rx="16"/><text x="559" y="558" text-anchor="middle" class="th">Hysteria 2</text><text x="559" y="586" text-anchor="middle" class="tx">QUIC • UDP</text>
+<rect x="670" y="523" width="184" height="88" fill="#101b4a" stroke="#657fff" stroke-width="2" rx="16"/><text x="762" y="558" text-anchor="middle" class="th">NaiveProxy</text><text x="762" y="586" text-anchor="middle" class="tx">Caddy • forward_proxy</text></g>
 
-<!-- Cascade -->
-<path d="M450 588 V624" class="line"/>
-<rect x="24" y="634" width="866" height="278" fill="url(#cyan)" stroke="#26cfff" class="panel"/>
-<text x="56" y="678" class="h">Cascade Management</text><text x="56" y="706" class="sub">Маршрутизация только VLESS / REALITY over TCP</text>
-<g>
-<rect x="48" y="742" width="150" height="122" fill="#082c52" stroke="#26aaff" stroke-width="2" rx="15"/><text x="123" y="790" text-anchor="middle" class="cardh">Client</text><text x="123" y="824" text-anchor="middle" class="body">VLESS</text>
-<path d="M198 804 H226" class="line"/>
-<rect x="232" y="742" width="170" height="122" fill="#082c52" stroke="#26aaff" stroke-width="2" rx="15"/><text x="317" y="790" text-anchor="middle" class="cardh">Entry Node</text><text x="317" y="824" text-anchor="middle" class="body">Входящий Xray</text>
-<path d="M402 804 H430" class="line"/>
-<rect x="436" y="742" width="170" height="122" fill="#063d3b" stroke="#29df92" stroke-width="2" rx="15"/><text x="521" y="790" text-anchor="middle" class="cardh">Exit Node</text><text x="521" y="824" text-anchor="middle" class="body">Исходящий Xray</text>
-<path d="M606 804 H634" class="line"/>
-<rect x="640" y="742" width="218" height="122" fill="#082c52" stroke="#26aaff" stroke-width="2" rx="15"/><text x="749" y="790" text-anchor="middle" class="cardh">Internet</text><text x="749" y="824" text-anchor="middle" class="body">Два узла • VLESS TCP</text>
-</g>
-<text x="58" y="890" class="small">NaiveProxy, AmneziaWG и Hysteria 2 в каскад не входят.</text>
+<rect x="922" y="418" width="650" height="218" fill="url(#cyan)" stroke="#24d7ed" class="panel"/>
+<path d="M970 446 L994 466 L970 486 L946 466 Z" fill="#dffaff"/><path d="M970 453 V479 M958 466 H982 M961 457 L979 475 M979 457 L961 475" stroke="#08759a" stroke-width="3"/>
+<text x="1010" y="467" class="h">Home Assistant Integration</text><text x="1010" y="495" class="sub">Отдельный проект ZverTBot-ha</text>
+<g><rect x="946" y="523" width="190" height="88" fill="#08294a" stroke="#21bde2" stroke-width="2" rx="16"/><text x="1041" y="558" text-anchor="middle" class="th">SSH / Tunnel</text><text x="1041" y="586" text-anchor="middle" class="tx">Доступ к VPS</text>
+<rect x="1150" y="523" width="190" height="88" fill="#08294a" stroke="#21bde2" stroke-width="2" rx="16"/><text x="1245" y="558" text-anchor="middle" class="th">Coordinator</text><text x="1245" y="586" text-anchor="middle" class="tx">Обновление данных</text>
+<rect x="1354" y="523" width="190" height="88" fill="#08294a" stroke="#21bde2" stroke-width="2" rx="16"/><text x="1449" y="558" text-anchor="middle" class="th">Sensors</text><text x="1449" y="586" text-anchor="middle" class="tx">Dashboard • Alerts</text></g>
 
-<!-- HA integration -->
-<path d="M1220 338 V374" class="line"/>
-<rect x="934" y="384" width="578" height="204" fill="url(#cyan)" stroke="#24d7ed" class="panel"/>
-<text x="966" y="428" class="h">Home Assistant Integration</text><text x="966" y="456" class="sub">Отдельный репозиторий ZverTBot-ha</text>
-<rect x="958" y="476" width="164" height="88" fill="#08294a" stroke="#21bde2" stroke-width="2" rx="15"/><text x="1040" y="512" text-anchor="middle" class="cardh">SSH / Tunnel</text><text x="1040" y="540" text-anchor="middle" class="body">Доступ к VPS</text>
-<rect x="1136" y="476" width="164" height="88" fill="#08294a" stroke="#21bde2" stroke-width="2" rx="15"/><text x="1218" y="512" text-anchor="middle" class="cardh">Coordinator</text><text x="1218" y="540" text-anchor="middle" class="body">Общий сбор данных</text>
-<rect x="1314" y="476" width="174" height="88" fill="#08294a" stroke="#21bde2" stroke-width="2" rx="15"/><text x="1401" y="512" text-anchor="middle" class="cardh">Sensors</text><text x="1401" y="540" text-anchor="middle" class="body">Dashboard • Alerts</text>
+<path d="M453 636 V668 M441 656 L453 668 L465 656 M1247 636 V668 M1235 656 L1247 668 L1259 656" class="wire"/>
+<rect x="28" y="678" width="850" height="300" fill="url(#cyan)" stroke="#26cfff" class="panel"/>
+<circle cx="82" cy="720" r="23" fill="none" stroke="#bceeff" stroke-width="4"/><circle cx="61" cy="744" r="7" fill="#bceeff"/><circle cx="103" cy="744" r="7" fill="#bceeff"/><path d="M82 743 L61 744 M82 743 L103 744 M82 697 V720" stroke="#bceeff" stroke-width="4" fill="none"/>
+<text x="132" y="725" class="h">Cascade Management</text><text x="132" y="753" class="sub">Маршрутизация трафика только для VLESS / REALITY over TCP</text>
+<g><rect x="52" y="790" width="150" height="132" fill="#082c52" stroke="#26aaff" stroke-width="2" rx="17"/><text x="127" y="837" text-anchor="middle" class="th">Client</text><text x="127" y="870" text-anchor="middle" class="tx">VLESS</text><text x="127" y="895" text-anchor="middle" class="sm">Устройство</text>
+<path d="M202 856 H226" class="wire"/><rect x="232" y="790" width="176" height="132" fill="#082c52" stroke="#26aaff" stroke-width="2" rx="17"/><text x="320" y="837" text-anchor="middle" class="th">Entry Node</text><text x="320" y="870" text-anchor="middle" class="tx">Xray</text><text x="320" y="895" text-anchor="middle" class="sm">Входящий узел</text>
+<path d="M408 856 H432" class="wire"/><rect x="438" y="790" width="176" height="132" fill="#063d3b" stroke="#29df92" stroke-width="2" rx="17"/><text x="526" y="837" text-anchor="middle" class="th">Exit Node</text><text x="526" y="870" text-anchor="middle" class="tx">Xray</text><text x="526" y="895" text-anchor="middle" class="sm">Выходящий узел</text>
+<path d="M614 856 H638" class="wire"/><rect x="644" y="790" width="208" height="132" fill="#082c52" stroke="#26aaff" stroke-width="2" rx="17"/><circle cx="748" cy="832" r="22" fill="none" stroke="#59d7ff" stroke-width="3"/><path d="M726 832 H770 M748 810 V854 M733 816 Q748 832 733 848 M763 816 Q748 832 763 848" stroke="#59d7ff" stroke-width="2" fill="none"/><text x="748" y="884" text-anchor="middle" class="th">Internet</text></g>
+<rect x="52" y="938" width="800" height="24" rx="12" fill="#061a38" opacity=".75"/><text x="452" y="956" text-anchor="middle" class="sm">NaiveProxy • AmneziaWG • Hysteria 2 в каскад не входят</text>
 
-<!-- operations -->
-<path d="M1220 588 V624" class="line"/>
-<rect x="934" y="634" width="578" height="278" fill="url(#purple)" stroke="#a978ff" class="panel"/>
-<text x="966" y="678" class="h">Operations &amp; Automation</text><text x="966" y="706" class="sub">Эксплуатация VPS</text>
-<g>
-<rect x="958" y="742" width="122" height="122" fill="#171d4c" stroke="#8c79e9" stroke-width="2" rx="15"/><text x="1019" y="790" text-anchor="middle" class="cardh">Monitor</text><text x="1019" y="824" text-anchor="middle" class="small">VPS • сервисы</text>
-<rect x="1092" y="742" width="122" height="122" fill="#171d4c" stroke="#8c79e9" stroke-width="2" rx="15"/><text x="1153" y="790" text-anchor="middle" class="cardh">Backup</text><text x="1153" y="824" text-anchor="middle" class="small">Local • rclone</text>
-<rect x="1226" y="742" width="122" height="122" fill="#171d4c" stroke="#8c79e9" stroke-width="2" rx="15"/><text x="1287" y="790" text-anchor="middle" class="cardh">Maintenance</text><text x="1287" y="824" text-anchor="middle" class="small">Службы • логи</text>
-<rect x="1360" y="742" width="128" height="122" fill="#171d4c" stroke="#8c79e9" stroke-width="2" rx="15"/><text x="1424" y="790" text-anchor="middle" class="cardh">LLM</text><text x="1424" y="824" text-anchor="middle" class="small">Диагностика</text>
-</g>
-<rect x="24" y="936" width="1488" height="64" fill="#071b3a" stroke="#248dff" stroke-width="3" rx="18"/>
-<text x="768" y="976" text-anchor="middle" font-family="Arial" font-size="21" font-weight="700" fill="#eaf5ff">Управление VPN • VLESS-каскады • VPS Status API • Home Assistant • Мониторинг и резервное копирование</text>
+<rect x="922" y="678" width="650" height="300" fill="url(#purple)" stroke="#a978ff" class="panel"/>
+<path d="M970 700 L994 724 L970 748 L946 724 Z" fill="#e9ddff"/><circle cx="970" cy="724" r="9" fill="#573b9d"/>
+<text x="1010" y="725" class="h">Operations &amp; Automation</text><text x="1010" y="753" class="sub">Эксплуатация, безопасность и диагностика VPS</text>
+<g><rect x="946" y="790" width="140" height="132" fill="#171d4c" stroke="#8c79e9" stroke-width="2" rx="17"/><text x="1016" y="837" text-anchor="middle" class="th">Monitor</text><text x="1016" y="870" text-anchor="middle" class="tx">VPS и службы</text><text x="1016" y="895" text-anchor="middle" class="sm">Инциденты</text>
+<rect x="1098" y="790" width="140" height="132" fill="#171d4c" stroke="#8c79e9" stroke-width="2" rx="17"/><text x="1168" y="837" text-anchor="middle" class="th">Backup</text><text x="1168" y="870" text-anchor="middle" class="tx">Копии данных</text><text x="1168" y="895" text-anchor="middle" class="sm">rclone</text>
+<rect x="1250" y="790" width="140" height="132" fill="#171d4c" stroke="#8c79e9" stroke-width="2" rx="17"/><text x="1320" y="837" text-anchor="middle" class="th">Services</text><text x="1320" y="870" text-anchor="middle" class="tx">Обновление</text><text x="1320" y="895" text-anchor="middle" class="sm">Управление</text>
+<rect x="1402" y="790" width="142" height="132" fill="#171d4c" stroke="#8c79e9" stroke-width="2" rx="17"/><text x="1473" y="837" text-anchor="middle" class="th">LLM</text><text x="1473" y="870" text-anchor="middle" class="tx">Анализ логов</text><text x="1473" y="895" text-anchor="middle" class="sm">Диагностика</text></g>
+
+<rect x="28" y="1000" width="1544" height="72" fill="#071b3a" stroke="#248dff" stroke-width="3" rx="20"/>
+<g fill="#4be28d"><circle cx="78" cy="1036" r="15"/><path d="M70 1036 L76 1042 L87 1028" stroke="#062b28" stroke-width="4" fill="none"/><path d="M390 1018 L374 1040 H389 L380 1057 L408 1032 H393 L402 1018 Z"/><rect x="714" y="1040" width="10" height="17" rx="3"/><rect x="732" y="1030" width="10" height="27" rx="3"/><rect x="750" y="1018" width="10" height="39" rx="3"/><circle cx="1124" cy="1036" r="15"/><path d="M1116 1036 L1122 1042 L1133 1028" stroke="#062b28" stroke-width="4" fill="none"/></g>
+<text x="105" y="1043" class="tx">Контроль и мониторинг</text><text x="424" y="1043" class="tx">Гибкая маршрутизация</text><text x="780" y="1043" class="tx">Интеграция с Home Assistant</text><text x="1152" y="1043" class="tx">Резервирование и диагностика</text>
 </svg>
