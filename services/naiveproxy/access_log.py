@@ -32,7 +32,7 @@ def _client_ip(value: Any) -> str:
         address = ipaddress.ip_address(value)
     except ValueError:
         return ""
-    return str(address.ipv4_mapped or address)
+    return str(getattr(address, "ipv4_mapped", None) or address)
 
 
 def get_last_client_activity(
