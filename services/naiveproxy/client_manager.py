@@ -70,7 +70,7 @@ def _restart_service() -> None:
         capture_output=True,
         text=True,
         check=False,
-        timeout=120,
+        timeout=150,
     )
     if result.returncode:
         raise RuntimeError(
