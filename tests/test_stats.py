@@ -105,7 +105,6 @@ def test_bot_stats_localizes_new_service_restart_actions(mock_load):
     assert "🔁 Перезапуск мониторинга VPS" in text
 
 
-
 @patch("services.stats.load_stats")
 def test_bot_stats_localizes_cascade_navigation_and_dynamic_actions(mock_load):
     mock_load.return_value = {
