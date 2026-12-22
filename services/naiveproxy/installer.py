@@ -165,6 +165,10 @@ def _set_permissions() -> None:
     WEB_ROOT.mkdir(parents=True, exist_ok=True)
     os.chown(WEB_ROOT, 0, caddy_gid)
     os.chmod(WEB_ROOT, 0o755)
+    access_log_dir = Path("/var/log/naiveproxy")
+    access_log_dir.mkdir(parents=True, exist_ok=True)
+    os.chown(access_log_dir, 0, caddy_gid)
+    os.chmod(access_log_dir, 0o750)
     index = WEB_ROOT / "index.html"
     if not index.exists():
         atomic_write(
