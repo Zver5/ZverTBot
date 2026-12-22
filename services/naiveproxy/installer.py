@@ -167,8 +167,19 @@ def _set_permissions() -> None:
     os.chmod(WEB_ROOT, 0o755)
     access_log_dir = Path("/var/log/naiveproxy")
     access_log_dir.mkdir(parents=True, exist_ok=True)
-    os.chown(access_log_dir, 0, caddy_gid)
+    # Caddy runs as caddy:caddy and must be able to create/append access.log.
+    # root:caddy 0750 is not writable by the service account.
+    import pwd
+
+    caddy_uid = pwd.getpwnam("caddy").pw_uid
+    os.chown(access_log_dir, caddy_uid, caddy_gid)
     os.chmod(access_log_dir, 0o750)
+    access_log = access_log_dir / "access.log"
+    if access_log.is_symlink() or (access_log.exists() and not access_log.is_file()):
+        raise RuntimeError(f"NaiveProxy access log is not a regular file: {access_log}")
+    if access_log.exists():
+        os.chown(access_log, caddy_uid, caddy_gid)
+        os.chmod(access_log, 0o640)
     index = WEB_ROOT / "index.html"
     if not index.exists():
         atomic_write(
