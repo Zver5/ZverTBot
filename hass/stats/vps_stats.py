@@ -591,14 +591,32 @@ def collect_stats():
     except Exception as exc:
         logger.warning("vps_stats.hysteria_clients.load_failed | error=%s", exc)
 
-    # --- 7.2 NaiveProxy operational metadata (no per-client traffic stats) ---
+    # --- 7.2 NaiveProxy per-user recent activity (not byte accounting) ---
     naiveproxy_status = {}
     try:
-        from config.paths import NAIVEPROXY_CONF
+        from config.paths import NAIVEPROXY_CONF, NAIVEPROXY_ACCESS_LOG
         from services.naiveproxy.config_manager import load_naive_config
+        from services.naiveproxy.access_log import get_last_client_activity
 
         if NAIVEPROXY_CONF.is_file():
             naive_config = load_naive_config(NAIVEPROXY_CONF)
+            activity = get_last_client_activity(NAIVEPROXY_ACCESS_LOG)
+            now = time.time()
+            naiveproxy_clients = []
+            for name in sorted(naive_config["users"], key=str.casefold):
+                record = activity.get(name, {})
+                timestamp = record.get("timestamp", 0)
+                last_ip = record.get("last_ip", "")
+                recently_active = bool(timestamp and 0 <= now - timestamp <= 300)
+                naiveproxy_clients.append({
+                    "name": name,
+                    "online": recently_active,
+                    "hs": "active" if recently_active else "offline",
+                    "ip": last_ip if recently_active else "",
+                    "last_ip": last_ip,
+                    "last_seen": record.get("last_seen", "never"),
+                    "geoip": geoip_data.get(name, {}),
+                })
             naiveproxy_status = {
                 "port": naive_config["port"],
                 "tls": True,
@@ -606,9 +624,10 @@ def collect_stats():
                     "status"
                 ),
                 "users_count": len(naive_config["users"]),
-                # Expose account names only; never publish passwords or hashes.
                 "users": sorted(naive_config["users"].keys(), key=str.casefold),
+                "clients": naiveproxy_clients,
                 "traffic_supported": False,
+                "activity_mode": "recent_request_5m",
             }
     except Exception as exc:
         logger.warning("vps_stats.naiveproxy.load_failed | error=%s", exc)
