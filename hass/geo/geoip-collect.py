@@ -72,6 +72,13 @@ UNKNOWN_GEO = {
     "lon": "Unknown",
 }
 
+GEOIP_PROTOCOLS = frozenset({"awg", "xray", "hysteria", "naiveproxy"})
+
+
+def _supports_geoip_protocol(record: dict[str, Any]) -> bool:
+    """Return whether a client protocol participates in GeoIP enrichment."""
+    return record.get("protocol") in GEOIP_PROTOCOLS
+
 
 # ------------------------------------------------------------------
 # JSON helpers
@@ -545,7 +552,7 @@ def main() -> None:
             if not isinstance(_record, dict):
                 continue
 
-            if _record.get("protocol") not in ("awg", "xray", "hysteria"):
+            if not _supports_geoip_protocol(_record):
                 continue
 
             _type = str(_record.get("type", "")).lower()
@@ -573,7 +580,7 @@ def main() -> None:
             if not isinstance(record, dict):
                 continue
 
-            if record.get("protocol") not in ("awg", "xray", "hysteria"):
+            if not _supports_geoip_protocol(record):
                 continue
 
             if apply_asn_classification(record, asn_types):
