@@ -1,4 +1,4 @@
-import importlib.util
+from importlib import util
 from pathlib import Path
 
 
@@ -7,10 +7,10 @@ MODULE_PATH = PROJECT_ROOT / "hass" / "geo" / "geoip-collect.py"
 
 
 def load_geoip_collector():
-    spec = importlib.util.spec_from_file_location("geoip_collect", MODULE_PATH)
+    spec = util.spec_from_file_location("geoip_collect", MODULE_PATH)
     assert spec is not None
     assert spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
+    module = util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
 
