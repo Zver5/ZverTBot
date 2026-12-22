@@ -608,6 +608,9 @@ def collect_stats():
                 timestamp = record.get("timestamp", 0)
                 last_ip = record.get("last_ip", "")
                 recently_active = bool(timestamp and 0 <= now - timestamp <= 300)
+                client_usage = usage_data.get("clients", {}).get(name, {})
+                downlink = client_usage.get("downlink", 0)
+                uplink = client_usage.get("uplink", 0)
                 naiveproxy_clients.append({
                     "name": name,
                     "online": recently_active,
@@ -615,6 +618,12 @@ def collect_stats():
                     "ip": last_ip if recently_active else "",
                     "last_ip": last_ip,
                     "last_seen": record.get("last_seen", "never"),
+                    "rx": fmt_size(downlink),
+                    "tx": fmt_size(uplink),
+                    "downlink": downlink,
+                    "uplink": uplink,
+                    "total": fmt_size(downlink + uplink),
+                    "total_bytes": downlink + uplink,
                     "geoip": geoip_data.get(name, {}),
                 })
             naiveproxy_status = {
@@ -626,7 +635,7 @@ def collect_stats():
                 "users_count": len(naive_config["users"]),
                 "users": sorted(naive_config["users"].keys(), key=str.casefold),
                 "clients": naiveproxy_clients,
-                "traffic_supported": False,
+                "traffic_supported": True,
                 "activity_mode": "recent_request_5m",
             }
     except Exception as exc:
