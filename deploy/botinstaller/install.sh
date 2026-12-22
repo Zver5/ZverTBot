@@ -1527,7 +1527,7 @@ zvertbot-vps-monitor.service
             if [[ "$name" == xray-traffic.* && "$INSTALL_XRAY" != true && "$INSTALL_AWG" != true && "$INSTALL_HYSTERIA" != true && "$INSTALL_NAIVEPROXY" != true ]]; then
                 continue
             fi
-            if [[ ( "$name" == hysteria-* || "$name" == zvertbot-hysteria-cert-renew.* ) && "$INSTALL_HYSTERIA" != true && "$INSTALL_NAIVEPROXY" != true ]]; then
+            if [[ ( "$name" == hysteria-* || "$name" == zvertbot-hysteria-cert-renew.* ) && "$INSTALL_HYSTERIA" != true ]]; then
                 continue
             fi
             if [[ "$name" == naiveproxy* && "$INSTALL_NAIVEPROXY" != true ]]; then
