@@ -62,3 +62,39 @@ def test_collect_access_log_traffic_reads_caddy_rotated_files(tmp_path):
     result = collect_access_log_traffic(log, state)
 
     assert result["alice"] == {"uplink": 105, "downlink": 215}
+
+
+
+def test_sync_and_archive_keeps_naiveproxy_clients_active(monkeypatch, tmp_path):
+    import importlib.util
+    from pathlib import Path
+
+    path = (
+        Path(__file__).resolve().parents[1]
+        / "hass/traffic/xray-traffic-collect.py"
+    )
+    spec = importlib.util.spec_from_file_location("naiveproxy_archive_test", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    from config import paths as config_paths
+    from services.naiveproxy import config_manager
+
+    naive_conf = tmp_path / "naiveproxy.json"
+    naive_conf.write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(config_paths, "NAIVEPROXY_CONF", naive_conf)
+    monkeypatch.setattr(
+        config_manager,
+        "load_naive_config",
+        lambda _path: {"users": {"alice": "secret"}},
+    )
+    monkeypatch.setattr(module, "XRAY_CONF", tmp_path / "missing-xray.json")
+    monkeypatch.setattr(module, "AWG_USERS_JSON", tmp_path / "missing-awg.json")
+    monkeypatch.setattr(module, "HYSTERIA_CONF", tmp_path / "missing-hysteria.json")
+    monkeypatch.setattr(module, "ARCHIVE_JSON", tmp_path / "archive.json")
+
+    data = {"clients": {"alice": {"proto": "naiveproxy", "total": 123}}}
+    module.sync_and_archive(data)
+
+    assert "alice" in data["clients"]
+    assert not (tmp_path / "archive.json").exists()
