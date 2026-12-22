@@ -1,5 +1,5 @@
 # ZverTBot — MINDMAP навигации и архитектуры
-**Актуализировано:** 21.12.2026 (добавлены Hysteria 2 и NaiveProxy)
+**Актуализировано:** 22.12.2026 (NaiveProxy traffic accounting и Home Assistant telemetry)
 
 ## 🏠 ГЛАВНОЕ МЕНЮ АДМИНА
 `main_menu_kb()` @ `ui/keyboards.py`
@@ -32,7 +32,7 @@
 │           │   └── Поиск (`NAV_CLIENTS_SEARCH_HYSTERIA_CALLBACK`) → `handle_search_callback()`
 │           │
 │           └── 🕶 NaiveProxy (`NAV_CLIENTS_NAIVEPROXY_CALLBACK`) → `_render_naiveproxy_screen()` → `protocol_list_kb("naiveproxy")`
-│               ├── Удаление и QR + ссылка (без клиентской статистики).
+│               ├── Удаление, QR + ссылка, поиск; активность и накопительный трафик собираются из Caddy access log и передаются в VPS Status / Home Assistant.
 │               └── Поиск (`NAV_CLIENTS_SEARCH_NAIVEPROXY_CALLBACK`) → `handle_search_callback()`
 │           │
 │           ├── ✏️ **Сменить имя** (`nav:clients_rename`) → `render_rename_screen()` → `process_rename_menu()` ("СтароеИмя НовоеИмя") → `rename_client()`
@@ -194,7 +194,7 @@
 
 ---
 
-## ⚙️ РЕГИСТРАЦИЯ ЭКРАНОВ И РОУТИНГ
+## 📊 СБОР ДАННЫХ И HOME ASSISTANT\n\n- `services/naiveproxy/access_log.py` — последняя активность NaiveProxy по username, IP и времени из Caddy JSON access log.\n- `services/naiveproxy/traffic.py` — инкрементальный учёт `bytes_read` / `size` с offset по inode и поддержкой ротации access log.\n- `hass/traffic/xray-traffic-collect.py` — объединяет пользователей четырёх протоколов и сохраняет накопительные счётчики; при ошибке чтения конфигурации протокола не архивирует пользователей.\n- `hass/stats/stats-http.py` — отдаёт единый `/vps-status.json` только при наличии свежего подготовленного снимка.\n- Home Assistant интеграция находится в отдельном репозитории `ZverTBot-ha`; получение данных выполняется через SSH / существующий SSH-туннель и общий Coordinator.\n\n## ⚙️ РЕГИСТРАЦИЯ ЭКРАНОВ И РОУТИНГ
 ### Точка входа (`main.py`)
 1. `load_handler_modules()`
 2. `register_navigation_screens()`
