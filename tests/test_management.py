@@ -1594,5 +1594,7 @@ def test_weekly_report_escapes_client_names_as_html(client_name):
 
     assert f"<b>{client_name}</b>" not in report
     assert "<b>" in report
+    assert "\\n" not in report
+    assert len(report.splitlines()) > 1
     assert "&lt;tag&gt;&amp;" in report if "<" in client_name else True
     assert "parse_mode" not in report
