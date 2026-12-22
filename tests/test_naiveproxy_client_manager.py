@@ -263,3 +263,30 @@ def test_apply_does_not_attempt_reload_rollback_after_legacy_restart_failure(
     assert reload_calls == []
     assert caddyfile.read_text(encoding="utf-8") == previous_caddyfile
     assert config_writes == [new_config, old_config]
+
+
+
+def test_restart_service_timeout_covers_graceful_stop_and_start(monkeypatch):
+    from types import SimpleNamespace
+
+    calls = []
+
+    def fake_run(command, **kwargs):
+        calls.append((command, kwargs))
+        return SimpleNamespace(returncode=0, stderr="", stdout="")
+
+    monkeypatch.setattr(manager.subprocess, "run", fake_run)
+
+    manager._restart_service()
+
+    assert calls == [
+        (
+            ["systemctl", "restart", manager.SERVICE_NAME],
+            {
+                "capture_output": True,
+                "text": True,
+                "check": False,
+                "timeout": 150,
+            },
+        )
+    ]
