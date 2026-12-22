@@ -72,3 +72,20 @@ def test_ensure_service_file_does_not_rewrite_matching_unit(
 
     assert destination.read_text(encoding="utf-8") == "TimeoutStopSec=15s\n"
 
+
+
+def test_botinstaller_all_option_enables_naiveproxy_installation():
+    from pathlib import Path
+
+    script = (
+        Path(__file__).parents[1]
+        / "deploy"
+        / "botinstaller"
+        / "install.sh"
+    ).read_text(encoding="utf-8")
+
+    all_case = script.split("-all)", 1)[1].split(";;", 1)[0]
+    assert "INSTALL_NAIVEPROXY=true" in all_case
+    assert "-naiveproxy)" in script
+    assert "if [ "$INSTALL_NAIVEPROXY" = true ]; then" in script
+    assert "install_naiveproxy" in script
