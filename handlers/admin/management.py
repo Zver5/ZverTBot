@@ -54,7 +54,7 @@ from ui.keyboards import (
 )
 from ui.screens import ACTION_HISTORY, CLEANUP, SPEEDTEST
 from utils.error_handler import handle_errors
-from utils.helpers import escape_md, fmt_traffic, safe_delete, safe_edit_message
+from utils.helpers import fmt_traffic, safe_delete, safe_edit_message
 from utils.logger import logger
 from utils.notifications import log_action
 from utils.service_control import (
@@ -218,7 +218,10 @@ def _format_weekly_report(data):
         "📊 <b>ОТЧЁТ ПО ТРАФИКУ</b>",
         "━━━━━━━━━━━━━━━━━━━━",
         f"🗓 Обновлено: <code>{html.escape(str(data.get('updated', 'N/A')).split('T')[0])}</code>",
-        f"🌐 Общий трафик сервера: <code>{html.escape(fmt_traffic(total_server_traffic))}</code>",
+        (
+            "🌐 Общий трафик сервера: "
+            f"<code>{html.escape(fmt_traffic(total_server_traffic))}</code>"
+        ),
         "",
         "🏆 <b>ТОП-7 КЛИЕНТОВ</b>",
         "━━━━━━━━━━━━━━━━━━━━",
@@ -230,8 +233,16 @@ def _format_weekly_report(data):
             [
                 "",
                 f"{index}️⃣ <b>{html.escape(str(name))}</b>",
-                f"├ 🔹 Всего: <code>{html.escape(fmt_traffic(stats.get('total', 0)))}</code>",
-                f"└ ⬆️ <code>{html.escape(fmt_traffic(stats.get('uplink', 0)))}</code> | ⬇️ <code>{html.escape(fmt_traffic(stats.get('downlink', 0)))}</code>",
+                (
+                    "├ 🔹 Всего: "
+                    f"<code>{html.escape(fmt_traffic(stats.get('total', 0)))}</code>"
+                ),
+                (
+                    "└ ⬆️ "
+                    f"<code>{html.escape(fmt_traffic(stats.get('uplink', 0)))}</code>"
+                    " | ⬇️ "
+                    f"<code>{html.escape(fmt_traffic(stats.get('downlink', 0)))}</code>"
+                ),
             ]
         )
     return "\\n".join(lines)
