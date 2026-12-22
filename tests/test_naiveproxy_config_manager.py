@@ -51,7 +51,7 @@ def test_save_and_load_config_round_trip(tmp_path):
     assert cm.load_naive_config(path) == config
 
 
-def test_caddyfile_contains_naive_forward_proxy_and_no_access_logging():
+def test_caddyfile_contains_naive_forward_proxy_and_bounded_access_logging():
     caddyfile = cm.build_caddyfile(make_config())
     assert "route {" in caddyfile
     assert "http.log.error" not in caddyfile
@@ -60,8 +60,11 @@ def test_caddyfile_contains_naive_forward_proxy_and_no_access_logging():
     assert "hide_ip" in caddyfile
     assert "hide_via" in caddyfile
     assert "probe_resistance" in caddyfile
-    assert "log {" not in caddyfile
-    assert "http.log.access" not in caddyfile
+    assert "log {" in caddyfile
+    assert "output file /var/log/naiveproxy/access.log" in caddyfile
+    assert "format json" in caddyfile
+    assert "roll_size 10MiB" in caddyfile
+    assert "roll_keep 5" in caddyfile
     assert "file_server" in caddyfile
     # Bind only the configured listener port and disable Caddy's implicit
     # HTTP redirect listener, which requires privileged port 80.
