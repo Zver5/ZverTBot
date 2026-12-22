@@ -606,6 +606,9 @@ def collect_stats():
                     "status"
                 ),
                 "users_count": len(naive_config["users"]),
+                # Expose account names only; never publish passwords or hashes.
+                "users": sorted(naive_config["users"].keys(), key=str.casefold),
+                "traffic_supported": False,
             }
     except Exception as exc:
         logger.warning("vps_stats.naiveproxy.load_failed | error=%s", exc)
