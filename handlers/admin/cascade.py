@@ -1256,6 +1256,34 @@ def _cascade_chain_delete_block_reason(chain_id):
         return "Правила маршрутизации Xray некорректны. Удаление запрещено."
     if any(isinstance(rule, dict) and rule.get("outboundTag") == tag for rule in rules):
         return "Правила маршрутизации ссылаются на эту цепочку. Удаление запрещено."
+
+    balancers = routing.get("balancers", [])
+    if not isinstance(balancers, list):
+        return "Балансировщики Xray некорректны. Удаление запрещено."
+    matching_balancers = set()
+    for balancer in balancers:
+        if not isinstance(balancer, dict):
+            continue
+        selector = balancer.get("selector", [])
+        if not isinstance(selector, list):
+            return "Селекторы балансировщиков Xray некорректны. Удаление запрещено."
+        if any(
+            isinstance(item, str) and (item == tag or tag.startswith(item))
+            for item in selector
+        ):
+            balancer_tag = balancer.get("tag")
+            if not isinstance(balancer_tag, str) or not balancer_tag:
+                return "Тег балансировщика Xray некорректен. Удаление запрещено."
+            matching_balancers.add(balancer_tag)
+
+    if any(
+        isinstance(rule, dict) and rule.get("balancerTag") in matching_balancers
+        for rule in rules
+    ):
+        return (
+            "Правила маршрутизации используют балансировщик этой цепочки. "
+            "Удаление запрещено."
+        )
     return None
 
 
