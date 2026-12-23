@@ -284,3 +284,40 @@ def test_home_cascade_block_does_not_run_network_check(monkeypatch):
     _patch_valid(monkeypatch)
 
     assert home.get_home_cascade_block() is not None
+
+def test_home_cascade_block_displays_multiple_verified_chains(monkeypatch):
+    _, credentials, config, registry, check = _patch_valid(monkeypatch)
+    second_id = "22222222222222222222222222222222"
+    second_tag = f"zvertbot-cascade-{second_id}"
+    second_outbound = home.build_cascade_outbound(
+        tag=second_tag,
+        **credentials,
+    )
+    config["outbounds"].append(second_outbound)
+    config["routing"]["rules"].append({
+        "type": "field",
+        "inboundTag": ["vless-in"],
+        "user": ["bob@example"],
+        "outboundTag": second_tag,
+    })
+    registry["chains"][second_id] = {
+        "enabled": True,
+        "status": "active",
+        "node_ids": ["entry", "exit"],
+    }
+    monkeypatch.setattr(home, "get_cascade_credentials", lambda _: credentials)
+    monkeypatch.setattr(home, "get_connection_check", lambda _: check)
+    monkeypatch.setattr(
+        home,
+        "discover_cascade_clients",
+        lambda _: [
+            {"name": "client@example", "inbound_tags": ["vless-in"]},
+            {"name": "bob@example", "inbound_tags": ["vless-in"]},
+        ],
+    )
+
+    result = home.get_home_cascade_block()
+
+    assert result is not None
+    assert result.count("VPN-каскад · 🟢 Работает") == 2
+    assert result.count("🇩🇪 Входящий → 🇫🇮 Выходящий") == 2
