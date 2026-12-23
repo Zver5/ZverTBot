@@ -449,16 +449,25 @@ def _apply_managed_outbound_candidate(candidate, original, operation, chain_id):
     except Exception as error:
         rollback = []
         if wrote:
-            try: atomic_write(path, backup.read_text(encoding="utf-8"))
-            except Exception as exc: rollback.append(f"восстановление конфигурации: {exc}")
+            try:
+                atomic_write(path, backup.read_text(encoding="utf-8"))
+            except Exception as exc:
+                rollback.append(f"восстановление конфигурации: {exc}")
         if restarted:
             try:
                 restart_service("xray")
-                if get_service_state("xray") != "active": raise RuntimeError("Xray не активен после отката")
+                if get_service_state("xray") != "active":
+                    raise RuntimeError("Xray не активен после отката")
             except Exception as exc: rollback.append(f"возврат Xray: {exc}")
         if rollback:
-            raise RuntimeError(f"Операция outbound не выполнена: {error}. ОШИБКИ ОТКАТА: {'; '.join(rollback)}. Backup: {backup}") from error
-        raise RuntimeError(f"Операция outbound не выполнена, исходная конфигурация восстановлена: {error}. Backup: {backup}") from error
+            raise RuntimeError(
+                f"Операция outbound не выполнена: {error}. ОШИБКИ ОТКАТА: "
+                f"{'; '.join(rollback)}. Backup: {backup}"
+            ) from error
+        raise RuntimeError(
+            "Операция outbound не выполнена, исходная конфигурация восстановлена: "
+            f"{error}. Backup: {backup}"
+        ) from error
     return str(backup)
 
 
