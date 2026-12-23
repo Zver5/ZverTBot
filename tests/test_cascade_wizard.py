@@ -402,3 +402,38 @@ def test_apply_cascade_connection_update_rolls_back_when_credentials_save_fails(
 
     assert json.loads(config_path.read_text(encoding="utf-8")) == original
     assert stored_credentials[chain_id] == old_credentials
+
+def test_apply_cascade_setup_rolls_back_when_chain_activation_fails(
+    cascade_apply_env, monkeypatch
+):
+    config_path, original, stored_credentials = cascade_apply_env
+    attempts = {"count": 0}
+
+    def restart(service):
+        attempts["count"] += 1
+
+    def fail_activation(chain_id, expected_node_ids):
+        raise OSError("registry is read-only")
+
+    monkeypatch.setattr(wizard, "restart_service", restart)
+    monkeypatch.setattr(wizard, "update_chain_status", fail_activation)
+
+    with pytest.raises(RuntimeError, match="исходная конфигурация восстановлена"):
+        wizard.apply_cascade_setup(
+            "d" * 32,
+            {
+                "address": "exit.example.net",
+                "port": 443,
+                "uuid": "33333333-3333-4333-8333-333333333333",
+                "flow": "xtls-rprx-vision",
+                "server_name": "www.example.net",
+                "public_key": "public-key",
+                "short_id": "abcd1234",
+            },
+            ["alice"],
+            expected_node_ids=["entry-node", "exit-node"],
+        )
+
+    assert json.loads(config_path.read_text(encoding="utf-8")) == original
+    assert stored_credentials == {}
+    assert attempts["count"] == 2
