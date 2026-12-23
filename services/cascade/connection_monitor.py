@@ -30,6 +30,17 @@ def _is_active_chain(chain):
     )
 
 
+def _invalidate_connection_check(chain_id):
+    """Invalidate stale status without aborting checks for other chains."""
+    try:
+        delete_connection_check(chain_id)
+    except Exception:
+        logger.exception(
+            "cascade_monitor.result_invalidation_failed | chain=%s",
+            chain_id,
+        )
+
+
 def run_connection_checks():
     """Проверить активные каскады по фактической конфигурации Xray."""
     try:
@@ -83,7 +94,7 @@ def run_connection_checks():
             continue
 
         if not isinstance(credentials, dict):
-            delete_connection_check(chain_id)
+            _invalidate_connection_check(chain_id)
             logger.warning(
                 "cascade_monitor.credentials_missing | chain=%s",
                 chain_id,
