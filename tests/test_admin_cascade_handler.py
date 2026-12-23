@@ -1743,3 +1743,27 @@ def test_chain_view_offers_delete_for_installed_unused_outbound(setup_cascade):
         assert f"cascade:outbound:delete:{chain_id}" in callbacks
     finally:
         patcher.undo()
+
+def test_delete_chain_is_blocked_when_balancer_still_selects_its_outbound(
+    setup_cascade, monkeypatch
+):
+    _create_test_cascade()
+    monkeypatch.setattr(
+        cascade_module.config_manager,
+        "load_xray_config",
+        lambda: {
+            "outbounds": [],
+            "routing": {
+                "rules": [{"type": "field", "balancerTag": "cascade-balancer"}],
+                "balancers": [{
+                    "tag": "cascade-balancer",
+                    "selector": ["zvertbot-cascade-chain-1"],
+                }],
+            },
+        },
+    )
+
+    reason = cascade_module._cascade_chain_delete_block_reason("chain-1")
+
+    assert reason is not None
+    assert "балансировщик" in reason
