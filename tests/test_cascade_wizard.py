@@ -138,6 +138,7 @@ def test_apply_cascade_setup_rolls_back_when_restart_fails(
         )
 
     assert json.loads(config_path.read_text(encoding="utf-8")) == original
+    assert stored_credentials == {}
     assert attempts["count"] == 2
 
 
