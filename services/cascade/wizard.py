@@ -8,6 +8,7 @@ from services.cascade.applier import (
     build_cascade_replacement_candidate,
 )
 from services.cascade.connection_status import delete_connection_check
+from services.cascade.repository import update_chain_status
 from services.cascade.credentials import (
     delete_cascade_credentials,
     get_cascade_credentials,
@@ -24,7 +25,9 @@ def _restore_backup(backup: Path, target: Path) -> None:
     atomic_write(target, backup.read_text(encoding="utf-8"))
 
 
-def _apply_xray_and_credentials(candidate, chain_id, connection, path):
+def _apply_xray_and_credentials(
+    candidate, chain_id, connection, path, status_update=None
+):
     previous = get_cascade_credentials(chain_id)
     delete_connection_check(chain_id)
     backup = _create_backup(path)
@@ -38,6 +41,8 @@ def _apply_xray_and_credentials(candidate, chain_id, connection, path):
             raise RuntimeError("Xray не активен после применения каскада")
         wrote_credentials = True
         save_cascade_credentials(chain_id, connection)
+        if status_update is not None:
+            status_update()
     except Exception as error:
         rollback = []
         if wrote_config:
@@ -74,7 +79,10 @@ def _apply_xray_and_credentials(candidate, chain_id, connection, path):
 
 @client_operation_lock
 def apply_cascade_setup(
-    chain_id: str, connection: dict, client_names: list[str]
+    chain_id: str,
+    connection: dict,
+    client_names: list[str],
+    expected_node_ids: list[str] | None = None,
 ) -> dict:
     """Add one managed outbound and route selected clients in one Xray transaction."""
     if not isinstance(client_names, list) or not client_names:
@@ -83,6 +91,12 @@ def apply_cascade_setup(
         raise ValueError("Некорректный список VLESS-клиентов")
     if len(set(client_names)) != len(client_names):
         raise ValueError("Список VLESS-клиентов содержит повторы")
+    if expected_node_ids is not None and (
+        not isinstance(expected_node_ids, (list, tuple))
+        or len(expected_node_ids) != 2
+        or not all(isinstance(node_id, str) and node_id for node_id in expected_node_ids)
+    ):
+        raise ValueError("Некорректный состав узлов цепочки")
 
     path = Path(config_manager.XRAY_CONF)
     if not path.is_file():
@@ -128,7 +142,14 @@ def apply_cascade_setup(
     if not config_manager.validate_xray_config(candidate):
         raise ValueError("Итоговая конфигурация каскада не прошла проверку Xray")
 
-    backup = _apply_xray_and_credentials(candidate, chain_id, connection, path)
+    status_update = (
+        lambda: update_chain_status(chain_id, list(expected_node_ids))
+        if expected_node_ids is not None
+        else None
+    )
+    backup = _apply_xray_and_credentials(
+        candidate, chain_id, connection, path, status_update=status_update
+    )
 
     return {
         "outbound_tag": outbound_tag,
