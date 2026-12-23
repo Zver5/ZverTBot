@@ -34,7 +34,6 @@ from services.cascade.repository import (
     delete_chain,
     delete_node,
     load_registry,
-    update_chain_status,
 )
 from services.cascade.routing import discover_cascade_clients
 from services.cascade.wizard import apply_cascade_setup
@@ -1228,6 +1227,7 @@ def handle_wizard_confirm(bot, cid, call, data):
             chain_id,
             draft["connection"],
             sorted(draft["selected_clients"], key=str.lower),
+            expected_node_ids=expected_node_ids,
         )
 
     except Exception as error:
@@ -1340,14 +1340,6 @@ def handle_wizard_confirm(bot, cid, call, data):
     except Exception as error:
         metadata_warnings.append(
             "⚠️ Не удалось сохранить результат проверки: "
-            f"{html.escape(type(error).__name__)}."
-        )
-
-    try:
-        update_chain_status(chain_id, expected_node_ids)
-    except Exception as error:
-        metadata_warnings.append(
-            "⚠️ Не удалось обновить статус цепочки: "
             f"{html.escape(type(error).__name__)}."
         )
 
