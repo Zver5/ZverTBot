@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from services.cascade.config_builder import build_cascade_outbound
+from services.cascade.connection_status import delete_connection_check
 from services.xray import config_manager
 from utils.atomic import atomic_write
 from utils.client_operation_lock import client_operation_lock
@@ -437,6 +438,8 @@ def _apply_managed_outbound_candidate(candidate, original, operation, chain_id):
     _validate_managed_outbound_delta(candidate, original, operation, chain_id)
     if not config_manager.validate_xray_config(candidate):
         raise ValueError("Изменённая конфигурация не прошла проверку Xray")
+    if operation == "remove":
+        delete_connection_check(chain_id)
     backup = _create_backup(path)
     wrote = restarted = False
     try:
@@ -458,7 +461,8 @@ def _apply_managed_outbound_candidate(candidate, original, operation, chain_id):
                 restart_service("xray")
                 if get_service_state("xray") != "active":
                     raise RuntimeError("Xray не активен после отката")
-            except Exception as exc: rollback.append(f"возврат Xray: {exc}")
+            except Exception as exc:
+                rollback.append(f"возврат Xray: {exc}")
         if rollback:
             raise RuntimeError(
                 f"Операция outbound не выполнена: {error}. ОШИБКИ ОТКАТА: "

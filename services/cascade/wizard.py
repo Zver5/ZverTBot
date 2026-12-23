@@ -50,12 +50,16 @@ def _apply_xray_and_credentials(candidate, chain_id, connection, path):
                 restart_service("xray")
                 if get_service_state("xray") != "active":
                     raise RuntimeError("Xray не активен после отката")
-            except Exception as exc: rollback.append(f"возврат Xray: {exc}")
+            except Exception as exc:
+                rollback.append(f"возврат Xray: {exc}")
         if wrote_credentials:
             try:
-                if previous is None: delete_cascade_credentials(chain_id)
-                else: save_cascade_credentials(chain_id, previous)
-            except Exception as exc: rollback.append(f"восстановление credentials: {exc}")
+                if previous is None:
+                    delete_cascade_credentials(chain_id)
+                else:
+                    save_cascade_credentials(chain_id, previous)
+            except Exception as exc:
+                rollback.append(f"восстановление credentials: {exc}")
         if rollback:
             raise RuntimeError(
                 f"Каскад не применён: {error}. ОШИБКИ ОТКАТА: "
