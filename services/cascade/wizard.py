@@ -142,11 +142,11 @@ def apply_cascade_setup(
     if not config_manager.validate_xray_config(candidate):
         raise ValueError("Итоговая конфигурация каскада не прошла проверку Xray")
 
-    status_update = (
-        lambda: update_chain_status(chain_id, list(expected_node_ids))
-        if expected_node_ids is not None
-        else None
-    )
+    status_update = None
+    if expected_node_ids is not None:
+        status_update = lambda: update_chain_status(
+            chain_id, list(expected_node_ids)
+        )
     backup = _apply_xray_and_credentials(
         candidate, chain_id, connection, path, status_update=status_update
     )
