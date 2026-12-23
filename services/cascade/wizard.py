@@ -94,7 +94,11 @@ def apply_cascade_setup(
     if expected_node_ids is not None and (
         not isinstance(expected_node_ids, (list, tuple))
         or len(expected_node_ids) != 2
-        or not all(isinstance(node_id, str) and node_id for node_id in expected_node_ids)
+        or expected_node_ids[0] == expected_node_ids[1]
+        or not all(
+            isinstance(node_id, str) and bool(node_id)
+            for node_id in expected_node_ids
+        )
     ):
         raise ValueError("Некорректный состав узлов цепочки")
 
