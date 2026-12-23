@@ -862,10 +862,16 @@ def test_start_configure_cascade_connection_requests_link(setup_cascade):
     )
 
 
-def test_process_cascade_vless_link_saves_credentials_without_leaking_link(
-    setup_cascade,
+def test_process_cascade_vless_link_applies_connection_without_leaking_link(
+    setup_cascade, monkeypatch
 ):
     _create_test_cascade()
+    applied = []
+    monkeypatch.setattr(
+        cascade_module,
+        "apply_cascade_connection_update",
+        lambda chain_id, connection: applied.append((chain_id, connection)) or {"backup": "/tmp/cascade-test-backup.json"},
+    )
     cascade_module.CASCADE_CONNECTION_DRAFTS[123] = "chain-1"
     message = Mock()
     message.chat.id = 123
@@ -874,17 +880,18 @@ def test_process_cascade_vless_link_saves_credentials_without_leaking_link(
 
     cascade_module.process_cascade_vless_link(message)
 
-    saved = credentials.get_cascade_credentials("chain-1")
-    assert saved is not None
-    assert saved["address"] == "exit.example.net"
-    assert saved["port"] == 2097
+    assert len(applied) == 1
+    assert applied[0][0] == "chain-1"
+    assert applied[0][1]["address"] == "exit.example.net"
+    assert applied[0][1]["port"] == 2097
     assert 123 not in cascade_module.CASCADE_CONNECTION_DRAFTS
     cascade_module.telegram_bot.delete_message.assert_called_once_with(123, 456)
 
     sent_text = cascade_module.telegram_bot.send_message.call_args.args[1]
     assert "Исходящее подключение сохранено" in sent_text
     assert CASCADE_TEST_VLESS_LINK not in sent_text
-    assert "Проверка реальной связи ещё не выполнялась" in sent_text
+    assert "Xray обновлён и перезапущен" in sent_text
+    assert "/tmp/cascade-test-backup.json" in sent_text
 
 
 def test_process_cascade_vless_link_rejects_wrong_exit_host(setup_cascade):

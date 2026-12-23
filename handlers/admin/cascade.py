@@ -68,6 +68,7 @@ from services.cascade.routing import (
     discover_cascade_clients,
 )
 from services.cascade.routing_applier import apply_client_cascade_route
+from services.cascade.wizard import apply_cascade_connection_update
 from services.cascade.routing_policy import (
     RULE_DEFAULTS,
     RULE_LABELS,
@@ -1771,8 +1772,6 @@ def process_cascade_vless_link(message):
             raise ValueError(
                 "Адрес в ссылке не совпадает с адресом выходного узла цепочки"
             )
-        delete_connection_check(chain_id)
-        save_cascade_credentials(chain_id, connection)
     except ValueError as error:
         sent_message = telegram_bot.send_message(
             cid,
@@ -1783,6 +1782,22 @@ def process_cascade_vless_link(message):
         telegram_bot.register_next_step_handler_by_chat_id(
             cid, process_cascade_vless_link
         )
+        return
+
+    try:
+        apply_result = apply_cascade_connection_update(chain_id, connection)
+    except Exception as error:
+        sent_message = telegram_bot.send_message(
+            cid,
+            "❌ Не удалось применить новое подключение.\n\n"
+            f"{html.escape(str(error))}\n\n"
+            "Исходные данные восстановлены, если откат завершился успешно. "
+            "Отправьте другую ссылку или отмените операцию.",
+            parse_mode="HTML",
+            reply_markup=cascade_connection_cancel_kb(),
+        )
+        INPUT_REQUEST_MSGS[cid] = sent_message.message_id
+        telegram_bot.register_next_step_handler_by_chat_id(cid, process_cascade_vless_link)
         return
 
     CASCADE_CONNECTION_DRAFTS.pop(cid, None)
@@ -1799,7 +1814,8 @@ def process_cascade_vless_link(message):
         "✅ <b>Исходящее подключение сохранено</b>\n\n"
         f"Сервер: <code>{html.escape(str(connection['address']))}:"
         f"{connection['port']}</code>\n"
-        "Проверка реальной связи ещё не выполнялась.",
+        "Xray обновлён и перезапущен. Проверьте связь кнопкой проверки.\n"
+        f"Резервная копия: <code>{html.escape(str(apply_result['backup']))}</code>",
         parse_mode="HTML",
         reply_markup=kb,
     )

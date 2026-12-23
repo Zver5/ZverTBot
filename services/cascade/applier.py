@@ -11,6 +11,7 @@ from services.cascade.config_builder import build_cascade_outbound
 from services.xray import config_manager
 from utils.atomic import atomic_write
 from utils.client_operation_lock import client_operation_lock
+from utils.service_control import get_service_state, restart_service
 
 
 def build_cascade_candidate(
@@ -429,23 +430,35 @@ def _apply_managed_outbound_candidate(candidate, original, operation, chain_id):
     path = config_manager.XRAY_CONF
     if not path.is_file():
         raise FileNotFoundError(f"Конфигурация Xray не найдена: {path}")
+    if get_service_state("xray") != "active":
+        raise RuntimeError("Xray не активен. Изменение outbound отменено.")
     if config_manager.load_xray_config() != original:
         raise RuntimeError("Конфигурация Xray изменилась. Повторите операцию.")
     _validate_managed_outbound_delta(candidate, original, operation, chain_id)
     if not config_manager.validate_xray_config(candidate):
         raise ValueError("Изменённая конфигурация не прошла проверку Xray")
     backup = _create_backup(path)
+    wrote = restarted = False
     try:
+        wrote = True
         config_manager.save_xray_config(candidate)
-    except Exception as original_error:
-        try:
-            atomic_write(path, backup.read_text(encoding="utf-8"))
-        except Exception as rollback_error:
-            raise RuntimeError(
-                f"Операция с outbound не выполнена: {original_error}; "
-                f"ошибка восстановления: {rollback_error}; резервная копия: {backup}"
-            ) from original_error
-        raise
+        restarted = True
+        restart_service("xray")
+        if get_service_state("xray") != "active":
+            raise RuntimeError("Xray не активен после изменения outbound")
+    except Exception as error:
+        rollback = []
+        if wrote:
+            try: atomic_write(path, backup.read_text(encoding="utf-8"))
+            except Exception as exc: rollback.append(f"восстановление конфигурации: {exc}")
+        if restarted:
+            try:
+                restart_service("xray")
+                if get_service_state("xray") != "active": raise RuntimeError("Xray не активен после отката")
+            except Exception as exc: rollback.append(f"возврат Xray: {exc}")
+        if rollback:
+            raise RuntimeError(f"Операция outbound не выполнена: {error}. ОШИБКИ ОТКАТА: {'; '.join(rollback)}. Backup: {backup}") from error
+        raise RuntimeError(f"Операция outbound не выполнена, исходная конфигурация восстановлена: {error}. Backup: {backup}") from error
     return str(backup)
 
 

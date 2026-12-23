@@ -25,10 +25,7 @@ from core.state import INPUT_REQUEST_MSGS
 from services.cascade.config_builder import parse_vless_reality_link
 from services.cascade.connection_check import check_cascade_connection
 from services.cascade.connection_status import save_connection_check
-from services.cascade.credentials import (
-    get_cascade_credentials,
-    save_cascade_credentials,
-)
+from services.cascade.credentials import get_cascade_credentials
 from services.cascade.location import format_cascade_location
 from services.cascade.models import validate_cascade_host
 from services.cascade.repository import (
@@ -1326,18 +1323,8 @@ def handle_wizard_confirm(bot, cid, call, data):
         )
         return CallbackResponse("Применение не выполнено", show_alert=True)
 
-    # Xray уже применён. Каждая запись метаданных независима:
-    # сбой одной операции не блокирует остальные.
+    # Credentials are committed atomically with Xray by apply_cascade_setup().
     metadata_warnings = []
-
-    if draft.get("connection_updated") or not draft.get("existing_chain"):
-        try:
-            save_cascade_credentials(chain_id, draft["connection"])
-        except Exception as error:
-            metadata_warnings.append(
-                "⚠️ Не удалось сохранить параметры подключения: "
-                f"{html.escape(type(error).__name__)}."
-            )
 
     try:
         save_connection_check(
