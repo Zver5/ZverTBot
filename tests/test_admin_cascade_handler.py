@@ -867,10 +867,12 @@ def test_process_cascade_vless_link_applies_connection_without_leaking_link(
 ):
     _create_test_cascade()
     applied = []
+    def apply_update(chain_id, connection):
+        applied.append((chain_id, connection))
+        return {"backup": "/tmp/cascade-test-backup.json"}
+
     monkeypatch.setattr(
-        cascade_module,
-        "apply_cascade_connection_update",
-        lambda chain_id, connection: applied.append((chain_id, connection)) or {"backup": "/tmp/cascade-test-backup.json"},
+        cascade_module, "apply_cascade_connection_update", apply_update
     )
     cascade_module.CASCADE_CONNECTION_DRAFTS[123] = "chain-1"
     message = Mock()

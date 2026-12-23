@@ -68,7 +68,6 @@ from services.cascade.routing import (
     discover_cascade_clients,
 )
 from services.cascade.routing_applier import apply_client_cascade_route
-from services.cascade.wizard import apply_cascade_connection_update
 from services.cascade.routing_policy import (
     RULE_DEFAULTS,
     RULE_LABELS,
@@ -76,6 +75,7 @@ from services.cascade.routing_policy import (
     set_desired_rule,
 )
 from services.cascade.routing_policy_applier import apply_routing_policy
+from services.cascade.wizard import apply_cascade_connection_update
 from services.xray import config_manager
 from utils.helpers import safe_delete
 
@@ -1797,7 +1797,9 @@ def process_cascade_vless_link(message):
             reply_markup=cascade_connection_cancel_kb(),
         )
         INPUT_REQUEST_MSGS[cid] = sent_message.message_id
-        telegram_bot.register_next_step_handler_by_chat_id(cid, process_cascade_vless_link)
+        telegram_bot.register_next_step_handler_by_chat_id(
+            cid, process_cascade_vless_link
+        )
         return
 
     CASCADE_CONNECTION_DRAFTS.pop(cid, None)

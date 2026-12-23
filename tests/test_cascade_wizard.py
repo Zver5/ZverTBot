@@ -48,9 +48,23 @@ def cascade_apply_env(tmp_path, monkeypatch):
     monkeypatch.setattr(wizard, "get_service_state", lambda service: "active")
     monkeypatch.setattr(wizard, "restart_service", lambda service: None)
     stored_credentials = {}
-    monkeypatch.setattr(wizard, "get_cascade_credentials", lambda chain_id: stored_credentials.get(chain_id))
-    monkeypatch.setattr(wizard, "save_cascade_credentials", lambda chain_id, connection: stored_credentials.__setitem__(chain_id, dict(connection)))
-    monkeypatch.setattr(wizard, "delete_cascade_credentials", lambda chain_id: stored_credentials.pop(chain_id, None))
+    monkeypatch.setattr(
+        wizard,
+        "get_cascade_credentials",
+        lambda chain_id: stored_credentials.get(chain_id),
+    )
+    monkeypatch.setattr(
+        wizard,
+        "save_cascade_credentials",
+        lambda chain_id, connection: stored_credentials.__setitem__(
+            chain_id, dict(connection)
+        ),
+    )
+    monkeypatch.setattr(
+        wizard,
+        "delete_cascade_credentials",
+        lambda chain_id: stored_credentials.pop(chain_id, None),
+    )
     monkeypatch.setattr(wizard, "delete_connection_check", lambda chain_id: None)
     return config_path, original, stored_credentials
 
@@ -257,7 +271,11 @@ def test_apply_cascade_connection_update_replaces_xray_and_credentials(
     result = wizard.apply_cascade_connection_update(chain_id, connection)
 
     saved = json.loads(config_path.read_text(encoding="utf-8"))
-    outbound = next(item for item in saved["outbounds"] if item.get("tag") == result["outbound_tag"])
+    outbound = next(
+        item
+        for item in saved["outbounds"]
+        if item.get("tag") == result["outbound_tag"]
+    )
     assert outbound["settings"]["vnext"][0]["address"] == connection["address"]
     assert outbound["settings"]["vnext"][0]["users"][0]["id"] == connection["uuid"]
     assert stored_credentials[chain_id] == connection
