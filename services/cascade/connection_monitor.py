@@ -115,7 +115,7 @@ def run_connection_checks():
                 short_id=credentials["short_id"],
             )
         except (KeyError, TypeError, ValueError):
-            delete_connection_check(chain_id)
+            _invalidate_connection_check(chain_id)
             logger.warning(
                 "cascade_monitor.invalid_credentials | chain=%s",
                 chain_id,
@@ -129,7 +129,7 @@ def run_connection_checks():
 
         if len(matching) != 1 or matching[0] != expected_outbound:
             # Старый результат не может подтверждать другую конфигурацию.
-            delete_connection_check(chain_id)
+            _invalidate_connection_check(chain_id)
             logger.warning(
                 "cascade_monitor.outbound_mismatch | chain=%s",
                 chain_id,
