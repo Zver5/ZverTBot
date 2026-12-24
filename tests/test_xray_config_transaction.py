@@ -159,3 +159,32 @@ def test_apply_xray_config_returns_noop_without_backup_or_restart(transaction_en
 
     assert result == {"changed": False, "backup": None}
     assert state["restarts"] == 0
+
+
+def test_after_restart_failure_rolls_back_without_stopping_unknown_prior_state(
+    transaction_env, monkeypatch
+):
+    path, original, state = transaction_env
+    state["service"] = "unknown"
+    candidate = _config()
+    candidate["outbounds"].append({"tag": "proxy", "protocol": "freedom"})
+
+    def restart(service):
+        state["restarts"] += 1
+        state["service"] = "active"
+
+    monkeypatch.setattr(config_transaction, "restart_service", restart)
+
+    def fail_commit():
+        raise RuntimeError("post-restart commit failed")
+
+    with pytest.raises(RuntimeError, match="исходная конфигурация восстановлена"):
+        config_transaction.apply_xray_config(
+            candidate,
+            after_restart=fail_commit,
+        )
+
+    assert json.loads(path.read_text(encoding="utf-8")) == original
+    assert state["restarts"] == 2
+    assert state["stops"] == 0
+    assert state["service"] == "active"
