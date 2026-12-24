@@ -192,6 +192,29 @@ def test_policy_assigns_unique_tags_when_vless_inbounds_share_port():
     assert tags == ["zvertbot-vless-in-50837", "zvertbot-vless-in-50837-2"]
 
 
+def test_policy_rejects_duplicate_existing_vless_inbound_tags():
+    config = sample_config()
+    config["inbounds"].append(
+        {
+            "tag": "vless-in",
+            "protocol": "vless",
+            "port": 50838,
+            "settings": {"clients": [{"id": "uuid-2", "email": "bob"}]},
+        }
+    )
+
+    with pytest.raises(ValueError, match="Тег inbound .* более одного раза"):
+        routing_policy.ensure_vless_inbound_tags(config)
+
+
+def test_policy_rejects_tag_collision_between_vless_and_other_inbound():
+    config = sample_config()
+    config["inbounds"][1]["tag"] = "vless-in"
+
+    with pytest.raises(ValueError, match="Тег inbound .* более одного раза"):
+        routing_policy.ensure_vless_inbound_tags(config)
+
+
 def test_client_route_insert_index_places_de_after_policy_rules():
     rules = [
         {"type": "field", "inboundTag": ["api"], "outboundTag": "api"},
