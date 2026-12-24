@@ -152,6 +152,7 @@ def inspect_client_outbound_route(
     rules = _rules(config)
     positions = [i for i, rule in enumerate(rules) if rule == expected]
     effective = len(positions) == 1
+    conflict = False
     if positions:
         for rule in rules[:positions[0]]:
             if isinstance(rule, dict) and not _is_precedence_rule(rule):
@@ -160,6 +161,7 @@ def inspect_client_outbound_route(
                 ):
                     effective = False
                     break
+        conflict = not effective
     else:
         effective = False
         conflict = any(
@@ -176,7 +178,7 @@ def inspect_client_outbound_route(
         "route_present": bool(positions),
         "route_count": len(positions),
         "effective": effective,
-        "conflict": bool(positions) and not effective,
+        "conflict": conflict,
     }
 
 
