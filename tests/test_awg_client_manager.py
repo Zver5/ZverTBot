@@ -727,3 +727,29 @@ def test_awg_del_user_rejects_duplicate_public_key_in_config(monkeypatch):
 
     assert ok is False
     assert "несколько peer" in message
+
+
+
+def test_awg_del_user_rejects_case_insensitive_duplicate_registry_names(
+    monkeypatch,
+):
+    from services.awg import client_manager as cm
+
+    monkeypatch.setattr(
+        cm,
+        "load_awg_registry",
+        lambda: {
+            "Alice": {"pubkey": "PUB123", "ip": "10.66.66.10"},
+            "alice": {"pubkey": "PUB456", "ip": "10.66.66.11"},
+        },
+    )
+    monkeypatch.setattr(
+        cm,
+        "load_awg_config",
+        lambda: pytest.fail("ambiguous registry must be rejected before config read"),
+    )
+
+    ok, message = cm.awg_del_user("ALICE")
+
+    assert ok is False
+    assert "несколько клиентов" in message
