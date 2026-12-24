@@ -404,3 +404,64 @@ def test_naiveproxy_recovery_reapplies_config_when_user_already_absent(
 
     assert saved == [config]
     assert caddyfile.read_text(encoding="utf-8") == "caddy"
+
+
+def test_hysteria_recovery_restarts_active_service_after_config_write(
+    monkeypatch,
+):
+    from services.hysteria import client_manager, config_manager
+
+    config = {"auth": {"userpass": {}}}
+    restarts = []
+    monkeypatch.setattr(config_manager, "load_hysteria_config", lambda: config)
+    monkeypatch.setattr(config_manager, "get_hysteria_users", lambda _config: {})
+    monkeypatch.setattr(config_manager, "save_hysteria_config", lambda _config: None)
+    monkeypatch.setattr(client_manager, "_service_is_active", lambda: True)
+    monkeypatch.setattr(
+        client_manager,
+        "_restart_service",
+        lambda: restarts.append(True),
+    )
+
+    journal._recover_protocol(
+        {"protocol": "hysteria", "username": "alice", "phase": "prepared"}
+    )
+
+    assert restarts == [True]
+
+
+def test_naiveproxy_recovery_restarts_when_legacy_admin_api_blocks_reload(
+    monkeypatch,
+    tmp_path,
+):
+    from services.naiveproxy import client_manager, config_manager
+    from utils import atomic
+
+    config = {"users": {"bob": "password"}}
+    restarts = []
+    monkeypatch.setattr(client_manager, "CADDYFILE", tmp_path / "Caddyfile")
+    monkeypatch.setattr(config_manager, "load_naive_config", lambda: config)
+    monkeypatch.setattr(config_manager, "save_naive_config", lambda _config: None)
+    monkeypatch.setattr(config_manager, "build_caddyfile", lambda _config: "caddy")
+    monkeypatch.setattr(
+        atomic,
+        "atomic_write",
+        lambda path, value: path.write_text(value, encoding="utf-8"),
+    )
+    monkeypatch.setattr(client_manager, "_service_is_active", lambda: True)
+    monkeypatch.setattr(
+        client_manager,
+        "_reload_service",
+        lambda: (_ for _ in ()).throw(RuntimeError("Admin API disabled")),
+    )
+    monkeypatch.setattr(
+        client_manager,
+        "_restart_service",
+        lambda: restarts.append(True),
+    )
+
+    journal._recover_protocol(
+        {"protocol": "naiveproxy", "username": "alice", "phase": "prepared"}
+    )
+
+    assert restarts == [True]
