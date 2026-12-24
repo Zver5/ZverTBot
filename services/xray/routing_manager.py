@@ -47,15 +47,21 @@ def _validate_policy(policy):
     return policy
 
 
+@client_operation_lock
 def load_routing_policy():
     from data.storage import _load_json
+    from services.xray.routing_applier import recover_pending_policy_metadata
 
+    recover_pending_policy_metadata()
     stored = _load_json(str(ROUTING_POLICY_PATH), _DEFAULT_POLICY)
     return deepcopy(_validate_policy(stored))
 
 
 @client_operation_lock
 def set_desired_rule(rule_key, enabled):
+    from services.xray.routing_applier import recover_pending_policy_metadata
+
+    recover_pending_policy_metadata()
     if rule_key not in RULE_DEFAULTS:
         raise ValueError("Неизвестное правило маршрутизации")
     if type(enabled) is not bool:
