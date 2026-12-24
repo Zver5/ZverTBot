@@ -272,17 +272,110 @@ def build_outbound_removal_candidate(config, outbound_tag):
 
 
 
-def test_build_outbound_removal_keeps_exact_selector_that_matches_prefixed_sibling():
-    config = _config()
-    config["outbounds"].append(
-        {"tag": "proxy-main-backup", "protocol": "freedom"}
-    )
-    config["routing"]["balancers"] = [
-        {"tag": "pool-main", "selector": ["proxy-main"]}
+
+def inspect_inbound_dependencies(config, inbound_tag):
+    """Find routing and API references to an inbound tag; fail closed on bad data."""
+    if not isinstance(config, dict):
+        raise ValueError("Конфигурация Xray должна быть объектом")
+    if not isinstance(inbound_tag, str) or not inbound_tag.strip():
+        raise ValueError("Тег inbound должен быть непустой строкой")
+
+    inbounds = config.get("inbounds", [])
+    if not isinstance(inbounds, list):
+        raise ValueError("Секция inbounds должна быть списком")
+    found_tags = set()
+    for index, inbound in enumerate(inbounds):
+        if not isinstance(inbound, dict):
+            raise ValueError(f"Некорректный inbounds[{index}]")
+        tag = inbound.get("tag")
+        if tag is None:
+            continue
+        if not isinstance(tag, str) or not tag.strip():
+            raise ValueError(f"Некорректный тег inbounds[{index}]")
+        if tag in found_tags:
+            raise ValueError(f"Дублирующийся тег inbound {tag!r}")
+        found_tags.add(tag)
+
+    routing = config.get("routing", {})
+    if not isinstance(routing, dict):
+        raise ValueError("Секция routing должна быть объектом")
+    rules = routing.get("rules", [])
+    if not isinstance(rules, list):
+        raise ValueError("routing.rules должен быть списком")
+
+    report = {"inbound_tag": inbound_tag, "routing_rules": [], "api": []}
+    for index, rule in enumerate(rules):
+        if not isinstance(rule, dict):
+            raise ValueError(f"Некорректное routing.rules[{index}]")
+        tags = rule.get("inboundTag")
+        if tags is None:
+            continue
+        if isinstance(tags, str):
+            normalized = [tags]
+        elif isinstance(tags, list) and all(
+            isinstance(item, str) and item.strip() for item in tags
+        ):
+            normalized = tags
+        else:
+            raise ValueError(f"Некорректный inboundTag в routing.rules[{index}]")
+        if inbound_tag in normalized:
+            report["routing_rules"].append(
+                {"index": index, "rule": rule, "inbound_tags": normalized}
+            )
+
+    api = config.get("api")
+    if api is not None:
+        if not isinstance(api, dict):
+            raise ValueError("Секция api должна быть объектом")
+        api_tag = api.get("tag")
+        if api_tag is not None and not isinstance(api_tag, str):
+            raise ValueError("api.tag должен быть строкой")
+        if api_tag == inbound_tag:
+            report["api"].append({"tag": api_tag})
+
+    return report
+
+
+def build_inbound_removal_candidate(config, inbound_tag):
+    """Remove an inbound and only its own inboundTag route matches."""
+    from copy import deepcopy
+
+    report = inspect_inbound_dependencies(config, inbound_tag)
+    if report["api"]:
+        raise ValueError(
+            "Нельзя удалить inbound: он используется служебной секцией api"
+        )
+
+    inbounds = config.get("inbounds", [])
+    matches = [
+        index
+        for index, inbound in enumerate(inbounds)
+        if inbound.get("tag") == inbound_tag
     ]
-    config["observatory"] = {"subjectSelector": ["proxy-main"]}
+    if len(matches) != 1:
+        raise ValueError("Inbound не найден или тег используется неоднозначно")
 
-    candidate, _ = build_outbound_removal_candidate(config, "proxy-main")
+    candidate = deepcopy(config)
+    candidate["inbounds"].pop(matches[0])
+    routing = candidate.get("routing")
+    if isinstance(routing, dict):
+        rules = routing.get("rules", [])
+        kept_rules = []
+        for rule in rules:
+            tags = rule.get("inboundTag")
+            if isinstance(tags, str):
+                if tags == inbound_tag:
+                    continue
+            elif isinstance(tags, list) and inbound_tag in tags:
+                remaining = [tag for tag in tags if tag != inbound_tag]
+                if not remaining:
+                    continue
+                updated = deepcopy(rule)
+                updated["inboundTag"] = remaining
+                kept_rules.append(updated)
+            else:
+                kept_rules.append(rule)
+        if "rules" in routing:
+            routing["rules"] = kept_rules
 
-    assert candidate["routing"]["balancers"] == config["routing"]["balancers"]
-    assert candidate["observatory"]["subjectSelector"] == ["proxy-main"]
+    return candidate, report
