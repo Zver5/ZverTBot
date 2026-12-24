@@ -1740,6 +1740,7 @@ def _render_cascade_chain(bot, cid, call, data, manage_clients=False):
     )
     return CallbackResponse()
 
+
 def check_cascade_chain_connection(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
