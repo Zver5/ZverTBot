@@ -993,7 +993,7 @@ def show_cascade_chains(bot, cid, call, data, notice=None):
             "Сначала добавьте серверы в разделе «Серверы»."
         )
     else:
-        lines = ["🔗 <b>МОИ VPN-КАСКАДЫ</b>"]
+        lines = ["🔗 <b>Мои VPN-каскады</b>"]
         for chain in reversed(list(chains.values())):
             node_ids = chain.get("node_ids", [])
             entry = nodes.get(node_ids[0], {}) if len(node_ids) > 0 else {}
@@ -1358,7 +1358,7 @@ def _cascade_route_controls(chain_id, keyboard):
         if enabled:
             lines.append(f"👤 <code>{safe_name}</code> → {exit_label}")
             if cascade_available:
-                label = f"↩️ Отключить каскад: {short_name}"
+                label = f"↩️ Отключить: {short_name}"
             else:
                 has_unverified_active_route = True
                 label = f"↩️ Вернуть клиента на {entry_label}: {short_name}"
@@ -1375,7 +1375,7 @@ def _cascade_route_controls(chain_id, keyboard):
             if not cascade_available:
                 has_blocked_clients = True
                 continue
-            label = f"➕ Назначить каскад: {short_name}"
+            label = f"➕ Подключить: {short_name}"
             route_buttons.append(
                 types.InlineKeyboardButton(
                     label,
@@ -1654,7 +1654,7 @@ def _render_cascade_chain(bot, cid, call, data, manage_clients=False):
         else "<b>👥 Используют каскад</b>"
     )
     text = (
-        f"🔗 <b>VPN-КАСКАД · {chain_name}</b>\n\n"
+        f"🔗 <b>VPN-каскад · {chain_name}</b>\n\n"
         "<b>🌐 Серверы маршрута</b>\n"
         f"📥 <b>ВХОД</b> · {entry_name} · {entry_location}\n"
         f"<code>{entry_host}</code>\n"
@@ -1706,7 +1706,7 @@ def _render_cascade_chain(bot, cid, call, data, manage_clients=False):
                 callback_data=f"{CASCADE_CHAIN_CLIENTS_CALLBACK_PREFIX}{chain_id}",
             ),
             types.InlineKeyboardButton(
-                "🔌 Сменить выход",
+                "🔌 Заменить ссылку",
                 callback_data=f"{CASCADE_CHAIN_CONFIGURE_CALLBACK_PREFIX}{chain_id}",
             ),
         )
