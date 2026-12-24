@@ -171,11 +171,12 @@ def apply_xray_config(
             ) from original_error
 
         backup_text = f" Резервная копия: {backup}" if backup else ""
-        restored_text = (
-            "исходная конфигурация восстановлена"
-            if backup is not None
-            else "новая конфигурация удалена"
-        )
+        if not write_attempted:
+            restored_text = "конфигурация не изменялась"
+        elif backup is not None:
+            restored_text = "исходная конфигурация восстановлена"
+        else:
+            restored_text = "новая конфигурация удалена"
         raise RuntimeError(
             "Применение Xray config не выполнено, "
             f"{restored_text}: {original_error}.{backup_text}"
