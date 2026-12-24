@@ -1251,10 +1251,11 @@ def _cascade_route_summary(chain_id):
     if enabled_count == len(clients):
         return "Настроена", f"Каскад используют все клиенты ({enabled_count})"
     client_word = "клиент" if enabled_count == 1 else "клиентов"
+    usage_verb = "пользуется" if enabled_count == 1 else "пользуются"
     return (
         "Частично включена",
-        f"Каскадом пользуется{'' if enabled_count == 1 else 'ются'} "
-        f"{enabled_count} из {len(clients)} {client_word}",
+        f"Каскадом {usage_verb} {enabled_count} из "
+        f"{len(clients)} {client_word}",
     )
 
 
