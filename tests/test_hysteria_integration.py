@@ -26,7 +26,7 @@ def test_delete_client_removes_hysteria_user_and_commits_metadata(monkeypatch):
     monkeypatch.setattr(
         client_service,
         "_remove_client_metadata",
-        lambda username: calls.append(("metadata", username)),
+        lambda username, proto=None: calls.append(("metadata", username, proto)),
     )
 
     def fake_delete(username, *, on_commit=None):
@@ -38,7 +38,10 @@ def test_delete_client_removes_hysteria_user_and_commits_metadata(monkeypatch):
 
     client_service.delete_client("alice", "hysteria")
 
-    assert calls == [("delete", "alice"), ("metadata", "alice")]
+    assert calls == [
+        ("delete", "alice"),
+        ("metadata", "alice", "hysteria"),
+    ]
 
 
 def test_hysteria_config_only_sends_connection_uri(monkeypatch):
