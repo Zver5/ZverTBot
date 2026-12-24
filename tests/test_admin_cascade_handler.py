@@ -1664,7 +1664,7 @@ def test_routing_policy_screen_shows_global_rules_and_apply_button(
     desired = dict(xray_routing_module.RULE_DEFAULTS)
     applied = {key: False for key in desired}
     monkeypatch.setattr(
-        cascade_module,
+        xray_routing_module,
         "load_routing_policy",
         lambda: {"desired": desired, "applied": applied},
     )
@@ -1701,7 +1701,7 @@ def test_routing_policy_screen_shows_applied_notice_and_private_ip_warning(
     desired["private_ip_block"] = True
     applied = dict(desired)
     monkeypatch.setattr(
-        cascade_module,
+        xray_routing_module,
         "load_routing_policy",
         lambda: {"desired": desired, "applied": applied},
     )
@@ -1721,18 +1721,18 @@ def test_routing_policy_screen_shows_applied_notice_and_private_ip_warning(
 def test_routing_policy_toggle_changes_desired_value(setup_cascade, monkeypatch):
     desired = dict(xray_routing_module.RULE_DEFAULTS)
     monkeypatch.setattr(
-        cascade_module,
+        xray_routing_module,
         "load_routing_policy",
         lambda: {"desired": desired, "applied": dict(desired)},
     )
     saved = []
     monkeypatch.setattr(
-        cascade_module,
+        xray_routing_module,
         "set_desired_rule",
         lambda key, enabled: saved.append((key, enabled)),
     )
     monkeypatch.setattr(
-        cascade_module,
+        xray_routing_module,
         "show_routing_policy",
         lambda *args, **kwargs: "shown",
     )
@@ -1747,13 +1747,13 @@ def test_routing_policy_toggle_changes_desired_value(setup_cascade, monkeypatch)
 
 def test_routing_policy_apply_calls_transactional_applier(setup_cascade, monkeypatch):
     monkeypatch.setattr(
-        cascade_module,
+        xray_routing_module,
         "apply_routing_policy",
         lambda: {"message": "Политика применена"},
     )
     shown = []
     monkeypatch.setattr(
-        cascade_module,
+        xray_routing_module,
         "show_routing_policy",
         lambda *args, **kwargs: shown.append(kwargs.get("notice")),
     )
