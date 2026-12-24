@@ -294,8 +294,6 @@ def test_restart_service_timeout_covers_graceful_stop_and_start(monkeypatch):
 
 
 def test_delete_user_rolls_back_when_metadata_commit_fails(monkeypatch, tmp_path):
-    import pytest
-
     config = sample_config({"alice": "p" * 32, "bob": "q" * 32})
     state = {"config": deepcopy(config)}
     caddyfile = tmp_path / "Caddyfile"
