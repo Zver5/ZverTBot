@@ -86,8 +86,10 @@ def test_resource_inventory_lists_server_inbounds_and_outbounds(monkeypatch):
         for row in kwargs["reply_markup"].keyboard
         for button in row
     ]
-    assert f"xray:resource:view:inbound:{_token(100, 'inbound', 'vless-main')}" in callbacks
-    assert f"xray:resource:view:outbound:{_token(100, 'outbound', 'proxy-main')}" in callbacks
+    inbound_token = _token(100, "inbound", "vless-main")
+    outbound_token = _token(100, "outbound", "proxy-main")
+    assert f"xray:resource:view:inbound:{inbound_token}" in callbacks
+    assert f"xray:resource:view:outbound:{outbound_token}" in callbacks
     assert all(len(callback.encode()) <= 64 for callback in callbacks)
 
 
