@@ -219,11 +219,8 @@ def build_outbound_removal_candidate(config, outbound_tag):
                 if not (
                     isinstance(item, str)
                     and _selector_matches(item, outbound_tag)
-                    and (
-                        item == outbound_tag
-                        or not any(
-                            tag.startswith(item) for tag in remaining_tags
-                        )
+                    and not any(
+                        tag.startswith(item) for tag in remaining_tags
                     )
                 )
             ]
@@ -265,9 +262,8 @@ def build_outbound_removal_candidate(config, outbound_tag):
             if not (
                 isinstance(item, str)
                 and _selector_matches(item, outbound_tag)
-                and (
-                    item == outbound_tag
-                    or not any(tag.startswith(item) for tag in remaining_tags)
+                and not any(
+                    tag.startswith(item) for tag in remaining_tags
                 )
             )
         ]
