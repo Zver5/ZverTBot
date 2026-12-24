@@ -50,33 +50,44 @@ def _open_lock_file() -> int:
         raise
 
 
-def client_operation_lock(func):
-    """Выполнить функцию под эксклюзивным межпроцессным lock.
+def client_operation_lock(func=None, *, allow_pending_delete=False):
+    """Run under the shared lock and block work while deletion recovery is pending.
 
-    Lock реентерабельный внутри одного потока: вложенные вызовы
-    не открывают второй flock, но внешний процесс всё равно блокируется.
+    The lock is reentrant within one thread. Recovery itself opts into
+    allow_pending_delete so it can resolve the journal while holding the lock.
     """
 
-    @wraps(func)
-    def wrapper(*args, **kwargs):
-        depth = getattr(_lock_state, "depth", 0)
+    def decorate(target):
+        @wraps(target)
+        def wrapper(*args, **kwargs):
+            depth = getattr(_lock_state, "depth", 0)
 
-        if depth:
-            _lock_state.depth = depth + 1
-            try:
-                return func(*args, **kwargs)
-            finally:
-                _lock_state.depth -= 1
+            if depth:
+                _lock_state.depth = depth + 1
+                try:
+                    return target(*args, **kwargs)
+                finally:
+                    _lock_state.depth -= 1
 
-        LOCK_FILE.parent.mkdir(parents=True, exist_ok=True)
-        fd = _open_lock_file()
-        with os.fdopen(fd, "r+") as lock:
-            fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
-            _lock_state.depth = 1
-            try:
-                return func(*args, **kwargs)
-            finally:
-                _lock_state.depth = 0
-                fcntl.flock(lock.fileno(), fcntl.LOCK_UN)
+            LOCK_FILE.parent.mkdir(parents=True, exist_ok=True)
+            fd = _open_lock_file()
+            with os.fdopen(fd, "r+") as lock:
+                fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+                _lock_state.depth = 1
+                try:
+                    if not allow_pending_delete:
+                        from services.client_delete_journal import has_pending_delete
 
-    return wrapper
+                        if has_pending_delete():
+                            raise RuntimeError(
+                                "Операции с клиентами временно заблокированы: "
+                                "требуется восстановление незавершённого удаления"
+                            )
+                    return target(*args, **kwargs)
+                finally:
+                    _lock_state.depth = 0
+                    fcntl.flock(lock.fileno(), fcntl.LOCK_UN)
+
+        return wrapper
+
+    return decorate(func) if func is not None else decorate
