@@ -9,9 +9,7 @@ from services.cascade.connection_status import delete_connection_check
 from services.xray import config_manager
 from services.xray.config_backup import create_config_backup
 from services.xray.config_transaction import apply_xray_config
-from utils.atomic import atomic_write
 from utils.client_operation_lock import client_operation_lock
-from utils.service_control import get_service_state, restart_service
 
 
 def build_cascade_candidate(
@@ -54,79 +52,8 @@ def build_cascade_candidate(
     return candidate, tag
 
 
-def _validate_candidate_delta(candidate: dict, expected_config: dict) -> None:
-    if not isinstance(candidate, dict) or not isinstance(expected_config, dict):
-        raise ValueError("Некорректная конфигурация candidate")
-
-    expected = deepcopy(expected_config)
-    expected_outbounds = expected.get("outbounds")
-    if expected_outbounds is None:
-        expected_outbounds = []
-        expected["outbounds"] = expected_outbounds
-
-    candidate_outbounds = candidate.get("outbounds")
-    if not isinstance(expected_outbounds, list):
-        raise ValueError("Исходная секция outbounds должна быть списком")
-    if not isinstance(candidate_outbounds, list):
-        raise ValueError("Candidate outbounds должен быть списком")
-    if len(candidate_outbounds) != len(expected_outbounds) + 1:
-        raise ValueError("Candidate должен добавлять ровно один outbound")
-
-    added = candidate_outbounds[-1]
-    if (
-        not isinstance(added, dict)
-        or not isinstance(added.get("tag"), str)
-        or not added["tag"].startswith("zvertbot-cascade-")
-    ):
-        raise ValueError("Добавляемый outbound не является каскадным")
-
-    expected_outbounds.append(added)
-    if candidate != expected:
-        raise ValueError(
-            "Candidate содержит изменения за пределами нового каскадного outbound"
-        )
-
-
 def _create_backup(path: Path) -> Path:
     return create_config_backup(path)
-
-
-@client_operation_lock
-def apply_cascade_candidate(candidate: dict, expected_config: dict) -> str:
-    path = config_manager.XRAY_CONF
-
-    if not path.is_file():
-        raise FileNotFoundError(f"Конфигурация Xray не найдена: {path}")
-
-    current_config = config_manager.load_xray_config()
-    if current_config != expected_config:
-        raise RuntimeError(
-            "Конфигурация Xray изменилась после подготовки каскада. "
-            "Повторите операцию с актуальной конфигурацией."
-        )
-
-    _validate_candidate_delta(candidate, expected_config)
-
-    if not config_manager.validate_xray_config(candidate):
-        raise ValueError("Candidate каскада не прошёл проверку Xray")
-
-    backup = _create_backup(path)
-
-    try:
-        config_manager.save_xray_config(candidate)
-    except Exception as original_error:
-        try:
-            original_content = backup.read_text(encoding="utf-8")
-            atomic_write(path, original_content)
-        except Exception as rollback_error:
-            raise RuntimeError(
-                f"Ошибка применения каскада: {original_error}; "
-                f"ошибка восстановления: {rollback_error}; "
-                f"резервная копия: {backup}"
-            ) from original_error
-        raise
-
-    return str(backup)
 
 
 def _is_managed_cascade_outbound(outbound: dict, expected_tag: str) -> bool:
