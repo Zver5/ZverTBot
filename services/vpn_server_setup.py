@@ -689,6 +689,8 @@ def _apply_xray_transaction(
     expected_config: dict | None = None,
 ) -> str | None:
     """Prepare firewall changes and delegate Xray lifecycle to the shared core."""
+    if existed and expected_config is None:
+        raise ValueError("Для перенастройки Xray требуется исходная конфигурация")
     if not validate_xray_config(candidate):
         raise ValueError("Candidate Xray не прошёл xray run -test")
 
