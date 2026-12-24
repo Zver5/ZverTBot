@@ -195,6 +195,64 @@ def reconcile_rule_registry(rules):
 
 
 
+def sync_owner_rules(rules, owner, *, priority_start=100):
+    """Synchronize one owner's metadata to its complete active rule set.
+
+    Existing IDs are preserved by fingerprint. Rules owned by other components
+    are never modified. This changes sidecar metadata only, not Xray config.
+    """
+    if not isinstance(rules, list) or any(
+        not isinstance(rule, dict) for rule in rules
+    ):
+        raise ValueError("Список правил Xray имеет некорректный формат")
+    if not isinstance(owner, str) or not owner.strip():
+        raise ValueError("Владелец правил должен быть непустой строкой")
+    if type(priority_start) is not int:
+        raise ValueError("Начальный приоритет должен быть целым числом")
+
+    desired = []
+    fingerprints = set()
+    for offset, rule in enumerate(rules):
+        fingerprint = rule_fingerprint(rule)
+        if fingerprint in fingerprints:
+            raise ValueError("Набор владельца содержит повторяющиеся правила")
+        fingerprints.add(fingerprint)
+        desired.append((fingerprint, priority_start + offset))
+
+    def update(current):
+        registry = _validate_registry(current)
+        other_entries = [
+            entry for entry in registry["rules"] if entry["owner"] != owner
+        ]
+        other_fingerprints = {entry["fingerprint"] for entry in other_entries}
+        if fingerprints.intersection(other_fingerprints):
+            raise ValueError("Целевое правило уже принадлежит другому компоненту")
+
+        previous = {
+            entry["fingerprint"]: entry
+            for entry in registry["rules"]
+            if entry["owner"] == owner
+        }
+        synchronized = []
+        for fingerprint, priority in desired:
+            existing = previous.get(fingerprint)
+            synchronized.append(
+                {
+                    "id": existing["id"] if existing else str(uuid.uuid4()),
+                    "owner": owner.strip(),
+                    "priority": priority,
+                    "fingerprint": fingerprint,
+                }
+            )
+        registry["rules"] = other_entries + synchronized
+        return registry
+
+    updated = update_json(ROUTING_RULE_REGISTRY_PATH, _DEFAULT_REGISTRY, update)
+    return deepcopy(
+        [entry for entry in updated["rules"] if entry["owner"] == owner.strip()]
+    )
+
+
 def _locate_owned_rule(rules, rule_id, requester):
     """Resolve one unambiguous active rule and enforce its registered owner."""
     if not isinstance(rules, list) or any(
