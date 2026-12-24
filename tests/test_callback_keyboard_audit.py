@@ -533,6 +533,8 @@ def test_main_menu_exposes_server_wide_xray_routing(monkeypatch):
     callbacks = [button.callback_data for button in buttons]
 
     assert "xray:routing" in callbacks
+    routing_button = next(button for button in buttons if button.callback_data == "xray:routing")
+    assert routing_button.text == "🚦 Маршрутизация"
     assert all(len(row) <= 2 for row in markup.keyboard)
 
 
