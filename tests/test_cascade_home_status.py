@@ -125,7 +125,9 @@ def test_home_cascade_block_hides_disabled_chain(monkeypatch):
     _, _, _, registry, _ = _patch_valid(monkeypatch)
     registry["chains"]["11111111111111111111111111111111"]["enabled"] = False
 
-    assert "🔴 Ошибка" in home.get_home_cascade_block()
+    result = home.get_home_cascade_block()
+    assert "⚪ Не активирован" in result
+    assert "🔴 Ошибка" not in result
 
 
 def test_home_cascade_block_hides_non_active_chain(monkeypatch):
