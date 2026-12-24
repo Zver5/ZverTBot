@@ -117,7 +117,7 @@ def _matches_client_scope(rule: dict, inbound_tags: set, client_name: str) -> bo
     return isinstance(rule_users, list) and client_name in rule_users
 
 
-def _is_precedence_policy_rule(config: dict, rule: dict) -> bool:
+def _is_precedence_policy_rule(rule: dict) -> bool:
     """Recognize global policy/API rules that intentionally precede client routes."""
     enabled = {key: True for key in RULE_DEFAULTS}
     policy_rules = [item for _, item in build_policy_rules(enabled)]
@@ -166,7 +166,7 @@ def inspect_client_route(
     effective = len(positions) == 1
     if positions:
         for rule in rules[: positions[0]]:
-            if isinstance(rule, dict) and not _is_precedence_policy_rule(config, rule):
+            if isinstance(rule, dict) and not _is_precedence_policy_rule(rule):
                 if _matches_client_scope(
                     rule, set(client["inbound_tags"]), client_name
                 ):
