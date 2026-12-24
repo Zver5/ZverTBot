@@ -832,6 +832,12 @@ def test_remove_vless_client_cleans_routing_without_widening_shared_rules():
                 {
                     "type": "field",
                     "inboundTag": ["vless-in"],
+                    "user": ["target-user"],
+                    "outboundTag": "proxy",
+                },
+                {
+                    "type": "field",
+                    "inboundTag": ["vless-in"],
                     "user": ["target-user", "other-user"],
                     "outboundTag": "direct",
                 },
@@ -853,10 +859,14 @@ def test_remove_vless_client_cleans_routing_without_widening_shared_rules():
     assert cm.remove_client_from_all_inbounds(config, "target-user") == 1
 
     rules = config["routing"]["rules"]
-    assert len(rules) == 3
-    assert rules[0]["user"] == ["other-user"]
-    assert rules[1]["user"] == ["target-user"]
-    assert rules[2]["domain"] == ["example.com"]
+    assert len(rules) == 4
+    # The unscoped selector is ambiguous because another protocol has the
+    # same email; leave it untouched instead of changing that client's route.
+    assert rules[0]["user"] == ["target-user"]
+    # The VLESS-only selector is removed, and shared selectors retain others.
+    assert rules[1]["user"] == ["other-user"]
+    assert rules[2]["user"] == ["target-user"]
+    assert rules[3]["domain"] == ["example.com"]
     assert config["inbounds"][1]["settings"]["clients"][0]["email"] == "target-user"
 
 
@@ -882,3 +892,28 @@ def test_vless_route_sync_preserves_scalar_user_shape_on_rename():
 
     assert cm.rename_client_in_config(config, "old-user", "new-user") is True
     assert config["routing"]["rules"][0]["user"] == "new-user"
+
+
+
+def test_remove_vless_client_removes_unscoped_selector_when_identity_is_unique():
+    config = {
+        "inbounds": [
+            {
+                "protocol": "vless",
+                "tag": "vless-in",
+                "settings": {"clients": [{"id": "uuid-1", "email": "target-user"}]},
+            }
+        ],
+        "routing": {
+            "rules": [
+                {
+                    "type": "field",
+                    "user": ["target-user"],
+                    "outboundTag": "proxy",
+                }
+            ]
+        },
+    }
+
+    assert cm.remove_client_from_all_inbounds(config, "target-user") == 1
+    assert config["routing"]["rules"] == []
