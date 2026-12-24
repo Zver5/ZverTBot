@@ -1224,7 +1224,7 @@ def _cascade_route_summary(chain_id):
             return "Не настроена", "Нет назначенных клиентов"
 
         enabled_count = sum(
-            inspect_client_route(config, chain_id, client["name"])["effective"]
+            inspect_client_route(config, chain_id, client["name"], client)["effective"]
             for client in clients
         )
     except Exception:
