@@ -294,18 +294,18 @@ def test_single_existing_entry_resumes_at_exit_selection(monkeypatch):
         for row in bot.edit_message_text.call_args.kwargs["reply_markup"].keyboard
         for button in row
     ]
-    assert "🇩🇪 Входной узел: <b>Germany</b>" in text
+    assert "🇩🇪 Входной сервер: <b>Germany</b>" in text
     assert (
-        "Входной узел уже зарегистрирован — поэтому первый этап пропущен."
+        "Входной сервер уже зарегистрирован — поэтому первый этап пропущен."
         in text
     )
     assert (
         "Если вам нужен другой входной узел, добавьте его "
-        "в Дополнительное управление → Узлы."
+        "в раздел «Ещё» → «Серверы»."
         in text
     )
-    assert "<b>Шаг 2 из 5 · Исходящий узел</b>" in text
-    assert "Выберите зарегистрированный узел или добавьте новый." in text
+    assert "<b>Шаг 2 из 5 · Выходной сервер</b>" in text
+    assert "Выберите сервер или добавьте новый." in text
     exit_button = next(
         button
         for button in buttons
@@ -317,7 +317,7 @@ def test_single_existing_entry_resumes_at_exit_selection(monkeypatch):
         for button in buttons
         if button.callback_data == "cascade:wizard:add_exit"
     )
-    assert add_button.text == "➕ Исходящий узел"
+    assert add_button.text == "➕ Выходной сервер"
     assert wizard.CASCADE_WIZARD_DRAFTS[902]["entry_step_skipped"] is True
     assert any(
         button.callback_data == "cascade:wizard:exit:exit-1" for button in buttons
@@ -553,6 +553,7 @@ def test_cancel_callback_returns_to_cascade_main_menu(monkeypatch):
     assert result is not None
     edit_mock.assert_called_once()
     assert "VPN-каскад" in edit_mock.call_args.args[3]
+    assert "Создайте каскад" in edit_mock.call_args.args[3]
     keyboard = edit_mock.call_args.args[4]
     callbacks = [button.callback_data for row in keyboard.keyboard for button in row]
     assert "cascade:wizard:start" in callbacks
@@ -588,7 +589,7 @@ def test_cancel_callback_warns_after_cleanup_failure(monkeypatch):
     edit_mock.assert_called_once()
     message = edit_mock.call_args.args[3]
     assert "очистка новых записей завершилась не полностью" in message.lower()
-    assert "реестр каскадов" in message.lower()
+    assert "список каскадов" in message.lower()
     assert "заблокировано" in message.lower()
 
 def test_start_wizard_blocks_when_xray_is_not_installed_and_preserves_draft(
