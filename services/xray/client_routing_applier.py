@@ -2,6 +2,8 @@
 
 from services.xray import config_manager
 from services.xray.client_routing import build_client_outbound_route_candidate
+from collections.abc import Callable
+
 from services.xray.config_transaction import apply_xray_config
 from utils.client_operation_lock import client_operation_lock
 
@@ -12,8 +14,11 @@ def apply_client_outbound_route(
     client_name: str,
     *,
     enabled: bool,
+    precondition: Callable[[], None] | None = None,
 ) -> dict:
     """Assign or remove one VLESS client's route to any existing Xray outbound."""
+    if precondition is not None:
+        precondition()
     original = config_manager.load_xray_config()
     candidate, tag, changed = build_client_outbound_route_candidate(
         original,
