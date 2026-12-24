@@ -67,6 +67,7 @@ def test_atomic_write_syncs_file_and_parent_directory(tmp_path, monkeypatch):
     atomic_write(f, '{"ok": true}')
 
     assert f.read_text(encoding="utf-8") == '{"ok": true}'
-    assert len(synced_modes) == 2
+    assert len(synced_modes) == 3
     assert stat.S_ISREG(synced_modes[0])
-    assert stat.S_ISDIR(synced_modes[1])
+    assert stat.S_ISREG(synced_modes[1])
+    assert stat.S_ISDIR(synced_modes[2])
