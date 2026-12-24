@@ -238,7 +238,7 @@ def build_outbound_removal_candidate(config, outbound_tag):
                 kept_balancers.append(deepcopy(balancer))
         if "balancers" in routing:
             routing["balancers"] = kept_balancers
-        if removed_balancers:
+        if removed_balancers and "rules" in routing:
             routing["rules"] = [
                 rule
                 for rule in routing["rules"]
