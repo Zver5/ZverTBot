@@ -179,7 +179,8 @@ def diagnose_xray_routing(config):
                     "path": f"{path}.balancerTag",
                     "tag": balancer_tag,
                     "message": (
-                        "Правило ссылается на отсутствующий balancer " f"{balancer_tag!r}"
+                        "Правило ссылается на отсутствующий balancer "
+                        f"{balancer_tag!r}"
                     ),
                 })
         else:
