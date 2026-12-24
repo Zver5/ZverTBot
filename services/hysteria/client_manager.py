@@ -37,10 +37,17 @@ def _restart_service() -> None:
         )
 
 
-def _apply(config: dict, previous: dict) -> None:
+def _apply(
+    config: dict,
+    previous: dict,
+    *,
+    on_commit=None,
+) -> None:
     save_hysteria_config(config)
     try:
         _restart_service()
+        if on_commit is not None:
+            on_commit()
     except Exception:
         save_hysteria_config(previous)
         try:
@@ -113,7 +120,11 @@ def hysteria_rotate_credentials(username: str) -> tuple[bool, str]:
 
 
 @client_operation_lock
-def hysteria_delete_user(username: str) -> tuple[bool, str]:
+def hysteria_delete_user(
+    username: str,
+    *,
+    on_commit=None,
+) -> tuple[bool, str]:
     try:
         config = load_hysteria_config()
         previous = deepcopy(config)
@@ -125,7 +136,7 @@ def hysteria_delete_user(username: str) -> tuple[bool, str]:
         if actual is None:
             return False, f"Клиент {username} не найден"
         del config["auth"]["userpass"][actual]
-        _apply(config, previous)
+        _apply(config, previous, on_commit=on_commit)
         return True, "Клиент удалён"
     except Exception as exc:
         return False, str(exc)
