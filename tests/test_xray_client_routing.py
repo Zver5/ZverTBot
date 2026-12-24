@@ -177,3 +177,20 @@ def test_generic_route_is_idempotent():
     assert changed is True
     assert changed_again is False
     assert twice == once
+
+
+def test_generic_route_inspection_reports_conflict_without_exact_route():
+    config = sample_config()
+    config["routing"]["rules"].append(
+        {
+            "type": "field",
+            "inboundTag": ["vless-in"],
+            "outboundTag": "direct",
+        }
+    )
+
+    state = inspect_client_outbound_route(config, OUTBOUND, "alice")
+
+    assert state["route_present"] is False
+    assert state["effective"] is False
+    assert state["conflict"] is True
