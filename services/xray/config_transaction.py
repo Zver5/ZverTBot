@@ -12,10 +12,13 @@ from utils.service_control import get_service_state, restart_service, run_system
 _INACTIVE_STATES = {"inactive", "failed", "dead"}
 
 
-def _verify_listeners(ports: Iterable[int]) -> None:
-    from services.vpn_server_setup import _is_tcp_port_listening
-
-    missing = [port for port in ports if not _is_tcp_port_listening(port)]
+def _verify_listeners(
+    ports: Iterable[int],
+    listener_check: Callable[[int], bool] | None,
+) -> None:
+    if listener_check is None:
+        raise ValueError("Для проверки Xray listeners не задан listener_check")
+    missing = [port for port in ports if not listener_check(port)]
     if not missing:
         return
     if len(missing) == 1:
@@ -39,6 +42,7 @@ def apply_xray_config(
     expect_missing: bool = False,
     service_policy: str = "restart",
     verify_ports: Iterable[int] = (),
+    listener_check: Callable[[int], bool] | None = None,
     on_commit: Callable[[], None] | None = None,
 ) -> dict:
     """Apply Xray config with stale checks, backup, service verification and rollback.
@@ -109,7 +113,7 @@ def apply_xray_config(
                 raise RuntimeError(
                     f"Xray не перешёл в active после применения (state={new_state})"
                 )
-            _verify_listeners(verify_ports)
+            _verify_listeners(verify_ports, listener_check)
             if after_restart is not None:
                 after_restart()
 
