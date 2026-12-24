@@ -657,7 +657,7 @@ def show_cascade_outbounds(bot, cid, call, data):
 
             try:
                 build_cascade_removal_candidate(config, chain_id)
-            except ValueError:
+            except ValueError as error:
                 routing = config.get("routing", {})
                 rules = routing.get("rules", []) if isinstance(routing, dict) else []
                 balancers = (
@@ -679,7 +679,6 @@ def show_cascade_outbounds(bot, cid, call, data):
                     if isinstance(balancers, list)
                     else set()
                 )
-
                 referencing_rules = (
                     [
                         rule
@@ -694,39 +693,45 @@ def show_cascade_outbounds(bot, cid, call, data):
                     else []
                 )
 
-                clients = []
-                for rule in referencing_rules:
-                    users = rule.get("user", [])
-                    if isinstance(users, str):
-                        users = [users]
-                    if isinstance(users, list):
-                        for user in users:
-                            name = str(user).strip()
-                            if name and name not in clients:
-                                clients.append(name)
-
                 lines.append("")
                 lines.append("<b>🔒 Удаление недоступно</b>")
-
-                if clients:
-                    noun = "Клиент" if len(clients) == 1 else "Клиенты"
-                    lines.append(f"<b>{noun}:</b> {html.escape(', '.join(clients))}")
-
-                if chain and isinstance(entry_node, dict):
-                    entry_name = html.escape(
-                        str(entry_node.get("name", "входной сервер"))
-                    )
-                    chain_name = html.escape(str(chain.get("name", "Без названия")))
-                    lines.append(
-                        f"Откройте карточку цепочки «{chain_name}», "
-                        "нажмите «Изменить маршрут» и перенаправьте "
-                        f"клиента на входной сервер <b>{entry_name}</b>."
-                    )
+                if not referencing_rules:
+                    lines.append(f"Причина: {html.escape(str(error))}")
                 else:
-                    lines.append(
-                        "Сначала измените или отключите маршруты, "
-                        "использующие этот выходной узел."
-                    )
+                    clients = []
+                    for rule in referencing_rules:
+                        users = rule.get("user", [])
+                        if isinstance(users, str):
+                            users = [users]
+                        if isinstance(users, list):
+                            for user in users:
+                                name = str(user).strip()
+                                if name and name not in clients:
+                                    clients.append(name)
+
+                    if clients:
+                        noun = "Клиент" if len(clients) == 1 else "Клиенты"
+                        lines.append(
+                            f"<b>{noun}:</b> {html.escape(', '.join(clients))}"
+                        )
+
+                    if chain and isinstance(entry_node, dict):
+                        entry_name = html.escape(
+                            str(entry_node.get("name", "входной сервер"))
+                        )
+                        chain_name = html.escape(
+                            str(chain.get("name", "Без названия"))
+                        )
+                        lines.append(
+                            f"Откройте карточку цепочки «{chain_name}», "
+                            "нажмите «Изменить маршрут» и перенаправьте "
+                            f"клиента на входной сервер <b>{entry_name}</b>."
+                        )
+                    else:
+                        lines.append(
+                            "Сначала измените или отключите маршруты, "
+                            "использующие этот выходной узел."
+                        )
             else:
                 lines.append("")
                 lines.append("🟢 <b>Не используется — можно удалить</b>")
