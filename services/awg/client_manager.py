@@ -241,12 +241,14 @@ def awg_del_user(
         return True, "Удалён"
 
     except Exception as e:
+        rollback_errors = rollback() if "rollback" in locals() else []
         logger.error(
             "awg.client.delete_failed | username=%s | error=%s",
             username,
             e,
         )
-        # The operation may have failed after runtime/config mutation. The
-        # inner rollback owns those compensations; an exception before its
-        # scope is established leaves the original state untouched.
-        return False, f"❌ Ошибка AWG: {e!s}"
+        details = (
+            f"; ошибки отката: {'; '.join(rollback_errors)}"
+            if rollback_errors else ""
+        )
+        return False, f"❌ Ошибка AWG: {e!s}{details}"
