@@ -409,7 +409,7 @@ def test_show_cascade_chains_displays_newest_first_and_orders_buttons(
     screen = args[0]
     assert "New chain" not in screen
     assert "Old chain" not in screen
-    assert "Entry → Exit" in screen
+    assert "🖥 Entry → 🖥 Exit" in screen
 
     keyboard = kwargs["reply_markup"]
     chain_buttons = [
@@ -525,7 +525,7 @@ def test_cascade_chain_exit_callback_creates_chain(setup_cascade):
     screen = bot.edit_message_text.call_args.args[0]
     assert "✅ <b>Каскад создан</b>" in screen
     assert "Germany to USA" not in screen
-    assert "Germany → USA" in screen
+    assert "🖥 Germany → 🖥 USA" in screen
     assert "Работает" not in screen
 
 
