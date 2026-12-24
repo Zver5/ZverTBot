@@ -1,9 +1,9 @@
 """Transactional application of generic per-client Xray outbound routes."""
 
-from services.xray import config_manager
-from services.xray.client_routing import build_client_outbound_route_candidate
 from collections.abc import Callable
 
+from services.xray import config_manager
+from services.xray.client_routing import build_client_outbound_route_candidate
 from services.xray.config_transaction import apply_xray_config
 from utils.client_operation_lock import client_operation_lock
 
