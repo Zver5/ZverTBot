@@ -324,11 +324,12 @@ def test_show_cascade_chains_displays_names_flags_and_active_status(
 
     bot.edit_message_text.assert_called_once()
     args, kwargs = bot.edit_message_text.call_args
-    assert "🔀 <b>Каскады · 1 активен</b>" in args[0]
-    assert "🇩🇪 Entry Germany → 🇹🇷 Exit Turkey" in args[0]
-    assert "✅ Работает" in args[0]
-    assert "Germany to Turkey" not in args[0]
-    assert "chain-1" not in args[0]
+    assert "🔗 <b>Список VPN-каскадов</b>" in args[0]
+    assert "🔗 <b>Germany to Turkey</b>" in args[0]
+    assert "📥 Входной сервер: Entry Germany" in args[0]
+    assert "📤 Выходной сервер: Exit Turkey" in args[0]
+    assert "🚦 Маршрутизация: Настроена" in args[0]
+    assert "⚪ Состояние: Каскадом пользуются все клиенты (2)" in args[0]
     assert kwargs["parse_mode"] == "HTML"
     buttons = [button for row in kwargs["reply_markup"].keyboard for button in row]
     assert not any(
