@@ -26,25 +26,45 @@ _MAX_JOURNAL_SIZE = 16 * 1024
 def _validate_record(record: object) -> dict:
     if not isinstance(record, dict):
         raise RuntimeError("Журнал удаления имеет некорректный формат")
-    if record.get("schema_version") != _SCHEMA_VERSION:
+    if (
+        type(record.get("schema_version")) is not int
+        or record["schema_version"] != _SCHEMA_VERSION
+    ):
         raise RuntimeError("Неизвестная версия журнала удаления")
     if record.get("action") != "delete_client":
         raise RuntimeError("Неизвестная операция в журнале удаления")
     if not isinstance(record.get("operation_id"), str) or not record["operation_id"]:
         raise RuntimeError("В журнале отсутствует идентификатор операции")
-    if record.get("protocol") not in _PROTOCOLS:
+    protocol = record.get("protocol")
+    if not isinstance(protocol, str) or protocol not in _PROTOCOLS:
         raise RuntimeError("В журнале указан неизвестный протокол")
     if not isinstance(record.get("username"), str) or not record["username"]:
         raise RuntimeError("В журнале отсутствует имя клиента")
-    if record.get("phase") not in _PHASES:
+    phase = record.get("phase")
+    if not isinstance(phase, str) or phase not in _PHASES:
         raise RuntimeError("В журнале указана неизвестная фаза операции")
     if not isinstance(record.get("created_at"), str):
         raise RuntimeError("В журнале отсутствует время создания операции")
-    if record["protocol"] == "awg":
+    allowed_fields = {
+        "schema_version",
+        "operation_id",
+        "action",
+        "protocol",
+        "username",
+        "phase",
+        "created_at",
+        "public_key",
+        "ip",
+    }
+    if set(record) - allowed_fields:
+        raise RuntimeError("В журнале удаления присутствуют неизвестные поля")
+    if protocol == "awg":
         if not isinstance(record.get("public_key"), str) or not record["public_key"]:
             raise RuntimeError("В журнале AWG отсутствует PublicKey")
         if not isinstance(record.get("ip"), str) or not record["ip"]:
             raise RuntimeError("В журнале AWG отсутствует IP клиента")
+    elif "public_key" in record or "ip" in record:
+        raise RuntimeError("В журнале не-AWG операции присутствуют поля AWG")
     return record
 
 
