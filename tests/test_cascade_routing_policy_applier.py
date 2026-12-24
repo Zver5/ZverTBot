@@ -2,8 +2,8 @@ import json
 
 import pytest
 
-from services.xray import routing_applier as routing_policy_applier
 from services.xray import config_transaction
+from services.xray import routing_applier as routing_policy_applier
 from services.xray import routing_manager as routing_policy
 
 
