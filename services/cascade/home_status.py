@@ -174,6 +174,7 @@ def _chain_block(chain_id, chain, registry, config, now):
             server_name=credentials["server_name"],
             public_key=credentials["public_key"],
             short_id=credentials["short_id"],
+            spider_x=credentials.get("spider_x", ""),
         )
     except (KeyError, TypeError, ValueError):
         return None
