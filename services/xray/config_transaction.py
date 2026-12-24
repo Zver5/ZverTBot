@@ -104,11 +104,11 @@ def apply_xray_config(
         config_manager.save_xray_config(candidate)
 
         if old_state == "active" or service_policy == "restart":
-            restart_service("xray")
             service_action = "restart"
+            restart_service("xray")
         elif service_policy == "start-if-inactive":
-            run_systemctl("start", "xray", timeout=15, check=True)
             service_action = "start"
+            run_systemctl("start", "xray", timeout=15, check=True)
 
         if service_action:
             new_state = get_service_state("xray")
