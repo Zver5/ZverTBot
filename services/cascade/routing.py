@@ -6,7 +6,6 @@ from copy import deepcopy
 from services.xray.routing_manager import (
     RULE_DEFAULTS,
     build_policy_rules,
-    client_route_insert_index,
     ensure_vless_inbound_tags,
     is_api_route,
 )
@@ -237,8 +236,28 @@ def build_client_route_candidate(
         # global policy and API rules retain their higher priority.
         candidate_rules = candidate.setdefault("routing", {}).setdefault("rules", [])
         candidate_rules[:] = [rule for rule in candidate_rules if rule != expected_rule]
-        insert_at = client_route_insert_index(candidate_rules)
-        candidate_rules.insert(insert_at, expected_rule)
+
+        # Normalize precedence even when a legacy/custom rule was stored
+        # before a global rule. API and global policy rules must always win;
+        # an explicit client route must precede every other custom rule.
+        policy_rules = [
+            rule
+            for _, rule in build_policy_rules(
+                {key: True for key in RULE_DEFAULTS}
+            )
+        ]
+        precedence_rules = [
+            rule
+            for rule in candidate_rules
+            if is_api_route(rule) or rule in policy_rules
+        ]
+        remaining_rules = [
+            rule
+            for rule in candidate_rules
+            if not is_api_route(rule) and rule not in policy_rules
+        ]
+        candidate_rules[:] = precedence_rules + remaining_rules
+        candidate_rules.insert(len(precedence_rules), expected_rule)
         return candidate, tag, True
 
     candidate.setdefault("routing", {})["rules"] = [
