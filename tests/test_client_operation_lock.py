@@ -90,3 +90,42 @@ worker()
 
     assert process.returncode == 0
     assert marker.read_text() == "entered"
+
+
+def test_lock_file_is_not_truncated_and_permissions_are_private(tmp_path, monkeypatch):
+    import stat
+
+    import utils.client_operation_lock as lock_module
+
+    lock_path = tmp_path / "client.lock"
+    lock_path.write_text("existing lock inode", encoding="utf-8")
+    monkeypatch.setattr(lock_module, "LOCK_FILE", lock_path)
+
+    @lock_module.client_operation_lock
+    def operation():
+        return "ok"
+
+    assert operation() == "ok"
+    assert lock_path.read_text(encoding="utf-8") == "existing lock inode"
+    assert stat.S_IMODE(lock_path.stat().st_mode) == 0o600
+
+
+def test_lock_file_rejects_symlink(tmp_path, monkeypatch):
+    import pytest
+
+    import utils.client_operation_lock as lock_module
+
+    target = tmp_path / "target"
+    target.write_text("do not open", encoding="utf-8")
+    lock_path = tmp_path / "client.lock"
+    lock_path.symlink_to(target)
+    monkeypatch.setattr(lock_module, "LOCK_FILE", lock_path)
+
+    @lock_module.client_operation_lock
+    def operation():
+        return "must not run"
+
+    with pytest.raises(OSError):
+        operation()
+
+    assert target.read_text(encoding="utf-8") == "do not open"
