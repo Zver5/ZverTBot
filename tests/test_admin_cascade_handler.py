@@ -79,7 +79,7 @@ def test_role_callback_saves_node(setup_cascade, role, expected_roles):
 
     bot.edit_message_text.assert_called_once()
     screen = bot.edit_message_text.call_args.args[0]
-    assert "✅ <b>Узел создан</b>" in screen
+    assert "✅ <b>Сервер добавлен</b>" in screen
     assert "Test node" in screen
     assert "node.example.net" in screen
     expected_label = {
@@ -486,7 +486,7 @@ def test_cascade_chain_exit_callback_creates_chain(setup_cascade):
     assert 123 not in cascade_module.CASCADE_CHAIN_DRAFTS
     bot.edit_message_text.assert_called_once()
     screen = bot.edit_message_text.call_args.args[0]
-    assert "✅ <b>Цепочка создана</b>" in screen
+    assert "✅ <b>Каскад создан</b>" in screen
     assert "Germany to USA" in screen
     assert "Germany" in screen
     assert "USA" in screen
