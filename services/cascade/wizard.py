@@ -100,7 +100,7 @@ def apply_cascade_setup(
             for node_id in expected_node_ids
         )
     ):
-        raise ValueError("Некорректный состав узлов цепочки")
+        raise ValueError("Некорректный состав серверов каскада")
 
     path = Path(config_manager.XRAY_CONF)
     if not path.is_file():
@@ -126,7 +126,7 @@ def apply_cascade_setup(
     )
     if existing:
         if len(existing) != 1:
-            raise ValueError("Найдено несколько outbound этой цепочки")
+            raise ValueError("Найдено несколько выходных подключений этого каскада")
         candidate, outbound_tag = build_cascade_replacement_candidate(
             original, connection, chain_id
         )
