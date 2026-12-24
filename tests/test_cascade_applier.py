@@ -428,6 +428,31 @@ def test_remove_outbound_saves_validated_candidate_and_backup(tmp_path, monkeypa
     assert all(item.get("tag") != tag for item in saved["outbounds"])
     assert json.loads(open(backup, encoding="utf-8").read()) == original
 
+def test_remove_outbound_does_not_invalidate_check_before_backup(tmp_path, monkeypatch):
+    config_file = tmp_path / "config.json"
+    original = sample_config()
+    tag = f"zvertbot-cascade-{CHAIN_ID}"
+    original["outbounds"].append(applier.build_cascade_outbound(tag=tag, **CONNECTION))
+    config_file.write_text(json.dumps(original), encoding="utf-8")
+    monkeypatch.setattr(applier.config_manager, "XRAY_CONF", config_file)
+    monkeypatch.setattr(applier.config_manager, "load_xray_config", lambda: original)
+    monkeypatch.setattr(applier.config_manager, "validate_xray_config", lambda _c: True)
+    monkeypatch.setattr(applier, "get_service_state", lambda _s: "active")
+    monkeypatch.setattr(
+        applier, "_create_backup", lambda _path: (_ for _ in ()).throw(OSError("backup"))
+    )
+    deleted = []
+    monkeypatch.setattr(
+        applier, "delete_connection_check", lambda chain_id: deleted.append(chain_id)
+    )
+
+    with pytest.raises(OSError, match="backup"):
+        applier.remove_cascade_outbound(CHAIN_ID)
+
+    assert deleted == []
+    assert json.loads(config_file.read_text(encoding="utf-8")) == original
+
+
 def test_remove_outbound_rolls_back_when_xray_restart_fails(tmp_path, monkeypatch):
     config_file = tmp_path / "config.json"
     original = sample_config()
