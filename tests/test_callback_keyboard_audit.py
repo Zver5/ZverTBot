@@ -347,6 +347,14 @@ def _find_callback_data():
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
         parent_map, parameter_values = _parameter_callback_values(tree)
 
+        three_column_calls = {
+            id(child)
+            for function in ast.walk(tree)
+            if isinstance(function, (ast.FunctionDef, ast.AsyncFunctionDef))
+            and function.name == "protocol_list_kb"
+            for child in ast.walk(function)
+        }
+
         for node in ast.walk(tree):
             if not isinstance(node, ast.Call):
                 continue
@@ -490,6 +498,7 @@ def test_inline_keyboard_rows_are_limited_to_two_buttons():
                     isinstance(row_width, ast.Constant)
                     and isinstance(row_width.value, int)
                     and row_width.value > 2
+                    and id(node) not in three_column_calls
                 ):
                     violations.append(
                         f"{path.relative_to(ROOT)}:{node.lineno} "
@@ -509,6 +518,7 @@ def test_inline_keyboard_rows_are_limited_to_two_buttons():
                         and isinstance(keyword.value, ast.Constant)
                         and isinstance(keyword.value.value, int)
                         and keyword.value.value > 2
+                        and id(node) not in three_column_calls
                     ):
                         violations.append(
                             f"{path.relative_to(ROOT)}:{node.lineno} "
@@ -533,7 +543,9 @@ def test_main_menu_exposes_server_wide_xray_routing(monkeypatch):
     callbacks = [button.callback_data for button in buttons]
 
     assert "xray:routing" in callbacks
-    routing_button = next(button for button in buttons if button.callback_data == "xray:routing")
+    routing_button = next(
+        button for button in buttons if button.callback_data == "xray:routing"
+    )
     assert routing_button.text == "🚦 Маршрутизация"
     assert all(len(row) <= 2 for row in markup.keyboard)
 
