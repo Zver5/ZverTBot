@@ -721,8 +721,8 @@ def show_cascade_outbounds(bot, cid, call, data):
                         )
                         lines.append(
                             f"Откройте карточку каскада «{chain_name}», "
-                            "перейдите в раздел «Клиенты» и отключите каскад "
-                            f"для указанных клиентов, вернув их на входной сервер "
+                            "перейдите в раздел «Клиенты» и используйте действие рядом с каждым "
+                            "клиентом, чтобы вернуть его на входной сервер "
                             f"<b>{entry_name}</b>."
                         )
                     else:
@@ -1823,7 +1823,7 @@ def start_configure_cascade_connection(bot, cid, call, data):
     CASCADE_CONNECTION_DRAFTS[cid] = chain_id
     bot.edit_message_text(
         "🔌 <b>Замена выходного подключения</b>\n\n"
-        "Отправьте VLESS Reality TCP-ссылку нового выходного сервера.\n"
+        "Отправьте новую VLESS Reality TCP-ссылку для текущего выходного сервера.\n"
         "Сообщение со ссылкой бот удалит автоматически после получения.",
         cid,
         call.message.message_id,
