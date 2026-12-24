@@ -1,3 +1,5 @@
+from copy import deepcopy
+
 import pytest
 
 from services.cascade.routing import (
@@ -75,7 +77,7 @@ def test_discover_clients_rejects_duplicate_name_with_different_uuids():
 
 def test_inspect_route_is_read_only_and_reports_actual_rule():
     config = sample_config()
-    before = __import__("copy").deepcopy(config)
+    before = deepcopy(config)
 
     state = inspect_client_route(config, CHAIN_ID, "xray")
 
@@ -87,7 +89,6 @@ def test_inspect_route_is_read_only_and_reports_actual_rule():
     }
     assert config == before
 
-    build_client_route_candidate(config, CHAIN_ID, "xray", enabled=True)
     routed, _, _ = build_client_route_candidate(
         config, CHAIN_ID, "xray", enabled=True
     )
