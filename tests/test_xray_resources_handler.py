@@ -144,11 +144,15 @@ def test_confirm_removal_calls_server_wide_manager(monkeypatch):
     monkeypatch.setattr(
         xray_resources,
         "remove_outbound",
-        lambda tag: calls.append(tag) or {"backup": "/backup/config.json"},
+        lambda tag, expected_config=None: calls.append((tag, expected_config))
+        or {"backup": "/backup/config.json"},
     )
 
     xray_resources.show_xray_resources(bot, 100, _call(), "xray:resources")
     token = _token(100, "outbound", "proxy-main")
+    xray_resources.request_xray_resource_delete(
+        bot, 100, _call(), f"xray:resource:delete:outbound:{token}"
+    )
     result = xray_resources.confirm_xray_resource_delete(
         bot,
         100,
@@ -156,7 +160,7 @@ def test_confirm_removal_calls_server_wide_manager(monkeypatch):
         f"xray:resource:delete_confirm:outbound:{token}",
     )
 
-    assert calls == ["proxy-main"]
+    assert calls == [("proxy-main", _config())]
     assert result.text is None
     assert "удалён" in bot.edits[-1][0][0]
 
@@ -180,3 +184,34 @@ def test_long_resource_tags_use_telegram_safe_callback_data(monkeypatch):
     )
     assert result.text is None
     assert long_tag in bot.edits[-1][0][0]
+
+
+
+def test_confirm_rejects_when_config_changed_after_preview(monkeypatch):
+    bot, config = _setup(monkeypatch)
+    calls = []
+    monkeypatch.setattr(
+        xray_resources,
+        "remove_outbound",
+        lambda tag, expected_config=None: calls.append(tag)
+        or {"backup": "/backup/config.json"},
+    )
+
+    xray_resources.show_xray_resources(bot, 100, _call(), "xray:resources")
+    token = _token(100, "outbound", "proxy-main")
+    xray_resources.request_xray_resource_delete(
+        bot, 100, _call(), f"xray:resource:delete:outbound:{token}"
+    )
+    config["routing"]["rules"].append(
+        {"type": "field", "outboundTag": "proxy-backup"}
+    )
+
+    result = xray_resources.confirm_xray_resource_delete(
+        bot,
+        100,
+        _call(),
+        f"xray:resource:delete_confirm:outbound:{token}",
+    )
+
+    assert calls == ["proxy-main"]
+    assert "не удалён" in result.text
