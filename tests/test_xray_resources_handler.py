@@ -206,3 +206,34 @@ def test_confirm_rejects_when_config_changed_after_preview(monkeypatch):
     )
 
     assert "не удалён" in result.text
+
+
+def test_delete_preview_rejects_protected_inbound_even_if_called_directly(monkeypatch):
+    bot, config = _setup(monkeypatch)
+    config["api"] = {"tag": "vless-main", "services": ["HandlerService"]}
+    xray_resources.show_xray_resources(bot, 100, _call(), "xray:resources")
+    token = _token(100, "inbound", "vless-main")
+
+    result = xray_resources.request_xray_resource_delete(
+        bot, 100, _call(), f"xray:resource:delete:inbound:{token}"
+    )
+
+    assert result.show_alert is True
+    assert "служебной зависимостью" in result.text
+    assert token not in xray_resources._DELETE_DRAFTS.get(100, {})
+
+
+def test_confirm_without_delete_preview_fails_closed(monkeypatch):
+    bot, _config_data = _setup(monkeypatch)
+    xray_resources.show_xray_resources(bot, 100, _call(), "xray:resources")
+    token = _token(100, "outbound", "proxy-main")
+
+    result = xray_resources.confirm_xray_resource_delete(
+        bot,
+        100,
+        _call(),
+        f"xray:resource:delete_confirm:outbound:{token}",
+    )
+
+    assert result.show_alert is True
+    assert "Предпросмотр устарел" in result.text
