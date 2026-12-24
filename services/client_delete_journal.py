@@ -103,14 +103,18 @@ def load_pending_delete() -> dict | None:
     except FileNotFoundError:
         return None
     except OSError as exc:
-        raise RuntimeError(f"Не удалось безопасно открыть журнал удаления: {path}") from exc
+        raise RuntimeError(
+            f"Не удалось безопасно открыть журнал удаления: {path}"
+        ) from exc
 
     try:
         info = os.fstat(fd)
         if not stat.S_ISREG(info.st_mode):
             raise RuntimeError(f"Журнал удаления должен быть обычным файлом: {path}")
         if info.st_uid != os.geteuid() or stat.S_IMODE(info.st_mode) & 0o077:
-            raise RuntimeError(f"Небезопасный владелец или права журнала удаления: {path}")
+            raise RuntimeError(
+                f"Небезопасный владелец или права журнала удаления: {path}"
+            )
         if info.st_size > _MAX_JOURNAL_SIZE:
             raise RuntimeError(f"Журнал удаления слишком велик: {path}")
         with os.fdopen(fd, "r", encoding="utf-8") as file:
