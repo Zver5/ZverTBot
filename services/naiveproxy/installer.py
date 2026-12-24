@@ -66,13 +66,13 @@ def _run(*args: str, timeout: int = 30) -> str:
 def choose_tcp_port(start: int = 20000, end: int = 60000) -> int:
     if not 1 <= start <= end <= 65535:
         raise ValueError("Invalid TCP port range")
+    address = ipaddress.ip_address(SERVER_IP)
+    family = socket.AF_INET if address.version == 4 else socket.AF_INET6
     preferred = 8443
     candidates = [preferred, *range(start, end + 1)]
     for port in candidates:
         if not start <= port <= end and port != preferred:
             continue
-        address = ipaddress.ip_address(SERVER_IP)
-        family = socket.AF_INET if address.version == 4 else socket.AF_INET6
         with socket.socket(family, socket.SOCK_STREAM) as sock:
             try:
                 sock.bind((str(address), port))
