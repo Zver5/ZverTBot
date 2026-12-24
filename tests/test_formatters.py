@@ -113,14 +113,18 @@ def test_cheburcheck_without_state(tmp_path, monkeypatch):
 
 
 def test_get_help_text_shows_cascade_only_when_helper_returns_block(monkeypatch):
-    block = "🔀 VPN-каскад · 🟢 Работает\n🇩🇪 Входящий → 🇫🇮 Выходящий"
+    block = (
+        "🔀 VPN-каскады\n"
+        "🟢 Работают: 1\n"
+        "\n"
+        "🇩🇪 Входящий → 🇫🇮 Выходящий 🟢"
+    )
     monkeypatch.setattr(formatters, "get_home_cascade_block", lambda: block)
 
     text = get_help_text()
 
     assert block in text
     assert text.index(block) < text.index("Выберите действие")
-
 
 def test_get_help_text_hides_cascade_without_block(monkeypatch):
     monkeypatch.setattr(formatters, "get_home_cascade_block", lambda: None)
