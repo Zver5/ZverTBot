@@ -3,6 +3,7 @@ import json
 import pytest
 
 from services.cascade import routing_applier
+from services.xray import config_transaction
 
 CHAIN_ID = "bbe323723f324cf2b0dbbde9bad3eeed"
 TAG = f"zvertbot-cascade-{CHAIN_ID}"
