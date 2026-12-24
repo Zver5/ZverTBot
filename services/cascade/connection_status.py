@@ -27,7 +27,7 @@ def get_connection_check(chain_id: str) -> dict | None:
 
 def save_connection_check(chain_id: str, result: dict) -> None:
     if not isinstance(chain_id, str) or not chain_id:
-        raise ValueError("Не указан ID цепочки")
+        raise ValueError("Не указан ID каскада")
     if not isinstance(result, dict):
         raise ValueError("Некорректный результат проверки")
 
