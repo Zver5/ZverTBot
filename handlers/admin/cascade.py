@@ -31,9 +31,6 @@ from core.navigation import (
     CASCADE_OUTBOUND_DELETE_CALLBACK_PREFIX,
     CASCADE_OUTBOUND_DELETE_CONFIRM_CALLBACK_PREFIX,
     CASCADE_OUTBOUNDS_CALLBACK,
-    CASCADE_POLICY_APPLY_CALLBACK,
-    CASCADE_POLICY_CALLBACK,
-    CASCADE_POLICY_TOGGLE_CALLBACK_PREFIX,
     CASCADE_ROLE_CALLBACK_PREFIX,
     CASCADE_ROUTE_OFF_CALLBACK_PREFIX,
     CASCADE_ROUTE_ON_CALLBACK_PREFIX,
@@ -70,13 +67,6 @@ from services.cascade.wizard import apply_cascade_connection_update
 from services.xray import config_manager
 from services.xray.client_routing import (
     discover_vless_clients as discover_cascade_clients,
-)
-from services.xray.routing_applier import apply_routing_policy
-from services.xray.routing_manager import (
-    RULE_DEFAULTS,
-    RULE_LABELS,
-    load_routing_policy,
-    set_desired_rule,
 )
 from utils.helpers import safe_delete
 
@@ -1059,153 +1049,6 @@ def show_cascade_chains(bot, cid, call, data, notice=None):
         reply_markup=cascade_chains_kb(chains.values()),
     )
     return CallbackResponse()
-
-
-def show_routing_policy(bot, cid, call, data, notice=None):
-    if not is_admin(cid):
-        return CallbackResponse("Недостаточно прав", show_alert=True)
-
-    policy = load_routing_policy()
-    desired = policy["desired"]
-    applied = policy["applied"]
-    lines = [
-        "⚙️ <b>Общая политика маршрутизации</b>",
-        "",
-        "Правила определяют обработку трафика для всех клиентов.",
-        "DIRECT — пропустить трафик напрямую через текущий VPN-сервер.",
-        "BLOCK — заблокировать соединение.",
-        "",
-        "Порядок обработки маршрутизации :",
-        "Служебные правила API → BLOCK→ DIRECT → индивидуальные правила "
-        "→ остальные правила.",
-        "",
-        "🔒 Служебные правила API — всегда включены",
-        "",
-    ]
-    keyboard = types.InlineKeyboardMarkup(row_width=2)
-    toggle_buttons = []
-
-    display_order = (
-        "ads_block",
-        "bittorrent_block",
-        "private_ip_block",
-        "ru_ip_direct",
-        "ru_domain_direct",
-    )
-    for key in display_order:
-        wanted = desired[key]
-        active = applied[key]
-        state = "🟢 ВКЛ" if wanted else "⚪️ ВЫКЛ"
-        pending = " · ожидает применения" if wanted != active else ""
-        lines.append(f"{state} — {html.escape(RULE_LABELS[key])}{pending}")
-        button_label = (
-            f"Выкл: {RULE_LABELS[key]}" if wanted else f"Вкл: {RULE_LABELS[key]}"
-        )
-        toggle_buttons.append(
-            types.InlineKeyboardButton(
-                button_label,
-                callback_data=f"{CASCADE_POLICY_TOGGLE_CALLBACK_PREFIX}{key}",
-            )
-        )
-
-    if toggle_buttons:
-        keyboard.add(*toggle_buttons)
-
-    if desired != applied:
-        lines.extend(
-            [
-                "",
-                "⚠️ Изменения сохранены, но ещё не применены к Xray.",
-                "Нажмите кнопку ниже, чтобы новые настройки начали действовать.",
-            ]
-        )
-        apply_button = types.InlineKeyboardButton(
-            "💾 Применить политику и перезапустить Xray",
-            callback_data=CASCADE_POLICY_APPLY_CALLBACK,
-        )
-    else:
-        apply_button = None
-        lines.extend(
-            [
-                "",
-                "✅ Сохранённые настройки уже применены в Xray.",
-                "Дополнительное применение сейчас не требуется.",
-            ]
-        )
-
-    lines.append("")
-    if applied["private_ip_block"]:
-        lines.append(
-            "Блокировка локальных и частных IP включена; "
-            "доступ к домашней и локальной сети может быть ограничен."
-        )
-    else:
-        lines.append(
-            "Блокировка локальных и частных IP выключена, "
-            "чтобы сохранялся доступ к домашней и локальной сети."
-        )
-
-    if notice:
-        lines.insert(1, f"\n{html.escape(notice)}")
-
-    back_button = types.InlineKeyboardButton(
-        "⬅️ Назад",
-        callback_data=CASCADE_ADVANCED_CALLBACK,
-    )
-    if apply_button is not None:
-        keyboard.add(apply_button, back_button)
-    else:
-        keyboard.add(back_button)
-    bot.edit_message_text(
-        "\n".join(lines),
-        cid,
-        call.message.message_id,
-        parse_mode="HTML",
-        reply_markup=keyboard,
-    )
-    return CallbackResponse()
-
-
-def handle_routing_policy_toggle(bot, cid, call, data):
-    if not is_admin(cid):
-        return CallbackResponse("Недостаточно прав", show_alert=True)
-
-    key = data.removeprefix(CASCADE_POLICY_TOGGLE_CALLBACK_PREFIX)
-    if key not in RULE_DEFAULTS:
-        return CallbackResponse("Неизвестное правило маршрутизации", show_alert=True)
-
-    try:
-        current = load_routing_policy()
-        set_desired_rule(key, not current["desired"][key])
-    except Exception as error:
-        return CallbackResponse(
-            f"Настройка не изменена: {html.escape(str(error))}",
-            show_alert=True,
-        )
-
-    return show_routing_policy(bot, cid, call, CASCADE_POLICY_CALLBACK)
-
-
-def handle_routing_policy_apply(bot, cid, call, data):
-    if not is_admin(cid):
-        return CallbackResponse("Недостаточно прав", show_alert=True)
-
-    try:
-        result = apply_routing_policy()
-    except Exception as error:
-        return CallbackResponse(
-            f"Политика не применена: {html.escape(type(error).__name__)}: "
-            f"{html.escape(str(error))}",
-            show_alert=True,
-        )
-
-    return show_routing_policy(
-        bot,
-        cid,
-        call,
-        CASCADE_POLICY_CALLBACK,
-        notice=result["message"],
-    )
 
 
 def _cascade_outbound_state(chain_id):
