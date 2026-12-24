@@ -13,7 +13,6 @@ from services.awg.config_manager import (
     get_awg_readiness,
     load_awg_config,
     remove_peer_from_config,
-    load_awg_config,
     save_awg_config,
 )
 from services.awg.ip_manager import find_free_awg_ip
