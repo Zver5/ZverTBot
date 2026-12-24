@@ -335,3 +335,15 @@ def test_build_outbound_removal_preserves_absent_optional_keys():
     assert candidate["routing"] == {"domainStrategy": "IPIfNonMatch"}
     assert candidate["observatory"] == {"probeInterval": "1m"}
 
+def test_build_outbound_removal_preserves_absent_rules_with_removed_balancer():
+    from services.xray.dependencies import build_outbound_removal_candidate
+
+    config = _config()
+    config["routing"].pop("rules")
+    config["routing"]["balancers"] = [
+        {"tag": "pool-main", "selector": ["proxy-main"]}
+    ]
+
+    candidate, _ = build_outbound_removal_candidate(config, "proxy-main")
+
+    assert candidate["routing"] == {"balancers": []}
