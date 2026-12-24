@@ -95,18 +95,26 @@ def _apply(
             _restart_service()
         else:
             _start_service()
+        if not _service_is_active():
+            raise RuntimeError("Hysteria 2 не активна после применения конфигурации")
         if on_commit is not None:
             on_commit()
     except Exception as original_error:
-        save_hysteria_config(previous)
+        rollback_errors = []
+        try:
+            save_hysteria_config(previous)
+        except Exception as rollback_error:
+            rollback_errors.append(f"config restore: {rollback_error}")
         try:
             if was_active:
                 _restart_service()
             elif _service_is_active():
                 _stop_service()
         except Exception as rollback_error:
+            rollback_errors.append(f"service restore: {rollback_error}")
+        if rollback_errors:
             raise RuntimeError(
-                f"Изменение не применено; ошибка отката службы: {rollback_error}"
+                f"Изменение не применено; ошибки отката: {'; '.join(rollback_errors)}"
             ) from original_error
         raise
 
