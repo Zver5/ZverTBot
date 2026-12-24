@@ -138,33 +138,43 @@ def test_build_removal_keeps_unrelated_routing_rules_unchanged():
     assert candidate["routing"]["rules"] == [unrelated]
 
 
-def test_build_removal_refuses_multi_user_rule_even_with_managed_shape():
+def test_build_removal_cleans_multi_user_route_without_touching_other_rules():
     original = sample_config()
     tag = f"zvertbot-cascade-{CHAIN_ID}"
     original["outbounds"].append(applier.build_cascade_outbound(tag=tag, **CONNECTION))
-    original["routing"]["rules"].append(
-        {
-            "type": "field",
-            "inboundTag": ["vless-in"],
-            "user": ["client-a", "client-b"],
-            "outboundTag": tag,
-        }
+    owned_by_xray_rule = {
+        "type": "field",
+        "inboundTag": ["vless-in"],
+        "user": ["client-a", "client-b"],
+        "outboundTag": tag,
+    }
+    unrelated = {"type": "field", "outboundTag": "direct"}
+    original["routing"]["rules"] = [owned_by_xray_rule, unrelated]
+
+    candidate, _ = applier.build_cascade_removal_candidate(original, CHAIN_ID)
+
+    assert candidate["routing"]["rules"] == [unrelated]
+
+
+def test_build_removal_prunes_target_from_shared_balancer():
+    original = sample_config()
+    tag = f"zvertbot-cascade-{CHAIN_ID}"
+    original["outbounds"].append(applier.build_cascade_outbound(tag=tag, **CONNECTION))
+    original["outbounds"].append(
+        {"tag": "other-outbound", "protocol": "freedom"}
     )
-
-    with pytest.raises(ValueError, match="сторонним или нестандартным"):
-        applier.build_cascade_removal_candidate(original, CHAIN_ID)
-
-
-def test_build_removal_refuses_unknown_balancer_dependency():
-    original = sample_config()
-    tag = f"zvertbot-cascade-{CHAIN_ID}"
-    original["outbounds"].append(applier.build_cascade_outbound(tag=tag, **CONNECTION))
     original["routing"]["balancers"] = [
         {"tag": "shared-balancer", "selector": [tag, "other-outbound"]}
     ]
+    balancer_rule = {"type": "field", "balancerTag": "shared-balancer"}
+    original["routing"]["rules"] = [balancer_rule]
 
-    with pytest.raises(ValueError, match="балансировщиком"):
-        applier.build_cascade_removal_candidate(original, CHAIN_ID)
+    candidate, _ = applier.build_cascade_removal_candidate(original, CHAIN_ID)
+
+    assert candidate["routing"]["balancers"] == [
+        {"tag": "shared-balancer", "selector": ["other-outbound"]}
+    ]
+    assert candidate["routing"]["rules"] == [balancer_rule]
 
 
 @pytest.mark.parametrize(
@@ -181,12 +191,12 @@ def test_build_removal_refuses_proxy_settings_reference(section, reference):
     )
     original["outbounds"][0][section] = reference
 
-    with pytest.raises(ValueError, match="другие компоненты Xray"):
+    with pytest.raises(ValueError, match="proxySettings"):
         applier.build_cascade_removal_candidate(original, CHAIN_ID)
 
 
 @pytest.mark.parametrize("section", ["observatory", "burstObservatory"])
-def test_build_removal_refuses_observatory_selector_reference(section):
+def test_build_removal_cleans_observatory_selector(section):
     original = sample_config()
     tag = f"zvertbot-cascade-{CHAIN_ID}"
     original["outbounds"].append(
@@ -194,20 +204,26 @@ def test_build_removal_refuses_observatory_selector_reference(section):
     )
     original[section] = {"subjectSelector": [tag]}
 
-    with pytest.raises(ValueError, match="другие компоненты Xray"):
-        applier.build_cascade_removal_candidate(original, CHAIN_ID)
+    candidate, _ = applier.build_cascade_removal_candidate(original, CHAIN_ID)
+
+    assert candidate[section]["subjectSelector"] == []
 
 
-def test_build_removal_refuses_unknown_direct_reference():
+def test_build_removal_cleans_non_cascade_direct_reference():
     original = sample_config()
     tag = f"zvertbot-cascade-{CHAIN_ID}"
     original["outbounds"].append(applier.build_cascade_outbound(tag=tag, **CONNECTION))
-    original["routing"]["rules"].append(
-        {"type": "field", "outboundTag": tag, "domain": ["example.com"]}
-    )
+    target_rule = {
+        "type": "field",
+        "outboundTag": tag,
+        "domain": ["example.com"],
+    }
+    unrelated_rule = {"type": "field", "outboundTag": "direct"}
+    original["routing"]["rules"] = [target_rule, unrelated_rule]
 
-    with pytest.raises(ValueError, match="сторонним или нестандартным"):
-        applier.build_cascade_removal_candidate(original, CHAIN_ID)
+    candidate, _ = applier.build_cascade_removal_candidate(original, CHAIN_ID)
+
+    assert candidate["routing"]["rules"] == [unrelated_rule]
 
 
 def test_removal_validation_preserves_routing_without_rules_key():
