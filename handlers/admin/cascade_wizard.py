@@ -1362,7 +1362,7 @@ def cancel_cascade_wizard(bot, cid, call, data):
     failure_type = cancel_cascade_wizard_state(cid)
     if failure_type is None:
         # Мастер запускается из главного меню каскада, а не из экрана состояния.
-        from ui.keyboards import cascade_menu_kb
+        from ui.keyboards import cascade_home_text, cascade_menu_kb
 
         _edit(
             bot,
@@ -1408,7 +1408,7 @@ def show_cascade_status(bot, cid, call, data):
     keyboard = types.InlineKeyboardMarkup(row_width=2)
     keyboard.add(
         types.InlineKeyboardButton(
-            "🧭 Настроить каскад", callback_data="cascade:wizard:start"
+            "➕ Создать каскад", callback_data="cascade:wizard:start"
         ),
         types.InlineKeyboardButton("⬅️ Назад", callback_data="nav:cascade"),
     )
@@ -1431,9 +1431,9 @@ def show_cascade_advanced(bot, cid, call, data):
         bot,
         cid,
         call,
-        "⚙️ <b>Дополнительное управление каскадом</b>\n\n"
+        "⚙️ <b>Служебные настройки</b>\n\n"
         "Здесь находятся служебные настройки, которые обычно не нужны "
-        "для повседневного управления каскадами: реестр серверов и "
+        "для повседневной работы: список серверов и "
         "глобальная политика маршрутизации Xray.",
         cascade_advanced_kb(),
     )
