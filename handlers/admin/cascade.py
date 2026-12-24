@@ -1095,7 +1095,7 @@ def show_routing_policy(bot, cid, call, data, notice=None):
     for key in display_order:
         wanted = desired[key]
         active = applied[key]
-        state = "🟢 ВКЛ" if wanted else "⚪ ВЫКЛ"
+        state = "🟢 ВКЛ" if wanted else "⚪️ ВЫКЛ"
         pending = " · ожидает применения" if wanted != active else ""
         lines.append(f"{state} — {html.escape(RULE_LABELS[key])}{pending}")
         button_label = (
