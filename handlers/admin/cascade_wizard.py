@@ -123,7 +123,7 @@ def _resume_wizard(bot, cid, call):
         _resume_text_step(
             bot,
             cid,
-            "Укажите локацию входного узла:\n"
+            "Укажите локацию входного сервера:\n"
             "• Код страны: 🇷🇺 RU, 🇩🇪 DE, 🇫🇮 FI — "
             "флаг и название определятся автоматически.\n"
             "• Код и название: 🇷🇺 RU-Россия.\n"
@@ -151,7 +151,7 @@ def _resume_wizard(bot, cid, call):
         _resume_text_step(
             bot,
             cid,
-            "Шаг 2 из 2. Укажите локацию выходного узла:\n\n"
+            "Шаг 2 из 2. Укажите локацию выходного сервера:\n\n"
             "• Код страны: 🇷🇺 RU, 🇩🇪 DE, 🇫🇮 FI — "
             "флаг и название определятся автоматически.\n"
             "• Код и название: 🇷🇺 RU-Россия.\n"
@@ -403,7 +403,7 @@ def process_wizard_entry_host(message):
     sent = telegram_bot.send_message(
         cid,
         f"✅ Адрес: <code>{html.escape(host)}</code>\n\n"
-        "Укажите локацию входного узла:\n"
+        "Укажите локацию входного сервера:\n"
         "• Код страны: 🇷🇺 RU, 🇩🇪 DE, 🇫🇮 FI — "
         "флаг и название определятся автоматически.\n"
         "• Код и название: 🇷🇺 RU-Россия.\n"
@@ -513,16 +513,16 @@ def _show_exit_choice(cid, bot=None, call=None):
         ),
     )
     message_text = (
-        f"{_node_country_flag(entry)} Входной узел: "
+        f"{_node_country_flag(entry)} Входной сервер: "
         f"<b>{html.escape(str(entry['name']))}</b>\n"
         + (
-            "\nℹ️ Входной узел уже зарегистрирован — поэтому первый этап "
-            "пропущен. Если вам нужен другой входной узел, добавьте его "
-            "в Дополнительное управление → Узлы.\n"
+            "\nℹ️ Входной сервер уже зарегистрирован — поэтому первый этап "
+            "пропущен. Если вам нужен другой входной сервер, добавьте его "
+            "в раздел «Ещё» → Серверы.\n"
             if draft.get("entry_step_skipped")
             else ""
         )
-        + "\n<b>Шаг 2 из 5 · Исходящий узел</b>\n"
+        + "\n<b>Шаг 2 из 5 · Выходной сервер</b>\n"
         "Выберите сервер или добавьте новый."
     )
     target = bot or telegram_bot
@@ -579,7 +579,7 @@ def handle_wizard_exit(bot, cid, call, data):
     ]
     if len(matching_chains) > 1:
         return CallbackResponse(
-            "Для этой пары узлов найдено несколько цепочек. "
+            "Для этой пары серверов найдено несколько каскадов. "
             "Сначала устраните дубликаты в управлении каскадами.",
             show_alert=True,
         )
@@ -596,7 +596,7 @@ def handle_wizard_exit(bot, cid, call, data):
 def _prepare_existing_chain(bot, cid, call, draft, chain, connection):
     status_message = bot.send_message(
         cid,
-        "⏳ Найдена существующая цепочка. Проверяю сохранённые параметры подключения.",
+        "⏳ Найдена существующая каскад. Проверяю сохранённые параметры подключения.",
     )
     try:
         result = check_cascade_connection(connection, chain["id"])
@@ -686,7 +686,7 @@ def process_wizard_exit_name(message):
     sent = telegram_bot.send_message(
         cid,
         f"✅ Название: <b>{html.escape(name)}</b>\n\n"
-        "Шаг 2 из 2. Укажите локацию выходного узла:\n\n"
+        "Шаг 2 из 2. Укажите локацию выходного сервера:\n\n"
         "• Код страны: 🇷🇺 RU, 🇩🇪 DE, 🇫🇮 FI — "
         "флаг и название определятся автоматически.\n"
         "• Код и название: 🇷🇺 RU-Россия.\n"
@@ -797,7 +797,7 @@ def process_wizard_vless_link(message):
         if not actual:
             raise ValueError("В VLESS-ссылке отсутствует адрес выходного сервера")
         if draft.get("new_exit"):
-            # Для нового узла адрес берём из ссылки — не просим вводить его дважды.
+            # Для нового сервера адрес берём из ссылки — не просим вводить его дважды.
             draft["exit_node"]["host"] = actual
             draft["new_exit"]["host"] = actual
             if any(
@@ -1121,7 +1121,7 @@ def handle_wizard_confirm(bot, cid, call, data):
         if draft.get("new_entry"):
             if entry["id"] in registered_nodes:
                 raise ValueError(
-                    "ID нового входного узла уже занят. Запустите мастер заново."
+                    "ID нового входного сервера уже занят. Запустите мастер заново."
                 )
             create_node(entry)
             created_nodes.append(entry["id"])
@@ -1135,14 +1135,14 @@ def handle_wizard_confirm(bot, cid, call, data):
                 or "entry" not in registered.get("roles", [])
             ):
                 raise ValueError(
-                    "Входной узел изменился или отсутствует в реестре. "
+                    "Входной сервер изменился или отсутствует в реестре. "
                     "Запустите мастер заново."
                 )
 
         if draft.get("new_exit"):
             if exit_node["id"] in registered_nodes:
                 raise ValueError(
-                    "ID нового выходного узла уже занят. Запустите мастер заново."
+                    "ID нового выходного сервера уже занят. Запустите мастер заново."
                 )
             create_node(exit_node)
             created_nodes.append(exit_node["id"])
@@ -1156,7 +1156,7 @@ def handle_wizard_confirm(bot, cid, call, data):
                 or "exit" not in registered.get("roles", [])
             ):
                 raise ValueError(
-                    "Выходной узел изменился или отсутствует в реестре. "
+                    "Выходной сервер изменился или отсутствует в реестре. "
                     "Запустите мастер заново."
                 )
 
@@ -1169,11 +1169,11 @@ def handle_wizard_confirm(bot, cid, call, data):
                 or registered_chain.get("node_ids") != expected_node_ids
             ):
                 raise ValueError(
-                    "Состав существующей цепочки изменился. Применение остановлено."
+                    "Состав существующей каскада изменился. Применение остановлено."
                 )
         else:
             if registered_chain:
-                raise ValueError("ID новой цепочки уже занят другой конфигурацией.")
+                raise ValueError("ID новой каскада уже занят другой конфигурацией.")
 
             create_chain(
                 {
@@ -1208,12 +1208,12 @@ def handle_wizard_confirm(bot, cid, call, data):
                 except Exception as cleanup_error:
                     chain_cleanup_failed = True
                     cleanup_errors.append(
-                        "цепочка "
+                        "каскад "
                         f"{draft['chain_id']}: "
                         f"{type(cleanup_error).__name__}: {cleanup_error}"
                     )
 
-            # Не удаляем узлы, если не удалось удалить созданную цепочку:
+            # Не удаляем серверы, если не удалось удалить созданную каскад:
             # они могут оставаться связанными с ней.
             if not chain_cleanup_failed:
                 for node_id in reversed(created_nodes):
@@ -1221,14 +1221,14 @@ def handle_wizard_confirm(bot, cid, call, data):
                         delete_node(node_id)
                     except Exception as cleanup_error:
                         cleanup_errors.append(
-                            "узел "
+                            "сервер "
                             f"{node_id}: "
                             f"{type(cleanup_error).__name__}: {cleanup_error}"
                         )
             elif created_nodes:
                 cleanup_errors.append(
-                    "узлы оставлены, поскольку не удалось удалить "
-                    "ссылающуюся на них новую цепочку: " + ", ".join(created_nodes)
+                    "серверы оставлены, поскольку не удалось удалить "
+                    "ссылающуюся на них новую каскад: " + ", ".join(created_nodes)
                 )
 
         draft["applying"] = False
@@ -1311,7 +1311,7 @@ def handle_wizard_confirm(bot, cid, call, data):
     backup = html.escape(str(result["backup"]))
     entry_name = html.escape(draft["entry_node"]["name"])
     exit_name = html.escape(draft["exit_node"]["name"])
-    outbound_tag = html.escape(result["outbound_tag"])
+    
 
     CASCADE_WIZARD_DRAFTS.pop(cid, None)
     INPUT_REQUEST_MSGS.pop(cid, None)
@@ -1322,7 +1322,7 @@ def handle_wizard_confirm(bot, cid, call, data):
         bot,
         cid,
         call,
-        "✅ <b>VPN-каскад настроен</b>\n\n"
+        "✅ <b>VPN-каскад создан и включён</b>\n\n"
         f"📥 {entry_name} → 📤 {exit_name}\n"
         f"👥 Клиенты: {names}\n"
         
