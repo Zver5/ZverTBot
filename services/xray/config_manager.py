@@ -605,11 +605,24 @@ def _sync_vless_client_routes(
     if not isinstance(rules, list):
         return 0
 
+    vless_inbounds = get_vless_inbounds(config)
     vless_tags = {
         inbound.get("tag")
-        for inbound in get_vless_inbounds(config)
+        for inbound in vless_inbounds
         if isinstance(inbound.get("tag"), str) and inbound.get("tag")
     }
+    other_protocol_uses_name = any(
+        isinstance(inbound, dict)
+        and inbound.get("protocol") != "vless"
+        and isinstance(inbound.get("settings"), dict)
+        and isinstance(inbound["settings"].get("clients"), list)
+        and any(
+            isinstance(client, dict) and client.get("email") == old_name
+            for client in inbound["settings"]["clients"]
+        )
+        for inbound in config.get("inbounds", [])
+        if isinstance(config.get("inbounds"), list)
+    )
     synchronized = 0
     kept_rules = []
 
@@ -626,9 +639,15 @@ def _sync_vless_client_routes(
             if (
                 not isinstance(scoped_tags, list)
                 or not vless_tags.intersection(scoped_tags)
+                or not set(scoped_tags).issubset(vless_tags)
             ):
                 kept_rules.append(rule)
                 continue
+        elif other_protocol_uses_name:
+            # An unscoped Xray user selector can match the same email on
+            # another protocol. Do not silently change that client's route.
+            kept_rules.append(rule)
+            continue
 
         users = rule.get("user")
         scalar_user = isinstance(users, str)
