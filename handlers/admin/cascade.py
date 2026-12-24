@@ -32,6 +32,7 @@ from core.navigation import (
     CASCADE_OUTBOUND_DELETE_CALLBACK_PREFIX,
     CASCADE_OUTBOUND_DELETE_CONFIRM_CALLBACK_PREFIX,
     CASCADE_OUTBOUNDS_CALLBACK,
+    NAV_CASCADE_CALLBACK,
     CASCADE_POLICY_APPLY_CALLBACK,
     CASCADE_POLICY_CALLBACK,
     CASCADE_POLICY_TOGGLE_CALLBACK_PREFIX,
@@ -546,15 +547,11 @@ def cascade_chains_kb(chains=None):
     for index in range(0, len(chain_buttons), 2):
         kb.row(*chain_buttons[index : index + 2])
 
-    add_button = types.InlineKeyboardButton(
-        "➕ Создать цепочку",
-        callback_data=CASCADE_CHAIN_ADD_CALLBACK,
-    )
     back_button = types.InlineKeyboardButton(
-        "⬅️ Назад",
-        callback_data=CASCADE_ADVANCED_CALLBACK,
+        "⬅️ В меню каскадов",
+        callback_data=NAV_CASCADE_CALLBACK,
     )
-    kb.row(add_button, back_button)
+    kb.row(back_button)
     return kb
 
 
