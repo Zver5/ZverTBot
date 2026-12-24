@@ -71,9 +71,11 @@ def choose_tcp_port(start: int = 20000, end: int = 60000) -> int:
     for port in candidates:
         if not start <= port <= end and port != preferred:
             continue
-        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        address = ipaddress.ip_address(SERVER_IP)
+        family = socket.AF_INET if address.version == 4 else socket.AF_INET6
+        with socket.socket(family, socket.SOCK_STREAM) as sock:
             try:
-                sock.bind(("0.0.0.0", port))
+                sock.bind((str(address), port))
             except OSError:
                 continue
         return port
