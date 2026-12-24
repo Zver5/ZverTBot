@@ -84,6 +84,15 @@ def apply_xray_config(
         )
 
     old_state = get_service_state("xray")
+    if (
+        service_policy == "preserve"
+        and old_state != "active"
+        and old_state not in _INACTIVE_STATES
+    ):
+        raise RuntimeError(
+            "Не удалось достоверно определить состояние Xray "
+            f"(state={old_state}); конфигурация не изменялась"
+        )
     if require_active and old_state != "active":
         raise RuntimeError(
             f"Xray сейчас не активен (state={old_state}). Изменения не применены."
