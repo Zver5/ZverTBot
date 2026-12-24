@@ -350,7 +350,7 @@ def build_cascade_removal_candidate(config: dict, chain_id: str):
     }
     if matching_balancers:
         raise ValueError(
-            "Outbound используется в selector балансировщика. "
+            "Outbound используется балансировщиком (selector содержит ссылку). "
             "Нельзя безопасно удалить его автоматически."
         )
 
