@@ -133,7 +133,7 @@ def apply_cascade_setup(
     return {
         "outbound_tag": outbound_tag,
         "clients": list(client_names),
-        "backup": str(backup),
+        "backup": backup,
         "message": "Каскад и маршруты выбранных клиентов применены.",
     }
 
