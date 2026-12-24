@@ -450,13 +450,13 @@ def test_clients_menu_bindings_button_uses_phone_icon(monkeypatch):
     assert bindings_button.text == "📱 Привязки"
 
 
-def test_protocol_list_vless_uses_two_button_rows(monkeypatch):
+def test_protocol_list_vless_keeps_three_button_rows(monkeypatch):
     monkeypatch.setattr(keyboards, "xray_get_ports", lambda username: [443, 2096])
 
     menu = keyboards.protocol_list_kb("vless", ["alice"])
     buttons = [button for row in menu.keyboard for button in row]
 
-    assert [len(row) for row in menu.keyboard] == [2, 1, 2]
+    assert [len(row) for row in menu.keyboard] == [3, 2]
     assert [button.text for button in buttons[:3]] == [
         "alice [443, 2096] 🗑",
         "📤 QR + ссылка",
