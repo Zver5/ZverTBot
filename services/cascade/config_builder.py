@@ -61,7 +61,7 @@ def build_cascade_outbound(
         spider_x
         and (
             not spider_x.startswith("/")
-        or len(spider_x) > 256
+            or len(spider_x) > 256
             or any(ord(char) < 32 or char.isspace() for char in spider_x)
         )
     ):
