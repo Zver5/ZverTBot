@@ -313,7 +313,7 @@ def _recover_protocol(record: dict) -> None:
                 expected_config=original,
                 service_policy="preserve",
             )
-        elif record["phase"] == "prepared":
+        elif record["phase"] in {"prepared", "protocol_applied"}:
             service_state = get_service_state("xray")
             if service_state == "active":
                 restart_service("xray")
@@ -406,7 +406,6 @@ def recover_pending_client_delete() -> bool:
         return True
 
     _recover_protocol(record)
-    set_delete_phase(operation_id, "protocol_applied")
 
     from services.client_service import _remove_client_metadata
 
