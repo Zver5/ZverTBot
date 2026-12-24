@@ -2,8 +2,8 @@
 
 from copy import deepcopy
 
-from services.xray.routing_manager import ensure_vless_inbound_tags
 from services.xray.config_manager import load_xray_config
+from services.xray.routing_manager import ensure_vless_inbound_tags
 
 
 def get_cascade_status_text() -> str:
