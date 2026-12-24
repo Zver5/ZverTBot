@@ -248,7 +248,11 @@ def test_inspect_route_detects_earlier_broad_rule():
         "outboundTag": TAG,
     }
     config["routing"]["rules"] = [
-        {"type": "field", "inboundTag": ["vless-reality-50837"], "outboundTag": "direct"},
+        {
+            "type": "field",
+            "inboundTag": ["vless-reality-50837"],
+            "outboundTag": "direct",
+        },
         cascade_rule,
     ]
 
