@@ -7,7 +7,6 @@ from telebot import types
 from core.navigation import (
     CASCADE_CHAINS_CALLBACK,
     CASCADE_NODES_CALLBACK,
-    CASCADE_POLICY_CALLBACK,
     CASCADE_WIZARD_START_CALLBACK,
     CLIENT_CONF_CALLBACK_PREFIX,
     CLIENT_CONF_RU_CALLBACK_PREFIX,
@@ -40,6 +39,7 @@ from core.navigation import (
     NAV_SYSTEM_CALLBACK,
     NAV_UPDATE_CALLBACK,
     NAV_VPN_CONFIG_CALLBACK,
+    XRAY_ROUTING_CALLBACK,
     PROCESS_KILL_CALLBACK,
     PROCESS_MENU_CALLBACK,
     PROCESS_SEARCH_CALLBACK,
@@ -100,8 +100,19 @@ def main_menu_kb():
     if get_configurable_protocols():
         kb.add(
             types.InlineKeyboardButton(
-                "⚙️ НАСТРОЙКА VPN",
+                "⚙️ Настройка VPN",
                 callback_data=NAV_VPN_CONFIG_CALLBACK,
+            ),
+            types.InlineKeyboardButton(
+                "🧭 Маршрутизация Xray",
+                callback_data=XRAY_ROUTING_CALLBACK,
+            ),
+        )
+    else:
+        kb.add(
+            types.InlineKeyboardButton(
+                "🧭 Маршрутизация Xray",
+                callback_data=XRAY_ROUTING_CALLBACK,
             )
         )
 
@@ -131,7 +142,7 @@ def cascade_home_text():
 
 
 def cascade_menu_kb():
-    """Главный экран каскада с быстрым доступом к серверам и маршрутизации."""
+    """Главный экран управления VPN-каскадами."""
     kb = types.InlineKeyboardMarkup(row_width=2)
     kb.add(
         types.InlineKeyboardButton(
@@ -144,10 +155,7 @@ def cascade_menu_kb():
     kb.add(
         types.InlineKeyboardButton(
             "🖥 Серверы", callback_data=CASCADE_NODES_CALLBACK
-        ),
-        types.InlineKeyboardButton(
-            "🚦 Маршрутизация", callback_data=CASCADE_POLICY_CALLBACK
-        ),
+        )
     )
     kb.add(
         types.InlineKeyboardButton("⬅️ Назад", callback_data=NAV_BACK_CALLBACK)
@@ -161,10 +169,7 @@ def cascade_advanced_kb():
     kb.add(
         types.InlineKeyboardButton(
             "🖥 Серверы", callback_data=CASCADE_NODES_CALLBACK
-        ),
-        types.InlineKeyboardButton(
-            "🚦 Маршрутизация", callback_data=CASCADE_POLICY_CALLBACK
-        ),
+        )
     )
     kb.add(
         types.InlineKeyboardButton(
@@ -528,7 +533,7 @@ def protocol_list_kb(proto, users):
     VLESS: 3 кнопки (🗑 | 📤 QR + ссылка | 📊 Статистика).
     AWG и Hysteria: без изменений.
     """
-    kb = types.InlineKeyboardMarkup(row_width=3)
+    kb = types.InlineKeyboardMarkup(row_width=2)
 
     for u in users:
         if proto == "vless":
