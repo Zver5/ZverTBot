@@ -1,7 +1,7 @@
-"""Dependency inspection for Xray outbound tags.
+"""Dependency inspection and safe removal planning for Xray tags.
 
-The helpers are read-only. Destructive operations must refuse to proceed when
-configuration sections needed for dependency analysis are malformed.
+Destructive operations fail closed when a relevant configuration section is
+malformed or a dependency cannot be removed without changing another resource.
 """
 
 
@@ -310,7 +310,7 @@ def inspect_inbound_dependencies(config, inbound_tag):
         tags = rule.get("inboundTag")
         if tags is None:
             continue
-        if isinstance(tags, str):
+        if isinstance(tags, str) and tags.strip():
             normalized = [tags]
         elif isinstance(tags, list) and all(
             isinstance(item, str) and item.strip() for item in tags
@@ -328,8 +328,10 @@ def inspect_inbound_dependencies(config, inbound_tag):
         if not isinstance(api, dict):
             raise ValueError("Секция api должна быть объектом")
         api_tag = api.get("tag")
-        if api_tag is not None and not isinstance(api_tag, str):
-            raise ValueError("api.tag должен быть строкой")
+        if api_tag is not None and (
+            not isinstance(api_tag, str) or not api_tag.strip()
+        ):
+            raise ValueError("api.tag должен быть непустой строкой")
         if api_tag == inbound_tag:
             report["api"].append({"tag": api_tag})
 
