@@ -650,7 +650,7 @@ def show_cascade_outbounds(bot, cid, call, data):
                     f"{route_entry_label} → {route_exit_label}"
                 )
             else:
-                lines.append("⚪ не привязан к существующей цепочке")
+                lines.append("⚪ не привязан к существующему каскаду")
 
             try:
                 build_cascade_removal_candidate(config, chain_id)
@@ -1573,7 +1573,7 @@ def _render_cascade_chain(bot, cid, call, data, manage_clients=False):
         address = html.escape(str(connection["address"]))
         port = html.escape(str(connection["port"]))
         connection_status = (
-            f"✅ <b>Исходящее подключение настроено</b>\n<code>{address}:{port}</code>"
+            f"✅ <b>Выходное подключение настроено</b>\n<code>{address}:{port}</code>"
         )
         if check:
             try:
@@ -1595,7 +1595,7 @@ def _render_cascade_chain(bot, cid, call, data, manage_clients=False):
         else:
             connection_status += "\n⚪ HTTPS-запрос ещё не проверялся"
     else:
-        connection_status = "⚪ Исходящее подключение не настроено"
+        connection_status = "⚪ Выходное подключение не настроено"
 
     if outbound_state is True:
         connection_status += "\n📦 Добавлено в конфигурацию Xray"
@@ -1732,7 +1732,7 @@ def check_cascade_chain_connection(bot, cid, call, data):
     connection = get_cascade_credentials(chain_id)
     if not connection:
         return CallbackResponse(
-            "Сначала настройте исходящее подключение",
+            "Сначала настройте выходное подключение",
             show_alert=True,
         )
 
@@ -1918,7 +1918,7 @@ def process_cascade_vless_link(message):
     )
     telegram_bot.send_message(
         cid,
-        "✅ <b>Исходящее подключение сохранено</b>\n\n"
+        "✅ <b>Выходное подключение сохранено</b>\n\n"
         f"Сервер: <code>{html.escape(str(connection['address']))}:"
         f"{connection['port']}</code>\n"
         "Xray обновлён и перезапущен. Проверьте связь кнопкой проверки.\n"
@@ -2046,7 +2046,7 @@ def request_cascade_node_delete(bot, cid, call, data):
     ]
     if used_by:
         return CallbackResponse(
-            "Нельзя удалить сервер: он используется каскадом " + ", ".join(used_by),
+            "Нельзя удалить сервер: он используется в каскаде " + ", ".join(used_by),
             show_alert=True,
         )
 
@@ -2219,7 +2219,7 @@ def request_cascade_outbound_delete(bot, cid, call, data):
     chain_label = (
         html.escape(str(chain.get("name", "Без названия")))
         if chain
-        else "не привязан к существующей цепочке"
+        else "не привязан к существующему каскаду"
     )
     kb = types.InlineKeyboardMarkup(row_width=2)
     kb.add(
@@ -2233,7 +2233,7 @@ def request_cascade_outbound_delete(bot, cid, call, data):
         ),
     )
     bot.edit_message_text(
-        "⚠️ <b>Удаление подключения из Xray</b>"\n\n"
+        "⚠️ <b>Удаление подключения из Xray</b>\n\n"
         f"Каскад: <b>{chain_label}</b>\n"
         f"Выходное подключение: <code>{html.escape(tag)}</code>\n"
         f"Сервер назначения: <code>{html.escape(str(address))}:"
