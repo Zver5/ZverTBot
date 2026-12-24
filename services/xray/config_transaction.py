@@ -32,14 +32,14 @@ def apply_xray_config(
         raise RuntimeError(
             "Конфигурация Xray изменилась после подготовки. Повторите операцию."
         )
-    if candidate == current:
-        return {"changed": False, "backup": None}
-
     old_state = get_service_state("xray")
     if require_active and old_state != "active":
         raise RuntimeError(
             f"Xray сейчас не активен (state={old_state}). Изменения не применены."
         )
+
+    if candidate == current:
+        return {"changed": False, "backup": None}
 
     backup = create_config_backup(path)
     write_attempted = False
