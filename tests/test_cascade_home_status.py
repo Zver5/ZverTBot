@@ -326,7 +326,6 @@ def test_home_cascade_block_displays_multiple_verified_chains(monkeypatch):
     assert result.count("🟢 Работает") == 2
 
 
-
 def test_home_cascade_block_distinguishes_disabled_chain(monkeypatch):
     _patch_valid(monkeypatch)
     registry = home.load_registry()
