@@ -175,7 +175,7 @@ def inspect_client_route(
     else:
         conflict = any(
             isinstance(rule, dict)
-            and not _is_precedence_policy_rule(config, rule)
+            and not _is_precedence_policy_rule(rule)
             and _matches_client_scope(
                 rule, set(client["inbound_tags"]), client_name
             )
