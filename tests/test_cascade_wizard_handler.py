@@ -300,7 +300,7 @@ def test_single_existing_entry_resumes_at_exit_selection(monkeypatch):
         in text
     )
     assert (
-        "Если вам нужен другой входной узел, добавьте его "
+        "Если вам нужен другой входной сервер, добавьте его "
         "в раздел «Ещё» → «Серверы»."
         in text
     )
@@ -553,6 +553,7 @@ def test_cancel_callback_returns_to_cascade_main_menu(monkeypatch):
     assert result is not None
     edit_mock.assert_called_once()
     assert "VPN-каскад" in edit_mock.call_args.args[3]
+    assert "Создайте каскад" in edit_mock.call_args.args[3]
     assert "Создайте каскад" in edit_mock.call_args.args[3]
     keyboard = edit_mock.call_args.args[4]
     callbacks = [button.callback_data for row in keyboard.keyboard for button in row]
