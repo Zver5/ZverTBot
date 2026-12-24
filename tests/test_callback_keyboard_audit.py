@@ -347,14 +347,6 @@ def _find_callback_data():
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
         parent_map, parameter_values = _parameter_callback_values(tree)
 
-        three_column_calls = {
-            id(child)
-            for function in ast.walk(tree)
-            if isinstance(function, (ast.FunctionDef, ast.AsyncFunctionDef))
-            and function.name == "protocol_list_kb"
-            for child in ast.walk(function)
-        }
-
         for node in ast.walk(tree):
             if not isinstance(node, ast.Call):
                 continue
