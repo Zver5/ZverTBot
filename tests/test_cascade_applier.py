@@ -367,3 +367,28 @@ def test_build_candidate_accepts_chain_ids_supported_by_registry_model():
 
     assert tag == "zvertbot-cascade-chain-1"
     assert candidate["outbounds"][-1]["tag"] == tag
+
+
+def test_remove_outbound_refuses_to_drop_client_routing_rules(monkeypatch):
+    original = sample_config()
+    tag = f"zvertbot-cascade-{CHAIN_ID}"
+    original["outbounds"].append(applier.build_cascade_outbound(tag=tag, **CONNECTION))
+    original["routing"]["rules"].append(
+        {
+            "type": "field",
+            "user": ["ZverXF3"],
+            "outboundTag": tag,
+        }
+    )
+    monkeypatch.setattr(applier.config_manager, "load_xray_config", lambda: original)
+    monkeypatch.setattr(
+        applier,
+        "_apply_managed_outbound_candidate",
+        lambda *args: pytest.fail(
+            "Xray config must not change while clients still use the outbound"
+        ),
+    )
+
+    with pytest.raises(ValueError, match="перенаправьте клиентов"):
+        applier.remove_cascade_outbound(CHAIN_ID)
+
