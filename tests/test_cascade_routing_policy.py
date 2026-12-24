@@ -215,6 +215,7 @@ def test_policy_enables_sniffing_for_domain_and_bittorrent_rules():
 def test_policy_does_not_add_sniffing_when_domain_and_bittorrent_rules_disabled():
     config = sample_config()
     settings = dict(routing_policy.RULE_DEFAULTS)
+    settings["ads_block"] = False
     settings["ru_domain_direct"] = False
     settings["bittorrent_block"] = False
 
