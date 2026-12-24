@@ -548,7 +548,9 @@ def test_awg_del_user_unexpected_exception(monkeypatch):
     from services.awg import client_manager as cm
 
     monkeypatch.setattr(
-        cm, "load_awg_registry", lambda: {"test_user": {"pubkey": "pub"}}
+        cm,
+        "load_awg_registry",
+        lambda: {"test_user": {"pubkey": "pub", "ip": "10.66.66.10"}},
     )
     monkeypatch.setattr(
         cm.subprocess, "run", Mock(side_effect=RuntimeError("unexpected"))
