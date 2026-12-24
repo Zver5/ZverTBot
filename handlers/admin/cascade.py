@@ -1548,30 +1548,59 @@ def _render_cascade_chain(bot, cid, call, data, manage_clients=False):
     chain = registry["chains"].get(chain_id)
     if chain is None:
         return CallbackResponse("Каскад не найден", show_alert=True)
+
     nodes = registry["nodes"]
     ids = chain.get("node_ids", [])
     entry = nodes.get(ids[0], {}) if len(ids) > 0 else {}
     exit_node = nodes.get(ids[1], {}) if len(ids) > 1 else {}
+    chain_name = html.escape(str(chain.get("name", "Без названия")))
+    outbound_state = _cascade_outbound_state(chain_id)
+    keyboard = types.InlineKeyboardMarkup(row_width=2)
+
+    # Экран клиентов отвечает только за назначения маршрутов.
+    # Управление выходным подключением остаётся в основной карточке каскада.
+    if manage_clients:
+        if outbound_state is True:
+            clients_text = _cascade_route_controls(chain_id, keyboard)
+        elif outbound_state is None:
+            clients_text = "⚠️ Не удалось прочитать настройки Xray."
+        else:
+            clients_text = (
+                "Выходное подключение ещё не добавлено в Xray. "
+                "Сначала настройте его в карточке каскада."
+            )
+
+        keyboard.row(
+            types.InlineKeyboardButton(
+                "⬅️ Назад",
+                callback_data=f"{CASCADE_CHAIN_VIEW_CALLBACK_PREFIX}{chain_id}",
+            )
+        )
+        screen_text = (
+            f"👥 <b>Клиенты каскада · {chain_name}</b>\n\n"
+            f"{clients_text}"
+        )
+        bot.edit_message_text(
+            screen_text,
+            cid,
+            call.message.message_id,
+            parse_mode="HTML",
+            reply_markup=keyboard,
+        )
+        return CallbackResponse()
+
     connection = get_cascade_credentials(chain_id)
     check = get_connection_check(chain_id) if connection else None
-    outbound_state = _cascade_outbound_state(chain_id)
-    kb = types.InlineKeyboardMarkup(row_width=2)
     assigned_clients = _cascade_assigned_clients(chain_id)
-    if manage_clients and outbound_state is True:
-        routing_status = _cascade_route_controls(chain_id, kb)
-    elif manage_clients and outbound_state is None:
-        routing_status = "Не удалось прочитать настройки Xray."
-    elif manage_clients:
-        routing_status = "Сначала настройте выходное подключение."
+    if assigned_clients is None:
+        clients_status = "⚠️ Не удалось прочитать назначения клиентов."
+    elif assigned_clients:
+        clients_status = "\n".join(
+            f"👤 <code>{html.escape(name)}</code>" for name in assigned_clients
+        )
     else:
-        if assigned_clients is None:
-            routing_status = "⚠️ Не удалось прочитать назначения клиентов."
-        elif assigned_clients:
-            routing_status = "\n".join(
-                f"👤 <code>{html.escape(name)}</code>" for name in assigned_clients
-            )
-        else:
-            routing_status = "Пока нет клиентов, использующих этот каскад."
+        clients_status = "Пока нет клиентов, использующих этот каскад."
+
     if connection:
         address = html.escape(str(connection["address"]))
         port = html.escape(str(connection["port"]))
@@ -1621,7 +1650,6 @@ def _render_cascade_chain(bot, cid, call, data, manage_clients=False):
             exit_node.get("location") or exit_node.get("name") or "Выходной сервер"
         )
     )
-    chain_name = html.escape(str(chain.get("name", "Без названия")))
 
     _, cascade_label = _cascade_route_summary(chain_id)
     if outbound_state is True and (not check or check.get("success") is not True):
@@ -1649,12 +1677,7 @@ def _render_cascade_chain(bot, cid, call, data, manage_clients=False):
     else:
         state_icon = "⚪"
 
-    client_section_title = (
-        "<b>👥 Клиенты</b>"
-        if manage_clients
-        else "<b>👥 Используют каскад</b>"
-    )
-    text = (
+    screen_text = (
         f"🔗 <b>VPN-каскад · {chain_name}</b>\n\n"
         "<b>🌐 Серверы маршрута</b>\n"
         f"📥 <b>ВХОД</b> · {entry_name} · {entry_location}\n"
@@ -1663,8 +1686,8 @@ def _render_cascade_chain(bot, cid, call, data, manage_clients=False):
         f"📤 <b>ВЫХОД</b> · {exit_name} · {exit_location}\n"
         f"<code>{exit_host}</code>\n\n"
         f"{connection_status}\n\n"
-        f"{client_section_title}\n"
-        f"{routing_status}\n\n"
+        f"<b>👥 Используют каскад</b>\n"
+        f"{clients_status}\n\n"
         f"{state_icon} <b>{cascade_label}</b>"
     )
 
@@ -1691,37 +1714,31 @@ def _render_cascade_chain(bot, cid, call, data, manage_clients=False):
             )
         )
 
-    _add_buttons_two_per_row(kb, action_buttons)
-
-    if manage_clients:
-        kb.row(
-            types.InlineKeyboardButton(
-                "⬅️ К каскаду",
-                callback_data=f"{CASCADE_CHAIN_VIEW_CALLBACK_PREFIX}{chain_id}",
-            )
+    _add_buttons_two_per_row(keyboard, action_buttons)
+    keyboard.row(
+        types.InlineKeyboardButton(
+            "👥 Клиенты",
+            callback_data=f"{CASCADE_CHAIN_CLIENTS_CALLBACK_PREFIX}{chain_id}",
+        ),
+        types.InlineKeyboardButton(
+            "🔌 Заменить ссылку",
+            callback_data=f"{CASCADE_CHAIN_CONFIGURE_CALLBACK_PREFIX}{chain_id}",
+        ),
+    )
+    keyboard.row(
+        types.InlineKeyboardButton(
+            "⬅️ Назад",
+            callback_data=CASCADE_CHAINS_CALLBACK,
         )
-    else:
-        kb.row(
-            types.InlineKeyboardButton(
-                "👥 Клиенты",
-                callback_data=f"{CASCADE_CHAIN_CLIENTS_CALLBACK_PREFIX}{chain_id}",
-            ),
-            types.InlineKeyboardButton(
-                "🔌 Заменить ссылку",
-                callback_data=f"{CASCADE_CHAIN_CONFIGURE_CALLBACK_PREFIX}{chain_id}",
-            ),
-        )
-        kb.row(
-            types.InlineKeyboardButton(
-                "⬅️ К каскадам",
-                callback_data=CASCADE_CHAINS_CALLBACK,
-            )
-        )
+    )
     bot.edit_message_text(
-        text, cid, call.message.message_id, parse_mode="HTML", reply_markup=kb
+        screen_text,
+        cid,
+        call.message.message_id,
+        parse_mode="HTML",
+        reply_markup=keyboard,
     )
     return CallbackResponse()
-
 
 def check_cascade_chain_connection(bot, cid, call, data):
     if not is_admin(cid):
@@ -2233,8 +2250,12 @@ def request_cascade_outbound_delete(bot, cid, call, data):
             callback_data=CASCADE_OUTBOUND_DELETE_CONFIRM_CALLBACK_PREFIX + chain_id,
         ),
         types.InlineKeyboardButton(
-            "↩️ Отмена",
-            callback_data=CASCADE_OUTBOUNDS_CALLBACK,
+            "❌ Отмена",
+            callback_data=(
+                f"{CASCADE_CHAIN_VIEW_CALLBACK_PREFIX}{chain_id}"
+                if chain
+                else CASCADE_OUTBOUNDS_CALLBACK
+            ),
         ),
     )
     bot.edit_message_text(
