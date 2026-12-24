@@ -199,7 +199,10 @@ def is_api_route(rule):
 
 def _prepare_vless_sniffing(config, settings):
     """Enable safe route-only sniffing when domain/BitTorrent policy needs it."""
-    if not (settings["ru_domain_direct"] or settings["bittorrent_block"]):
+    if not any(
+        settings[key]
+        for key in ("ads_block", "ru_domain_direct", "bittorrent_block")
+    ):
         return
 
     inbounds = config.get("inbounds", [])
