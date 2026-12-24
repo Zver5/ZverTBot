@@ -1685,8 +1685,8 @@ def test_routing_policy_screen_shows_applied_notice_and_private_ip_warning(
     setup_cascade, monkeypatch
 ):
     desired = dict(cascade_module.RULE_DEFAULTS)
+    desired["private_ip_block"] = True
     applied = dict(desired)
-    applied["private_ip_block"] = True
     monkeypatch.setattr(
         cascade_module,
         "load_routing_policy",
