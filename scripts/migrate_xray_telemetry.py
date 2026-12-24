@@ -12,6 +12,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from config.paths import XRAY_CONF
+from utils.client_operation_lock import client_operation_lock
+
 from services.xray.config_manager import (
     get_xray_readiness,
     load_xray_config,
@@ -46,6 +48,7 @@ def restart_xray() -> None:
         print("Xray is not active; restart skipped.")
 
 
+@client_operation_lock
 def migrate(restart_requested: bool = False) -> bool:
     if not shutil.which("xray"):
         print("Xray binary not found; migration skipped.")
