@@ -553,8 +553,8 @@ def test_cancel_callback_returns_to_cascade_main_menu(monkeypatch):
     assert result is not None
     edit_mock.assert_called_once()
     assert "VPN-каскад" in edit_mock.call_args.args[3]
-    assert "Создайте каскад" in edit_mock.call_args.args[3]
-    assert "Создайте каскад" in edit_mock.call_args.args[3]
+    assert "Настройте каскад" in edit_mock.call_args.args[3]
+    assert "Настройте каскад" in edit_mock.call_args.args[3]
     keyboard = edit_mock.call_args.args[4]
     callbacks = [button.callback_data for row in keyboard.keyboard for button in row]
     assert "cascade:wizard:start" in callbacks
@@ -722,7 +722,7 @@ def test_new_exit_name_skips_manual_host_input(monkeypatch):
         assert draft["stage"] == "exit_location"
         prompt = bot.send_message.call_args.args[1]
         assert "Шаг 2 из 2" in prompt
-        assert "локацию выходного узла" in prompt
+        assert "локацию выходного сервера" in prompt
         assert "Введите IP-адрес" not in prompt
         bot.register_next_step_handler_by_chat_id.assert_called_once_with(
             cid, wizard.process_wizard_exit_location
