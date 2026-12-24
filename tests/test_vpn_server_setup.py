@@ -1471,3 +1471,32 @@ def test_setup_xray_server_skips_transaction_when_config_is_unchanged(
     assert "уже содержит указанные параметры" in result.message
     assert config_path.read_text(encoding="utf-8") == original_text
     assert not list(tmp_path.glob("config.json.bak-*"))
+
+
+def test_get_available_xray_port_binds_configured_server_ip(monkeypatch):
+    calls = []
+
+    class FakeSocket:
+        def __init__(self, family, kind):
+            calls.append(("socket", family, kind))
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def bind(self, address):
+            calls.append(("bind", address))
+
+        def getsockname(self):
+            return ("198.51.100.10", 49152)
+
+    monkeypatch.setattr(vpn_server_setup, "SERVER_IP", "198.51.100.10")
+    monkeypatch.setattr(vpn_server_setup.socket, "socket", FakeSocket)
+
+    assert vpn_server_setup._get_available_xray_port() == 49152
+    assert calls == [
+        ("socket", vpn_server_setup.socket.AF_INET, vpn_server_setup.socket.SOCK_STREAM),
+        ("bind", ("198.51.100.10", 0)),
+    ]
