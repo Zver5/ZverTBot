@@ -1,0 +1,138 @@
+import copy
+
+import pytest
+
+from services.xray import routing_rule_registry as registry
+
+
+def _rule(tag="direct"):
+    return {"type": "field", "domain": [f"domain:{tag}"], "outboundTag": tag}
+
+
+@pytest.fixture
+def registry_env(tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        registry,
+        "ROUTING_RULE_REGISTRY_PATH",
+        tmp_path / "xray_routing_rules.json",
+    )
+    return registry.ROUTING_RULE_REGISTRY_PATH
+
+
+def test_rule_fingerprint_is_stable_across_object_key_order():
+    first = {"type": "field", "outboundTag": "direct"}
+    second = {"outboundTag": "direct", "type": "field"}
+
+    assert registry.rule_fingerprint(first) == registry.rule_fingerprint(second)
+
+
+@pytest.mark.parametrize("rule", [{}, [], None])
+def test_rule_fingerprint_rejects_invalid_rules(rule):
+    with pytest.raises(ValueError, match="непустым объектом"):
+        registry.rule_fingerprint(rule)
+
+
+def test_register_rule_persists_id_owner_priority_and_fingerprint(registry_env):
+    rule = _rule()
+    original = copy.deepcopy(rule)
+
+    entry = registry.register_rule(
+        rule,
+        "global_policy",
+        priority=20,
+        rule_id="rule-ru-direct",
+    )
+
+    assert entry == {
+        "id": "rule-ru-direct",
+        "owner": "global_policy",
+        "priority": 20,
+        "fingerprint": registry.rule_fingerprint(rule),
+    }
+    assert registry.load_rule_registry()["rules"] == [entry]
+    assert rule == original
+
+
+def test_register_rejects_duplicate_id_and_duplicate_rule(registry_env):
+    rule = _rule()
+    registry.register_rule(rule, "manual", rule_id="rule-1")
+
+    with pytest.raises(ValueError, match="ID правила уже зарегистрирован"):
+        registry.register_rule(_rule("block"), "manual", rule_id="rule-1")
+
+    with pytest.raises(ValueError, match="уже зарегистрировано"):
+        registry.register_rule(rule, "another_owner", rule_id="rule-2")
+
+
+def test_update_metadata_keeps_stable_id(registry_env):
+    registry.register_rule(_rule(), "cascade", rule_id="stable-rule")
+
+    updated = registry.update_rule_metadata(
+        "stable-rule",
+        _rule("proxy"),
+        owner="server",
+        priority=5,
+    )
+
+    assert updated["id"] == "stable-rule"
+    assert updated["owner"] == "server"
+    assert updated["priority"] == 5
+    assert updated["fingerprint"] == registry.rule_fingerprint(_rule("proxy"))
+
+
+def test_update_and_unregister_reject_unknown_id(registry_env):
+    with pytest.raises(KeyError, match="не найдено"):
+        registry.update_rule_metadata("missing", _rule())
+
+    with pytest.raises(KeyError, match="не найдено"):
+        registry.unregister_rule("missing")
+
+
+def test_unregister_removes_only_registry_metadata(registry_env):
+    entry = registry.register_rule(_rule(), "manual", rule_id="rule-1")
+
+    result = registry.unregister_rule(entry["id"])
+
+    assert result["rules"] == []
+    assert registry.ROUTING_RULE_REGISTRY_PATH.exists()
+
+
+def test_reconcile_reports_matches_missing_ambiguous_and_unregistered(
+    registry_env,
+):
+    matched_rule = _rule("direct")
+    missing_rule = _rule("missing")
+    ambiguous_rule = _rule("ambiguous")
+    registry.register_rule(matched_rule, "global", rule_id="matched")
+    registry.register_rule(missing_rule, "manual", rule_id="missing")
+    registry.register_rule(ambiguous_rule, "cascade", rule_id="ambiguous")
+
+    result = registry.reconcile_rule_registry(
+        [
+            matched_rule,
+            ambiguous_rule,
+            copy.deepcopy(ambiguous_rule),
+            _rule("unregistered"),
+        ]
+    )
+
+    assert [item["id"] for item in result["matched"]] == ["matched"]
+    assert [item["id"] for item in result["missing"]] == ["missing"]
+    assert result["ambiguous"][0]["id"] == "ambiguous"
+    assert result["ambiguous"][0]["active_indexes"] == [1, 2]
+    assert result["unregistered_indexes"] == [3]
+
+
+def test_reconcile_rejects_invalid_active_rules(registry_env):
+    with pytest.raises(ValueError, match="некорректный формат"):
+        registry.reconcile_rule_registry([_rule(), "not-a-rule"])
+
+
+def test_load_rejects_corrupted_registry_schema(registry_env):
+    registry.ROUTING_RULE_REGISTRY_PATH.write_text(
+        '{"schema_version": 99, "rules": []}',
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ValueError, match="Повреждён реестр"):
+        registry.load_rule_registry()
