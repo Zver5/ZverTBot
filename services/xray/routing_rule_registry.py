@@ -30,7 +30,9 @@ def rule_fingerprint(rule):
             allow_nan=False,
         )
     except (TypeError, ValueError) as error:
-        raise ValueError("Правило маршрутизации должно содержать только JSON-данные") from error
+        raise ValueError(
+            "Правило маршрутизации должно содержать только JSON-данные"
+        ) from error
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
