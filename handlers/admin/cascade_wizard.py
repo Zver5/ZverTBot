@@ -1329,7 +1329,7 @@ def handle_wizard_confirm(bot, cid, call, data):
         "Xray работает, выбранные клиенты подключены к каскаду." + warning_text,
         _success_keyboard(),
     )
-    return CallbackResponse("Каскад успешно настроен")
+    return CallbackResponse("Каскад создан и включён")
 
 
 def _success_keyboard():
