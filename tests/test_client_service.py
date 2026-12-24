@@ -931,6 +931,92 @@ def test_delete_client_awg_failure_does_not_clean_related_data(monkeypatch):
     assert calls == []
 
 
+
+def test_remove_client_metadata_updates_both_stores(monkeypatch):
+    usage = {
+        "clients": {"alice": {"total": 100}, "other": {"total": 200}},
+        "updated": "keep",
+    }
+    bindings = {"1": ["Alice", "other"], "2": "alice", "3": ["other"]}
+    saved_usage = []
+    saved_bindings = []
+
+    monkeypatch.setattr(cs, "load_usage_strict", lambda: usage.copy() | {
+        "clients": usage["clients"].copy()
+    })
+    monkeypatch.setattr(cs, "load_client_bindings", lambda: bindings.copy())
+    monkeypatch.setattr(
+        cs,
+        "save_usage_strict",
+        lambda data: (saved_usage.append(data), usage.update(data)),
+    )
+    monkeypatch.setattr(
+        cs,
+        "save_client_bindings",
+        lambda data: (saved_bindings.append(data), bindings.update(data)),
+    )
+
+    cs._remove_client_metadata("alice")
+
+    assert "alice" not in usage["clients"]
+    assert usage["clients"]["other"] == {"total": 200}
+    assert bindings == {"1": ["other"], "3": ["other"]}
+    assert len(saved_usage) == 1
+    assert len(saved_bindings) == 1
+
+
+def test_remove_client_metadata_restores_usage_if_bindings_save_fails(monkeypatch):
+    original_usage = {"clients": {"alice": {"total": 100}, "other": {}}}
+    usage = {"clients": original_usage["clients"].copy()}
+    original_bindings = {"1": ["alice", "other"]}
+    bindings = {"1": ["alice", "other"]}
+    binding_calls = 0
+
+    monkeypatch.setattr(
+        cs,
+        "load_usage_strict",
+        lambda: {"clients": usage["clients"].copy()},
+    )
+    monkeypatch.setattr(cs, "load_client_bindings", lambda: bindings.copy())
+
+    def save_usage(data):
+        usage.clear()
+        usage.update({"clients": data["clients"].copy()})
+
+    def save_bindings(data):
+        nonlocal binding_calls
+        binding_calls += 1
+        if binding_calls == 1:
+            raise OSError("bindings disk full")
+        bindings.clear()
+        bindings.update(data)
+
+    monkeypatch.setattr(cs, "save_usage_strict", save_usage)
+    monkeypatch.setattr(cs, "save_client_bindings", save_bindings)
+
+    with pytest.raises(OSError, match="bindings disk full"):
+        cs._remove_client_metadata("alice")
+
+    assert usage == original_usage
+    assert bindings == original_bindings
+    assert binding_calls == 2
+
+
+def test_remove_client_metadata_fails_closed_on_usage_read_error(monkeypatch):
+    monkeypatch.setattr(
+        cs,
+        "load_usage_strict",
+        lambda: (_ for _ in ()).throw(ValueError("corrupt usage")),
+    )
+    monkeypatch.setattr(
+        cs,
+        "load_client_bindings",
+        lambda: pytest.fail("bindings must not be changed after usage read fails"),
+    )
+
+    with pytest.raises(ValueError, match="corrupt usage"):
+        cs._remove_client_metadata("alice")
+
 def test_delete_client_unknown_proto():
     import pytest
 
