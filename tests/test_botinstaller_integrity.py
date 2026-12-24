@@ -89,11 +89,11 @@ def test_naiveproxy_installer_is_pinned_and_shell_valid():
     assert '_systemctl("enable", SERVICE_NAME)' in service_installer
     assert '_systemctl("restart", SERVICE_NAME)' in service_installer
     assert "restart hysteria-server.service" in renewal_hook
-    assert "check_http_challenge_port(str(address))" in service_installer
+    assert "check_http_challenge_port(ip)" in service_installer
     preflight = service_installer.index("def _preflight_http01_if_needed")
     setup_start = service_installer.index("def setup_naiveproxy_server")
     challenge_check = service_installer.index(
-        "check_http_challenge_port(str(address))", preflight
+        "check_http_challenge_port(ip)", preflight
     )
     preflight_call = service_installer.index(
         "_preflight_http01_if_needed(str(address))", setup_start
