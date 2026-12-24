@@ -128,7 +128,11 @@ def main_menu_kb():
             types.InlineKeyboardButton(
                 "🚦 Маршрутизация",
                 callback_data=XRAY_ROUTING_CALLBACK,
-            )
+            ),
+            types.InlineKeyboardButton(
+                "🧩 Ресурсы Xray",
+                callback_data=XRAY_RESOURCES_CALLBACK,
+            ),
         )
 
     update_info = get_update_info()
