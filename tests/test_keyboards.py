@@ -415,6 +415,21 @@ def test_vpn_cascade_is_inside_vpn_config_menu(monkeypatch):
     assert cascade_buttons[0].text == "🔗 VPN-каскад"
 
 
+def test_cascade_menu_copy_matches_create_button_and_uses_short_labels():
+    from ui.keyboards import cascade_home_text, cascade_menu_kb
+
+    copy = cascade_home_text()
+    buttons = get_buttons(cascade_menu_kb())
+    by_callback = {button.callback_data: button.text for button in buttons}
+
+    assert "Создайте каскад" in copy
+    assert "Выберите настройку каскада" not in copy
+    assert "Создать каскад" in by_callback["cascade:wizard:start"]
+    assert by_callback["cascade:chains"] == "📋 Мои каскады"
+    assert by_callback["cascade:advanced"] == "⚙️ Ещё"
+    assert all(len(button.text) <= 24 for button in buttons)
+
+
 def test_clients_menu_bindings_button_uses_phone_icon(monkeypatch):
     import ui.keyboards as keyboards
 
