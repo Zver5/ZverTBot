@@ -383,9 +383,14 @@ def _remove_client_metadata(username: str) -> None:
     updated_bindings = deepcopy(original_bindings)
 
     usage_clients = updated_usage.get("clients", {})
-    usage_changed = username in usage_clients
-    if usage_changed:
-        del usage_clients[username]
+    usage_names = [
+        name
+        for name in usage_clients
+        if isinstance(name, str) and name.casefold() == username.casefold()
+    ]
+    usage_changed = bool(usage_names)
+    for name in usage_names:
+        del usage_clients[name]
 
     bindings_changed = False
     for chat_id, value in list(updated_bindings.items()):
