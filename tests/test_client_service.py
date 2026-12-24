@@ -1051,6 +1051,24 @@ def test_remove_client_metadata_restores_naiveproxy_state_if_write_fails(
     assert writes == 2
 
 
+
+def test_remove_client_metadata_fails_closed_on_naive_state_read_error(monkeypatch):
+    monkeypatch.setattr(cs, "load_usage_strict", lambda: {})
+    monkeypatch.setattr(cs, "load_client_bindings", lambda: {})
+    monkeypatch.setattr(
+        cs,
+        "load_naiveproxy_traffic_state",
+        lambda: (_ for _ in ()).throw(ValueError("corrupt NaiveProxy state")),
+    )
+    monkeypatch.setattr(
+        cs,
+        "save_naiveproxy_traffic_state",
+        lambda _state: pytest.fail("corrupt state must not be overwritten"),
+    )
+
+    with pytest.raises(ValueError, match="corrupt NaiveProxy state"):
+        cs._remove_client_metadata("alice", proto="naiveproxy")
+
 def test_remove_client_metadata_fails_closed_on_usage_read_error(monkeypatch):
     monkeypatch.setattr(
         cs,
