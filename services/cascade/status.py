@@ -46,11 +46,11 @@ def get_cascade_status_text() -> str:
     lines = [
         "🔗 *VPN-КАСКАД*",
         "",
-        f"📥 *ВХОДЯЩИЙ УЗЕЛ · {len(inbounds)}*",
+        f"📥 *ВХОДНЫЕ СЕРВЕРЫ · {len(inbounds)}*",
     ]
 
     if not inbounds:
-        lines.append("Пока нет входящих узлов.")
+        lines.append("Пока нет входных серверов.")
 
     for inbound, preview_inbound in zip(inbounds, preview_inbounds):
         port = inbound.get("port", "?")
@@ -74,14 +74,14 @@ def get_cascade_status_text() -> str:
             "",
             "⬇️",
             "",
-            f"📤 *ИСХОДЯЩИЙ УЗЕЛ · {len(outbounds)}*",
+            f"📤 *ВЫХОДНЫЕ ПОДКЛЮЧЕНИЯ · {len(outbounds)}*",
         ]
     )
 
     if not outbounds:
         lines.extend(
             [
-                "Пока нет исходящих узлов.",
+                "Пока нет выходных подключений.",
                 "",
                 "⚪ *Каскад не настроен*",
                 "Трафик проходит по обычным правилам VPN.",
