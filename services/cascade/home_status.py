@@ -254,11 +254,16 @@ def _chain_is_healthy(chain_id, chain, registry, config, now):
 
     return True
 
+
 def _chain_route(chain, registry):
     """Build a readable route even when the chain is currently disabled."""
     node_ids = chain.get("node_ids") if isinstance(chain, dict) else None
     nodes = registry.get("nodes") if isinstance(registry, dict) else None
-    if not isinstance(node_ids, (list, tuple)) or len(node_ids) != 2 or not isinstance(nodes, dict):
+    if (
+        not isinstance(node_ids, (list, tuple))
+        or len(node_ids) != 2
+        or not isinstance(nodes, dict)
+    ):
         return "🖥 Входящий → 🖥 Выходящий"
     entry = nodes.get(node_ids[0])
     exit_node = nodes.get(node_ids[1])
@@ -270,7 +275,11 @@ def _chain_route(chain, registry):
 
 
 def _chain_block(chain_id, chain, registry, config, now):
-    if not isinstance(chain_id, str) or not CHAIN_ID_RE.fullmatch(chain_id) or not isinstance(chain, dict):
+    if (
+        not isinstance(chain_id, str)
+        or not CHAIN_ID_RE.fullmatch(chain_id)
+        or not isinstance(chain, dict)
+    ):
         return None
     route = _chain_route(chain, registry)
     if chain.get("enabled") is not True:
@@ -280,6 +289,7 @@ def _chain_block(chain_id, chain, registry, config, now):
     else:
         status = "🔴 Ошибка"
     return f"{route}\n{status}"
+
 
 def get_home_cascade_block():
     """Return a grouped summary of configured cascade chains and their status."""
