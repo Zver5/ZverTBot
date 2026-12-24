@@ -905,7 +905,7 @@ def test_get_client_protocol_in_neither(monkeypatch):
 
 def test_remove_client_metadata_updates_both_stores(monkeypatch):
     usage = {
-        "clients": {"alice": {"total": 100}, "other": {"total": 200}},
+        "clients": {"Alice": {"total": 100}, "other": {"total": 200}},
         "updated": "keep",
     }
     bindings = {"1": ["Alice", "other"], "2": "alice", "3": ["other"]}
