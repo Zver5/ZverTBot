@@ -986,7 +986,7 @@ def show_cascade_chains(bot, cid, call, data, notice=None):
 
     if not chains:
         text = (
-            "🔗 <b>Мои каскады</b>"
+            "🔗 <b>Список каскадов</b>"
             + nl
             + nl
             + "Каскадов пока нет. Создайте первый каскад из двух разных серверов: "
@@ -994,7 +994,7 @@ def show_cascade_chains(bot, cid, call, data, notice=None):
             "Сначала добавьте серверы в разделе «Серверы»."
         )
     else:
-        lines = ["🔗 <b>Мои VPN-каскады</b>"]
+        lines = ["🔗 <b>Список VPN-каскадов</b>"]
         for chain in reversed(list(chains.values())):
             node_ids = chain.get("node_ids", [])
             entry = nodes.get(node_ids[0], {}) if len(node_ids) > 0 else {}
