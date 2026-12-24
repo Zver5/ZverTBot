@@ -182,6 +182,16 @@ def test_build_enable_rejects_broad_inbound_route():
         build_client_route_candidate(config, CHAIN_ID, "xray", enabled=True)
 
 
+def test_build_enable_detects_user_rule_without_inbound_scope():
+    config = sample_config()
+    config["routing"]["rules"].append(
+        {"type": "field", "user": ["xray"], "outboundTag": "direct"}
+    )
+
+    with pytest.raises(ValueError, match="другое или более широкое"):
+        build_client_route_candidate(config, CHAIN_ID, "xray", enabled=True)
+
+
 def test_inspect_ignores_another_users_rule_to_same_cascade_outbound():
     config = sample_config()
     fin_rule = {
