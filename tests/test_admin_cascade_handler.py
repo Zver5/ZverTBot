@@ -1663,11 +1663,43 @@ def test_routing_policy_screen_shows_global_rules_and_apply_button(
 
     args, kwargs = bot.edit_message_text.call_args
     assert "Общая политика маршрутизации" in args[0]
-    assert "Частные IP" in args[0]
+    assert "DIRECT — пропустить трафик напрямую через текущий VPN-сервер." in args[0]
+    assert "BLOCK — заблокировать соединение." in args[0]
+    assert (
+        "Служебные правила API → BLOCK→ DIRECT → индивидуальные правила "
+        "→ остальные правила."
+    ) in args[0]
+    assert "🔒 Служебные правила API — всегда включены" in args[0]
+    assert "⚠️ Изменения сохранены, но ещё не применены к Xray." in args[0]
+    assert "Блокировка локальных и частных IP выключена" in args[0]
     keyboard = kwargs["reply_markup"]
     callbacks = [button.callback_data for row in keyboard.keyboard for button in row]
     assert "cascade:policy:apply" in callbacks
     assert sum(item.startswith("cascade:policy:toggle:") for item in callbacks) == 5
+
+
+def test_routing_policy_screen_shows_applied_notice_and_private_ip_warning(
+    setup_cascade, monkeypatch
+):
+    desired = dict(cascade_module.RULE_DEFAULTS)
+    applied = dict(desired)
+    applied["private_ip_block"] = True
+    monkeypatch.setattr(
+        cascade_module,
+        "load_routing_policy",
+        lambda: {"desired": desired, "applied": applied},
+    )
+    bot = Mock()
+    call = Mock()
+    call.message.message_id = 456
+
+    cascade_module.show_routing_policy(bot, 123, call, "cascade:policy")
+
+    text = bot.edit_message_text.call_args.args[0]
+    assert "✅ Сохранённые настройки уже применены в Xray." in text
+    assert "Дополнительное применение сейчас не требуется." in text
+    assert "Блокировка локальных и частных IP включена" in text
+    assert "чтобы сохранялся доступ к домашней и локальной сети." not in text
 
 
 def test_routing_policy_toggle_changes_desired_value(setup_cascade, monkeypatch):
