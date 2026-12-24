@@ -12,6 +12,7 @@ from services.awg.config_manager import (
     add_peer_to_config,
     get_awg_readiness,
     load_awg_config,
+    parse_awg_peers,
     remove_peer_from_config,
     save_awg_config,
 )
@@ -165,13 +166,28 @@ def awg_del_user(
 
         peer = original_registry[username]
         pub = peer.get("pubkey")
-        ip = peer.get("ip")
         if not pub:
             return False, "❌ Нет PublicKey"
+
+        original_config = load_awg_config()
+        configured_peer = next(
+            (
+                item
+                for item in parse_awg_peers(original_config)
+                if item.public_key == pub
+            ),
+            None,
+        )
+        # Prefer the live persistent config as the source of truth. Older
+        # registry entries may not contain an IP, but the peer block does.
+        ip = (
+            configured_peer.allowed_ip
+            if configured_peer and configured_peer.allowed_ip
+            else peer.get("ip")
+        )
         if not ip:
             return False, "❌ Нет IP клиента для безопасного отката"
 
-        original_config = load_awg_config()
         updated_registry = dict(original_registry)
         del updated_registry[username]
 
