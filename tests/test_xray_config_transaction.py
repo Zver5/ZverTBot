@@ -321,3 +321,23 @@ def test_expect_missing_rejects_existing_xray_config(transaction_env):
 
     assert json.loads(path.read_text(encoding="utf-8")) == original
     assert state["restarts"] == 0
+
+
+
+def test_on_commit_failure_rolls_back_xray_config_and_service(transaction_env):
+    path, original, state = transaction_env
+    candidate = _config()
+    candidate["outbounds"].append({"tag": "proxy", "protocol": "freedom"})
+
+    def fail_commit():
+        raise RuntimeError("metadata commit failed")
+
+    with pytest.raises(RuntimeError, match="исходная конфигурация восстановлена"):
+        config_transaction.apply_xray_config(
+            candidate,
+            expected_config=original,
+            on_commit=fail_commit,
+        )
+
+    assert json.loads(path.read_text(encoding="utf-8")) == original
+    assert state["restarts"] == 2
