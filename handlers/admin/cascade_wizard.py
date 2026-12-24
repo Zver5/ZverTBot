@@ -84,7 +84,7 @@ def _resume_wizard(bot, cid, call):
                 "⚠️ <b>Очистка новых записей завершилась не полностью.</b>\n\n"
                 "Рабочая конфигурация Xray восстановлена, но в реестре "
                 "могли остаться записи. Повторное применение заблокировано. "
-                "Проверьте реестр каскадов вручную."
+                "Проверьте список каскадов вручную."
             )
             if details_text:
                 warning += "\n\n" + details_text
@@ -596,7 +596,7 @@ def handle_wizard_exit(bot, cid, call, data):
 def _prepare_existing_chain(bot, cid, call, draft, chain, connection):
     status_message = bot.send_message(
         cid,
-        "⏳ Найдена существующая каскад. Проверяю сохранённые параметры подключения.",
+        "⏳ Найден существующий каскад. Проверяю сохранённые параметры подключения.",
     )
     try:
         result = check_cascade_connection(connection, chain["id"])
@@ -784,7 +784,7 @@ def process_wizard_vless_link(message):
         elif failure_type == "cleanup":
             message_text = (
                 "⚠️ Мастер закрыт, но очистка новых записей завершилась "
-                "не полностью. Проверьте реестр каскадов вручную."
+                "не полностью. Проверьте список каскадов вручную."
             )
         else:
             message_text = "Настройка каскада отменена."
@@ -1325,8 +1325,7 @@ def handle_wizard_confirm(bot, cid, call, data):
         "✅ <b>VPN-каскад создан и включён</b>\n\n"
         f"📥 {entry_name} → 📤 {exit_name}\n"
         f"👥 Клиенты: {names}\n"
-        
-        f"💾 Резервная копия: <code>{backup}</code>\n\n"
+\n        f"💾 Резервная копия: <code>{backup}</code>\n\n"
         "Xray работает, выбранные клиенты подключены к каскаду." + warning_text,
         _success_keyboard(),
     )
@@ -1368,12 +1367,7 @@ def cancel_cascade_wizard(bot, cid, call, data):
             bot,
             cid,
             call,
-            "🔗 <b>VPN-каскад</b>\n\n"
-            "Мастер поможет подключить выходной сервер и направить через него "
-            "трафик выбранных VLESS-клиентов.\n\n"
-            "Нажмите «Создать каскад»: бот проверит соединение и покажет маршрут "
-            "и запросит подтверждение до изменения Xray.\n\n"
-            "При ошибке применения предусмотрено восстановление исходной конфигурации.",
+            cascade_home_text(),
             cascade_menu_kb(),
         )
         return CallbackResponse("Настройка отменена")
@@ -1391,7 +1385,7 @@ def cancel_cascade_wizard(bot, cid, call, data):
     elif failure_type == "cleanup":
         message = (
             "⚠️ Мастер закрыт. Очистка новых записей завершилась не полностью. "
-            "Проверьте реестр каскадов вручную. Повторное применение "
+            "Проверьте список каскадов вручную. Повторное применение "
             "до проверки заблокировано."
         )
     else:
