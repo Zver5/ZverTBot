@@ -4,9 +4,9 @@
 """
 
 import os
-from copy import deepcopy
 import subprocess
 import tempfile
+from copy import deepcopy
 from io import BytesIO
 from pathlib import Path  # noqa: F401
 from urllib.parse import urlsplit
@@ -45,7 +45,6 @@ from services.naiveproxy.client_manager import (
 )
 from services.naiveproxy.config_manager import load_naive_config
 from services.naiveproxy.link_generator import naiveproxy_get_link
-from services.xray.client_manager import reload_xray
 from services.xray.config_transaction import apply_xray_config
 from services.xray.config_manager import (
     get_all_vless_clients,
@@ -53,7 +52,6 @@ from services.xray.config_manager import (
     load_xray_config,
     remove_client_from_all_inbounds,
     rename_client_in_config,
-    save_xray_config,
 )
 from services.xray.link_generator import xray_get_link
 from utils.client_operation_lock import client_operation_lock
@@ -346,8 +344,7 @@ def rename_client(old_name, new_name):
 
         if xray_changed:
             try:
-                save_xray_config(copy.deepcopy(original_xray))
-                reload_xray()
+                apply_xray_config(original_xray, expected_config=xray)
             except Exception as rollback_error:
                 errors.append(f"rollback Xray: {rollback_error}")
 
