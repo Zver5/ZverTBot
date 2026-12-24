@@ -98,7 +98,7 @@ def _initial_username() -> str:
 def _preflight_http01_if_needed(ip: str) -> None:
     certificate_valid, _ = validate_ip_certificate(HYSTERIA_CERT, ip)
     if not certificate_valid:
-        check_http_challenge_port()
+        check_http_challenge_port(ip)
 
 
 def _ensure_service_accounts() -> None:
