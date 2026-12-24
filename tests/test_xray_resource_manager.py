@@ -1,0 +1,202 @@
+import copy
+
+import pytest
+
+from services.xray import resource_manager
+
+
+def _config():
+    return {
+        "inbounds": [
+            {"tag": "vless-main", "protocol": "vless", "settings": {"clients": []}},
+            {"tag": "vless-backup", "protocol": "vless", "settings": {"clients": []}},
+        ],
+        "outbounds": [
+            {"tag": "direct", "protocol": "freedom"},
+            {"tag": "proxy-main", "protocol": "freedom"},
+            {"tag": "proxy-backup", "protocol": "freedom"},
+        ],
+        "routing": {
+            "rules": [
+                {
+                    "type": "field",
+                    "inboundTag": ["vless-main", "vless-backup"],
+                    "outboundTag": "direct",
+                },
+                {"type": "field", "outboundTag": "proxy-main"},
+                {"type": "field", "outboundTag": "proxy-backup"},
+            ]
+        },
+    }
+
+
+@pytest.fixture
+def manager_env(monkeypatch):
+    original = _config()
+    applied = []
+
+    monkeypatch.setattr(
+        resource_manager.config_manager,
+        "load_xray_config",
+        lambda: copy.deepcopy(original),
+    )
+    monkeypatch.setattr(
+        resource_manager.config_manager,
+        "validate_xray_config",
+        lambda candidate: isinstance(candidate, dict),
+    )
+
+    def apply(candidate, *, expected_config, require_active):
+        applied.append(
+            {
+                "candidate": copy.deepcopy(candidate),
+                "expected_config": copy.deepcopy(expected_config),
+                "require_active": require_active,
+            }
+        )
+        return {"changed": candidate != expected_config, "backup": "/backup/config"}
+
+    monkeypatch.setattr(resource_manager, "apply_xray_config", apply)
+    return original, applied
+
+
+def test_add_inbound_is_server_wide_and_preserves_existing_resources(manager_env):
+    original, applied = manager_env
+    inbound = {
+        "tag": "vless-extra",
+        "protocol": "vless",
+        "settings": {"clients": []},
+    }
+
+    result = resource_manager.add_inbound(inbound)
+
+    candidate = applied[0]["candidate"]
+    assert [item["tag"] for item in candidate["inbounds"]] == [
+        "vless-main",
+        "vless-backup",
+        "vless-extra",
+    ]
+    assert candidate["outbounds"] == original["outbounds"]
+    assert candidate["routing"] == original["routing"]
+    assert original["inbounds"][-1]["tag"] == "vless-backup"
+    assert result["resource_type"] == "inbound"
+    assert result["tag"] == "vless-extra"
+    assert applied[0]["expected_config"] == original
+    assert applied[0]["require_active"] is True
+
+
+def test_add_rejects_duplicate_tag_without_applying(manager_env):
+    _original, applied = manager_env
+
+    with pytest.raises(ValueError, match="уже существует"):
+        resource_manager.add_outbound(
+            {"tag": "proxy-main", "protocol": "freedom"}
+        )
+
+    assert applied == []
+
+
+def test_update_inbound_preserves_tag_and_unrelated_routes(manager_env):
+    original, applied = manager_env
+    replacement = {
+        "tag": "vless-main",
+        "protocol": "vless",
+        "listen": "127.0.0.1",
+        "port": 9443,
+        "settings": {"clients": []},
+    }
+
+    result = resource_manager.update_inbound("vless-main", replacement)
+
+    candidate = applied[0]["candidate"]
+    assert candidate["inbounds"][0] == replacement
+    assert candidate["inbounds"][1] == original["inbounds"][1]
+    assert candidate["routing"] == original["routing"]
+    assert result["operation"] == "update"
+
+
+def test_update_rejects_tag_change_instead_of_orphaning_references(manager_env):
+    _original, applied = manager_env
+
+    with pytest.raises(ValueError, match="Изменение tag"):
+        resource_manager.update_outbound(
+            "proxy-main",
+            {"tag": "proxy-renamed", "protocol": "freedom"},
+        )
+
+    assert applied == []
+
+
+def test_remove_inbound_preserves_shared_route_for_other_inbound(manager_env):
+    original, applied = manager_env
+
+    result = resource_manager.remove_inbound("vless-main")
+
+    candidate = applied[0]["candidate"]
+    assert [item["tag"] for item in candidate["inbounds"]] == ["vless-backup"]
+    assert candidate["routing"]["rules"] == [
+        {
+            "type": "field",
+            "inboundTag": ["vless-backup"],
+            "outboundTag": "direct",
+        },
+        {"type": "field", "outboundTag": "proxy-main"},
+        {"type": "field", "outboundTag": "proxy-backup"},
+    ]
+    assert original["inbounds"][0]["tag"] == "vless-main"
+    assert result["dependencies"]["routing_rules"][0]["index"] == 0
+
+
+def test_remove_inbound_refuses_api_resource_without_applying(manager_env):
+    original, applied = manager_env
+    original["api"] = {"tag": "vless-main", "services": ["HandlerService"]}
+
+    with pytest.raises(ValueError, match="служебной секцией api"):
+        resource_manager.remove_inbound("vless-main")
+
+    assert applied == []
+
+
+def test_remove_outbound_cleans_references_and_preserves_other_outbound(manager_env):
+    original, applied = manager_env
+
+    result = resource_manager.remove_outbound("proxy-main")
+
+    candidate = applied[0]["candidate"]
+    assert [item["tag"] for item in candidate["outbounds"]] == [
+        "direct",
+        "proxy-backup",
+    ]
+    assert candidate["routing"]["rules"] == [
+        original["routing"]["rules"][0],
+        original["routing"]["rules"][2],
+    ]
+    assert original["outbounds"][1]["tag"] == "proxy-main"
+    assert result["dependencies"]["direct_rules"][0]["index"] == 1
+
+
+def test_remove_outbound_refuses_proxy_settings_dependents(manager_env):
+    original, applied = manager_env
+    original["outbounds"][2]["proxySettings"] = {"tag": "proxy-main"}
+
+    with pytest.raises(ValueError, match="proxySettings"):
+        resource_manager.remove_outbound("proxy-main")
+
+    assert applied == []
+
+
+def test_update_outbound_preserves_tag_and_routes(manager_env):
+    original, applied = manager_env
+    replacement = {
+        "tag": "proxy-main",
+        "protocol": "socks",
+        "settings": {"servers": [{"address": "192.0.2.10", "port": 1080}]},
+    }
+
+    result = resource_manager.update_outbound("proxy-main", replacement)
+
+    candidate = applied[0]["candidate"]
+    assert candidate["outbounds"][1] == replacement
+    assert candidate["routing"] == original["routing"]
+    assert candidate["outbounds"][2] == original["outbounds"][2]
+    assert result["operation"] == "update"
