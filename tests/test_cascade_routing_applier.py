@@ -60,7 +60,7 @@ def setup_apply(tmp_path, monkeypatch):
         ),
     )
     monkeypatch.setattr(
-        routing_applier,
+        config_transaction,
         "get_service_state",
         lambda service: "active",
     )
@@ -72,7 +72,7 @@ def setup_apply(tmp_path, monkeypatch):
 
     restarts = []
     monkeypatch.setattr(
-        routing_applier,
+        config_transaction,
         "restart_service",
         lambda service: restarts.append(service),
     )
@@ -223,7 +223,7 @@ def test_inactive_xray_rejects_operation_without_changes(
 ):
     path, original, restarts = setup_apply
     monkeypatch.setattr(
-        routing_applier,
+        config_transaction,
         "get_service_state",
         lambda service: "inactive",
     )
@@ -271,7 +271,7 @@ def test_restart_failure_restores_original_config(
             raise RuntimeError("restart failed")
 
     monkeypatch.setattr(
-        routing_applier,
+        config_transaction,
         "restart_service",
         fail_first_restart,
     )
