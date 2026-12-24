@@ -58,13 +58,13 @@ from services.xray.config_manager import (
 )
 from services.xray.config_transaction import apply_xray_config
 from services.xray.link_generator import xray_get_link
-from utils.client_operation_lock import client_operation_lock
 from services.client_delete_journal import (
     clear_pending_delete,
     prepare_delete,
     recover_pending_client_delete,
     set_delete_phase,
 )
+from utils.client_operation_lock import client_operation_lock
 from utils.helpers import escape_md
 from utils.logger import logger
 from utils.perf import profile
