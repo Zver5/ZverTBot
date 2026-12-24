@@ -505,7 +505,7 @@ def _show_exit_choice(cid, bot=None, call=None):
         keyboard.add(*buttons)
     keyboard.add(
         types.InlineKeyboardButton(
-            "➕ Исходящий узел",
+            "➕ Выходной сервер",
             callback_data=CASCADE_WIZARD_EXIT_ADD_CALLBACK,
         ),
         types.InlineKeyboardButton(
@@ -523,7 +523,7 @@ def _show_exit_choice(cid, bot=None, call=None):
             else ""
         )
         + "\n<b>Шаг 2 из 5 · Исходящий узел</b>\n"
-        "Выберите зарегистрированный узел или добавьте новый."
+        "Выберите сервер или добавьте новый."
     )
     target = bot or telegram_bot
     if call:
@@ -636,7 +636,7 @@ def _prepare_existing_chain(bot, cid, call, draft, chain, connection):
         }
     )
     _show_client_choice(cid)
-    return CallbackResponse("Существующая цепочка найдена и проверена")
+    return CallbackResponse("Существующий каскад найден и проверен")
 
 
 def start_add_wizard_exit(bot, cid, call, data):
@@ -1044,7 +1044,7 @@ def _show_wizard_preview(bot, cid, call):
         "🔐 VLESS Reality: <b>проверено</b>\n"
         "📡 HTTPS-трафик: <b>проверен</b>\n\n"
         f"👥 <b>Через каскад пойдут {len(names)} клиентов:</b>\n{clients_text}\n\n"
-        "После подтверждения бот добавит outbound и правила выбранных клиентов, "
+        "После подтверждения бот добавит подключение и направит трафик выбранных клиентов, "
         "проверит конфигурацию, перезапустит Xray и проверит его состояние. "
         "При ошибке будет выполнен откат.",
         keyboard,
@@ -1068,7 +1068,7 @@ def handle_wizard_confirm(bot, cid, call, data):
         return CallbackResponse(
             "Повторное применение заблокировано: при очистке не удалось "
             "удалить все созданные записи. Сначала проверьте реестр "
-            "VPN-каскада вручную.",
+            "каскада вручную.",
             show_alert=True,
         )
 
@@ -1325,9 +1325,9 @@ def handle_wizard_confirm(bot, cid, call, data):
         "✅ <b>VPN-каскад настроен</b>\n\n"
         f"📥 {entry_name} → 📤 {exit_name}\n"
         f"👥 Клиенты: {names}\n"
-        f"🏷 Outbound: <code>{outbound_tag}</code>\n"
+        
         f"💾 Резервная копия: <code>{backup}</code>\n\n"
-        "Xray активен, маршруты применены." + warning_text,
+        "Xray работает, выбранные клиенты подключены к каскаду." + warning_text,
         _success_keyboard(),
     )
     return CallbackResponse("Каскад успешно настроен")
@@ -1371,7 +1371,7 @@ def cancel_cascade_wizard(bot, cid, call, data):
             "🔗 <b>VPN-каскад</b>\n\n"
             "Мастер поможет подключить выходной сервер и направить через него "
             "трафик выбранных VLESS-клиентов.\n\n"
-            "Выберите настройку каскада — бот проверит соединение, покажет маршрут "
+            "Нажмите «Создать каскад»: бот проверит соединение и покажет маршрут "
             "и запросит подтверждение до изменения Xray.\n\n"
             "При ошибке применения предусмотрено восстановление исходной конфигурации.",
             cascade_menu_kb(),
