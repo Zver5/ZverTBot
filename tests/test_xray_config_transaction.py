@@ -341,3 +341,21 @@ def test_on_commit_failure_rolls_back_xray_config_and_service(transaction_env):
 
     assert json.loads(path.read_text(encoding="utf-8")) == original
     assert state["restarts"] == 2
+
+
+def test_preserve_policy_rejects_unknown_service_state_before_writing(
+    transaction_env,
+):
+    path, original, state = transaction_env
+    state["service"] = "unknown"
+    candidate = _config()
+    candidate["outbounds"].append({"tag": "proxy", "protocol": "freedom"})
+
+    with pytest.raises(RuntimeError, match="состояние Xray"):
+        config_transaction.apply_xray_config(
+            candidate,
+            service_policy="preserve",
+        )
+
+    assert json.loads(path.read_text(encoding="utf-8")) == original
+    assert state["restarts"] == 0
