@@ -822,7 +822,7 @@ def test_show_cascade_chain_has_configure_connection_button(setup_cascade):
 
     assert "Выходное подключение не настроено" in text
     assert "Состояние каскада" not in text
-    assert any(button.text == "🔌 Сменить выход" for button in buttons)
+    assert any(button.text == "🔌 Заменить ссылку" for button in buttons)
     assert any(
         button.callback_data == "cascade:chain:configure:chain-1" for button in buttons
     )
@@ -1408,7 +1408,7 @@ def test_show_cascade_chain_offers_enable_for_client_without_route(
     buttons = [button for row in keyboard.keyboard for button in row]
 
     assert "xray</code> · без каскада" in screen
-    assert any(button.text.startswith("➕ Назначить каскад") for button in buttons)
+    assert any(button.text.startswith("➕ Подключить:") for button in buttons)
 
 
 def test_show_cascade_chain_does_not_offer_toggle_for_conflicting_route(
