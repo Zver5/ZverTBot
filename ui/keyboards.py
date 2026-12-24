@@ -5,7 +5,6 @@
 from telebot import types
 
 from core.navigation import (
-    CASCADE_ADVANCED_CALLBACK,
     CASCADE_CHAINS_CALLBACK,
     CASCADE_NODES_CALLBACK,
     CASCADE_POLICY_CALLBACK,
