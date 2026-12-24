@@ -245,6 +245,7 @@ def test_xray_new_config_rolls_back_when_port_is_not_listening(
     candidate = {"inbounds": [{"protocol": "vless", "port": 54321}]}
 
     monkeypatch.setattr(vpn_server_setup, "XRAY_CONF", config_path)
+    monkeypatch.setattr(xray_config_manager, "XRAY_CONF", config_path)
     monkeypatch.setattr(vpn_server_setup, "validate_xray_config", lambda config: True)
     monkeypatch.setattr(
         vpn_server_setup.config_transaction,
