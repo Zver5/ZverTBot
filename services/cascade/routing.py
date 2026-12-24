@@ -185,7 +185,9 @@ def inspect_client_route(config: dict, chain_id: str, client_name: str) -> dict:
         for rule in rules[:route_position]:
             if is_api_route(rule) or rule in policy_rules:
                 continue
-            if _rule_may_intercept_client(rule, set(client["inbound_tags"]), client_name):
+            if _rule_may_intercept_client(
+                rule, set(client["inbound_tags"]), client_name
+            ):
                 effective = False
                 break
 
