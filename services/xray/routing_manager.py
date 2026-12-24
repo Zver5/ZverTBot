@@ -287,7 +287,14 @@ def build_routing_policy_candidate(config, settings):
     ]
 
     _prepare_vless_sniffing(candidate, settings)
-    candidate.setdefault("routing", {})["rules"] = (
+    candidate_routing = candidate.setdefault("routing", {})
+    if any("ip" in rule for _, rule in enabled_rules):
+        # The inbound fallback matches every remaining VLESS request, so
+        # IPIfNonMatch would never reach its DNS-based second routing pass.
+        # Resolve domains when an IP rule is reached instead.
+        candidate_routing["domainStrategy"] = "IPOnDemand"
+
+    candidate_routing["rules"] = (
         deepcopy(api_rules)
         + [deepcopy(rule) for _, rule in enabled_rules]
         + deepcopy(remaining)
