@@ -191,12 +191,14 @@ def hysteria_delete_user(
         config = load_hysteria_config()
         previous = deepcopy(config)
         users = get_hysteria_users(config)
-        actual = next(
-            (name for name in users if name.casefold() == username.casefold()),
-            None,
-        )
-        if actual is None:
+        matches = [
+            name for name in users if name.casefold() == username.casefold()
+        ]
+        if len(matches) > 1:
+            return False, f"Несколько клиентов Hysteria 2 соответствуют имени {username}"
+        if not matches:
             return False, f"Клиент {username} не найден"
+        actual = matches[0]
         del config["auth"]["userpass"][actual]
         if on_commit is None:
             _apply(config, previous)
