@@ -1,0 +1,192 @@
+"""Persistent ownership metadata for server-wide Xray routing rules.
+
+Xray's native JSON schema remains untouched. Stable IDs, owners and UI priority
+live in a validated sidecar registry and are matched to rules by content hash.
+"""
+
+import hashlib
+import json
+import uuid
+from copy import deepcopy
+
+from config.paths import DATA_DIR
+from data.storage import _load_json, update_json
+
+ROUTING_RULE_REGISTRY_PATH = DATA_DIR / "xray_routing_rules.json"
+_REGISTRY_SCHEMA_VERSION = 1
+_DEFAULT_REGISTRY = {"schema_version": _REGISTRY_SCHEMA_VERSION, "rules": []}
+
+
+def rule_fingerprint(rule):
+    """Return a deterministic fingerprint for a JSON-compatible Xray rule."""
+    if not isinstance(rule, dict) or not rule:
+        raise ValueError("Правило маршрутизации должно быть непустым объектом")
+    try:
+        payload = json.dumps(
+            rule,
+            ensure_ascii=False,
+            sort_keys=True,
+            separators=(",", ":"),
+            allow_nan=False,
+        )
+    except (TypeError, ValueError) as error:
+        raise ValueError("Правило маршрутизации должно содержать только JSON-данные") from error
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def _validate_registry(registry):
+    if (
+        not isinstance(registry, dict)
+        or registry.get("schema_version") != _REGISTRY_SCHEMA_VERSION
+        or not isinstance(registry.get("rules"), list)
+    ):
+        raise ValueError("Повреждён реестр правил маршрутизации Xray")
+
+    seen_ids = set()
+    for entry in registry["rules"]:
+        if not isinstance(entry, dict):
+            raise ValueError("Запись реестра маршрутизации должна быть объектом")
+        rule_id = entry.get("id")
+        owner = entry.get("owner")
+        fingerprint = entry.get("fingerprint")
+        priority = entry.get("priority")
+        if not isinstance(rule_id, str) or not rule_id.strip():
+            raise ValueError("У правила отсутствует стабильный ID")
+        if rule_id in seen_ids:
+            raise ValueError(f"Повторяющийся ID правила: {rule_id}")
+        seen_ids.add(rule_id)
+        if not isinstance(owner, str) or not owner.strip():
+            raise ValueError(f"У правила {rule_id} отсутствует владелец")
+        if (
+            not isinstance(fingerprint, str)
+            or len(fingerprint) != 64
+            or any(char not in "0123456789abcdef" for char in fingerprint)
+        ):
+            raise ValueError(f"Некорректный fingerprint правила {rule_id}")
+        if type(priority) is not int:
+            raise ValueError(f"Некорректный приоритет правила {rule_id}")
+    return registry
+
+
+def load_rule_registry():
+    """Load a validated copy of the sidecar registry."""
+    stored = _load_json(str(ROUTING_RULE_REGISTRY_PATH), _DEFAULT_REGISTRY)
+    return deepcopy(_validate_registry(stored))
+
+
+def register_rule(rule, owner, *, priority=100, rule_id=None):
+    """Register ownership metadata without modifying the active Xray config."""
+    fingerprint = rule_fingerprint(rule)
+    if not isinstance(owner, str) or not owner.strip():
+        raise ValueError("Владелец правила должен быть непустой строкой")
+    if type(priority) is not int:
+        raise ValueError("Приоритет правила должен быть целым числом")
+    stable_id = rule_id or str(uuid.uuid4())
+    if not isinstance(stable_id, str) or not stable_id.strip():
+        raise ValueError("ID правила должен быть непустой строкой")
+
+    def update(current):
+        registry = _validate_registry(current)
+        if any(entry["id"] == stable_id for entry in registry["rules"]):
+            raise ValueError(f"ID правила уже зарегистрирован: {stable_id}")
+        if any(
+            entry["fingerprint"] == fingerprint for entry in registry["rules"]
+        ):
+            raise ValueError("Такое правило уже зарегистрировано в реестре")
+        registry["rules"].append(
+            {
+                "id": stable_id,
+                "owner": owner.strip(),
+                "priority": priority,
+                "fingerprint": fingerprint,
+            }
+        )
+        return registry
+
+    updated = update_json(ROUTING_RULE_REGISTRY_PATH, _DEFAULT_REGISTRY, update)
+    return deepcopy(next(item for item in updated["rules"] if item["id"] == stable_id))
+
+
+def update_rule_metadata(rule_id, rule, *, owner=None, priority=None):
+    """Update a registered rule fingerprint while preserving its stable ID."""
+    fingerprint = rule_fingerprint(rule)
+    if owner is not None and (
+        not isinstance(owner, str) or not owner.strip()
+    ):
+        raise ValueError("Владелец правила должен быть непустой строкой")
+    if priority is not None and type(priority) is not int:
+        raise ValueError("Приоритет правила должен быть целым числом")
+
+    def update(current):
+        registry = _validate_registry(current)
+        entry = next(
+            (item for item in registry["rules"] if item["id"] == rule_id),
+            None,
+        )
+        if entry is None:
+            raise KeyError(f"Правило не найдено в реестре: {rule_id}")
+        if any(
+            item["id"] != rule_id and item["fingerprint"] == fingerprint
+            for item in registry["rules"]
+        ):
+            raise ValueError("Такое правило уже зарегистрировано в реестре")
+        entry["fingerprint"] = fingerprint
+        if owner is not None:
+            entry["owner"] = owner.strip()
+        if priority is not None:
+            entry["priority"] = priority
+        return registry
+
+    updated = update_json(ROUTING_RULE_REGISTRY_PATH, _DEFAULT_REGISTRY, update)
+    return deepcopy(next(item for item in updated["rules"] if item["id"] == rule_id))
+
+
+def unregister_rule(rule_id):
+    """Remove metadata only; this function never edits Xray routing rules."""
+    def update(current):
+        registry = _validate_registry(current)
+        remaining = [item for item in registry["rules"] if item["id"] != rule_id]
+        if len(remaining) == len(registry["rules"]):
+            raise KeyError(f"Правило не найдено в реестре: {rule_id}")
+        registry["rules"] = remaining
+        return registry
+
+    updated = update_json(ROUTING_RULE_REGISTRY_PATH, _DEFAULT_REGISTRY, update)
+    return deepcopy(updated)
+
+
+def reconcile_rule_registry(rules):
+    """Report registered rules present or absent in the active Xray config."""
+    if not isinstance(rules, list) or any(not isinstance(rule, dict) for rule in rules):
+        raise ValueError("Список правил Xray имеет некорректный формат")
+    registry = load_rule_registry()
+    active_fingerprints = {}
+    for index, rule in enumerate(rules):
+        fingerprint = rule_fingerprint(rule)
+        active_fingerprints.setdefault(fingerprint, []).append(index)
+
+    matched = []
+    missing = []
+    ambiguous = []
+    for entry in registry["rules"]:
+        indexes = active_fingerprints.get(entry["fingerprint"], [])
+        result = {**entry, "active_indexes": list(indexes)}
+        if not indexes:
+            missing.append(result)
+        elif len(indexes) > 1:
+            ambiguous.append(result)
+        else:
+            matched.append(result)
+    return {
+        "matched": matched,
+        "missing": missing,
+        "ambiguous": ambiguous,
+        "unregistered_indexes": [
+            index
+            for index, rule in enumerate(rules)
+            if not any(
+                entry["fingerprint"] == rule_fingerprint(rule)
+                for entry in registry["rules"]
+            )
+        ],
+    }
