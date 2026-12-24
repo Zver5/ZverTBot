@@ -190,7 +190,7 @@ def test_delete_user_keeps_inactive_service_stopped_after_metadata_failure(
     assert ok is False
     assert "metadata failed" in message
     assert state["config"] == original
-    assert service == {"active": False, "starts": 1, "stops": 1}
+    assert service == {"active": False, "starts": 0, "stops": 0}
 
 
 
@@ -203,3 +203,23 @@ def test_delete_user_rejects_case_insensitive_duplicate_names(monkeypatch):
     assert ok is False
     assert "Несколько клиентов" in message
     assert state["restarts"] == 0
+
+
+def test_delete_user_does_not_start_inactive_hysteria_service(monkeypatch):
+    state = setup_manager(monkeypatch)
+    service = {"active": False, "starts": 0}
+
+    monkeypatch.setattr(manager, "_service_is_active", lambda: service["active"])
+
+    def start():
+        service["starts"] += 1
+        service["active"] = True
+
+    monkeypatch.setattr(manager, "_start_service", start)
+
+    ok, message = manager.hysteria_delete_user("alice")
+
+    assert ok is True
+    assert message == "Клиент удалён"
+    assert state["config"]["auth"]["userpass"] == {}
+    assert service == {"active": False, "starts": 0}
