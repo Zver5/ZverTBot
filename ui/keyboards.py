@@ -538,8 +538,8 @@ def log_close_kb():
 
 
 def protocol_list_kb(proto, users):
-    """Клавиатура списка клиентов протокола с максимум двумя кнопками в строке."""
-    kb = types.InlineKeyboardMarkup(row_width=2)
+    """Клавиатура управления клиентами: до трёх кнопок в строке."""
+    kb = types.InlineKeyboardMarkup(row_width=3)
 
     for u in users:
         if proto == "vless":
