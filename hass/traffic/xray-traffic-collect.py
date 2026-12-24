@@ -9,6 +9,7 @@ from pathlib import Path
 import grpc
 
 from utils.atomic import atomic_write
+from utils.client_operation_lock import client_operation_lock
 from utils.logger import logger
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -341,7 +342,9 @@ def get_xray_last_ips():
         return {}
 
 
+@client_operation_lock
 def collect():
+    """Collect and persist traffic while serialized with client mutations."""
     old = {}
     if os.path.exists(OUT):
         try:
