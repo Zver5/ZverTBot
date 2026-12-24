@@ -74,7 +74,7 @@ from services.xray.routing_manager import (
     load_routing_policy,
     set_desired_rule,
 )
-from services.cascade.routing_policy_applier import apply_routing_policy
+from services.xray.routing_applier import apply_routing_policy
 from services.cascade.wizard import apply_cascade_connection_update
 from services.xray import config_manager
 from utils.helpers import safe_delete
