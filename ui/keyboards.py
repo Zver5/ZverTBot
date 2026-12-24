@@ -122,7 +122,7 @@ def cascade_home_text():
     """Единое описание главного экрана VPN-каскада."""
     return (
         "🔗 VPN-каскад\n\n"
-        "Настройте каскад: выберите входной и выходной серверы, затем "
+        "Создайте каскад: выберите входной и выходной серверы, затем "
         "VLESS-клиентов, чей трафик нужно направить через выходной сервер.\n\n"
         "Бот проверит соединение и покажет маршрут до применения. "
         "Изменения вступят в силу только после вашего подтверждения.\n\n"
@@ -136,15 +136,15 @@ def cascade_menu_kb():
     kb = types.InlineKeyboardMarkup(row_width=2)
     kb.add(
         types.InlineKeyboardButton(
-            "🧭 Настроить каскад", callback_data=CASCADE_WIZARD_START_CALLBACK
+            "➕ Создать каскад", callback_data=CASCADE_WIZARD_START_CALLBACK
         ),
         types.InlineKeyboardButton(
-            "📋 Мои каскады", callback_data=CASCADE_CHAINS_CALLBACK
+            "📋 Список каскадов", callback_data=CASCADE_CHAINS_CALLBACK
         ),
     )
     kb.add(
         types.InlineKeyboardButton(
-            "⚙️ Ещё", callback_data=CASCADE_ADVANCED_CALLBACK
+            "⚙️ Управление", callback_data=CASCADE_ADVANCED_CALLBACK
         )
     )
     kb.add(
