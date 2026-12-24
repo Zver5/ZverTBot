@@ -115,7 +115,9 @@ def _matches_client_scope(rule: dict, inbound_tags: set, client_name: str) -> bo
     return isinstance(rule_users, list) and client_name in rule_users
 
 
-def inspect_client_route(config: dict, chain_id: str, client_name: str) -> dict:
+def inspect_client_route(
+    config: dict, chain_id: str, client_name: str, client: dict | None = None
+) -> dict:
     """Read the exact Xray rule assigned to one client and cascade."""
     if not isinstance(config, dict):
         raise ValueError("Некорректная конфигурация Xray")
@@ -135,7 +137,14 @@ def inspect_client_route(config: dict, chain_id: str, client_name: str) -> dict:
             "effective": False,
         }
 
-    client = _find_client(config, client_name)
+    client = client or _find_client(config, client_name)
+    if (
+        not isinstance(client, dict)
+        or client.get("name") != client_name
+        or not isinstance(client.get("inbound_tags"), list)
+        or not client["inbound_tags"]
+    ):
+        raise ValueError("Некорректные данные VLESS-клиента")
     expected = {
         "type": "field",
         "inboundTag": client["inbound_tags"],
