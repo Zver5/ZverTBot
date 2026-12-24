@@ -1427,8 +1427,7 @@ def show_cascade_advanced(bot, cid, call, data):
         cid,
         call,
         "⚙️ <b>Настройки VPN-каскада</b>\n\n"
-        "Управление серверами каскада и глобальными правилами "
-        "маршрутизации Xray.",
+        "Управление серверами и подключениями VPN-каскада.",
         cascade_advanced_kb(),
     )
     return CallbackResponse()
