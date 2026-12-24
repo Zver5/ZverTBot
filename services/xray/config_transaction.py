@@ -1,6 +1,7 @@
 """Single transaction boundary for applying Xray configuration changes."""
 
 from pathlib import Path
+from collections.abc import Callable
 
 from services.xray import config_manager
 from services.xray.config_backup import create_config_backup
@@ -15,6 +16,7 @@ def apply_xray_config(
     *,
     expected_config: dict | None = None,
     require_active: bool = False,
+    after_restart: Callable[[], None] | None = None,
 ) -> dict:
     """Validate, persist, restart and verify Xray config with rollback.
 
@@ -54,6 +56,8 @@ def apply_xray_config(
             raise RuntimeError(
                 f"Xray не перешёл в active после применения (state={new_state})"
             )
+        if after_restart is not None:
+            after_restart()
 
     except Exception as original_error:
         rollback_errors = []
