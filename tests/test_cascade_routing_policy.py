@@ -240,3 +240,23 @@ def test_policy_preserves_explicit_route_only_setting():
     assert sniffing["routeOnly"] is False
     assert sniffing["custom"] is True
     assert sniffing["destOverride"] == ["http", "tls", "quic"]
+
+
+def test_policy_candidate_preserves_unrelated_server_routes_without_cascade_dependency():
+    config = sample_config()
+    custom_rule = {
+        "type": "field",
+        "inboundTag": ["trojan-in"],
+        "domain": ["geosite:geolocation-!cn"],
+        "outboundTag": "proxy-main",
+    }
+    config["outbounds"].append({"tag": "proxy-main", "protocol": "freedom"})
+    config["routing"]["rules"].insert(1, custom_rule)
+
+    settings = {key: False for key in routing_policy.RULE_DEFAULTS}
+    candidate = routing_policy.build_routing_policy_candidate(config, settings)
+
+    assert custom_rule in candidate["routing"]["rules"]
+    assert candidate["routing"]["rules"].index(custom_rule) < candidate["routing"]["rules"].index(
+        next(rule for rule in candidate["routing"]["rules"] if rule.get("outboundTag", "").startswith("zvertbot-cascade-"))
+    )
