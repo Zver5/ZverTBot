@@ -165,13 +165,18 @@ def test_delete_user_removes_selected_account(monkeypatch):
     config = sample_config({"alice": "p" * 32, "bob": "q" * 32})
     applied = []
     monkeypatch.setattr(manager, "load_naive_config", lambda: deepcopy(config))
-    monkeypatch.setattr(manager, "_apply", lambda new, old: applied.append((new, old)))
+    monkeypatch.setattr(
+        manager,
+        "_apply",
+        lambda new, old, **kwargs: applied.append((new, old, kwargs)),
+    )
 
     ok, message = manager.naiveproxy_delete_user("ALICE")
 
     assert ok is True
     assert message == "Клиент удалён"
     assert applied[0][0]["users"] == {"bob": "q" * 32}
+    assert applied[0][2] == {"start_if_inactive": False}
 
 
 
