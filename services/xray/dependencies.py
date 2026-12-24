@@ -211,8 +211,8 @@ def build_outbound_removal_candidate(config, outbound_tag):
             if not isinstance(balancer, dict):
                 raise ValueError("Некорректная запись routing.balancers")
             selector = balancer.get("selector", [])
-            if not isinstance(selector, list):
-                raise ValueError("Некорректный selector балансировщика")
+            if not isinstance(selector, list) or not selector:
+                raise ValueError("Некорректный или пустой selector балансировщика")
             kept_selector = [
                 item
                 for item in selector
@@ -231,9 +231,15 @@ def build_outbound_removal_candidate(config, outbound_tag):
                 updated = deepcopy(balancer)
                 updated["selector"] = kept_selector
                 kept_balancers.append(updated)
-            else:
+            elif any(
+                isinstance(item, str) and _selector_matches(item, outbound_tag)
+                for item in selector
+            ):
                 removed_balancers.add(balancer.get("tag"))
-        routing["balancers"] = kept_balancers
+            else:
+                kept_balancers.append(deepcopy(balancer))
+        if "balancers" in routing:
+            routing["balancers"] = kept_balancers
         if removed_balancers:
             routing["rules"] = [
                 rule
