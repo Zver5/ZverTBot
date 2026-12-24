@@ -68,7 +68,7 @@ from services.cascade.routing import (
     discover_cascade_clients,
 )
 from services.cascade.routing_applier import apply_client_cascade_route
-from services.cascade.routing_policy import (
+from services.xray.routing_manager import (
     RULE_DEFAULTS,
     RULE_LABELS,
     load_routing_policy,
