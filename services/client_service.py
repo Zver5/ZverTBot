@@ -27,6 +27,12 @@ from data.traffic import (
     rename_client_in_usage,
     save_usage_strict,
 )
+from services.client_delete_journal import (
+    clear_pending_delete,
+    prepare_delete,
+    recover_pending_client_delete,
+    set_delete_phase,
+)
 from services.awg.client_manager import awg_del_user
 from services.awg.config_generator import awg_get_config
 from services.awg.config_manager import (
@@ -58,12 +64,6 @@ from services.xray.config_manager import (
 )
 from services.xray.config_transaction import apply_xray_config
 from services.xray.link_generator import xray_get_link
-from services.client_delete_journal import (
-    clear_pending_delete,
-    prepare_delete,
-    recover_pending_client_delete,
-    set_delete_phase,
-)
 from utils.client_operation_lock import client_operation_lock
 from utils.helpers import escape_md
 from utils.logger import logger
