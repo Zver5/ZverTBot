@@ -47,6 +47,7 @@ def test_prepare_delete_refuses_to_overwrite_pending_operation(
 def test_load_pending_delete_fails_closed_on_corrupt_json(tmp_path, monkeypatch):
     path = tmp_path / "client_delete_journal.json"
     path.write_text("{broken", encoding="utf-8")
+    path.chmod(0o600)
     monkeypatch.setattr(journal, "JOURNAL_PATH", path)
 
     with pytest.raises(RuntimeError, match="Не удалось прочитать журнал"):
