@@ -849,6 +849,31 @@ CASCADE_TEST_VLESS_LINK = (
 )
 
 
+
+
+def test_legacy_cascade_policy_callback_remains_compatible(
+    setup_cascade, monkeypatch
+):
+    desired = dict(xray_routing_module.RULE_DEFAULTS)
+    applied = {key: False for key in desired}
+    monkeypatch.setattr(
+        xray_routing_module,
+        "load_routing_policy",
+        lambda: {"desired": desired, "applied": applied},
+    )
+    bot = Mock()
+    call = Mock()
+    call.message.message_id = 456
+
+    xray_routing_module.show_routing_policy(bot, 123, call, "cascade:policy")
+
+    keyboard = bot.edit_message_text.call_args.kwargs["reply_markup"]
+    callbacks = [button.callback_data for row in keyboard.keyboard for button in row]
+    assert "cascade:policy:apply" in callbacks
+    assert "cascade:advanced" in callbacks
+    assert sum(item.startswith("cascade:policy:toggle:") for item in callbacks) == 5
+    assert all(len(row) <= 2 for row in keyboard.keyboard)
+
 def _create_test_cascade():
     repository.save_node(
         {
