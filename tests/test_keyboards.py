@@ -423,7 +423,7 @@ def test_cascade_menu_copy_matches_setup_button_and_uses_short_labels():
     by_callback = {button.callback_data: button.text for button in buttons}
 
     assert "Создайте каскад" in copy
-    assert "Создайте каскад" not in copy
+    assert "Настройте каскад" not in copy
     assert by_callback["cascade:wizard:start"] == "➕ Создать каскад"
     assert by_callback["cascade:chains"] == "📋 Список каскадов"
     assert by_callback["cascade:advanced"] == "⚙️ Управление"
