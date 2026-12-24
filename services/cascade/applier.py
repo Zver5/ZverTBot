@@ -387,6 +387,17 @@ def _validate_managed_outbound_delta(candidate, original, operation, chain_id):
         if len(new) != len(old) - 1:
             raise ValueError("Удаление должно убрать ровно один outbound")
         expected["outbounds"].pop(index)
+        expected_routing = expected.get("routing", {})
+        if not isinstance(expected_routing, dict):
+            raise ValueError("Секция routing должна быть объектом")
+        expected_rules = expected_routing.get("rules", [])
+        if not isinstance(expected_rules, list):
+            raise ValueError("routing.rules должен быть списком")
+        expected_routing["rules"] = [
+            rule
+            for rule in expected_rules
+            if not (isinstance(rule, dict) and rule.get("outboundTag") == tag)
+        ]
     else:
         raise ValueError("Неизвестная операция с outbound")
     if candidate != expected:
