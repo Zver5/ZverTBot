@@ -141,13 +141,20 @@ def ensure_vless_inbound_tags(config):
     if not isinstance(inbounds, list):
         raise ValueError("Секция inbounds должна быть списком")
 
-    used_tags = {
-        item.get("tag")
-        for item in inbounds
-        if isinstance(item, dict)
-        and isinstance(item.get("tag"), str)
-        and item.get("tag").strip()
-    }
+    used_tags = set()
+    for index, inbound in enumerate(inbounds, start=1):
+        if not isinstance(inbound, dict):
+            continue
+        tag = inbound.get("tag")
+        if not isinstance(tag, str) or not tag.strip():
+            continue
+        if tag in used_tags:
+            raise ValueError(
+                f"Тег inbound {tag!r} используется более одного раза "
+                f"(конфликт обнаружен на inbound #{index})"
+            )
+        used_tags.add(tag)
+
     assigned = []
     for index, inbound in enumerate(inbounds, start=1):
         if not isinstance(inbound, dict) or inbound.get("protocol") != "vless":
