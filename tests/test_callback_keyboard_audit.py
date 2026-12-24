@@ -473,6 +473,13 @@ def test_inline_keyboard_rows_are_limited_to_two_buttons():
 
     for path in _python_files():
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        three_column_calls = {
+            id(child)
+            for function in ast.walk(tree)
+            if isinstance(function, (ast.FunctionDef, ast.AsyncFunctionDef))
+            and function.name == "protocol_list_kb"
+            for child in ast.walk(function)
+        }
         for node in ast.walk(tree):
             if not isinstance(node, ast.Call):
                 continue
