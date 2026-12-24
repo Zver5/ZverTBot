@@ -94,3 +94,12 @@ def test_invalid_top_level_sections_fail_closed():
         "invalid_section",
         "invalid_routing",
     }
+
+def test_reports_malformed_domain_strategy_without_crashing():
+    config = sample_config()
+    config["routing"]["domainStrategy"] = ["IPOnDemand"]
+
+    issues = diagnose_xray_routing(config)
+
+    assert any(issue["code"] == "invalid_domain_strategy" for issue in issues)
+\n
