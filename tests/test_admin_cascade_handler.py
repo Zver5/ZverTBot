@@ -1275,7 +1275,7 @@ def test_show_cascade_chain_groups_buttons_two_per_row(setup_cascade, monkeypatc
     monkeypatch.setattr(
         cascade_module,
         "inspect_client_route",
-        lambda config, chain_id, name: {
+        lambda config, chain_id, name, client=None: {
             "outbound_present": True,
             "route_present": True,
             "route_count": 1,
