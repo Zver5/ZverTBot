@@ -56,6 +56,28 @@ def _check_is_fresh(check, now):
     return timedelta(0) <= age <= CHECK_MAX_AGE
 
 
+def _contains_expected(actual, expected):
+    """Match required Xray fields while tolerating harmless extra parameters."""
+    if isinstance(expected, dict):
+        return (
+            isinstance(actual, dict)
+            and all(
+                key in actual and _contains_expected(actual[key], value)
+                for key, value in expected.items()
+            )
+        )
+    if isinstance(expected, list):
+        return (
+            isinstance(actual, list)
+            and len(actual) == len(expected)
+            and all(
+                _contains_expected(actual_item, expected_item)
+                for actual_item, expected_item in zip(actual, expected)
+            )
+        )
+    return actual == expected
+
+
 def _chain_is_healthy(chain_id, chain, registry, config, now):
     if (
         not isinstance(chain_id, str)
