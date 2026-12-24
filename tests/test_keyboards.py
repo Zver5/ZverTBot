@@ -429,7 +429,8 @@ def test_cascade_menu_copy_matches_setup_button_and_uses_short_labels():
     assert by_callback["cascade:wizard:start"] == "➕ Создать каскад"
     assert by_callback["cascade:chains"] == "📋 Список каскадов"
     assert by_callback["cascade:nodes"] == "🖥 Серверы"
-    assert by_callback["cascade:policy"] == "🚦 Маршрутизация"
+    assert "cascade:policy" not in by_callback
+    assert "xray:routing" not in by_callback
     assert "cascade:advanced" not in by_callback
     assert all(len(button.text) <= 24 for button in buttons)
 
@@ -449,19 +450,19 @@ def test_clients_menu_bindings_button_uses_phone_icon(monkeypatch):
     assert bindings_button.text == "📱 Привязки"
 
 
-def test_protocol_list_vless_has_three_buttons(monkeypatch):
+def test_protocol_list_vless_uses_two_button_rows(monkeypatch):
     monkeypatch.setattr(keyboards, "xray_get_ports", lambda username: [443, 2096])
 
     menu = keyboards.protocol_list_kb("vless", ["alice"])
-    buttons = menu.keyboard[0]
+    buttons = [button for row in menu.keyboard for button in row]
 
-    assert len(buttons) == 3
-    assert [button.text for button in buttons] == [
+    assert [len(row) for row in menu.keyboard] == [2, 2]
+    assert [button.text for button in buttons[:3]] == [
         "alice [443, 2096] 🗑",
         "📤 QR + ссылка",
         "📊 Статистика",
     ]
-    assert [button.callback_data for button in buttons] == [
+    assert [button.callback_data for button in buttons[:3]] == [
         "ask_del:vless:alice",
         "qr:vless:alice",
         "stats_vless_alice",
