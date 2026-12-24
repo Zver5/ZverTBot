@@ -128,11 +128,13 @@ def _apply(config: dict, previous: dict, *, on_commit=None) -> None:
     needs_admin_api_migration = was_active and _admin_api_disabled(
         previous_caddyfile
     )
+    migration_restart_succeeded = False
     try:
         save_naive_config(config)
         atomic_write(CADDYFILE, build_caddyfile(config))
         if needs_admin_api_migration:
             _restart_service()
+            migration_restart_succeeded = True
         elif was_active:
             _reload_service()
         else:
@@ -151,9 +153,17 @@ def _apply(config: dict, previous: dict, *, on_commit=None) -> None:
         # transition. Do not issue a second restart or reload against an Admin
         # API that was disabled in the original process.
         if was_active and needs_admin_api_migration:
-            rollback_errors.append(
-                "service state requires inspection after Admin API migration restart"
-            )
+            if migration_restart_succeeded:
+                try:
+                    _restart_service()
+                except Exception as exc:
+                    rollback_errors.append(
+                        f"service config restore after Admin API migration: {exc}"
+                    )
+            else:
+                rollback_errors.append(
+                    "service state requires inspection after Admin API migration restart"
+                )
         elif was_active:
             try:
                 _reload_service()
