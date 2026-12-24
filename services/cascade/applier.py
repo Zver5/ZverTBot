@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from services.cascade.config_builder import build_cascade_outbound
+from services.xray.config_backup import create_config_backup
 from services.cascade.connection_status import delete_connection_check
 from services.xray import config_manager
 from utils.atomic import atomic_write
@@ -89,11 +90,7 @@ def _validate_candidate_delta(candidate: dict, expected_config: dict) -> None:
 
 
 def _create_backup(path: Path) -> Path:
-    timestamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
-    backup = path.with_name(f"{path.name}.bak-{timestamp}-{uuid.uuid4().hex[:6]}")
-    shutil.copy2(path, backup)
-    backup.chmod(0o600)
-    return backup
+    return create_config_backup(path)
 
 
 @client_operation_lock
