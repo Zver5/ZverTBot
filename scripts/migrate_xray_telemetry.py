@@ -3,48 +3,32 @@
 
 import argparse
 import shutil
-import subprocess
 import sys
-from datetime import datetime, timezone
 from pathlib import Path
 
 # Ensure the project root is available for imports when run from any directory.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from config.paths import XRAY_CONF
+from services.xray import config_transaction
 from services.xray.config_manager import (
     get_xray_readiness,
     load_xray_config,
     normalize_xray_api_config,
-    save_xray_config,
 )
 from utils.client_operation_lock import client_operation_lock
-
-
-def create_backup() -> str:
-    timestamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S-%f")
-    backup = XRAY_CONF.with_name(f"{XRAY_CONF.name}.bak-{timestamp}")
-    shutil.copy2(XRAY_CONF, backup)
-    return str(backup)
+from utils.service_control import get_service_state, restart_service
 
 
 def restart_xray() -> None:
-    active = (
-        subprocess.run(
-            ["systemctl", "is-active", "--quiet", "xray.service"],
-            check=False,
-        ).returncode
-        == 0
-    )
-
-    if active:
-        subprocess.run(
-            ["systemctl", "restart", "xray.service"],
-            check=True,
-        )
-        print("Xray service restarted.")
-    else:
+    if get_service_state("xray") != "active":
         print("Xray is not active; restart skipped.")
+        return
+
+    restart_service("xray")
+    if get_service_state("xray") != "active":
+        raise RuntimeError("Xray did not return to active after restart.")
+    print("Xray service restarted.")
 
 
 @client_operation_lock
@@ -59,35 +43,38 @@ def migrate(restart_requested: bool = False) -> bool:
     current = load_xray_config()
     ready, problems = get_xray_readiness(current)
 
-    changed = False
-
     if not ready:
         print("Xray config is not ready for VLESS Reality; migration skipped.")
         for problem in problems:
             print(f"  - {problem}")
-    else:
-        normalized = normalize_xray_api_config(current)
-        changed = normalized != current
-
-        if changed:
-            backup = create_backup()
-            print(f"Backup created: {backup}")
-
-            # Validates the candidate before atomically replacing config.json.
-            save_xray_config(normalized)
-            print("Xray telemetry configuration migrated.")
-        else:
-            print("Xray telemetry configuration already up to date.")
-
-    if changed:
-        restart_xray()
-    elif restart_requested:
-        if ready:
-            restart_xray()
-        else:
+        if restart_requested:
             print("Xray restart deferred: VLESS Reality config is not ready.")
+        return False
 
-    return changed
+    normalized = normalize_xray_api_config(current)
+    if normalized == current:
+        print("Xray telemetry configuration already up to date.")
+        if restart_requested:
+            restart_xray()
+        return False
+
+    was_active = get_service_state("xray") == "active"
+    result = config_transaction.apply_xray_config(
+        normalized,
+        expected_config=current,
+        service_policy="preserve",
+    )
+    backup = result["backup"]
+    if backup:
+        print(f"Backup created: {backup}")
+    print("Xray telemetry configuration migrated.")
+
+    if was_active:
+        print("Xray service restarted.")
+    else:
+        print("Xray is not active; restart skipped.")
+
+    return result["changed"]
 
 
 def main() -> int:
