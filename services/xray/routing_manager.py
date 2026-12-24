@@ -7,7 +7,8 @@ import re
 from copy import deepcopy
 
 from config.paths import DATA_DIR
-from data.storage import update_json
+from data.storage import _save_json, update_json
+from utils.client_operation_lock import client_operation_lock
 
 ROUTING_POLICY_PATH = DATA_DIR / "vpn_routing_policy.json"
 
@@ -53,6 +54,7 @@ def load_routing_policy():
     return deepcopy(_validate_policy(stored))
 
 
+@client_operation_lock
 def set_desired_rule(rule_key, enabled):
     if rule_key not in RULE_DEFAULTS:
         raise ValueError("Неизвестное правило маршрутизации")
@@ -65,6 +67,13 @@ def set_desired_rule(rule_key, enabled):
         return policy
 
     return update_json(ROUTING_POLICY_PATH, _DEFAULT_POLICY, update)
+
+
+def restore_routing_policy(snapshot):
+    """Restore a previously captured, validated routing-policy snapshot."""
+    validated = _validate_policy(deepcopy(snapshot))
+    _save_json(str(ROUTING_POLICY_PATH), validated)
+    return deepcopy(validated)
 
 
 def mark_policy_applied(desired):
