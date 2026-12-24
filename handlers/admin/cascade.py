@@ -1245,9 +1245,11 @@ def _cascade_route_summary(chain_id):
         return "Не настроена", "Нет клиентов, использующих каскад"
     if enabled_count == len(clients):
         return "Настроена", f"Каскад используют все клиенты ({enabled_count})"
+    client_word = "клиент" if enabled_count == 1 else "клиентов"
     return (
-        "Частично настроена",
-        f"Каскад используют {enabled_count} из {len(clients)} клиентов",
+        "Частично включена",
+        f"Каскадом пользуется{'' if enabled_count == 1 else 'ются'} "
+        f"{enabled_count} из {len(clients)} {client_word}",
     )
 
 
