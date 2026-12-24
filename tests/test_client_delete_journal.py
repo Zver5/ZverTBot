@@ -396,7 +396,11 @@ def test_naiveproxy_recovery_reapplies_config_when_user_already_absent(
 
     from utils import atomic
 
-    monkeypatch.setattr(atomic, "atomic_write", lambda path, value: path.write_text(value))
+    monkeypatch.setattr(
+        atomic,
+        "atomic_write",
+        lambda path, value: path.write_text(value, encoding="utf-8"),
+    )
 
     journal._recover_protocol(
         {"protocol": "naiveproxy", "username": "alice", "phase": "prepared"}
