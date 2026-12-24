@@ -570,6 +570,7 @@ def delete_client(username: str, proto: str) -> None:
             apply_xray_config(
                 config,
                 expected_config=original_config,
+                service_policy="preserve",
                 on_commit=cleanup_metadata,
             )
         elif proto == "awg":
