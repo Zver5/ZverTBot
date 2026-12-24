@@ -192,3 +192,71 @@ def reconcile_rule_registry(rules):
             )
         ],
     }
+
+
+
+def _locate_owned_rule(rules, rule_id, requester):
+    """Resolve one unambiguous active rule and enforce its registered owner."""
+    if not isinstance(rules, list) or any(
+        not isinstance(rule, dict) for rule in rules
+    ):
+        raise ValueError("Список правил Xray имеет некорректный формат")
+    if not isinstance(requester, str) or not requester.strip():
+        raise ValueError("Инициатор операции должен быть указан")
+    registry = load_rule_registry()
+    entry = next(
+        (item for item in registry["rules"] if item["id"] == rule_id),
+        None,
+    )
+    if entry is None:
+        raise KeyError(f"Правило не найдено в реестре: {rule_id}")
+    if entry["owner"] != requester:
+        raise PermissionError(
+            f"Правило {rule_id} принадлежит компоненту {entry['owner']!r}"
+        )
+    indexes = [
+        index
+        for index, rule in enumerate(rules)
+        if rule_fingerprint(rule) == entry["fingerprint"]
+    ]
+    if len(indexes) != 1:
+        reason = "отсутствует" if not indexes else "неоднозначно"
+        raise ValueError(
+            f"Активное правило {rule_id} {reason}; изменение запрещено"
+        )
+    return registry, entry, indexes[0]
+
+
+def plan_rule_update(rules, rule_id, replacement, *, requester):
+    """Build an owner-checked rule replacement without persisting any changes."""
+    replacement_fingerprint = rule_fingerprint(replacement)
+    registry, entry, index = _locate_owned_rule(rules, rule_id, requester)
+    if any(
+        item["id"] != rule_id
+        and item["fingerprint"] == replacement_fingerprint
+        for item in registry["rules"]
+    ):
+        raise ValueError("Целевое правило уже зарегистрировано под другим ID")
+    candidate = deepcopy(rules)
+    candidate[index] = deepcopy(replacement)
+    return {
+        "rules": candidate,
+        "index": index,
+        "id": entry["id"],
+        "owner": entry["owner"],
+        "priority": entry["priority"],
+    }
+
+
+def plan_rule_removal(rules, rule_id, *, requester):
+    """Build an owner-checked rule removal without touching other rules."""
+    _registry, entry, index = _locate_owned_rule(rules, rule_id, requester)
+    candidate = deepcopy(rules)
+    del candidate[index]
+    return {
+        "rules": candidate,
+        "index": index,
+        "id": entry["id"],
+        "owner": entry["owner"],
+        "priority": entry["priority"],
+    }
