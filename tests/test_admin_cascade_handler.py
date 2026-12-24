@@ -1291,7 +1291,7 @@ def test_show_cascade_chain_groups_buttons_two_per_row(setup_cascade, monkeypatc
     call = Mock()
     call.message.message_id = 789
 
-    cascade_module.show_cascade_chain(bot, 123, call, "cascade:chain:view:chain-1")
+    cascade_module.show_cascade_chain_clients(bot, 123, call, "cascade:chain:view:chain-1")
 
     keyboard = bot.edit_message_text.call_args.kwargs["reply_markup"]
     rows = keyboard.keyboard
@@ -1335,7 +1335,7 @@ def test_show_cascade_chain_displays_existing_client_route(setup_cascade, monkey
     call = Mock()
     call.message.message_id = 789
 
-    cascade_module.show_cascade_chain(bot, 123, call, f"cascade:chain:view:{chain_id}")
+    cascade_module.show_cascade_chain_clients(bot, 123, call, f"cascade:chain:view:{chain_id}")
 
     screen = bot.edit_message_text.call_args.args[0]
     keyboard = bot.edit_message_text.call_args.kwargs["reply_markup"]
@@ -1379,8 +1379,8 @@ def test_show_cascade_chain_does_not_blame_fin_for_another_users_cascade_rule(
     screen = bot.edit_message_text.call_args.args[0]
 
     assert "ZverXF3</code> → F3" in screen
-    assert "FIN</code> → WAWA (без каскада)" in screen
-    assert "FIN</code>:" not in screen
+    assert "FIN" not in screen
+    assert "ZverXF3</code>" in screen
     assert "другое правило Xray" not in screen
 
 
@@ -1398,7 +1398,7 @@ def test_show_cascade_chain_offers_enable_for_client_without_route(
     call = Mock()
     call.message.message_id = 789
 
-    cascade_module.show_cascade_chain(bot, 123, call, f"cascade:chain:view:{chain_id}")
+    cascade_module.show_cascade_chain_clients(bot, 123, call, f"cascade:chain:view:{chain_id}")
 
     screen = bot.edit_message_text.call_args.args[0]
     keyboard = bot.edit_message_text.call_args.kwargs["reply_markup"]
@@ -1423,7 +1423,7 @@ def test_show_cascade_chain_does_not_offer_toggle_for_conflicting_route(
     call = Mock()
     call.message.message_id = 789
 
-    cascade_module.show_cascade_chain(bot, 123, call, f"cascade:chain:view:{chain_id}")
+    cascade_module.show_cascade_chain_clients(bot, 123, call, f"cascade:chain:view:{chain_id}")
 
     screen = bot.edit_message_text.call_args.args[0]
     keyboard = bot.edit_message_text.call_args.kwargs["reply_markup"]
@@ -1458,7 +1458,7 @@ def test_cascade_route_callback_enables_de(setup_cascade, monkeypatch):
     applier = Mock(return_value={"message": "Маршрут переключён на F3"})
     monkeypatch.setattr(cascade_module, "apply_client_cascade_route", applier)
     viewer = Mock()
-    monkeypatch.setattr(cascade_module, "show_cascade_chain", viewer)
+    monkeypatch.setattr(cascade_module, "show_cascade_chain_clients", viewer)
 
     digest = hashlib.sha256("xray".encode("utf-8")).hexdigest()[:12]
     result = cascade_module.handle_cascade_route_callback(
@@ -1535,7 +1535,7 @@ def test_cascade_route_callback_disables_de(setup_cascade, monkeypatch):
     )
     applier = Mock(return_value={"message": "Маршрут переключён на WAWA"})
     monkeypatch.setattr(cascade_module, "apply_client_cascade_route", applier)
-    monkeypatch.setattr(cascade_module, "show_cascade_chain", Mock())
+    monkeypatch.setattr(cascade_module, "show_cascade_chain_clients", Mock())
 
     digest = hashlib.sha256("xray".encode("utf-8")).hexdigest()[:12]
     result = cascade_module.handle_cascade_route_callback(
