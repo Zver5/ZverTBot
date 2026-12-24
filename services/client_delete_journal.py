@@ -161,6 +161,8 @@ def _recover_awg(record: dict) -> None:
     public_key = record["public_key"]
     username = record["username"]
     registry = load_awg_registry()
+    if not isinstance(registry, dict):
+        raise RuntimeError("Некорректный реестр AWG при восстановлении удаления")
     name_matches = [
         name for name in registry
         if isinstance(name, str) and name.casefold() == username.casefold()
@@ -171,8 +173,10 @@ def _recover_awg(record: dict) -> None:
     ]
     if len(name_matches) > 1 or len(key_matches) > 1:
         raise RuntimeError("В реестре AWG обнаружены неоднозначные записи клиента")
-    if name_matches and registry[name_matches[0]].get("pubkey") != public_key:
-        raise RuntimeError("Имя клиента AWG теперь принадлежит другому PublicKey")
+    if name_matches:
+        named_peer = registry[name_matches[0]]
+        if not isinstance(named_peer, dict) or named_peer.get("pubkey") != public_key:
+            raise RuntimeError("Имя клиента AWG теперь принадлежит другому PublicKey")
 
     config = load_awg_config()
     configured = [
@@ -262,6 +266,9 @@ def _recover_protocol(record: dict) -> None:
         )
 
         config = load_hysteria_config()
+        auth = config.get("auth")
+        if not isinstance(auth, dict) or not isinstance(auth.get("userpass"), dict):
+            raise RuntimeError("Некорректный раздел auth.userpass в Hysteria 2")
         matches = [
             name for name in get_hysteria_users(config)
             if name.casefold() == username.casefold()
