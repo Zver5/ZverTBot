@@ -38,6 +38,23 @@ from services.xray.dependencies import (
 from services.xray.resource_manager import remove_inbound, remove_outbound
 
 
+def _short_tag(tag, limit=24):
+    tag = str(tag)
+    if len(tag) <= limit:
+        return tag
+    return f"{tag[:12]}…{tag[-8:]}"
+
+
+def _resource_button_label(resource, resource_type):
+    protocol = str(resource.get("protocol", "unknown"))
+    tag = _short_tag(resource.get("tag", "no-tag"))
+    if resource_type == "inbound":
+        port = resource.get("port")
+        endpoint = f":{port}" if port else tag
+        return f"📥 {protocol[:10]} · {endpoint}"
+    return f"📤 {protocol[:10]} · {tag}"
+
+
 def _resource_label(resource, resource_type):
     tag = html.escape(str(resource.get("tag", "без tag")))
     protocol = html.escape(str(resource.get("protocol", "не указан")))
@@ -80,6 +97,9 @@ def show_xray_resources(bot, cid, call, data, notice=None):
     keyboard = types.InlineKeyboardMarkup(row_width=2)
     _RESOURCE_TOKENS[cid] = {}
 
+    inbound_buttons = []
+    outbound_buttons = []
+
     for index, inbound in enumerate(inbounds):
         if not isinstance(inbound, dict):
             lines.append(f"⚠️ Некорректная запись inbounds[{index}]")
@@ -90,12 +110,15 @@ def show_xray_resources(bot, cid, call, data, notice=None):
             continue
         lines.append(f"• {_resource_label(inbound, 'inbound')}")
         token = _register_resource_token(cid, "inbound", tag)
-        keyboard.add(
+        inbound_buttons.append(
             types.InlineKeyboardButton(
-                f"📥 {tag[:35]}",
+                _resource_button_label(inbound, "inbound"),
                 callback_data=f"{XRAY_RESOURCE_VIEW_CALLBACK_PREFIX}inbound:{token}",
             )
         )
+
+    if inbound_buttons:
+        keyboard.add(*inbound_buttons)
 
     lines.extend(["", f"📤 <b>Outbound ({len(outbounds)})</b>"])
     for index, outbound in enumerate(outbounds):
@@ -108,12 +131,15 @@ def show_xray_resources(bot, cid, call, data, notice=None):
             continue
         lines.append(f"• {_resource_label(outbound, 'outbound')}")
         token = _register_resource_token(cid, "outbound", tag)
-        keyboard.add(
+        outbound_buttons.append(
             types.InlineKeyboardButton(
-                f"📤 {tag[:35]}",
+                _resource_button_label(outbound, "outbound"),
                 callback_data=f"{XRAY_RESOURCE_VIEW_CALLBACK_PREFIX}outbound:{token}",
             )
         )
+
+    if outbound_buttons:
+        keyboard.add(*outbound_buttons)
 
     if notice:
         lines.insert(1, html.escape(notice))
