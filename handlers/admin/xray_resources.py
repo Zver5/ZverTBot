@@ -1,8 +1,10 @@
 """Server-wide Xray inbound/outbound inventory and lifecycle UI."""
 
 import html
+from copy import deepcopy
 
 _RESOURCE_TOKENS = {}
+_DELETE_DRAFTS = {}
 
 
 def _register_resource_token(cid, resource_type, tag):
@@ -96,6 +98,7 @@ def show_xray_resources(bot, cid, call, data, notice=None):
     ]
     keyboard = types.InlineKeyboardMarkup(row_width=2)
     _RESOURCE_TOKENS[cid] = {}
+    _DELETE_DRAFTS[cid] = {}
 
     inbound_buttons = []
     outbound_buttons = []
@@ -267,6 +270,7 @@ def request_xray_resource_delete(bot, cid, call, data):
             else build_outbound_removal_candidate
         )
         _candidate, report = builder(config, tag)
+        _DELETE_DRAFTS.setdefault(cid, {})[token] = deepcopy(config)
         if resource_type == "inbound":
             impact = (
                 f"Будут удалены ссылки из {len(report['routing_rules'])} "
@@ -332,11 +336,18 @@ def confirm_xray_resource_delete(bot, cid, call, data):
     if not tag:
         return CallbackResponse("Некорректный ресурс Xray", show_alert=True)
 
+    expected_config = _DELETE_DRAFTS.get(cid, {}).pop(token, None)
+    if expected_config is None:
+        return CallbackResponse(
+            "Предпросмотр устарел. Откройте ресурс и повторите удаление.",
+            show_alert=True,
+        )
+
     try:
         result = (
-            remove_inbound(tag)
+            remove_inbound(tag, expected_config=expected_config)
             if resource_type == "inbound"
-            else remove_outbound(tag)
+            else remove_outbound(tag, expected_config=expected_config)
         )
     except Exception as error:
         return CallbackResponse(
