@@ -466,8 +466,6 @@ def _apply_managed_outbound_candidate(candidate, original, operation, chain_id):
     _validate_managed_outbound_delta(candidate, original, operation, chain_id)
     if not config_manager.validate_xray_config(candidate):
         raise ValueError("Изменённая конфигурация не прошла проверку Xray")
-    if operation == "remove":
-        delete_connection_check(chain_id)
     backup = _create_backup(path)
     wrote = restarted = False
     try:
@@ -500,6 +498,10 @@ def _apply_managed_outbound_candidate(candidate, original, operation, chain_id):
             "Операция outbound не выполнена, исходная конфигурация восстановлена: "
             f"{error}. Backup: {backup}"
         ) from error
+    if operation == "remove":
+        # A successful removal invalidates the previous connectivity check.
+        # Do this only after Xray accepted the new configuration.
+        delete_connection_check(chain_id)
     return str(backup)
 
 
