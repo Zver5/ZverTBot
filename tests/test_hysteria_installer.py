@@ -121,3 +121,30 @@ def test_setup_hysteria_server_rolls_back_on_service_failure(monkeypatch, tmp_pa
 
     assert not config_path.exists()
     assert transaction.rolled_back is True
+
+
+def test_choose_udp_port_probes_configured_server_address(monkeypatch):
+    calls = []
+
+    class FakeSocket:
+        def __init__(self, family, kind):
+            calls.append(("socket", family, kind))
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def bind(self, address):
+            calls.append(("bind", address))
+
+    monkeypatch.setattr(installer, "SERVER_IP", "198.51.100.10")
+    monkeypatch.setattr(installer.secrets, "randbelow", lambda _limit: 0)
+    monkeypatch.setattr(installer.socket, "socket", FakeSocket)
+
+    assert installer.choose_udp_port(start=20000, end=20010) == 20000
+    assert calls == [
+        ("socket", installer.socket.AF_INET, installer.socket.SOCK_DGRAM),
+        ("bind", ("198.51.100.10", 20000)),
+    ]
