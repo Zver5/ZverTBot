@@ -78,8 +78,6 @@ def test_rename_client_success(monkeypatch, tmp_path):
     monkeypatch.setattr(cs, "rename_client_in_usage", lambda old, new: True)
     monkeypatch.setattr(cs, "load_xray_config", lambda: {"inbounds": []})
     monkeypatch.setattr(cs, "rename_client_in_config", lambda cfg, old, new: False)
-    monkeypatch.setattr(cs, "save_xray_config", lambda cfg: None)
-    monkeypatch.setattr(cs, "reload_xray", lambda: None)
     monkeypatch.setattr(
         cs, "load_awg_registry", lambda: {"old_name": {"ip": "10.0.0.1"}}
     )
@@ -547,9 +545,9 @@ def test_rename_client_xray_exception():
         patch("services.client_service.get_all_vless_clients", return_value=[]),
         patch("services.client_service.load_xray_config", return_value={}),
         patch("services.client_service.rename_client_in_config", return_value=True),
-        patch("services.client_service.save_xray_config"),
         patch(
-            "services.client_service.reload_xray", side_effect=Exception("xray fail")
+            "services.client_service.apply_xray_config",
+            side_effect=Exception("xray fail"),
         ),
     ):
         result = cs.rename_client("old", "new")
@@ -566,9 +564,9 @@ def test_rename_client_xray_reload_exception_path():
         patch("services.client_service.get_all_vless_clients", return_value=["old"]),
         patch("services.client_service.load_xray_config", return_value={}),
         patch("services.client_service.rename_client_in_config", return_value=True),
-        patch("services.client_service.save_xray_config"),
         patch(
-            "services.client_service.reload_xray", side_effect=Exception("reload fail")
+            "services.client_service.apply_xray_config",
+            side_effect=Exception("reload fail"),
         ),
         patch("services.client_service.load_awg_registry", return_value={}),
         patch("services.client_service.rename_client_in_usage", return_value=False),
@@ -587,14 +585,13 @@ def test_rename_client_xray_reload_success():
         patch("services.client_service.get_all_vless_clients", return_value=["old"]),
         patch("services.client_service.load_xray_config", return_value={}),
         patch("services.client_service.rename_client_in_config", return_value=True),
-        patch("services.client_service.save_xray_config"),
-        patch("services.client_service.reload_xray") as reload_mock,
+        patch("services.client_service.apply_xray_config") as apply_mock,
         patch("services.client_service.load_awg_registry", return_value={}),
         patch("services.client_service.rename_client_in_usage", return_value=False),
     ):
         cs.rename_client("old", "new")
 
-    reload_mock.assert_called_once()
+    apply_mock.assert_called_once()
 
 
 def test_rename_client_awg_config_returns_false_rolls_back_registry():
