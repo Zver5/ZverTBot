@@ -12,14 +12,13 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from config.paths import XRAY_CONF
-from utils.client_operation_lock import client_operation_lock
-
 from services.xray.config_manager import (
     get_xray_readiness,
     load_xray_config,
     normalize_xray_api_config,
     save_xray_config,
 )
+from utils.client_operation_lock import client_operation_lock
 
 
 def create_backup() -> str:
