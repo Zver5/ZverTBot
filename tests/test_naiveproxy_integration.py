@@ -27,7 +27,18 @@ def test_get_client_protocol_detects_naiveproxy_user(monkeypatch):
 
 
 def test_delete_client_removes_naiveproxy_user_and_commits_metadata(monkeypatch):
+    from services.naiveproxy import config_manager
+
     calls = []
+    config = {"users": {"alice": "p" * 32, "bob": "q" * 32}}
+    monkeypatch.setattr(config_manager, "load_naive_config", lambda: config)
+    monkeypatch.setattr(
+        client_service,
+        "prepare_delete",
+        lambda *args, **kwargs: {"operation_id": "naiveproxy-delete"},
+    )
+    monkeypatch.setattr(client_service, "set_delete_phase", lambda *_args: None)
+    monkeypatch.setattr(client_service, "clear_pending_delete", lambda *_args: None)
     monkeypatch.setattr(
         client_service,
         "_remove_client_metadata",
