@@ -330,39 +330,55 @@ def _recover_protocol(record: dict) -> None:
         return
 
     if protocol == "hysteria":
-        from services.hysteria.client_manager import hysteria_delete_user
+        from services.hysteria.client_manager import (
+            _restart_service,
+            _service_is_active,
+        )
         from services.hysteria.config_manager import (
             get_hysteria_users,
             load_hysteria_config,
+            save_hysteria_config,
         )
 
         config = load_hysteria_config()
         auth = config.get("auth")
         if not isinstance(auth, dict) or not isinstance(auth.get("userpass"), dict):
             raise RuntimeError("Некорректный раздел auth.userpass в Hysteria 2")
+        users = get_hysteria_users(config)
         matches = [
-            name for name in get_hysteria_users(config)
-            if name.casefold() == username.casefold()
+            name for name in users if name.casefold() == username.casefold()
         ]
         if len(matches) > 1:
             raise RuntimeError("В Hysteria 2 найдено несколько одноимённых клиентов")
         if matches:
-            ok, message = hysteria_delete_user(matches[0])
-            if not ok:
-                raise RuntimeError(message)
-        else:
-            from services.hysteria.client_manager import _apply
+            del auth["userpass"][matches[0]]
 
-            _apply(config, config, start_if_inactive=False)
+        # Recovery is roll-forward: persist the desired config and reapply it
+        # without starting a service that was intentionally stopped.
+        save_hysteria_config(config)
+        if _service_is_active():
+            _restart_service()
+            if not _service_is_active():
+                raise RuntimeError("Hysteria 2 не активна после восстановления")
         return
 
     if protocol == "naiveproxy":
-        from services.naiveproxy.client_manager import naiveproxy_delete_user
-        from services.naiveproxy.config_manager import load_naive_config
+        from services.naiveproxy.client_manager import (
+            CADDYFILE,
+            _reload_service,
+            _restart_service,
+            _service_is_active,
+        )
+        from services.naiveproxy.config_manager import (
+            build_caddyfile,
+            load_naive_config,
+            save_naive_config,
+        )
+        from utils.atomic import atomic_write
 
         config = load_naive_config()
         users = config.get("users")
-        if not isinstance(users, dict):
+        if not isinstance(users, dict) or not users:
             raise RuntimeError("Некорректный список пользователей NaiveProxy")
         matches = [
             name for name in users
@@ -376,13 +392,19 @@ def _recover_protocol(record: dict) -> None:
                     "В NaiveProxy остался последний пользователь; "
                     "автоматическое удаление небезопасно"
                 )
-            ok, message = naiveproxy_delete_user(matches[0])
-            if not ok:
-                raise RuntimeError(message)
-        else:
-            from services.naiveproxy.client_manager import _apply
+            del users[matches[0]]
 
-            _apply(config, config, start_if_inactive=False)
+        save_naive_config(config)
+        atomic_write(CADDYFILE, build_caddyfile(config))
+        if _service_is_active():
+            try:
+                _reload_service()
+            except Exception:
+                # A legacy running Caddy process may still have its Admin API
+                # disabled even though the persisted Caddyfile enables it.
+                _restart_service()
+            if not _service_is_active():
+                raise RuntimeError("NaiveProxy не активен после восстановления")
         return
 
     raise RuntimeError(f"Неизвестный протокол восстановления: {protocol}")
