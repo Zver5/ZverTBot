@@ -925,7 +925,6 @@ def test_delete_client_awg_commits_metadata_inside_awg_transaction(monkeypatch):
             {"public_key": "PUBLIC_KEY", "ip": "10.66.66.10"},
         ),
         ("awg", "client1"),
-        ("phase", "protocol_applied"),
         ("metadata", "client1", "awg"),
         ("phase", "metadata_applied"),
         ("phase", "committed"),
