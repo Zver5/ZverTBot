@@ -78,7 +78,9 @@ def apply_xray_config(
                     if get_service_state("xray") == "active":
                         raise RuntimeError("Xray остался активен после отката")
             except Exception as rollback_error:
-                rollback_errors.append(f"восстановление состояния Xray: {rollback_error}")
+                rollback_errors.append(
+                    f"восстановление состояния Xray: {rollback_error}"
+                )
 
         if rollback_errors:
             raise RuntimeError(
