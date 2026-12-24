@@ -721,13 +721,14 @@ def show_cascade_outbounds(bot, cid, call, data):
                         )
                         lines.append(
                             f"Откройте карточку каскада «{chain_name}», "
-                            "нажмите «Изменить маршрут» и перенаправьте "
-                            f"клиента на входной сервер <b>{entry_name}</b>."
+                            "перейдите в раздел «Клиенты» и отключите каскад "
+                            f"для указанных клиентов, вернув их на входной сервер "
+                            f"<b>{entry_name}</b>."
                         )
                     else:
                         lines.append(
-                            "Сначала измените или отключите маршруты, "
-                            "использующие этот выходной сервер."
+                            "Это подключение используется правилами Xray, но связанный каскад "
+                            "не найден. Проверьте правила маршрутизации перед удалением."
                         )
             else:
                 lines.append("")
@@ -1475,7 +1476,7 @@ def _cascade_rule_details(chain_id):
         if isinstance(rule, dict) and rule.get("outboundTag") == tag
     ]
     if not matching:
-        return "⚪ Пока ни один клиент не использует эту каскад."
+        return "⚪ Пока ни один клиент не использует этот каскад."
     lines = []
     for rule in matching:
         inbound = rule.get("inboundTag")
@@ -1727,7 +1728,7 @@ def check_cascade_chain_connection(bot, cid, call, data):
     chain_id = data.removeprefix(CASCADE_CHAIN_CHECK_CALLBACK_PREFIX)
     registry = load_registry()
     if chain_id not in registry["chains"]:
-        return CallbackResponse("Каскад не найдена", show_alert=True)
+        return CallbackResponse("Каскад не найден", show_alert=True)
 
     connection = get_cascade_credentials(chain_id)
     if not connection:
@@ -1809,7 +1810,7 @@ def start_configure_cascade_connection(bot, cid, call, data):
     registry = load_registry()
     chain = registry["chains"].get(chain_id)
     if chain is None:
-        return CallbackResponse("Каскад не найдена", show_alert=True)
+        return CallbackResponse("Каскад не найден", show_alert=True)
 
     node_ids = chain.get("node_ids", [])
     exit_node = registry["nodes"].get(node_ids[1], {}) if len(node_ids) > 1 else {}
@@ -1820,7 +1821,7 @@ def start_configure_cascade_connection(bot, cid, call, data):
     bot.edit_message_text(
         "🔌 <b>Замена выходного подключения</b>\n\n"
         "Отправьте VLESS Reality TCP-ссылку нового выходного сервера.\n"
-        "Сообщение со ссылкой будет автоматически удалено после получения.",
+        "Сообщение со ссылкой бот удалит автоматически после получения.",
         cid,
         call.message.message_id,
         parse_mode="HTML",
@@ -2106,7 +2107,7 @@ def request_cascade_chain_delete(bot, cid, call, data):
     registry = load_registry()
     chain = registry["chains"].get(chain_id)
     if chain is None:
-        return CallbackResponse("Каскад не найдена", show_alert=True)
+        return CallbackResponse("Каскад не найден", show_alert=True)
 
     reason = _cascade_chain_delete_block_reason(chain_id)
     if reason:
