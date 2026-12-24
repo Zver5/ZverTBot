@@ -46,6 +46,7 @@ def build_cascade_candidate(
         server_name=connection["server_name"],
         public_key=connection["public_key"],
         short_id=connection["short_id"],
+        spider_x=connection.get("spider_x", ""),
     )
 
     candidate = deepcopy(config)
