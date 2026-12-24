@@ -322,3 +322,16 @@ def test_build_inbound_removal_candidate_requires_unique_existing_tag():
 
     with pytest.raises(ValueError, match="Дублирующийся тег inbound"):
         build_inbound_removal_candidate(config, "vless-main")
+
+def test_build_outbound_removal_preserves_absent_optional_keys():
+    from services.xray.dependencies import build_outbound_removal_candidate
+
+    config = _config()
+    config["routing"] = {"domainStrategy": "IPIfNonMatch"}
+    config["observatory"] = {"probeInterval": "1m"}
+
+    candidate, _ = build_outbound_removal_candidate(config, "proxy-main")
+
+    assert candidate["routing"] == {"domainStrategy": "IPIfNonMatch"}
+    assert candidate["observatory"] == {"probeInterval": "1m"}
+\n
