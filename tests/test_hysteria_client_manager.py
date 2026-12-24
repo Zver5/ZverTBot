@@ -191,3 +191,15 @@ def test_delete_user_keeps_inactive_service_stopped_after_metadata_failure(
     assert "metadata failed" in message
     assert state["config"] == original
     assert service == {"active": False, "starts": 1, "stops": 1}
+
+
+
+def test_delete_user_rejects_case_insensitive_duplicate_names(monkeypatch):
+    state = setup_manager(monkeypatch)
+    state["config"]["auth"]["userpass"]["ALICE"] = "another-secret"
+
+    ok, message = manager.hysteria_delete_user("alice")
+
+    assert ok is False
+    assert "Несколько клиентов" in message
+    assert state["restarts"] == 0
