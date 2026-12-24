@@ -114,7 +114,7 @@ def test_collect_access_log_traffic_rejects_corrupt_state_without_overwriting(
 
     log = tmp_path / "access.log"
     state = tmp_path / "traffic-state.json"
-    log.write_text(_event("alice", 100, 200) + "\\n", encoding="utf-8")
+    log.write_text(_event("alice", 100, 200) + "\n", encoding="utf-8")
     corrupt_content = "{broken json"
     state.write_text(corrupt_content, encoding="utf-8")
 
@@ -141,7 +141,7 @@ def test_collect_access_log_traffic_rejects_invalid_state_shapes(
 
     log = tmp_path / "access.log"
     state = tmp_path / "traffic-state.json"
-    log.write_text(_event("alice", 100, 200) + "\\n", encoding="utf-8")
+    log.write_text(_event("alice", 100, 200) + "\n", encoding="utf-8")
     state.write_text(payload, encoding="utf-8")
 
     with pytest.raises(ValueError):
