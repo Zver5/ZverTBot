@@ -1,14 +1,11 @@
 """Transactional application of server-wide Xray routing policy."""
 
 import os
-from pathlib import Path
-
 from config.paths import DATA_DIR
 from data.storage import _load_json, _save_json
 from services.xray import config_manager
 from services.xray.config_transaction import apply_xray_config
 from services.xray.routing_manager import (
-    RULE_DEFAULTS,
     build_policy_rules,
     build_routing_policy_candidate,
     load_routing_policy,
