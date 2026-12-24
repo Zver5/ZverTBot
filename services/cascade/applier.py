@@ -1,10 +1,7 @@
 """Transactional application of a cascade VLESS outbound."""
 
 import re
-import shutil
-import uuid
 from copy import deepcopy
-from datetime import datetime, timezone
 from pathlib import Path
 
 from services.cascade.config_builder import build_cascade_outbound
