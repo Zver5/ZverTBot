@@ -34,7 +34,13 @@ def _service_is_active() -> bool:
         check=False,
         timeout=10,
     )
-    return result.returncode == 0 and result.stdout.strip() == "active"
+    if result.returncode == 0 and result.stdout.strip() == "active":
+        return True
+    if result.returncode in {3, 4}:
+        return False
+    raise RuntimeError(
+        result.stderr.strip() or "Не удалось определить состояние NaiveProxy"
+    )
 
 
 def _reload_service() -> None:
