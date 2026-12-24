@@ -289,7 +289,7 @@ def build_cascade_replacement_candidate(config: dict, connection: dict, chain_id
 
 
 def build_cascade_removal_candidate(config: dict, chain_id: str):
-    """Remove a managed outbound only when no routing rule references its tag."""
+    """Remove a cascade outbound and its directly-owned routing rules."""
     if not isinstance(config, dict):
         raise ValueError("Некорректная конфигурация Xray")
     if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,47}", str(chain_id)):
@@ -305,68 +305,56 @@ def build_cascade_removal_candidate(config: dict, chain_id: str):
     ]
     if len(matches) != 1:
         raise ValueError("Исходящее подключение цепочки не найдено или неоднозначно")
-    # The exact namespaced tag is the ownership marker. Removal must also
-    # recover orphaned/legacy outbounds whose VLESS schema has evolved.
+
+    # The namespaced tag is the resource ownership marker. Rules whose
+    # outboundTag points exactly to this resource are its dependencies and
+    # are removed in the same candidate, not delegated to manual cleanup.
     outbound = config["outbounds"][matches[0]]
     if not isinstance(outbound, dict) or outbound.get("protocol") != "vless":
         raise ValueError("Управляемый outbound не является VLESS-подключением")
+
     routing = config.get("routing", {})
     if not isinstance(routing, dict):
         raise ValueError("Секция routing должна быть объектом")
     rules = routing.get("rules", [])
     if not isinstance(rules, list):
         raise ValueError("routing.rules должен быть списком")
-    references = [
-        (index, rule)
-        for index, rule in enumerate(rules, start=1)
-        if isinstance(rule, dict) and rule.get("outboundTag") == tag
-    ]
-    balancers = config.get("routing", {}).get("balancers", [])
+
+    balancers = routing.get("balancers", [])
     if not isinstance(balancers, list):
         raise ValueError("routing.balancers должен быть списком")
-    matching_balancers = {
-        item.get("tag")
+    selector_refs = [
+        item
         for item in balancers
         if isinstance(item, dict)
         and isinstance(item.get("selector"), list)
         and any(
-            isinstance(selector, str) and (selector == tag or tag.startswith(selector))
+            isinstance(selector, str)
+            and (selector == tag or tag.startswith(selector))
             for selector in item["selector"]
         )
-    }
-    balancer_references = [
-        (index, rule)
-        for index, rule in enumerate(rules, start=1)
-        if isinstance(rule, dict) and rule.get("balancerTag") in matching_balancers
     ]
-    if references or balancer_references:
-        clients = []
-        for _index, rule in references:
-            users = rule.get("user", [])
-            if isinstance(users, str):
-                users = [users]
-            if isinstance(users, list):
-                for user in users:
-                    name = str(user).strip()
-                    if name and name not in clients:
-                        clients.append(name)
-
-        if clients:
-            noun = "клиента" if len(clients) == 1 else "клиентов"
-            usage = f"в маршрутизации {noun}: {', '.join(clients)}"
-        else:
-            usage = "в правилах маршрутизации"
-
-        if balancer_references:
-            usage += " (в том числе через балансировщик)"
-
+    if selector_refs:
+        names = [
+            str(item.get("tag"))
+            for item in selector_refs
+            if isinstance(item.get("tag"), str)
+        ]
         raise ValueError(
-            f"Удалить выходной узел нельзя: он используется {usage}. "
-            "Сначала измените или отключите соответствующие маршруты "
-            "и повторите удаление."
+            "Outbound используется селектором балансировщика "
+            f"({', '.join(names) or 'неизвестный балансировщик'}). "
+            "Автоматическое удаление небезопасно: сначала требуется "
+            "отдельно проверить владельца балансировщика."
         )
+
     candidate = deepcopy(config)
     candidate["outbounds"].pop(matches[0])
+    candidate_routing = candidate.setdefault("routing", {})
+    candidate_routing["rules"] = [
+        rule
+        for rule in rules
+        if not (isinstance(rule, dict) and rule.get("outboundTag") == tag)
+    ]
     return candidate, tag
 
 
