@@ -9,7 +9,7 @@ from services.cascade.connection_status import delete_connection_check
 from services.xray import config_manager
 from services.xray.config_backup import create_config_backup
 from services.xray.config_transaction import apply_xray_config
-from services.xray.dependencies import inspect_outbound_dependencies
+from services.xray.dependencies import build_outbound_removal_candidate
 from utils.client_operation_lock import client_operation_lock
 
 
@@ -235,7 +235,7 @@ def _is_managed_cascade_route_rule(rule: dict, outbound_tag: str) -> bool:
 
 
 def build_cascade_removal_candidate(config: dict, chain_id: str):
-    """Remove a managed outbound and its exact cascade-owned client rules."""
+    """Remove a managed cascade outbound and safely clean its Xray references."""
     if not isinstance(config, dict):
         raise ValueError("Некорректная конфигурация Xray")
     if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,47}", str(chain_id)):
@@ -252,47 +252,11 @@ def build_cascade_removal_candidate(config: dict, chain_id: str):
     if len(matches) != 1:
         raise ValueError("Исходящее подключение цепочки не найдено или неоднозначно")
 
-    outbound = config["outbounds"][matches[0]]
+    outbound = outbounds[matches[0]]
     if not isinstance(outbound, dict) or outbound.get("protocol") != "vless":
         raise ValueError("Управляемый outbound не является VLESS-подключением")
 
-    routing = config.get("routing", {})
-    if not isinstance(routing, dict):
-        raise ValueError("Секция routing должна быть объектом")
-    rules = routing.get("rules", [])
-    if not isinstance(rules, list):
-        raise ValueError("routing.rules должен быть списком")
-    dependencies = inspect_outbound_dependencies(config, tag)
-    if dependencies["balancers"]:
-        raise ValueError(
-            "Outbound используется балансировщиком (selector содержит ссылку). "
-            "Нельзя безопасно удалить его автоматически."
-        )
-    if (
-        dependencies["proxy_settings"]
-        or dependencies["observatories"]
-    ):
-        raise ValueError(
-            "На outbound ссылаются другие компоненты Xray. "
-            "Автоматическое удаление небезопасно."
-        )
-
-    references = [item["rule"] for item in dependencies["direct_rules"]]
-    unmanaged = [
-        rule for rule in references if not _is_managed_cascade_route_rule(rule, tag)
-    ]
-    if unmanaged:
-        raise ValueError(
-            "Outbound используется сторонним или нестандартным правилом Xray. "
-            "Автоматическое удаление такой зависимости небезопасно."
-        )
-
-    candidate = deepcopy(config)
-    candidate["outbounds"].pop(matches[0])
-    if references:
-        candidate["routing"]["rules"] = [
-            rule for rule in rules if rule not in references
-        ]
+    candidate, _ = build_outbound_removal_candidate(config, tag)
     return candidate, tag
 
 
@@ -322,43 +286,13 @@ def _validate_managed_outbound_delta(candidate, original, operation, chain_id):
             raise ValueError("Новый outbound не совпадает с тегом цепочки")
         expected["outbounds"][index] = replacement
     elif operation == "remove":
-        if len(new) != len(old) - 1:
-            raise ValueError("Удаление должно убрать ровно один outbound")
-        expected["outbounds"].pop(index)
-        if "routing" in expected:
-            expected_routing = expected["routing"]
-            if not isinstance(expected_routing, dict):
-                raise ValueError("Секция routing должна быть объектом")
-            if "rules" in expected_routing:
-                expected_rules = expected_routing["rules"]
-                if not isinstance(expected_rules, list):
-                    raise ValueError("routing.rules должен быть списком")
-                expected_routing["rules"] = [
-                    rule
-                    for rule in expected_rules
-                    if not _is_managed_cascade_route_rule(rule, tag)
-                ]
+        expected, _ = build_outbound_removal_candidate(original, tag)
     else:
         raise ValueError("Неизвестная операция с outbound")
     if candidate != expected:
         raise ValueError(
             "Candidate содержит изменения за пределами каскадного outbound"
         )
-    if operation == "remove":
-        dependencies = inspect_outbound_dependencies(candidate, tag)
-        if any(
-            dependencies[key]
-            for key in (
-                "direct_rules",
-                "balancers",
-                "balancer_rules",
-                "proxy_settings",
-                "observatories",
-            )
-        ):
-            raise ValueError(
-                "Нельзя удалить outbound: в конфигурации остались зависимости"
-            )
 
 
 def _apply_managed_outbound_candidate(candidate, original, operation, chain_id):
