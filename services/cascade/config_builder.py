@@ -42,7 +42,7 @@ def build_cascade_outbound(
     spider_x: str = "",
 ) -> dict:
     """Build a VLESS Reality outbound to the cascade exit node."""
-    if not re.fullmatch(r"zvertbot-cascade-[a-zA-Z0-9_-]{1,40}", tag):
+    if not re.fullmatch(r"zvertbot-cascade-[a-zA-Z0-9_-]{1,48}", tag):
         raise ValueError("Тег outbound должен иметь префикс zvertbot-cascade-")
     _validate_host(address)
     if not isinstance(port, int) or isinstance(port, bool) or not 1 <= port <= 65535:
