@@ -85,6 +85,24 @@ def _admin_api_disabled(caddyfile: str) -> bool:
     return bool(re.search(r"(?m)^\s*admin\s+off\s*(?:#.*)?$", caddyfile))
 
 
+def _stop_service() -> None:
+    result = subprocess.run(
+        ["systemctl", "stop", SERVICE_NAME],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=45,
+    )
+    if result.returncode and _service_is_active():
+        raise RuntimeError(
+            result.stderr.strip()
+            or result.stdout.strip()
+            or "Не удалось остановить NaiveProxy после отката"
+        )
+    if _service_is_active():
+        raise RuntimeError("NaiveProxy остался активен после отката")
+
+
 def _start_service() -> None:
     result = subprocess.run(
         ["systemctl", "start", SERVICE_NAME],
@@ -141,10 +159,16 @@ def _apply(config: dict, previous: dict, *, on_commit=None) -> None:
                 _reload_service()
             except Exception as exc:
                 rollback_errors.append(f"service config restore: {exc}")
-        elif isinstance(original_error, subprocess.TimeoutExpired):
-            rollback_errors.append(
-                "service start timed out; service state requires inspection"
-            )
+        else:
+            try:
+                if _service_is_active():
+                    _stop_service()
+            except Exception as exc:
+                rollback_errors.append(f"service state restore: {exc}")
+            if isinstance(original_error, subprocess.TimeoutExpired):
+                rollback_errors.append(
+                    "service start timed out; service state requires inspection"
+                )
 
         if rollback_errors:
             raise RuntimeError(
