@@ -65,6 +65,7 @@ from services.cascade.routing import inspect_client_route
 from services.cascade.routing_applier import apply_client_cascade_route
 from services.cascade.wizard import apply_cascade_connection_update
 from services.xray import config_manager
+from services.xray.dependencies import outbound_has_dependencies, inspect_outbound_dependencies
 from services.xray.client_routing import (
     discover_vless_clients as discover_cascade_clients,
 )
@@ -1118,38 +1119,14 @@ def _cascade_chain_delete_block_reason(chain_id):
             "Подключение этого каскада уже добавлено в Xray. "
             "Сначала отключите его отдельно."
         )
-    rules = routing.get("rules", [])
-    if not isinstance(rules, list):
-        return "Правила маршрутизации Xray некорректны. Удаление запрещено."
-    if any(isinstance(rule, dict) and rule.get("outboundTag") == tag for rule in rules):
-        return "Правила маршрутизации ссылаются на этот каскад. Удаление запрещено."
-
-    balancers = routing.get("balancers", [])
-    if not isinstance(balancers, list):
-        return "Балансировщики Xray некорректны. Удаление запрещено."
-    matching_balancers = set()
-    for balancer in balancers:
-        if not isinstance(balancer, dict):
-            continue
-        selector = balancer.get("selector", [])
-        if not isinstance(selector, list):
-            return "Селекторы балансировщиков Xray некорректны. Удаление запрещено."
-        if any(
-            isinstance(item, str) and (item == tag or tag.startswith(item))
-            for item in selector
-        ):
-            balancer_tag = balancer.get("tag")
-            if not isinstance(balancer_tag, str) or not balancer_tag:
-                return "Тег балансировщика Xray некорректен. Удаление запрещено."
-            matching_balancers.add(balancer_tag)
-
-    if any(
-        isinstance(rule, dict) and rule.get("balancerTag") in matching_balancers
-        for rule in rules
-    ):
+    try:
+        dependencies = inspect_outbound_dependencies(config, tag)
+    except ValueError:
+        return "Зависимости Xray некорректны. Удаление запрещено."
+    if outbound_has_dependencies(dependencies):
         return (
-            "Правила маршрутизации используют балансировщик этого каскада. "
-            "Удаление запрещено."
+            "В конфигурации Xray остались ссылки на подключение или его "
+            "балансировщики. Удаление запрещено."
         )
     return None
 
