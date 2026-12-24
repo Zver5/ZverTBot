@@ -175,6 +175,23 @@ def validate_xray_config_structure(config: dict) -> bool:
     if not isinstance(inbounds, list) or not inbounds:
         return False
 
+    # Tags are routing identifiers. Duplicate tags make inbound/outbound
+    # references ambiguous even when Xray accepts the candidate syntactically.
+    for section in ("inbounds", "outbounds"):
+        entries = config.get(section, [])
+        if not isinstance(entries, list):
+            return False
+        seen_tags = set()
+        for item in entries:
+            if not isinstance(item, dict):
+                continue
+            tag = item.get("tag")
+            if tag is None:
+                continue
+            if not isinstance(tag, str) or not tag.strip() or tag in seen_tags:
+                return False
+            seen_tags.add(tag)
+
     vless_found = False
     for inbound in inbounds:
         if not isinstance(inbound, dict):
