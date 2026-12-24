@@ -119,7 +119,13 @@ def _start_service() -> None:
         )
 
 
-def _apply(config: dict, previous: dict, *, on_commit=None) -> None:
+def _apply(
+    config: dict,
+    previous: dict,
+    *,
+    on_commit=None,
+    start_if_inactive: bool = True,
+) -> None:
     previous_caddyfile = CADDYFILE.read_text(encoding="utf-8")
     was_active = _service_is_active()
     # Caddy cannot enable its Admin API through that same API. Existing
@@ -137,9 +143,9 @@ def _apply(config: dict, previous: dict, *, on_commit=None) -> None:
             migration_restart_succeeded = True
         elif was_active:
             _reload_service()
-        else:
+        elif start_if_inactive:
             _start_service()
-        if not _service_is_active():
+        if (was_active or start_if_inactive) and not _service_is_active():
             raise RuntimeError("NaiveProxy не активен после применения конфигурации")
         if on_commit is not None:
             on_commit()
@@ -255,7 +261,12 @@ def naiveproxy_delete_user(
         if on_commit is None:
             _apply(config, previous)
         else:
-            _apply(config, previous, on_commit=on_commit)
+            _apply(
+                config,
+                previous,
+                on_commit=on_commit,
+                start_if_inactive=False,
+            )
         return True, "Клиент удалён"
     except Exception as exc:
         return False, str(exc)
