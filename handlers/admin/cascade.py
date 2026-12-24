@@ -1534,7 +1534,12 @@ def _cascade_assigned_clients(chain_id):
 def _render_cascade_chain(bot, cid, call, data, manage_clients=False):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
-    chain_id = data.removeprefix(CASCADE_CHAIN_VIEW_CALLBACK_PREFIX)
+    callback_prefix = (
+        CASCADE_CHAIN_CLIENTS_CALLBACK_PREFIX
+        if manage_clients
+        else CASCADE_CHAIN_VIEW_CALLBACK_PREFIX
+    )
+    chain_id = data.removeprefix(callback_prefix)
     registry = load_registry()
     chain = registry["chains"].get(chain_id)
     if chain is None:
@@ -1640,8 +1645,8 @@ def _render_cascade_chain(bot, cid, call, data, manage_clients=False):
         f"📤 <b>ВЫХОД</b> · {exit_name} · {exit_location}\n"
         f"<code>{exit_host}</code>\n\n"
         f"{connection_status}\n\n"
-        ("<b>👥 Управление клиентами</b>\n" if manage_clients else "<b>👥 Используют каскад</b>\n")
-        f"{routing_status}\n\n"
+        + ("<b>👥 Управление клиентами</b>\n" if manage_clients else "<b>👥 Используют каскад</b>\n")
+        + f"{routing_status}\n\n"
         f"{state_icon} <b>{cascade_label}</b>"
     )
 
