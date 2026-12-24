@@ -5,6 +5,7 @@ import pytest
 from services.xray import config_transaction
 from services.xray import routing_applier as routing_policy_applier
 from services.xray import routing_manager as routing_policy
+from services.xray import routing_rule_registry as rule_registry
 
 
 def _config():
@@ -33,6 +34,11 @@ def apply_environment(tmp_path, monkeypatch):
     config_path.write_text(json.dumps(_config()), encoding="utf-8")
     policy_path = tmp_path / "policy.json"
     monkeypatch.setattr(routing_policy, "ROUTING_POLICY_PATH", policy_path)
+    monkeypatch.setattr(
+        rule_registry,
+        "ROUTING_RULE_REGISTRY_PATH",
+        tmp_path / "routing-rules.json",
+    )
     monkeypatch.setattr(routing_policy_applier.config_manager, "XRAY_CONF", config_path)
 
     state = {"config": _config(), "restarts": 0}
@@ -132,3 +138,59 @@ def test_apply_routing_policy_rejects_invalid_candidate(apply_environment, monke
     )
     with pytest.raises(ValueError, match="не прошла проверку"):
         routing_policy_applier.apply_routing_policy()
+
+
+
+def test_apply_routing_policy_registers_only_its_active_rules(apply_environment):
+    state, _config_path = apply_environment
+
+    routing_policy_applier.apply_routing_policy()
+
+    registry = rule_registry.load_rule_registry()
+    entries = registry["rules"]
+    expected_rules = [
+        rule for _key, rule in routing_policy.build_policy_rules(
+            routing_policy.RULE_DEFAULTS
+        )
+    ]
+    assert [entry["owner"] for entry in entries] == [
+        "global_policy"
+    ] * len(expected_rules)
+    assert [entry["fingerprint"] for entry in entries] == [
+        rule_registry.rule_fingerprint(rule) for rule in expected_rules
+    ]
+    assert state["restarts"] == 1
+
+
+def test_policy_metadata_failure_restores_registry_and_xray_config(
+    apply_environment, monkeypatch
+):
+    state, config_path = apply_environment
+    before_config = config_path.read_text(encoding="utf-8")
+    before_registry = rule_registry.load_rule_registry()
+
+    def fail_commit(_desired):
+        raise RuntimeError("policy metadata write failed")
+
+    monkeypatch.setattr(routing_policy_applier, "mark_policy_applied", fail_commit)
+
+    with pytest.raises(RuntimeError, match="policy metadata write failed"):
+        routing_policy_applier.apply_routing_policy()
+
+    assert config_path.read_text(encoding="utf-8") == before_config
+    assert rule_registry.load_rule_registry() == before_registry
+    assert state["restarts"] == 2
+
+
+def test_apply_unchanged_config_still_reconciles_registry(apply_environment):
+    state, _config_path = apply_environment
+    routing_policy_applier.apply_routing_policy()
+    state["restarts"] = 0
+
+    result = routing_policy_applier.apply_routing_policy()
+
+    assert result["changed"] is False
+    assert state["restarts"] == 0
+    assert len(rule_registry.load_rule_registry()["rules"]) == len(
+        routing_policy.build_policy_rules(routing_policy.RULE_DEFAULTS)
+    )
