@@ -129,3 +129,52 @@ def test_lock_file_rejects_symlink(tmp_path, monkeypatch):
         operation()
 
     assert target.read_text(encoding="utf-8") == "do not open"
+
+
+def test_lock_blocks_operations_while_delete_recovery_is_pending(
+    tmp_path,
+    monkeypatch,
+):
+    import pytest
+
+    from services import client_delete_journal as journal
+
+    monkeypatch.setattr(
+        journal,
+        "JOURNAL_PATH",
+        tmp_path / "client_delete_journal.json",
+    )
+    journal.prepare_delete("vless", "alice")
+    called = []
+
+    @client_operation_lock
+    def operation():
+        called.append(True)
+
+    with pytest.raises(RuntimeError, match="временно заблокированы"):
+        operation()
+
+    assert called == []
+
+
+def test_recovery_lock_can_run_while_delete_journal_is_pending(
+    tmp_path,
+    monkeypatch,
+):
+    from services import client_delete_journal as journal
+
+    monkeypatch.setattr(
+        journal,
+        "JOURNAL_PATH",
+        tmp_path / "client_delete_journal.json",
+    )
+    journal.prepare_delete("vless", "alice")
+    called = []
+
+    @client_operation_lock(allow_pending_delete=True)
+    def recovery():
+        called.append(True)
+
+    recovery()
+
+    assert called == [True]
