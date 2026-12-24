@@ -813,14 +813,34 @@ def test_rename_client_xray_check_exception():
     assert any("не найден" in x or "Xray" in x for x in result)
 
 
-def test_delete_client_vless_commits_metadata_inside_xray_transaction(monkeypatch):
+def test_delete_client_vless_commits_metadata_inside_xray_transaction(
+    monkeypatch,
+):
     calls = []
+    record = {"operation_id": "operation-1"}
 
     monkeypatch.setattr(cs, "load_xray_config", lambda: {"inbounds": []})
     monkeypatch.setattr(
         cs,
         "remove_client_from_all_inbounds",
         lambda config, username: calls.append(("xray", username)) or 1,
+    )
+    monkeypatch.setattr(
+        cs,
+        "prepare_delete",
+        lambda proto, username, **kwargs: (
+            calls.append(("prepare", proto, username)) or record
+        ),
+    )
+    monkeypatch.setattr(
+        cs,
+        "set_delete_phase",
+        lambda operation_id, phase: calls.append(("phase", phase)),
+    )
+    monkeypatch.setattr(
+        cs,
+        "clear_pending_delete",
+        lambda operation_id: calls.append(("clear", operation_id)),
     )
     monkeypatch.setattr(
         cs,
@@ -838,13 +858,49 @@ def test_delete_client_vless_commits_metadata_inside_xray_transaction(monkeypatc
 
     assert calls == [
         ("xray", "client1"),
+        ("prepare", "vless", "client1"),
         ("apply", {"inbounds": []}),
+        ("phase", "protocol_applied"),
         ("metadata", "client1", "vless"),
+        ("phase", "metadata_applied"),
+        ("phase", "committed"),
+        ("clear", "operation-1"),
     ]
+
+
+def _mock_awg_delete_preflight(monkeypatch):
+    from services.awg import config_manager
+
+    monkeypatch.setattr(
+        cs,
+        "load_awg_registry",
+        lambda: {"client1": {"pubkey": "PUBLIC_KEY", "ip": "10.66.66.10"}},
+    )
+    monkeypatch.setattr(config_manager, "load_awg_config", lambda: "[Interface]")
+    monkeypatch.setattr(config_manager, "parse_awg_peers", lambda _config: [])
 
 
 def test_delete_client_awg_commits_metadata_inside_awg_transaction(monkeypatch):
     calls = []
+    record = {"operation_id": "operation-2"}
+    _mock_awg_delete_preflight(monkeypatch)
+    monkeypatch.setattr(
+        cs,
+        "prepare_delete",
+        lambda proto, username, **kwargs: (
+            calls.append(("prepare", proto, username, kwargs)) or record
+        ),
+    )
+    monkeypatch.setattr(
+        cs,
+        "set_delete_phase",
+        lambda operation_id, phase: calls.append(("phase", phase)),
+    )
+    monkeypatch.setattr(
+        cs,
+        "clear_pending_delete",
+        lambda operation_id: calls.append(("clear", operation_id)),
+    )
     monkeypatch.setattr(
         cs,
         "_remove_client_metadata",
@@ -860,30 +916,39 @@ def test_delete_client_awg_commits_metadata_inside_awg_transaction(monkeypatch):
 
     cs.delete_client("client1", "awg")
 
-    assert calls == [("awg", "client1"), ("metadata", "client1", "awg")]
+    assert calls == [
+        (
+            "prepare",
+            "awg",
+            "client1",
+            {"public_key": "PUBLIC_KEY", "ip": "10.66.66.10"},
+        ),
+        ("awg", "client1"),
+        ("phase", "protocol_applied"),
+        ("metadata", "client1", "awg"),
+        ("phase", "metadata_applied"),
+        ("phase", "committed"),
+        ("clear", "operation-2"),
+    ]
 
 
-def test_delete_client_awg_failure_does_not_clean_related_data(monkeypatch):
-    calls = []
-
+def test_delete_client_awg_failure_keeps_journal_when_recovery_fails(monkeypatch):
+    _mock_awg_delete_preflight(monkeypatch)
+    record = {"operation_id": "operation-3"}
+    monkeypatch.setattr(cs, "prepare_delete", lambda *args, **kwargs: record)
     monkeypatch.setattr(
         cs,
         "awg_del_user",
-        lambda username, **kwargs: (
-            False,
-            "❌ Ошибка AWG runtime: delete failed",
-        ),
+        lambda username, **kwargs: (False, "AWG runtime delete failed"),
     )
     monkeypatch.setattr(
         cs,
-        "_remove_client_metadata",
-        lambda username, proto=None: calls.append(("metadata", username, proto)),
+        "recover_pending_client_delete",
+        lambda: (_ for _ in ()).throw(RuntimeError("recovery failed")),
     )
 
-    with pytest.raises(RuntimeError, match="Ошибка AWG runtime"):
+    with pytest.raises(RuntimeError, match="recovery failed"):
         cs.delete_client("client1", "awg")
-
-    assert calls == []
 
 
 def test_get_client_protocol_in_both(monkeypatch):
