@@ -65,12 +65,12 @@ from services.cascade.repository import (
     save_node,
 )
 from services.cascade.routing import inspect_client_route
-from services.xray.client_routing import (
-    discover_vless_clients as discover_cascade_clients,
-)
 from services.cascade.routing_applier import apply_client_cascade_route
 from services.cascade.wizard import apply_cascade_connection_update
 from services.xray import config_manager
+from services.xray.client_routing import (
+    discover_vless_clients as discover_cascade_clients,
+)
 from services.xray.routing_applier import apply_routing_policy
 from services.xray.routing_manager import (
     RULE_DEFAULTS,
