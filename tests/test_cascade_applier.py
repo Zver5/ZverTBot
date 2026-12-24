@@ -382,7 +382,19 @@ def test_build_removal_refuses_unknown_balancer_dependency():
         {"tag": "shared-balancer", "selector": [tag, "other-outbound"]}
     ]
 
-    with pytest.raises(ValueError, match="балансировщика"):
+    with pytest.raises(ValueError, match="балансировщиком"):
+        applier.build_cascade_removal_candidate(original, CHAIN_ID)
+
+
+def test_build_removal_refuses_unknown_direct_reference():
+    original = sample_config()
+    tag = f"zvertbot-cascade-{CHAIN_ID}"
+    original["outbounds"].append(applier.build_cascade_outbound(tag=tag, **CONNECTION))
+    original["routing"]["rules"].append(
+        {"type": "field", "outboundTag": tag, "domain": ["example.com"]}
+    )
+
+    with pytest.raises(ValueError, match="сторонним или нестандартным"):
         applier.build_cascade_removal_candidate(original, CHAIN_ID)
 
 
