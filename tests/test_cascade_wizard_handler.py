@@ -553,13 +553,13 @@ def test_cancel_callback_returns_to_cascade_main_menu(monkeypatch):
     assert result is not None
     edit_mock.assert_called_once()
     assert "VPN-каскад" in edit_mock.call_args.args[3]
-    assert "Настройте каскад" in edit_mock.call_args.args[3]
+    assert "Создайте каскад" in edit_mock.call_args.args[3]
     keyboard = edit_mock.call_args.args[4]
     buttons = [button for row in keyboard.keyboard for button in row]
     callbacks = [button.callback_data for button in buttons]
     assert any(
         button.callback_data == "cascade:wizard:start"
-        and button.text == "🧭 Настроить каскад"
+        and button.text == "➕ Создать каскад"
         for button in buttons
     )
     assert "cascade:wizard:start" in callbacks
