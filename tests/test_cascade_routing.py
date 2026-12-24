@@ -238,6 +238,33 @@ def test_build_enable_keeps_global_policy_ahead_of_client_route():
     assert inspect_client_route(candidate, CHAIN_ID, "xray")["effective"] is True
 
 
+def test_build_enable_moves_global_policy_before_legacy_custom_rules():
+    config = sample_config()
+    policy = {
+        "type": "field",
+        "domain": ["geosite:category-ads-all"],
+        "outboundTag": "block",
+    }
+    generic = {
+        "type": "field",
+        "inboundTag": ["vless-reality-50837"],
+        "outboundTag": "direct",
+    }
+    config["routing"]["rules"] = [generic, policy]
+
+    candidate, _, changed = build_client_route_candidate(
+        config, CHAIN_ID, "xray", enabled=True
+    )
+
+    rules = candidate["routing"]["rules"]
+    assert changed is True
+    assert rules[0] == policy
+    assert rules[1]["user"] == ["xray"]
+    assert rules[1]["outboundTag"] == TAG
+    assert rules[2] == generic
+    assert inspect_client_route(candidate, CHAIN_ID, "xray")["effective"] is True
+
+
 def test_inspect_ignores_another_users_rule_to_same_cascade_outbound():
     config = sample_config()
     fin_rule = {
