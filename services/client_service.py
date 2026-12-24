@@ -59,6 +59,12 @@ from services.xray.config_manager import (
 from services.xray.config_transaction import apply_xray_config
 from services.xray.link_generator import xray_get_link
 from utils.client_operation_lock import client_operation_lock
+from services.client_delete_journal import (
+    clear_pending_delete,
+    prepare_delete,
+    recover_pending_client_delete,
+    set_delete_phase,
+)
 from utils.helpers import escape_md
 from utils.logger import logger
 from utils.perf import profile
@@ -473,38 +479,130 @@ def _remove_client_metadata(username: str, proto: str | None = None) -> None:
 @profile()
 @client_operation_lock
 def delete_client(username: str, proto: str) -> None:
-    """Delete a client with protocol-specific rollback around metadata cleanup."""
+    """Delete a client with a durable journal and protocol-specific recovery."""
     if not username or not isinstance(username, str):
         raise ValueError("Некорректное имя клиента")
+    if proto not in {"vless", "awg", "hysteria", "naiveproxy"}:
+        raise ValueError(f"Unknown protocol: {proto}")
 
-    def cleanup_metadata() -> None:
-        _remove_client_metadata(username, proto=proto)
-
+    awg_identity = {}
     if proto == "vless":
         original_config = load_xray_config()
         config = deepcopy(original_config)
-        removed = remove_client_from_all_inbounds(config, username)
-        if not removed:
+        if not remove_client_from_all_inbounds(config, username):
             raise ValueError(f"VLESS-клиент {username!r} не найден")
-        apply_xray_config(
-            config,
-            expected_config=original_config,
-            on_commit=cleanup_metadata,
-        )
     elif proto == "awg":
-        ok, message = awg_del_user(username, on_commit=cleanup_metadata)
-        if not ok:
-            raise RuntimeError(message)
+        registry = load_awg_registry()
+        matches = [
+            name for name in registry
+            if isinstance(name, str) and name.casefold() == username.casefold()
+        ]
+        if len(matches) > 1:
+            raise ValueError("В реестре AWG найдено несколько одноимённых клиентов")
+        if not matches:
+            raise ValueError(f"AWG-клиент {username!r} не найден")
+        peer = registry[matches[0]]
+        if not isinstance(peer, dict) or not isinstance(peer.get("pubkey"), str):
+            raise ValueError("В реестре AWG отсутствует корректный PublicKey")
+        public_key = peer["pubkey"]
+        from services.awg.config_manager import load_awg_config, parse_awg_peers
+
+        configured = [
+            item for item in parse_awg_peers(load_awg_config())
+            if item.public_key == public_key
+        ]
+        if len(configured) > 1:
+            raise ValueError("В awg0.conf найдено несколько peer с этим PublicKey")
+        ip = (
+            configured[0].allowed_ip
+            if configured and configured[0].allowed_ip
+            else peer.get("ip")
+        )
+        if not isinstance(ip, str) or not ip:
+            raise ValueError("Для AWG-клиента не найден IP")
+        awg_identity = {"public_key": public_key, "ip": ip}
     elif proto == "hysteria":
-        ok, message = hysteria_delete_user(username, on_commit=cleanup_metadata)
-        if not ok:
-            raise RuntimeError(message)
-    elif proto == "naiveproxy":
-        ok, message = naiveproxy_delete_user(username, on_commit=cleanup_metadata)
-        if not ok:
-            raise RuntimeError(message)
+        from services.hysteria.config_manager import (
+            get_hysteria_users,
+            load_hysteria_config,
+        )
+
+        users = get_hysteria_users(load_hysteria_config())
+        matches = [
+            name for name in users if name.casefold() == username.casefold()
+        ]
+        if len(matches) > 1:
+            raise ValueError("В Hysteria 2 найдено несколько одноимённых клиентов")
+        if not matches:
+            raise ValueError(f"Hysteria 2-клиент {username!r} не найден")
     else:
-        raise ValueError(f"Unknown protocol: {proto}")
+        from services.naiveproxy.config_manager import load_naive_config
+
+        users = load_naive_config().get("users")
+        if not isinstance(users, dict):
+            raise ValueError("Некорректный список пользователей NaiveProxy")
+        matches = [
+            name for name in users
+            if isinstance(name, str) and name.casefold() == username.casefold()
+        ]
+        if len(matches) > 1:
+            raise ValueError("В NaiveProxy найдено несколько одноимённых клиентов")
+        if not matches:
+            raise ValueError(f"NaiveProxy-клиент {username!r} не найден")
+        if len(users) <= 1:
+            raise ValueError("Нельзя удалить последнего пользователя NaiveProxy")
+
+    record = prepare_delete(proto, username, **awg_identity)
+
+    def cleanup_metadata() -> None:
+        set_delete_phase(record["operation_id"], "protocol_applied")
+        _remove_client_metadata(username, proto=proto)
+        set_delete_phase(record["operation_id"], "metadata_applied")
+
+    try:
+        if proto == "vless":
+            apply_xray_config(
+                config,
+                expected_config=original_config,
+                on_commit=cleanup_metadata,
+            )
+        elif proto == "awg":
+            ok, message = awg_del_user(username, on_commit=cleanup_metadata)
+            if not ok:
+                raise RuntimeError(message)
+        elif proto == "hysteria":
+            ok, message = hysteria_delete_user(
+                matches[0],
+                on_commit=cleanup_metadata,
+            )
+            if not ok:
+                raise RuntimeError(message)
+        else:
+            ok, message = naiveproxy_delete_user(
+                matches[0],
+                on_commit=cleanup_metadata,
+            )
+            if not ok:
+                raise RuntimeError(message)
+
+        set_delete_phase(record["operation_id"], "committed")
+        clear_pending_delete(record["operation_id"])
+    except Exception as original_error:
+        try:
+            recover_pending_client_delete()
+        except Exception as recovery_error:
+            raise RuntimeError(
+                f"Удаление клиента {username!r} не завершено. "
+                "Операции с клиентами заблокированы до успешного восстановления. "
+                f"Исходная ошибка: {original_error}. "
+                f"Ошибка восстановления: {recovery_error}"
+            ) from original_error
+
+        logger.warning(
+            "client.delete.recovered_after_error | protocol=%s | username=%s",
+            proto,
+            username,
+        )
 
 @profile()
 def send_qr_or_conf(bot, chat_id, username, proto, config_only=False):
