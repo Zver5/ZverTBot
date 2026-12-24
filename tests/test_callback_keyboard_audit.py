@@ -456,3 +456,54 @@ def test_no_unparseable_callback_data():
         "Не удалось определить статическую часть callback_data:\n"
         + "\n".join(f"  - {item}" for item in unknown)
     )
+
+
+
+def test_inline_keyboard_rows_are_limited_to_two_buttons():
+    violations = []
+
+    for path in _python_files():
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+
+            function_name = (
+                node.func.attr if isinstance(node.func, ast.Attribute) else ""
+            )
+            if function_name == "InlineKeyboardMarkup":
+                for keyword in node.keywords:
+                    if (
+                        keyword.arg == "row_width"
+                        and isinstance(keyword.value, ast.Constant)
+                        and isinstance(keyword.value.value, int)
+                        and keyword.value.value > 2
+                    ):
+                        violations.append(
+                            f"{path.relative_to(ROOT)}:{node.lineno} "
+                            f"row_width={keyword.value.value}"
+                        )
+
+            if function_name == "row" and len(node.args) > 2:
+                violations.append(
+                    f"{path.relative_to(ROOT)}:{node.lineno} "
+                    f"row() содержит {len(node.args)} кнопки"
+                )
+
+            if function_name == "add":
+                for keyword in node.keywords:
+                    if (
+                        keyword.arg == "row_width"
+                        and isinstance(keyword.value, ast.Constant)
+                        and isinstance(keyword.value.value, int)
+                        and keyword.value.value > 2
+                    ):
+                        violations.append(
+                            f"{path.relative_to(ROOT)}:{node.lineno} "
+                            f"add(row_width={keyword.value.value})"
+                        )
+
+    assert not violations, (
+        "Найдены клавиатуры с более чем двумя кнопками в строке:\\n"
+        + "\\n".join(f"  - {item}" for item in violations)
+    )
