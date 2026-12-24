@@ -6,7 +6,40 @@ import json
 from pathlib import Path
 from typing import Any
 
+from config.paths import DATA_DIR
 from utils.atomic import atomic_write
+
+NAIVEPROXY_TRAFFIC_STATE = DATA_DIR / "naiveproxy_traffic_state.json"
+
+
+def load_naiveproxy_traffic_state(
+    state_path: Path | str = NAIVEPROXY_TRAFFIC_STATE,
+) -> dict:
+    """Load NaiveProxy counters without masking corruption."""
+    path = Path(state_path)
+    if not path.exists():
+        return {}
+    state = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(state, dict):
+        raise ValueError(f"Некорректное состояние NaiveProxy traffic: {path}")
+    clients = state.get("clients", {})
+    if not isinstance(clients, dict):
+        raise ValueError(f"Некорректный clients в NaiveProxy traffic: {path}")
+    return state
+
+
+def save_naiveproxy_traffic_state(
+    state: dict,
+    state_path: Path | str = NAIVEPROXY_TRAFFIC_STATE,
+) -> None:
+    """Persist NaiveProxy counters atomically."""
+    if not isinstance(state, dict):
+        raise TypeError("NaiveProxy traffic state must be a dictionary")
+    atomic_write(
+        state_path,
+        json.dumps(state, indent=2, ensure_ascii=False),
+    )
+
 
 
 def _counter(value: Any) -> int:
