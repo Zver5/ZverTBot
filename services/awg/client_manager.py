@@ -161,16 +161,16 @@ def awg_del_user(
     """Delete an AWG peer and compensate every completed step on failure."""
     try:
         original_registry = load_awg_registry()
-        actual_username = next(
-            (
-                name
-                for name in original_registry
-                if isinstance(name, str) and name.casefold() == username.casefold()
-            ),
-            None,
-        )
-        if actual_username is None:
+        matching_names = [
+            name
+            for name in original_registry
+            if isinstance(name, str) and name.casefold() == username.casefold()
+        ]
+        if len(matching_names) > 1:
+            return False, "❌ В реестре AWG найдено несколько клиентов с таким именем"
+        if not matching_names:
             return False, "❌ Не найден"
+        actual_username = matching_names[0]
 
         peer = original_registry[actual_username]
         pub = peer.get("pubkey")
