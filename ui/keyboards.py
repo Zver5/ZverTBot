@@ -538,11 +538,7 @@ def log_close_kb():
 
 
 def protocol_list_kb(proto, users):
-    """Клавиатура списка клиентов протокола.
-
-    VLESS: 3 кнопки (🗑 | 📤 QR + ссылка | 📊 Статистика).
-    AWG и Hysteria: без изменений.
-    """
+    """Клавиатура списка клиентов протокола с максимум двумя кнопками в строке."""
     kb = types.InlineKeyboardMarkup(row_width=2)
 
     for u in users:
