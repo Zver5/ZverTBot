@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ipaddress
 import json
 import os
 import shutil
@@ -63,6 +64,10 @@ def _validate_record(record: object) -> dict:
             raise RuntimeError("В журнале AWG отсутствует PublicKey")
         if not isinstance(record.get("ip"), str) or not record["ip"]:
             raise RuntimeError("В журнале AWG отсутствует IP клиента")
+        try:
+            ipaddress.ip_address(record["ip"])
+        except ValueError as exc:
+            raise RuntimeError("В журнале AWG указан некорректный IP") from exc
     elif "public_key" in record or "ip" in record:
         raise RuntimeError("В журнале не-AWG операции присутствуют поля AWG")
     return record
@@ -104,6 +109,8 @@ def load_pending_delete() -> dict | None:
         info = os.fstat(fd)
         if not stat.S_ISREG(info.st_mode):
             raise RuntimeError(f"Журнал удаления должен быть обычным файлом: {path}")
+        if info.st_uid != os.geteuid() or stat.S_IMODE(info.st_mode) & 0o077:
+            raise RuntimeError(f"Небезопасный владелец или права журнала удаления: {path}")
         if info.st_size > _MAX_JOURNAL_SIZE:
             raise RuntimeError(f"Журнал удаления слишком велик: {path}")
         with os.fdopen(fd, "r", encoding="utf-8") as file:
