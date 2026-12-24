@@ -3,6 +3,7 @@
 """
 
 import shutil
+from copy import deepcopy
 import subprocess
 
 from config.paths import XRAY_CONF
@@ -51,7 +52,7 @@ def xray_add_user(username: str) -> tuple[bool, str]:
             return False, "❌ Только латиница, цифры, _ -"
 
         config = load_xray_config()
-        original_config = config.copy()
+        original_config = deepcopy(config)
 
         ready, problems = get_xray_readiness(config)
         if not ready:
