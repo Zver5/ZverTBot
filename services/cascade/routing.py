@@ -4,8 +4,11 @@ import re
 from copy import deepcopy
 
 from services.xray.routing_manager import (
+    RULE_DEFAULTS,
+    build_policy_rules,
     client_route_insert_index,
     ensure_vless_inbound_tags,
+    is_api_route,
     is_local_fallback_rule,
 )
 
@@ -115,6 +118,13 @@ def _matches_client_scope(rule: dict, inbound_tags: set, client_name: str) -> bo
     return isinstance(rule_users, list) and client_name in rule_users
 
 
+def _is_precedence_policy_rule(config: dict, rule: dict) -> bool:
+    """Recognize global policy/API rules that intentionally precede client routes."""
+    enabled = {key: True for key in RULE_DEFAULTS}
+    policy_rules = [item for _, item in build_policy_rules(enabled)]
+    return is_api_route(rule) or rule in policy_rules or is_local_fallback_rule(config, rule)
+
+
 def inspect_client_route(
     config: dict, chain_id: str, client_name: str, client: dict | None = None
 ) -> dict:
@@ -157,7 +167,7 @@ def inspect_client_route(
     effective = len(positions) == 1
     if positions:
         for rule in rules[: positions[0]]:
-            if isinstance(rule, dict) and not is_local_fallback_rule(config, rule):
+            if isinstance(rule, dict) and not _is_precedence_policy_rule(config, rule):
                 if _matches_client_scope(
                     rule, set(client["inbound_tags"]), client_name
                 ):
@@ -167,7 +177,7 @@ def inspect_client_route(
     else:
         conflict = any(
             isinstance(rule, dict)
-            and not is_local_fallback_rule(config, rule)
+            and not _is_precedence_policy_rule(config, rule)
             and _matches_client_scope(
                 rule, set(client["inbound_tags"]), client_name
             )
@@ -222,15 +232,9 @@ def build_client_route_candidate(
         return deepcopy(config), tag, False
 
     if enabled:
-        for rule in rules:
-            if not isinstance(rule, dict) or is_local_fallback_rule(candidate, rule):
-                continue
-            if _matches_client_scope(rule, inbound_tags, client_name):
-                raise ValueError(
-                    "Для этого клиента уже существует другое или более широкое "
-                    "правило маршрутизации. Изменение отменено."
-                )
-
+        # An explicit per-client assignment must take precedence over broader
+        # inbound/user rules. Keep those rules intact for every other client;
+        # global policy and API rules retain their higher priority.
         candidate_rules = candidate.setdefault("routing", {}).setdefault("rules", [])
         insert_at = client_route_insert_index(candidate_rules)
         candidate_rules.insert(insert_at, expected_rule)
