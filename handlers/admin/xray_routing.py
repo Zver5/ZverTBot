@@ -30,9 +30,11 @@ from services.xray.routing_manager import (
 
 
 def _legacy(data):
-    return data == CASCADE_POLICY_CALLBACK or data.startswith(
-        CASCADE_POLICY_TOGGLE_CALLBACK_PREFIX
-    ) or data == CASCADE_POLICY_APPLY_CALLBACK
+    return (
+        data == CASCADE_POLICY_CALLBACK
+        or data.startswith(CASCADE_POLICY_TOGGLE_CALLBACK_PREFIX)
+        or data == CASCADE_POLICY_APPLY_CALLBACK
+    )
 
 
 def show_routing_policy(bot, cid, call, data, notice=None):
@@ -131,7 +133,7 @@ def show_routing_policy(bot, cid, call, data, notice=None):
         )
 
     if notice:
-        lines.insert(1, f"\\n{html.escape(notice)}")
+        lines.insert(1, f"\n{html.escape(notice)}")
 
     back_button = types.InlineKeyboardButton(
         "⬅️ Назад",
@@ -142,7 +144,7 @@ def show_routing_policy(bot, cid, call, data, notice=None):
     keyboard.row(back_button)
 
     bot.edit_message_text(
-        "\\n".join(lines),
+        "\n".join(lines),
         cid,
         call.message.message_id,
         parse_mode="HTML",
