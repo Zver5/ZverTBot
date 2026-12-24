@@ -721,6 +721,35 @@ def test_request_and_confirm_delete_orphan_outbound(setup_cascade, monkeypatch):
     assert "удалено из Xray" in result.text
 
 
+def test_cancel_outbound_delete_returns_to_parent_cascade_card(
+    setup_cascade, monkeypatch
+):
+    _create_test_cascade()
+    config = {
+        "outbounds": [
+            build_cascade_outbound(
+                tag="zvertbot-cascade-chain-1",
+                **CASCADE_TEST_CONNECTION,
+            )
+        ],
+        "routing": {"rules": []},
+    }
+    monkeypatch.setattr(
+        cascade_module.config_manager, "load_xray_config", lambda: config
+    )
+    bot, call = Mock(), Mock()
+    call.message.message_id = 789
+
+    cascade_module.request_cascade_outbound_delete(
+        bot, 123, call, "cascade:outbound:delete:chain-1"
+    )
+
+    keyboard = bot.edit_message_text.call_args.kwargs["reply_markup"]
+    buttons = [button for row in keyboard.keyboard for button in row]
+    cancel = next(button for button in buttons if button.text == "❌ Отмена")
+    assert cancel.callback_data == "cascade:chain:view:chain-1"
+
+
 def test_show_cascade_chain_displays_details(setup_cascade):
     repository.save_node(
         {
