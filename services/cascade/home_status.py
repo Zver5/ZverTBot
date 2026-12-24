@@ -16,7 +16,7 @@ from services.cascade.routing_policy import (
 )
 from services.xray import config_manager
 
-CHAIN_ID_RE = re.compile(r"[a-fA-F0-9]{32}")
+CHAIN_ID_RE = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,47}")
 CHECK_MAX_AGE = timedelta(minutes=60)
 
 
