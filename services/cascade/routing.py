@@ -141,12 +141,23 @@ def inspect_client_route(config: dict, chain_id: str, client_name: str) -> dict:
         "user": [client_name],
         "outboundTag": tag,
     }
-    matching = [rule for rule in _rules(config) if rule == expected]
+    rules = _rules(config)
+    positions = [index for index, rule in enumerate(rules) if rule == expected]
+    effective = len(positions) == 1
+    if effective:
+        for rule in rules[: positions[0]]:
+            if isinstance(rule, dict) and not is_local_fallback_rule(config, rule):
+                if _matches_client_scope(
+                    rule, set(client["inbound_tags"]), client_name
+                ):
+                    effective = False
+                    break
+
     return {
         "outbound_present": True,
-        "route_present": bool(matching),
-        "route_count": len(matching),
-        "effective": len(matching) == 1,
+        "route_present": bool(positions),
+        "route_count": len(positions),
+        "effective": effective,
     }
 
 
