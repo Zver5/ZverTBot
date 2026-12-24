@@ -655,3 +655,39 @@ def test_awg_del_user_metadata_failure_restores_registry_and_runtime(monkeypatch
         "awg", "set", "awg0", "peer", "PUB123",
         "allowed-ips", "10.66.66.10/32",
     ]
+
+
+
+def test_awg_del_user_uses_config_ip_when_legacy_registry_has_no_ip(monkeypatch):
+    from services.awg import client_manager as cm
+
+    registry = {"user1": {"pubkey": "PUB123"}}
+    commands = []
+    config = (
+        "[Interface]\nPrivateKey = key\n"
+        "[Peer]\nPublicKey = PUB123\nAllowedIPs = 10.66.66.10/32\n"
+    )
+
+    monkeypatch.setattr(cm, "load_awg_registry", lambda: registry.copy())
+    monkeypatch.setattr(cm, "save_awg_registry", lambda data: registry.clear() or registry.update(data))
+    monkeypatch.setattr(cm, "load_awg_config", lambda: config)
+    monkeypatch.setattr(cm, "save_awg_config", lambda content: None)
+    monkeypatch.setattr(cm, "remove_peer_from_config", lambda pub: True)
+
+    class Result:
+        returncode = 0
+        stderr = ""
+
+    monkeypatch.setattr(
+        cm.subprocess,
+        "run",
+        lambda command, **kwargs: (commands.append(command) or Result()),
+    )
+
+    ok, message = cm.awg_del_user("user1")
+
+    assert ok is True
+    assert message == "Удалён"
+    assert commands == [
+        ["awg", "set", "awg0", "peer", "PUB123", "remove"],
+    ]
