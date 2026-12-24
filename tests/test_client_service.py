@@ -850,6 +850,7 @@ def test_delete_client_vless_commits_metadata_inside_xray_transaction(
 
     def fake_apply(config, **kwargs):
         calls.append(("apply", kwargs["expected_config"]))
+        calls.append(("service_policy", kwargs["service_policy"]))
         kwargs["on_commit"]()
 
     monkeypatch.setattr(cs, "apply_xray_config", fake_apply)
@@ -860,6 +861,7 @@ def test_delete_client_vless_commits_metadata_inside_xray_transaction(
         ("xray", "client1"),
         ("prepare", "vless", "client1"),
         ("apply", {"inbounds": []}),
+        ("service_policy", "preserve"),
         ("metadata", "client1", "vless"),
         ("phase", "metadata_applied"),
         ("phase", "committed"),
