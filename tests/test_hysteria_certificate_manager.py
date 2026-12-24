@@ -131,3 +131,20 @@ def test_http_challenge_port_binds_only_the_challenge_address(monkeypatch):
     cm.check_http_challenge_port("198.51.100.10")
 
     assert calls == [("198.51.100.10", 80)]
+
+
+def test_http_challenge_port_reports_address_bind_failure(monkeypatch):
+    class FakeSocket:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def bind(self, _address):
+            raise OSError("address already in use")
+
+    monkeypatch.setattr(cm.socket, "socket", lambda *_args: FakeSocket())
+
+    with pytest.raises(RuntimeError, match="TCP/80 занят"):
+        cm.check_http_challenge_port("198.51.100.10")
