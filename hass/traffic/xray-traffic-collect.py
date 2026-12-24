@@ -51,8 +51,6 @@ def get_xray_clients_from_config(cfg):
 def get_naiveproxy_raw_stats():
     """Return cumulative per-user byte counters from Caddy access-log events."""
     from config.paths import NAIVEPROXY_ACCESS_LOG
-    from services.naiveproxy.traffic import collect_access_log_traffic
-
     try:
         from services.naiveproxy.traffic import (
             NAIVEPROXY_TRAFFIC_STATE,
