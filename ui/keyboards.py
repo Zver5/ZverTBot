@@ -118,8 +118,20 @@ def main_menu_kb():
     return kb
 
 
+def cascade_home_text():
+    """Единое описание главного экрана VPN-каскада."""
+    return (
+        "🔗 VPN-каскад\\n\\n"
+        "Создайте каскад: подключите выходной сервер и выберите VLESS-клиентов, "
+        "чей трафик пойдёт через него.\\n\\n"
+        "Перед применением бот проверит соединение и покажет маршрут. "
+        "Изменения вступят в силу только после подтверждения.\\n\\n"
+        "Если Xray не примет конфигурацию, бот восстановит предыдущую."
+    )
+
+
 def cascade_menu_kb():
-    """Главный экран каскада: мастер, состояние и дополнительные инструменты."""
+    """Главный экран каскада: создание, список и служебные настройки."""
     kb = types.InlineKeyboardMarkup(row_width=2)
     kb.add(
         types.InlineKeyboardButton(
@@ -131,7 +143,7 @@ def cascade_menu_kb():
     )
     kb.add(
         types.InlineKeyboardButton(
-            "⚙️ Дополнительное управление", callback_data=CASCADE_ADVANCED_CALLBACK
+            "⚙️ Ещё", callback_data=CASCADE_ADVANCED_CALLBACK
         )
     )
     kb.add(
@@ -145,10 +157,10 @@ def cascade_advanced_kb():
     kb = types.InlineKeyboardMarkup(row_width=2)
     kb.add(
         types.InlineKeyboardButton(
-            "🖥 Реестр серверов", callback_data=CASCADE_NODES_CALLBACK
+            "🖥 Серверы", callback_data=CASCADE_NODES_CALLBACK
         ),
         types.InlineKeyboardButton(
-            "⚙️ Глобальная маршрутизация", callback_data=CASCADE_POLICY_CALLBACK
+            "⚙️ Маршрутизация", callback_data=CASCADE_POLICY_CALLBACK
         ),
     )
     kb.add(
