@@ -3,6 +3,7 @@ import pytest
 from services.cascade.routing import (
     build_client_route_candidate,
     discover_cascade_clients,
+    inspect_client_route,
 )
 
 CHAIN_ID = "bbe323723f324cf2b0dbbde9bad3eeed"
@@ -70,6 +71,29 @@ def test_discover_clients_rejects_duplicate_name_with_different_uuids():
 
     with pytest.raises(ValueError, match="несколькими UUID"):
         discover_cascade_clients(config)
+
+
+def test_inspect_route_is_read_only_and_reports_actual_rule():
+    config = sample_config()
+    before = __import__("copy").deepcopy(config)
+
+    state = inspect_client_route(config, CHAIN_ID, "xray")
+
+    assert state == {
+        "outbound_present": True,
+        "route_present": False,
+        "route_count": 0,
+        "effective": False,
+    }
+    assert config == before
+
+    build_client_route_candidate(config, CHAIN_ID, "xray", enabled=True)
+    routed, _, _ = build_client_route_candidate(
+        config, CHAIN_ID, "xray", enabled=True
+    )
+    config["routing"]["rules"] = routed["routing"]["rules"]
+
+    assert inspect_client_route(config, CHAIN_ID, "xray")["effective"] is True
 
 
 def test_build_enable_candidate_routes_only_selected_client():
