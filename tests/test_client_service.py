@@ -813,7 +813,7 @@ def test_rename_client_xray_check_exception():
     assert any("не найден" in x or "Xray" in x for x in result)
 
 
-def test_delete_client_vless_cleans_usage_and_bindings(monkeypatch):
+def test_delete_client_vless_commits_metadata_inside_xray_transaction(monkeypatch):
     calls = []
 
     monkeypatch.setattr(cs, "load_xray_config", lambda: {"inbounds": []})
@@ -824,56 +824,66 @@ def test_delete_client_vless_cleans_usage_and_bindings(monkeypatch):
     )
     monkeypatch.setattr(
         cs,
-        "apply_xray_config",
-        lambda config, **kwargs: calls.append(("apply", kwargs)),
+        "_remove_client_metadata",
+        lambda username: calls.append(("metadata", username)),
     )
-    monkeypatch.setattr(
-        cs,
-        "remove_client_from_usage",
-        lambda username: calls.append(("usage", username)),
-    )
-    monkeypatch.setattr(
-        cs,
-        "remove_client_from_all_bindings",
-        lambda username: calls.append(("bindings", username)),
-    )
+
+    def fake_apply(config, **kwargs):
+        calls.append(("apply", kwargs["expected_config"]))
+        kwargs["on_commit"]()
+
+    monkeypatch.setattr(cs, "apply_xray_config", fake_apply)
 
     cs.delete_client("client1", "vless")
 
     assert calls == [
         ("xray", "client1"),
-        ("apply", {"expected_config": {"inbounds": []}}),
-        ("usage", "client1"),
-        ("bindings", "client1"),
+        ("apply", {"inbounds": []}),
+        ("metadata", "client1"),
     ]
 
 
-def test_delete_client_awg_cleans_usage_and_bindings(monkeypatch):
+def test_delete_client_awg_commits_metadata_inside_awg_transaction(monkeypatch):
+    calls = []
+    monkeypatch.setattr(
+        cs,
+        "_remove_client_metadata",
+        lambda username: calls.append(("metadata", username)),
+    )
+
+    def fake_delete(username, *, on_commit=None):
+        calls.append(("awg", username))
+        on_commit()
+        return True, "Удалён"
+
+    monkeypatch.setattr(cs, "awg_del_user", fake_delete)
+
+    cs.delete_client("client1", "awg")
+
+    assert calls == [("awg", "client1"), ("metadata", "client1")]
+
+
+def test_delete_client_awg_failure_does_not_clean_related_data(monkeypatch):
     calls = []
 
     monkeypatch.setattr(
         cs,
         "awg_del_user",
-        lambda username: calls.append(("awg", username)) or (True, "Удалён"),
+        lambda username, **kwargs: (
+            False,
+            "❌ Ошибка AWG runtime: delete failed",
+        ),
     )
     monkeypatch.setattr(
         cs,
-        "remove_client_from_usage",
-        lambda username: calls.append(("usage", username)),
-    )
-    monkeypatch.setattr(
-        cs,
-        "remove_client_from_all_bindings",
-        lambda username: calls.append(("bindings", username)),
+        "_remove_client_metadata",
+        lambda username: calls.append(("metadata", username)),
     )
 
-    cs.delete_client("client1", "awg")
+    with pytest.raises(RuntimeError, match="Ошибка AWG runtime"):
+        cs.delete_client("client1", "awg")
 
-    assert calls == [
-        ("awg", "client1"),
-        ("usage", "client1"),
-        ("bindings", "client1"),
-    ]
+    assert calls == []
 
 
 def test_get_client_protocol_in_both(monkeypatch):
