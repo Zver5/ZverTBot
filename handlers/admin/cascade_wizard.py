@@ -654,7 +654,7 @@ def start_add_wizard_exit(bot, cid, call, data):
         cid,
         call,
         "➕ <b>Новый выходной сервер</b>\n\n"
-        "Шаг 1 из 3. Введите короткое название сервера:",
+        "Шаг 1 из 2. Введите короткое название сервера:",
         _cancel_keyboard(),
     )
     INPUT_REQUEST_MSGS[cid] = call.message.message_id
@@ -794,20 +794,24 @@ def process_wizard_vless_link(message):
         actual = connection["address"].strip().rstrip(".").lower()
         if not actual:
             raise ValueError("В VLESS-ссылке отсутствует адрес выходного сервера")
-        # Адрес выхода берём из самой VLESS-ссылки: отдельный ввод дублирует
-        # те же данные и может привести к расхождению.
-        draft["exit_node"]["host"] = actual
         if draft.get("new_exit"):
+            # Для нового узла адрес берём из ссылки — не просим вводить его дважды.
+            draft["exit_node"]["host"] = actual
             draft["new_exit"]["host"] = actual
-        if any(
-            node.get("host", "").strip().lower() == actual
-            and node.get("id") != draft["exit_node"].get("id")
-            for node in load_registry()["nodes"].values()
-        ):
-            raise ValueError(
-                "Сервер с таким адресом уже зарегистрирован — отмените добавление "
-                "и выберите его из списка"
-            )
+            if any(
+                node.get("host", "").strip().lower() == actual
+                for node in load_registry()["nodes"].values()
+            ):
+                raise ValueError(
+                    "Сервер с таким адресом уже зарегистрирован — отмените добавление "
+                    "и выберите его из списка"
+                )
+        else:
+            expected = draft["exit_node"].get("host", "").strip().rstrip(".").lower()
+            if expected != actual:
+                raise ValueError(
+                    "Адрес в VLESS-ссылке не совпадает с выбранным выходным сервером"
+                )
 
         chain_id = draft.get("chain_id") or uuid4().hex
         status_message = telegram_bot.send_message(
