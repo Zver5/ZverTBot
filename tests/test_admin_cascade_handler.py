@@ -850,7 +850,6 @@ CASCADE_TEST_VLESS_LINK = (
 
 
 
-
 def test_legacy_cascade_policy_callback_remains_compatible(
     setup_cascade, monkeypatch
 ):
@@ -873,6 +872,7 @@ def test_legacy_cascade_policy_callback_remains_compatible(
     assert "cascade:advanced" in callbacks
     assert sum(item.startswith("cascade:policy:toggle:") for item in callbacks) == 5
     assert all(len(row) <= 2 for row in keyboard.keyboard)
+
 
 def _create_test_cascade():
     repository.save_node(
