@@ -611,6 +611,9 @@ def _sync_vless_client_routes(
         for inbound in vless_inbounds
         if isinstance(inbound.get("tag"), str) and inbound.get("tag")
     }
+    all_inbounds = config.get("inbounds")
+    if not isinstance(all_inbounds, list):
+        all_inbounds = []
     other_protocol_uses_name = any(
         isinstance(inbound, dict)
         and inbound.get("protocol") != "vless"
@@ -620,8 +623,7 @@ def _sync_vless_client_routes(
             isinstance(client, dict) and client.get("email") == old_name
             for client in inbound["settings"]["clients"]
         )
-        for inbound in config.get("inbounds", [])
-        if isinstance(config.get("inbounds"), list)
+        for inbound in all_inbounds
     )
     synchronized = 0
     kept_rules = []
