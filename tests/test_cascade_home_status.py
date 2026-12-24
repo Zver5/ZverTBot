@@ -96,11 +96,12 @@ def test_home_cascade_block_shows_verified_active_chain(monkeypatch):
     result = home.get_home_cascade_block()
 
     assert result == (
-        "🔀 VPN-каскады\n🟢 1 работают · 🔴 0 требуют внимания · ⚪ 0 не активированы\n"
-        "🇩🇪 Входящий → 🇫🇮 Выходящий"
+        "🔀 VPN-каскады\\n"
+        "🟢 1 работают · 🔴 0 требуют внимания · ⚪ 0 не активированы\\n"
+        "\\n"
+        "🇩🇪 Входящий → 🇫🇮 Выходящий\\n"
+        "🟢 Работает"
     )
-
-
 
 def test_home_cascade_block_hides_invalid_chain_id(monkeypatch):
     chain_id, credentials, _, registry, check = _patch_valid(monkeypatch)
