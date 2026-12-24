@@ -203,10 +203,16 @@ def awg_del_user(
                         text=True,
                     )
                     if getattr(result, "returncode", 0) != 0:
-                        errors.append(
-                            "runtime: "
-                            + (getattr(result, "stderr", "") or "команда завершилась с ошибкой")
+                        error = (
+                            getattr(result, "stderr", "")
+                            or "команда завершилась с ошибкой"
                         )
+                        logger.error(
+                            "awg.runtime.rollback_failed | username=%s | error=%s",
+                            username,
+                            error,
+                        )
+                        errors.append(f"runtime: {error}")
                 except Exception as exc:
                     errors.append(f"runtime: {exc}")
             return errors
