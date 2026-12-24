@@ -1401,7 +1401,7 @@ def show_cascade_status(bot, cid, call, data):
     keyboard = types.InlineKeyboardMarkup(row_width=2)
     keyboard.add(
         types.InlineKeyboardButton(
-            "🧭 Настроить каскад", callback_data="cascade:wizard:start"
+            "➕ Создать каскад", callback_data="cascade:wizard:start"
         ),
         types.InlineKeyboardButton("⬅️ Назад", callback_data="nav:cascade"),
     )
