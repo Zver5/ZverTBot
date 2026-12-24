@@ -1647,6 +1647,11 @@ def _render_cascade_chain(bot, cid, call, data, manage_clients=False):
     else:
         state_icon = "⚪"
 
+    client_section_title = (
+        "<b>👥 Управление клиентами</b>"
+        if manage_clients
+        else "<b>👥 Используют каскад</b>"
+    )
     text = (
         f"🔗 <b>VPN-КАСКАД · {chain_name}</b>\n\n"
         "<b>🌐 Узлы маршрута</b>\n"
@@ -1656,8 +1661,8 @@ def _render_cascade_chain(bot, cid, call, data, manage_clients=False):
         f"📤 <b>ВЫХОД</b> · {exit_name} · {exit_location}\n"
         f"<code>{exit_host}</code>\n\n"
         f"{connection_status}\n\n"
-        + ("<b>👥 Управление клиентами</b>\n" if manage_clients else "<b>👥 Используют каскад</b>\n")
-        + f"{routing_status}\n\n"
+        f"{client_section_title}\n"
+        f"{routing_status}\n\n"
         f"{state_icon} <b>{cascade_label}</b>"
     )
 
