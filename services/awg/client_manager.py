@@ -253,6 +253,11 @@ def awg_del_user(
 
         config_may_have_changed = True
         if not remove_peer_from_config(pub):
+            logger.error(
+                "awg.config.delete_failed | username=%s | reason=%s",
+                actual_username,
+                "peer_not_removed",
+            )
             rollback_errors = rollback()
             details = (
                 f"; ошибки отката: {'; '.join(rollback_errors)}"
