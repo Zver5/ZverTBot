@@ -176,7 +176,10 @@ def test_delete_user_removes_selected_account(monkeypatch):
     assert ok is True
     assert message == "Клиент удалён"
     assert applied[0][0]["users"] == {"bob": "q" * 32}
-    assert applied[0][2] == {"start_if_inactive": False}
+    assert applied[0][2] == {
+        "on_commit": None,
+        "start_if_inactive": False,
+    }
 
 
 
