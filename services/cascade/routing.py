@@ -122,11 +122,7 @@ def _is_precedence_policy_rule(config: dict, rule: dict) -> bool:
     """Recognize global policy/API rules that intentionally precede client routes."""
     enabled = {key: True for key in RULE_DEFAULTS}
     policy_rules = [item for _, item in build_policy_rules(enabled)]
-    return (
-        is_api_route(rule)
-        or rule in policy_rules
-        or is_local_fallback_rule(config, rule)
-    )
+    return is_api_route(rule) or rule in policy_rules
 
 
 def inspect_client_route(
