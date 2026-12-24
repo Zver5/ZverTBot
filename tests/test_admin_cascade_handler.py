@@ -478,7 +478,7 @@ def test_cascade_chain_exit_callback_creates_chain(setup_cascade):
 
     registry = repository.load_registry()
     assert result is not None
-    assert result.text == "Цепочка создана"
+    assert result.text == "Каскад создан"
     assert len(registry["chains"]) == 1
     chain = next(iter(registry["chains"].values()))
     assert chain["name"] == "Germany to USA"
@@ -703,7 +703,7 @@ def test_request_and_confirm_delete_orphan_outbound(setup_cascade, monkeypatch):
     confirmation = bot.edit_message_text.call_args.args[0]
     markup = bot.edit_message_text.call_args.kwargs["reply_markup"]
     callbacks = [button.callback_data for row in markup.keyboard for button in row]
-    assert "Удаление выходного узла" in confirmation
+    assert "Удаление подключения" in confirmation
     assert f"cascade:outbound:delete_confirm:{chain_id}" in callbacks
     assert "cascade:outbounds" in callbacks
 
@@ -718,7 +718,7 @@ def test_request_and_confirm_delete_orphan_outbound(setup_cascade, monkeypatch):
     show.assert_called_once_with(
         bot, 123, call, cascade_module.CASCADE_OUTBOUNDS_CALLBACK
     )
-    assert "удалён из Xray" in result.text
+    assert "удалено из Xray" in result.text
 
 
 def test_show_cascade_chain_displays_details(setup_cascade):
@@ -820,9 +820,9 @@ def test_show_cascade_chain_has_configure_connection_button(setup_cascade):
     keyboard = bot.edit_message_text.call_args.kwargs["reply_markup"]
     buttons = [button for row in keyboard.keyboard for button in row]
 
-    assert "Исходящее подключение не настроено" in text
+    assert "Выходное подключение не настроено" in text
     assert "Состояние каскада" not in text
-    assert any(button.text == "🔌 Изменить выходной сервер" for button in buttons)
+    assert any(button.text == "🔌 Сменить выход" for button in buttons)
     assert any(
         button.callback_data == "cascade:chain:configure:chain-1" for button in buttons
     )
@@ -855,7 +855,7 @@ def test_start_configure_cascade_connection_requests_link(setup_cascade):
     prompt = bot.edit_message_text.call_args.args[0]
     assert "Замена исходящего подключения" in prompt
     assert "VLESS Reality TCP" in prompt
-    assert "нового выходного узла этой цепочки" in prompt
+    assert "нового выходного сервера этого каскада" in prompt
     assert "автоматически удалено после получения" in prompt
     bot.register_next_step_handler.assert_called_once_with(
         call.message, cascade_module.process_cascade_vless_link
@@ -1311,9 +1311,9 @@ def test_show_cascade_chain_groups_buttons_two_per_row(setup_cascade, monkeypatc
 
     assert [len(row) for row in action_rows] == [2, 1]
     assert [button.text for row in action_rows for button in row] == [
-        "🗑 Удалить цепочку",
+        "🗑 Удалить каскад",
         "🔎 Проверить связь",
-        "🗑 Удалить исходящий узел",
+        "🗑 Удалить подключение",
     ]
 
     assert len(client_back_row) == 1
@@ -1583,7 +1583,7 @@ def test_cascade_route_callback_rejects_unknown_chain(setup_cascade, monkeypatch
     )
 
     assert result.show_alert is True
-    assert "цепочка не найдена" in result.text.lower()
+    assert "каскад не найден" in result.text.lower()
     applier.assert_not_called()
 
 
@@ -1665,7 +1665,7 @@ def test_delete_node_rejects_node_used_by_chain(setup_cascade):
         Mock(), 123, Mock(), "cascade:node:delete:entry-1"
     )
     assert result.show_alert is True
-    assert "используется цепочкой" in result.text
+    assert "используется каскадом" in result.text
     assert "entry-1" in repository.load_registry()["nodes"]
 
 
@@ -1677,7 +1677,7 @@ def test_confirm_delete_unused_node(setup_cascade):
     result = cascade_module.confirm_cascade_node_delete(
         bot, 123, call, "cascade:node:delete_confirm:free"
     )
-    assert result.text == "Узел удалён"
+    assert result.text == "Сервер удалён"
     assert "free" not in repository.load_registry()["nodes"]
 
 
@@ -1696,7 +1696,7 @@ def test_confirm_delete_chain_cleans_related_data(setup_cascade):
     result = cascade_module.confirm_cascade_chain_delete(
         bot, 123, call, "cascade:chain:delete_confirm:chain-1"
     )
-    assert result.text == "Цепочка удалена"
+    assert result.text == "Каскад удалён"
     assert "chain-1" not in repository.load_registry()["chains"]
     assert credentials.get_cascade_credentials("chain-1") is None
     assert connection_status.get_connection_check("chain-1") is None
@@ -1713,7 +1713,7 @@ def test_delete_chain_is_blocked_when_xray_outbound_exists(setup_cascade, monkey
         Mock(), 123, Mock(), "cascade:chain:delete:chain-1"
     )
     assert result.show_alert is True
-    assert "Outbound" in result.text
+    assert "подключение" in result.text
     assert "chain-1" in repository.load_registry()["chains"]
 
 
