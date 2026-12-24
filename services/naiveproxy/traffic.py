@@ -60,28 +60,43 @@ def collect_access_log_traffic(
     """
     log_file = Path(log_path)
     state_file = Path(state_path)
-    try:
-        state = json.loads(state_file.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError, TypeError):
+    if state_file.exists():
+        try:
+            state = json.loads(state_file.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError, UnicodeDecodeError) as exc:
+            raise ValueError(
+                f"Не удалось прочитать состояние NaiveProxy traffic: {state_file}"
+            ) from exc
+    else:
         state = {}
+
     if not isinstance(state, dict):
-        state = {}
+        raise ValueError(
+            f"Некорректная структура состояния NaiveProxy traffic: {state_file}"
+        )
 
     clients = state.get("clients", {})
     if not isinstance(clients, dict):
-        clients = {}
-    clients = {
-        name: {
+        raise ValueError(
+            f"Некорректный раздел clients в NaiveProxy traffic: {state_file}"
+        )
+    normalized_clients = {}
+    for name, value in clients.items():
+        if not isinstance(name, str) or not name or not isinstance(value, dict):
+            raise ValueError(
+                f"Некорректная запись клиента в NaiveProxy traffic: {name!r}"
+            )
+        normalized_clients[name] = {
             "uplink": _counter(value.get("uplink", 0)),
             "downlink": _counter(value.get("downlink", 0)),
         }
-        for name, value in clients.items()
-        if isinstance(name, str) and isinstance(value, dict)
-    }
+    clients = normalized_clients
 
     file_offsets = state.get("files", {})
     if not isinstance(file_offsets, dict):
-        file_offsets = {}
+        raise ValueError(
+            f"Некорректный раздел files в NaiveProxy traffic: {state_file}"
+        )
     # Migrate state written by the original single-file collector.
     if state.get("inode") is not None:
         file_offsets.setdefault(str(state["inode"]), _counter(state.get("offset", 0)))
