@@ -82,8 +82,8 @@ def xray_add_user(username: str) -> tuple[bool, str]:
         if added_count == 0:
             return False, "🚫 VLESS inbound не найден"
 
-        # save_xray_config сначала проверяет candidate-конфиг,
-        # и только после успешной проверки заменяет рабочий config.
+        # Общая транзакция проверяет candidate, сохраняет конфиг и
+        # откатывает его, если Xray не поднимается после перезапуска.
         apply_xray_config(config, expected_config=original_config)
 
         return True, uuid
