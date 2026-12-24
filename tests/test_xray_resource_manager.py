@@ -200,3 +200,25 @@ def test_update_outbound_preserves_tag_and_routes(manager_env):
     assert candidate["routing"] == original["routing"]
     assert candidate["outbounds"][2] == original["outbounds"][2]
     assert result["operation"] == "update"
+
+
+def test_remove_rejects_config_changed_after_preview(manager_env, monkeypatch):
+    original, applied = manager_env
+    preview = copy.deepcopy(original)
+    changed = copy.deepcopy(original)
+    changed["routing"]["rules"].append(
+        {"type": "field", "outboundTag": "proxy-backup"}
+    )
+    monkeypatch.setattr(
+        resource_manager.config_manager,
+        "load_xray_config",
+        lambda: changed,
+    )
+
+    with pytest.raises(ValueError, match="изменилась после предпросмотра"):
+        resource_manager.remove_outbound(
+            "proxy-main",
+            expected_config=preview,
+        )
+
+    assert applied == []
