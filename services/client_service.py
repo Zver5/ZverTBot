@@ -45,7 +45,6 @@ from services.naiveproxy.client_manager import (
 )
 from services.naiveproxy.config_manager import load_naive_config
 from services.naiveproxy.link_generator import naiveproxy_get_link
-from services.xray.config_transaction import apply_xray_config
 from services.xray.config_manager import (
     get_all_vless_clients,
     get_vless_inbounds,
@@ -53,6 +52,7 @@ from services.xray.config_manager import (
     remove_client_from_all_inbounds,
     rename_client_in_config,
 )
+from services.xray.config_transaction import apply_xray_config
 from services.xray.link_generator import xray_get_link
 from utils.client_operation_lock import client_operation_lock
 from utils.helpers import escape_md
