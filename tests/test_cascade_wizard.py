@@ -45,8 +45,12 @@ def cascade_apply_env(tmp_path, monkeypatch):
     monkeypatch.setattr(
         wizard.config_manager, "validate_xray_config", lambda config: True
     )
-    monkeypatch.setattr(wizard.config_transaction, "get_service_state", lambda service: "active")
-    monkeypatch.setattr(wizard.config_transaction, "restart_service", lambda service: None)
+    monkeypatch.setattr(
+        wizard.config_transaction, "get_service_state", lambda service: "active"
+    )
+    monkeypatch.setattr(
+        wizard.config_transaction, "restart_service", lambda service: None
+    )
     stored_credentials = {}
     monkeypatch.setattr(
         wizard,
