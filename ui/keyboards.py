@@ -144,7 +144,7 @@ def cascade_menu_kb():
     )
     kb.add(
         types.InlineKeyboardButton(
-            "⚙️ Управление", callback_data=CASCADE_ADVANCED_CALLBACK
+            "⚙️ Настройки", callback_data=CASCADE_ADVANCED_CALLBACK
         )
     )
     kb.add(
