@@ -33,7 +33,6 @@ from services.awg.config_manager import (
     get_awg_listen_port,
     rename_peer_in_config,
 )
-from services.bindings import remove_client_from_all_bindings
 from services.hysteria.client_manager import (
     hysteria_delete_user,
     hysteria_rename_user,
@@ -442,7 +441,8 @@ def delete_client(username: str, proto: str) -> None:
     if not username or not isinstance(username, str):
         raise ValueError("Некорректное имя клиента")
 
-    cleanup_metadata = lambda: _remove_client_metadata(username)
+    def cleanup_metadata() -> None:
+        _remove_client_metadata(username)
 
     if proto == "vless":
         original_config = load_xray_config()
