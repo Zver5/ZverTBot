@@ -539,12 +539,17 @@ def cascade_chains_kb(chains=None):
     chain_items = list(chains or [])
 
     if not chain_items:
-        kb.add(
+        kb.row(
             types.InlineKeyboardButton(
-                "🧭 Создать каскад",
+                "➕ Создать каскад",
                 callback_data="cascade:wizard:start",
-            )
+            ),
+            types.InlineKeyboardButton(
+                "⬅️ Назад",
+                callback_data=NAV_CASCADE_CALLBACK,
+            ),
         )
+        return kb
 
     chain_buttons = [
         types.InlineKeyboardButton(
