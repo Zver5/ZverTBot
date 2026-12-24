@@ -1702,7 +1702,7 @@ def _render_cascade_chain(bot, cid, call, data, manage_clients=False):
     if connection:
         action_buttons.append(
             types.InlineKeyboardButton(
-                "🔎 Проверить связь",
+                "🔎 Проверить подключение",
                 callback_data=f"{CASCADE_CHAIN_CHECK_CALLBACK_PREFIX}{chain_id}",
             )
         )
@@ -1721,7 +1721,7 @@ def _render_cascade_chain(bot, cid, call, data, manage_clients=False):
             callback_data=f"{CASCADE_CHAIN_CLIENTS_CALLBACK_PREFIX}{chain_id}",
         ),
         types.InlineKeyboardButton(
-            "🔌 Заменить ссылку",
+            ("🔌 Изменить подключение" if connection else "🔌 Добавить подключение"),
             callback_data=f"{CASCADE_CHAIN_CONFIGURE_CALLBACK_PREFIX}{chain_id}",
         ),
     )
@@ -1839,9 +1839,11 @@ def start_configure_cascade_connection(bot, cid, call, data):
         )
 
     CASCADE_CONNECTION_DRAFTS[cid] = chain_id
+    connection = get_cascade_credentials(chain_id)
+    action = "Изменение" if connection else "Добавление"
     bot.edit_message_text(
-        "🔌 <b>Замена выходного подключения</b>\n\n"
-        "Отправьте новую VLESS Reality TCP-ссылку для текущего выходного сервера.\n"
+        f"🔌 <b>{action} выходного подключения</b>\\n\\n"
+        "Отправьте VLESS Reality TCP-ссылку для текущего выходного сервера.\n"
         "Сообщение со ссылкой бот удалит автоматически после получения.",
         cid,
         call.message.message_id,
