@@ -241,7 +241,11 @@ def naiveproxy_delete_user(
             if name.casefold() == username.casefold()
         ]
         if len(matches) > 1:
-            return False, f"Несколько клиентов NaiveProxy соответствуют имени {username}"
+            return (
+                False,
+                f"Несколько клиентов NaiveProxy "
+                f"соответствуют имени {username}",
+            )
         if not matches:
             return False, f"Клиент {username} не найден"
         actual = matches[0]
