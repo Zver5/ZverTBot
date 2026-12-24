@@ -125,42 +125,42 @@ def _has_effective_client_route(rules, expected_rule, inbound_tags, client_name)
     return True
 
 
-def _chain_block(chain_id, chain, registry, config, now):
+def _chain_is_healthy(chain_id, chain, registry, config, now):
     if (
         not isinstance(chain_id, str)
         or not CHAIN_ID_RE.fullmatch(chain_id)
     ):
-        return None
+        return False
 
     if not isinstance(chain, dict):
-        return None
+        return False
 
     if chain.get("enabled") is not True or chain.get("status") != "active":
-        return None
+        return False
 
     node_ids = chain.get("node_ids")
     if not isinstance(node_ids, (list, tuple)) or len(node_ids) != 2:
-        return None
+        return False
 
     nodes = registry.get("nodes")
     if not isinstance(nodes, dict):
-        return None
+        return False
 
     entry = nodes.get(node_ids[0])
     exit_node = nodes.get(node_ids[1])
 
     if not isinstance(entry, dict) or not isinstance(exit_node, dict):
-        return None
+        return False
 
     entry_flag = _country_flag(entry.get("location"))
     exit_flag = _country_flag(exit_node.get("location"))
 
     if not entry_flag or not exit_flag:
-        return None
+        return False
 
     credentials = get_cascade_credentials(chain_id)
     if not isinstance(credentials, dict):
-        return None
+        return False
 
     expected_tag = f"zvertbot-cascade-{chain_id}"
 
@@ -177,11 +177,11 @@ def _chain_block(chain_id, chain, registry, config, now):
             spider_x=credentials.get("spider_x", ""),
         )
     except (KeyError, TypeError, ValueError):
-        return None
+        return False
 
     outbounds = config.get("outbounds")
     if not isinstance(outbounds, list):
-        return None
+        return False
 
     matching_outbounds = [
         item for item in outbounds
@@ -189,23 +189,23 @@ def _chain_block(chain_id, chain, registry, config, now):
     ]
 
     if len(matching_outbounds) != 1:
-        return None
+        return False
 
     if matching_outbounds[0] != expected_outbound:
-        return None
+        return False
 
     routing = config.get("routing")
     if not isinstance(routing, dict):
-        return None
+        return False
 
     rules = routing.get("rules")
     if not isinstance(rules, list):
-        return None
+        return False
 
     try:
         clients = discover_cascade_clients(config)
     except Exception:
-        return None
+        return False
 
     routed = False
 
@@ -242,24 +242,47 @@ def _chain_block(chain_id, chain, registry, config, now):
             break
 
     if not routed:
-        return None
+        return False
 
     try:
         check = get_connection_check(chain_id)
     except Exception:
-        return None
+        return False
 
     if not _check_is_fresh(check, now):
+        return False
+
+    return True
+
+def _chain_route(chain, registry):
+    """Build a readable route even when the chain is currently disabled."""
+    node_ids = chain.get("node_ids") if isinstance(chain, dict) else None
+    nodes = registry.get("nodes") if isinstance(registry, dict) else None
+    if not isinstance(node_ids, (list, tuple)) or len(node_ids) != 2 or not isinstance(nodes, dict):
+        return "🖥 Входящий → 🖥 Выходящий"
+    entry = nodes.get(node_ids[0])
+    exit_node = nodes.get(node_ids[1])
+    if not isinstance(entry, dict) or not isinstance(exit_node, dict):
+        return "🖥 Входящий → 🖥 Выходящий"
+    entry_flag = _country_flag(entry.get("location")) or "🖥"
+    exit_flag = _country_flag(exit_node.get("location")) or "🖥"
+    return f"{entry_flag} Входящий → {exit_flag} Выходящий"
+
+
+def _chain_block(chain_id, chain, registry, config, now):
+    if not isinstance(chain_id, str) or not CHAIN_ID_RE.fullmatch(chain_id) or not isinstance(chain, dict):
         return None
-
-    return (
-        "🔀 VPN-каскад · 🟢 Работает\n"
-        f"{entry_flag} Входящий → {exit_flag} Выходящий"
-    )
-
+    route = _chain_route(chain, registry)
+    if chain.get("enabled") is not True:
+        status = "⚪ Не активирован"
+    elif _chain_is_healthy(chain_id, chain, registry, config, now):
+        status = "🟢 Работает"
+    else:
+        status = "🔴 Ошибка"
+    return f"{route}\n{status}"
 
 def get_home_cascade_block():
-    """Return blocks only for fully verified, recently checked active chains."""
+    """Return a grouped summary of configured cascade chains and their status."""
     try:
         registry = load_registry()
         if not isinstance(registry, dict):
@@ -275,6 +298,7 @@ def get_home_cascade_block():
 
         now = datetime.now(timezone.utc)
         blocks = []
+        counts = {"🟢 Работает": 0, "🔴 Ошибка": 0, "⚪ Не активирован": 0}
 
         for chain_id, chain in chains.items():
             if not isinstance(chain_id, str) or not chain_id:
@@ -282,9 +306,20 @@ def get_home_cascade_block():
 
             block = _chain_block(chain_id, chain, registry, config, now)
             if block:
+                status = block.rsplit("\n", 1)[-1]
+                counts[status] += 1
                 blocks.append(block)
 
-        return "\n".join(blocks) if blocks else None
+        if not blocks:
+            return None
+
+        summary = (
+            "🔀 VPN-каскады\n"
+            f"🟢 {counts['🟢 Работает']} работают · "
+            f"🔴 {counts['🔴 Ошибка']} требуют внимания · "
+            f"⚪ {counts['⚪ Не активирован']} не активированы"
+        )
+        return summary + "\n\n" + "\n\n".join(blocks)
 
     except Exception:
         # Ошибка чтения статуса не должна ломать главное меню.
