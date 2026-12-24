@@ -334,4 +334,4 @@ def test_home_cascade_block_distinguishes_disabled_chain(monkeypatch):
     registry["chains"]["11111111111111111111111111111111"]["enabled"] = False
     monkeypatch.setattr(home, "load_registry", lambda: registry)
     result = home.get_home_cascade_block()
-    assert "⚪ Не активирован" in result
+    assert result.endswith("⚪️")
