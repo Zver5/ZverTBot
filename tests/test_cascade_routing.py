@@ -269,6 +269,7 @@ def test_inspect_route_detects_earlier_broad_rule():
 
     assert state["route_present"] is True
     assert state["effective"] is False
+    assert state["conflict"] is True
 
 
 def test_build_enable_places_client_route_before_local_fallback():
