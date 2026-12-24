@@ -26,6 +26,9 @@ def apply_routing_policy():
             "message": "Политика уже применена.",
         }
 
+    if not config_manager.validate_xray_config(candidate):
+        raise ValueError("Политика маршрутизации не прошла проверку Xray")
+
     result = apply_xray_config(
         candidate,
         expected_config=original,
