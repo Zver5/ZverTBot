@@ -231,6 +231,7 @@ def request_xray_resource_delete(bot, cid, call, data):
     resource_type, tag = _resolve_resource_token(cid, payload)
     if not tag:
         return CallbackResponse("Некорректный ресурс Xray", show_alert=True)
+    token = payload.partition(":")[2]
 
     try:
         config = config_manager.load_xray_config()
@@ -263,12 +264,14 @@ def request_xray_resource_delete(bot, cid, call, data):
         types.InlineKeyboardButton(
             "🗑 Да, удалить",
             callback_data=(
-                f"{XRAY_RESOURCE_DELETE_CONFIRM_CALLBACK_PREFIX}{resource_type}:{payload.partition(':')[2]}"
+                f"{XRAY_RESOURCE_DELETE_CONFIRM_CALLBACK_PREFIX}{resource_type}:{token}"
             ),
         ),
         types.InlineKeyboardButton(
             "❌ Отмена",
-            callback_data=f"{XRAY_RESOURCE_VIEW_CALLBACK_PREFIX}{resource_type}:{payload.partition(':')[2]}",
+            callback_data=(
+                f"{XRAY_RESOURCE_VIEW_CALLBACK_PREFIX}{resource_type}:{token}"
+            ),
         ),
     )
     label = html.escape(tag)
