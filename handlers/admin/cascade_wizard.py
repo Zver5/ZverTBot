@@ -1173,7 +1173,7 @@ def handle_wizard_confirm(bot, cid, call, data):
                 )
         else:
             if registered_chain:
-                raise ValueError("ID новой каскада уже занят другой конфигурацией.")
+                raise ValueError("ID нового каскада уже занят другой конфигурацией.")
 
             create_chain(
                 {
@@ -1317,19 +1317,18 @@ def handle_wizard_confirm(bot, cid, call, data):
 
     warning_text = "\n\n" + "\n".join(metadata_warnings) if metadata_warnings else ""
 
-    success_action = "обновлён" if draft.get("existing_chain") else "создан"
     _edit(
         bot,
         cid,
         call,
-        f"✅ <b>VPN-каскад {success_action} и включён</b>\n\n"
+        "✅ <b>VPN-каскад настроен и включён</b>\n\n"
         f"📥 {entry_name} → 📤 {exit_name}\n"
         f"👥 Клиенты: {names}\n"
         f"💾 Резервная копия: <code>{backup}</code>\n\n"
         "Xray работает, выбранные клиенты подключены к каскаду." + warning_text,
         _success_keyboard(),
     )
-    return CallbackResponse(f"Каскад {success_action} и включён")
+    return CallbackResponse("Каскад настроен и включён")
 
 
 def _success_keyboard():
