@@ -135,7 +135,10 @@ def diagnose_xray_routing(config):
                         "code": "missing_inbound",
                         "path": f"{path}.inboundTag",
                         "tag": tag,
-                        "message": (\n                            "Правило ссылается на отсутствующий inbound "\n                            f"{tag!r}"\n                        ),
+                        "message": (
+                            "Правило ссылается на отсутствующий inbound "
+                            f"{tag!r}"
+                        ),
                     })
 
         outbound_tag = rule.get("outboundTag")
@@ -148,13 +151,19 @@ def diagnose_xray_routing(config):
                 "message": "Правило одновременно задаёт outboundTag и balancerTag",
             })
         elif outbound_tag is not None:
-            if (\n                not isinstance(outbound_tag, str)\n                or outbound_tag not in outbound_tags\n            ):
+            if (
+                not isinstance(outbound_tag, str)
+                or outbound_tag not in outbound_tags
+            ):
                 issues.append({
                     "severity": "error",
                     "code": "missing_outbound",
                     "path": f"{path}.outboundTag",
                     "tag": outbound_tag,
-                    "message": (\n                        "Правило ссылается на отсутствующий outbound "\n                        f"{outbound_tag!r}"\n                    ),
+                    "message": (
+                        "Правило ссылается на отсутствующий outbound "
+                        f"{outbound_tag!r}"
+                    ),
                 })
         elif balancer_tag is not None:
             balancers = routing.get("balancers", [])
@@ -169,7 +178,9 @@ def diagnose_xray_routing(config):
                     "code": "missing_balancer",
                     "path": f"{path}.balancerTag",
                     "tag": balancer_tag,
-                    "message": (\n                        "Правило ссылается на отсутствующий balancer " f"{balancer_tag!r}"\n                    ),
+                    "message": (
+                        "Правило ссылается на отсутствующий balancer " f"{balancer_tag!r}"
+                    ),
                 })
         else:
             issues.append({
@@ -221,7 +232,9 @@ def diagnose_xray_routing(config):
                         "code": "unmatched_selector",
                         "path": f"{path}.selector",
                         "tag": prefix,
-                        "message": (\n                            f"Selector {prefix!r} не выбирает ни одного outbound"\n                        ),
+                        "message": (
+                            f"Selector {prefix!r} не выбирает ни одного outbound"
+                        ),
                     })
 
     domain_strategy = routing.get("domainStrategy", "AsIs")
