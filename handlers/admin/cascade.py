@@ -350,7 +350,7 @@ def cascade_nodes_kb(nodes=None):
         kb.row(*delete_buttons[index : index + 2])
 
     add_button = types.InlineKeyboardButton(
-        "➕ Добавить узел",
+        "➕ Добавить сервер",
         callback_data=CASCADE_ADD_CALLBACK,
     )
     back_button = types.InlineKeyboardButton(
@@ -375,9 +375,9 @@ def show_cascade_nodes(bot, cid, call, data, notice=None):
 
     if not nodes:
         text = (
-            "🖥 <b>Узлы VPN-каскада</b>\n\n"
+            "🖥 <b>Серверы каскада</b>\n\n"
             "Здесь регистрируются серверы, из которых собираются VPN-цепочки.\n"
-            "Сначала добавьте входной или выходной узел."
+            "Сначала добавьте входной или выходной сервер."
         )
     else:
         lines = ["🖥 <b>Узлы VPN-каскада</b>\n"]
@@ -388,7 +388,7 @@ def show_cascade_nodes(bot, cid, call, data, notice=None):
                 f"🖥 <b>{html.escape(str(node['name']))}</b>\n"
                 f"  Адрес: <code>{html.escape(str(node['host']))}</code>\n"
                 f"  Локация: {html.escape(str(location))}\n"
-                f"  Узел: {html.escape(roles or 'не назначена')}"
+                f"  Роль: {html.escape(roles or 'не назначена')}"
             )
         text = "\n\n".join(lines)
         text += "\n\n🗑 Кнопки с корзиной удаляют запись узла из реестра, "
@@ -547,7 +547,7 @@ def cascade_chains_kb(chains=None):
         kb.row(*chain_buttons[index : index + 2])
 
     back_button = types.InlineKeyboardButton(
-        "⬅️ В меню каскадов",
+        "⬅️ К каскадам",
         callback_data=NAV_CASCADE_CALLBACK,
     )
     kb.row(back_button)
@@ -579,7 +579,7 @@ def show_cascade_outbounds(bot, cid, call, data):
     chains = registry["chains"]
     nodes = registry["nodes"]
 
-    lines = ["📤 <b>Выходные узлы каскада</b>", ""]
+    lines = ["📤 <b>Выходные подключения</b>", ""]
     delete_buttons = []
 
     if not outbounds:
@@ -720,7 +720,7 @@ def show_cascade_outbounds(bot, cid, call, data):
                             str(chain.get("name", "Без названия"))
                         )
                         lines.append(
-                            f"Откройте карточку цепочки «{chain_name}», "
+                            f"Откройте карточку каскада «{chain_name}», "
                             "нажмите «Изменить маршрут» и перенаправьте "
                             f"клиента на входной сервер <b>{entry_name}</b>."
                         )
@@ -821,7 +821,7 @@ def process_cascade_chain_name(message):
             cid,
             "⚠️ <b>Невозможно создать цепочку</b>\n\n"
             "Нет узлов с ролью «вход». Черновик очищен. "
-            "Сначала зарегистрируйте входной узел, затем создайте цепочку заново.",
+            "Сначала добавьте входной сервер, затем создайте каскад заново.",
             reply_markup=kb,
             parse_mode="HTML",
         )
@@ -830,7 +830,7 @@ def process_cascade_chain_name(message):
     telegram_bot.send_message(
         cid,
         f"✅ Название цепочки: <b>{html.escape(name)}</b>\n\n"
-        "Шаг 2 из 3. Выберите входной узел:",
+        "Шаг 2 из 3. Выберите входной сервер:",
         reply_markup=cascade_chain_entry_kb(entry_nodes),
         parse_mode="HTML",
     )
@@ -887,14 +887,14 @@ def handle_cascade_chain_entry_callback(bot, cid, call, data):
     draft = CASCADE_CHAIN_DRAFTS.get(cid)
     if not draft:
         return CallbackResponse(
-            "Черновик цепочки не найден. Начните создание заново.",
+            "Черновик каскада не найден. Начните создание заново.",
             show_alert=True,
         )
 
     node = load_registry()["nodes"].get(node_id)
     if not node or "entry" not in node.get("roles", []):
         return CallbackResponse(
-            "Узел не найден или не имеет роли входного узла.",
+            "Сервер не найден или не отмечен как входной.",
             show_alert=True,
         )
 
@@ -907,7 +907,7 @@ def handle_cascade_chain_entry_callback(bot, cid, call, data):
     if not exit_nodes:
         return CallbackResponse(
             "Для выбранного входного узла нет другого узла с ролью «выход». "
-            "Узлы цепочки должны быть разными. Выберите другой входной узел "
+            "Серверы каскада должны различаться. Выберите другой входной сервер "
             "или зарегистрируйте ещё один выходной узел.",
             show_alert=True,
         )
@@ -916,13 +916,13 @@ def handle_cascade_chain_entry_callback(bot, cid, call, data):
     bot.edit_message_text(
         f"✅ Входной узел: <b>{html.escape(str(node['name']))}</b>\n\n"
         ""
-        "Шаг 3 из 3. Выберите выходной узел:",
+        "Шаг 3 из 3. Выберите выходной сервер:",
         cid,
         call.message.message_id,
         reply_markup=cascade_chain_exit_kb(exit_nodes),
         parse_mode="HTML",
     )
-    return CallbackResponse("Выберите выходной узел")
+    return CallbackResponse("Выберите выходной сервер")
 
 
 def handle_cascade_chain_exit_callback(bot, cid, call, data):
@@ -944,7 +944,7 @@ def handle_cascade_chain_exit_callback(bot, cid, call, data):
     node = registry["nodes"].get(node_id)
     if not node or "exit" not in node.get("roles", []):
         return CallbackResponse(
-            "Узел не найден или не имеет роли выходного узла.",
+            "Сервер не найден или не отмечен как выходной.",
             show_alert=True,
         )
 
@@ -968,7 +968,7 @@ def handle_cascade_chain_exit_callback(bot, cid, call, data):
         return CallbackResponse(str(err), show_alert=True)
 
     CASCADE_CHAIN_DRAFTS.pop(cid, None)
-    show_cascade_chains(bot, cid, call, data, notice="Цепочка создана")
+    show_cascade_chains(bot, cid, call, data, notice="Каскад создан")
     return CallbackResponse("Цепочка создана")
 
 
@@ -986,9 +986,9 @@ def show_cascade_chains(bot, cid, call, data, notice=None):
             "🔗 <b>Цепочки VPN-каскада</b>"
             + nl
             + nl
-            + "Цепочек пока нет. Создайте цепочку из двух разных узлов: "
+            + "Каскадов пока нет. Создайте первый каскад из двух разных серверов: "
             "входного и выходного.\n"
-            "Сначала зарегистрируйте узлы в разделе «Узлы VPN-каскада»."
+            "Сначала добавьте серверы в разделе «Серверы»."
         )
     else:
         lines = ["🔗 <b>ЦЕПОЧКИ VPN-КАСКАДА</b>"]
@@ -1019,9 +1019,9 @@ def show_cascade_chains(bot, cid, call, data, notice=None):
                 f"🔗 <b>{chain_name}</b>"
                 + nl
                 + nl
-                + f"📥 Входящий узел: {entry_name}"
+                + f"📥 Входной сервер: {entry_name}"
                 + nl
-                + f"📤 Исходящий узел: {exit_name}"
+                + f"📤 Выходной сервер: {exit_name}"
                 + nl
                 + nl
                 + f"{routing_icon} Маршрутизация: {routing}"
@@ -1251,14 +1251,14 @@ def _cascade_chain_delete_block_reason(chain_id):
         return "Структура конфигурации Xray некорректна. Удаление запрещено."
     if any(isinstance(item, dict) and item.get("tag") == tag for item in outbounds):
         return (
-            "Outbound этой цепочки уже установлен в Xray. "
+            "Подключение этого каскада уже добавлено в Xray. "
             "Сначала отключите его отдельно."
         )
     rules = routing.get("rules", [])
     if not isinstance(rules, list):
         return "Правила маршрутизации Xray некорректны. Удаление запрещено."
     if any(isinstance(rule, dict) and rule.get("outboundTag") == tag for rule in rules):
-        return "Правила маршрутизации ссылаются на эту цепочку. Удаление запрещено."
+        return "Правила маршрутизации ссылаются на этот каскад. Удаление запрещено."
 
     balancers = routing.get("balancers", [])
     if not isinstance(balancers, list):
@@ -1284,7 +1284,7 @@ def _cascade_chain_delete_block_reason(chain_id):
         for rule in rules
     ):
         return (
-            "Правила маршрутизации используют балансировщик этой цепочки. "
+            "Правила маршрутизации используют балансировщик этого каскада. "
             "Удаление запрещено."
         )
     return None
@@ -1387,7 +1387,7 @@ def _cascade_route_controls(chain_id, keyboard):
         lines.extend(
             [
                 "",
-                "⚠️ Выходной узел не прошёл проверку. "
+                "⚠️ Выходной сервер не прошёл проверку. "
                 "Клиенты, уже направленные через него, могут остаться без интернета. "
                 "Для возврата используйте кнопку рядом с клиентом.",
             ]
@@ -1422,7 +1422,7 @@ def handle_cascade_route_callback(bot, cid, call, data):
 
     registry = load_registry()
     if chain_id not in registry["chains"]:
-        return CallbackResponse("Цепочка не найдена", show_alert=True)
+        return CallbackResponse("Каскад не найден", show_alert=True)
 
     try:
         clients = discover_cascade_clients(config_manager.load_xray_config())
@@ -1439,7 +1439,7 @@ def handle_cascade_route_callback(bot, cid, call, data):
             connection_check = get_connection_check(chain_id)
             if not connection_check or connection_check.get("success") is not True:
                 return CallbackResponse(
-                    "Каскад не включён: соединение с выходным узлом "
+                    "Каскад не включён: соединение с выходным сервером "
                     "не проверено или проверка не пройдена. "
                     "Сначала выполните успешную проверку связи.",
                     show_alert=True,
@@ -1669,7 +1669,7 @@ def _render_cascade_chain(bot, cid, call, data, manage_clients=False):
     if _cascade_chain_delete_block_reason(chain_id) is None:
         action_buttons.append(
             types.InlineKeyboardButton(
-                "🗑 Удалить цепочку",
+                "🗑 Удалить каскад",
                 callback_data=CASCADE_CHAIN_DELETE_CALLBACK_PREFIX + chain_id,
             )
         )
@@ -1683,7 +1683,7 @@ def _render_cascade_chain(bot, cid, call, data, manage_clients=False):
     if outbound_state is True:
         action_buttons.append(
             types.InlineKeyboardButton(
-                "🗑 Удалить исходящий узел",
+                "🗑 Удалить подключение",
                 callback_data=f"{CASCADE_OUTBOUND_DELETE_CALLBACK_PREFIX}{chain_id}",
             )
         )
@@ -1693,24 +1693,24 @@ def _render_cascade_chain(bot, cid, call, data, manage_clients=False):
     if manage_clients:
         kb.row(
             types.InlineKeyboardButton(
-                "⬅️ К карточке каскада",
+                "⬅️ К каскаду",
                 callback_data=f"{CASCADE_CHAIN_VIEW_CALLBACK_PREFIX}{chain_id}",
             )
         )
     else:
         kb.row(
             types.InlineKeyboardButton(
-                "👥 Управление клиентами",
+                "👥 Клиенты",
                 callback_data=f"{CASCADE_CHAIN_CLIENTS_CALLBACK_PREFIX}{chain_id}",
             ),
             types.InlineKeyboardButton(
-                "🔌 Изменить выходной сервер",
+                "🔌 Сменить выход",
                 callback_data=f"{CASCADE_CHAIN_CONFIGURE_CALLBACK_PREFIX}{chain_id}",
             ),
         )
         kb.row(
             types.InlineKeyboardButton(
-                "⬅️ К списку каскадов",
+                "⬅️ К каскадам",
                 callback_data=CASCADE_CHAINS_CALLBACK,
             )
         )
@@ -2025,7 +2025,7 @@ def handle_cascade_role_callback(bot, cid, call, data):
 
     CASCADE_NODE_DRAFTS.pop(cid, None)
     INPUT_REQUEST_MSGS.pop(cid, None)
-    show_cascade_nodes(bot, cid, call, data, notice="Узел создан")
+    show_cascade_nodes(bot, cid, call, data, notice="Сервер добавлен")
     return CallbackResponse("Узел создан")
 
 
@@ -2046,14 +2046,14 @@ def request_cascade_node_delete(bot, cid, call, data):
     ]
     if used_by:
         return CallbackResponse(
-            "Нельзя удалить узел: он используется цепочкой " + ", ".join(used_by),
+            "Нельзя удалить сервер: он используется каскадом " + ", ".join(used_by),
             show_alert=True,
         )
 
     kb = types.InlineKeyboardMarkup(row_width=2)
     kb.add(
         types.InlineKeyboardButton(
-            "🗑 Да, удалить узел",
+            "🗑 Да, удалить сервер",
             callback_data=CASCADE_NODE_DELETE_CONFIRM_CALLBACK_PREFIX + node_id,
         ),
         types.InlineKeyboardButton(
@@ -2062,7 +2062,7 @@ def request_cascade_node_delete(bot, cid, call, data):
         ),
     )
     bot.edit_message_text(
-        f"⚠️ <b>Удаление узла</b>\n\n"
+        f"⚠️ <b>Удаление сервера</b>\n\n"
         f"Узел: <b>{html.escape(node['name'])}</b>\n"
         f"Адрес: <code>{html.escape(node['host'])}</code>\n\n"
         "Будет удалена только запись из реестра. Сам сервер и его Xray "
@@ -2094,7 +2094,7 @@ def confirm_cascade_node_delete(bot, cid, call, data):
             show_alert=True,
         )
 
-    show_cascade_nodes(bot, cid, call, CASCADE_NODES_CALLBACK, notice="Узел удалён")
+    show_cascade_nodes(bot, cid, call, CASCADE_NODES_CALLBACK, notice="Сервер удалён")
     return CallbackResponse("Узел удалён")
 
 
@@ -2185,7 +2185,7 @@ def confirm_cascade_chain_delete(bot, cid, call, data):
         return CallbackResponse(message, show_alert=True)
 
     show_cascade_chains(
-        bot, cid, call, CASCADE_CHAINS_CALLBACK, notice="Цепочка удалена"
+        bot, cid, call, CASCADE_CHAINS_CALLBACK, notice="Каскад удалён"
     )
     return CallbackResponse("Цепочка удалена")
 
@@ -2224,7 +2224,7 @@ def request_cascade_outbound_delete(bot, cid, call, data):
     kb = types.InlineKeyboardMarkup(row_width=2)
     kb.add(
         types.InlineKeyboardButton(
-            "🗑 Да, удалить выходной узел",
+            "🗑 Да, удалить подключение",
             callback_data=CASCADE_OUTBOUND_DELETE_CONFIRM_CALLBACK_PREFIX + chain_id,
         ),
         types.InlineKeyboardButton(
@@ -2233,9 +2233,9 @@ def request_cascade_outbound_delete(bot, cid, call, data):
         ),
     )
     bot.edit_message_text(
-        "⚠️ <b>Удаление выходного узла из Xray</b>\n\n"
+        "⚠️ <b>Удаление подключения из Xray</b>"\n\n"
         f"Цепочка: <b>{chain_label}</b>\n"
-        f"Выходной узел: <code>{html.escape(tag)}</code>\n"
+        f"Выходное подключение: <code>{html.escape(tag)}</code>\n"
         f"Сервер назначения: <code>{html.escape(str(address))}:"
         f"{html.escape(str(port))}</code>\n\n"
         "Будет удалён этот выходной узел и принадлежащие менеджеру каскадов "
@@ -2260,7 +2260,7 @@ def confirm_cascade_outbound_delete(bot, cid, call, data):
         backup = remove_cascade_outbound(chain_id)
     except Exception as error:
         return CallbackResponse(
-            f"Выходной узел не удалён: {html.escape(type(error).__name__)}: "
+            f"Подключение не удалено: {html.escape(type(error).__name__)}: "
             f"{html.escape(str(error))}",
             show_alert=True,
         )
@@ -2271,4 +2271,4 @@ def confirm_cascade_outbound_delete(bot, cid, call, data):
         )
     else:
         show_cascade_outbounds(bot, cid, call, CASCADE_OUTBOUNDS_CALLBACK)
-    return CallbackResponse(f"Выходной узел удалён из Xray. Backup: {backup}")
+    return CallbackResponse(f"Подключение удалено из Xray. Резервная копия: {backup}")
