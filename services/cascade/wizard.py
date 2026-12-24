@@ -62,6 +62,7 @@ def _apply_xray_and_credentials(
 
     return result["backup"]
 
+
 @client_operation_lock
 def apply_cascade_setup(
     chain_id: str,
