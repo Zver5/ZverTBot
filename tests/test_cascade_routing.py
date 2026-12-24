@@ -239,6 +239,25 @@ def test_build_route_rejects_unknown_client():
         build_client_route_candidate(sample_config(), CHAIN_ID, "missing", enabled=True)
 
 
+def test_inspect_route_detects_earlier_broad_rule():
+    config = sample_config()
+    cascade_rule = {
+        "type": "field",
+        "inboundTag": ["vless-reality-50837", "vless-reality-50838"],
+        "user": ["xray"],
+        "outboundTag": TAG,
+    }
+    config["routing"]["rules"] = [
+        {"type": "field", "inboundTag": ["vless-reality-50837"], "outboundTag": "direct"},
+        cascade_rule,
+    ]
+
+    state = inspect_client_route(config, CHAIN_ID, "xray")
+
+    assert state["route_present"] is True
+    assert state["effective"] is False
+
+
 def test_build_enable_places_client_route_before_local_fallback():
     config = sample_config()
     inbound_tags = [
