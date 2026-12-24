@@ -39,7 +39,6 @@ from core.navigation import (
     NAV_SYSTEM_CALLBACK,
     NAV_UPDATE_CALLBACK,
     NAV_VPN_CONFIG_CALLBACK,
-    XRAY_ROUTING_CALLBACK,
     PROCESS_KILL_CALLBACK,
     PROCESS_MENU_CALLBACK,
     PROCESS_SEARCH_CALLBACK,
@@ -52,6 +51,7 @@ from core.navigation import (
     SYSTEM_SERVICE_VPS_MONITOR_CALLBACK,
     SYSTEM_SERVICE_XRAY_CALLBACK,
     SYSTEM_SERVICES_CALLBACK,
+    XRAY_ROUTING_CALLBACK,
 )
 from services.client_service import get_users_list
 from services.update_checker import get_update_info
