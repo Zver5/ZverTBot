@@ -158,17 +158,22 @@ def _apply(config: dict, previous: dict, *, on_commit=None) -> None:
             if migration_restart_succeeded:
                 try:
                     _restart_service()
+                    if not _service_is_active():
+                        raise RuntimeError("NaiveProxy не активен после отката")
                 except Exception as exc:
                     rollback_errors.append(
                         f"service config restore after Admin API migration: {exc}"
                     )
             else:
                 rollback_errors.append(
-                    "service state requires inspection after Admin API migration restart"
+                    "service state requires inspection after "
+                    "Admin API migration restart"
                 )
         elif was_active:
             try:
                 _reload_service()
+                if not _service_is_active():
+                    raise RuntimeError("NaiveProxy не активен после отката")
             except Exception as exc:
                 rollback_errors.append(f"service config restore: {exc}")
         else:
