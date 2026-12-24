@@ -195,7 +195,11 @@ def hysteria_delete_user(
             name for name in users if name.casefold() == username.casefold()
         ]
         if len(matches) > 1:
-            return False, f"Несколько клиентов Hysteria 2 соответствуют имени {username}"
+            return (
+                False,
+                f"Несколько клиентов Hysteria 2 "
+                f"соответствуют имени {username}",
+            )
         if not matches:
             return False, f"Клиент {username} не найден"
         actual = matches[0]
