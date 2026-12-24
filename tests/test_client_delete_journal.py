@@ -185,8 +185,8 @@ def test_awg_recovery_finishes_runtime_config_and_registry_cleanup(
     )
 
     assert calls == [
-        ("awg", "show", "awg0"),
-        ("awg", "set", "awg0", "peer", "PUBLIC_KEY", "remove"),
+        ("/usr/bin/awg", "show", "awg0"),
+        ("/usr/bin/awg", "set", "awg0", "peer", "PUBLIC_KEY", "remove"),
         ("config", "PUBLIC_KEY"),
     ]
     assert registry == {}
