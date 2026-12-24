@@ -179,7 +179,7 @@ def _chain_is_healthy(chain_id, chain, registry, config, now):
             continue
 
         try:
-            route_state = inspect_client_route(config, chain_id, name)
+            route_state = inspect_client_route(config, chain_id, name, client)
         except (TypeError, ValueError):
             continue
 
