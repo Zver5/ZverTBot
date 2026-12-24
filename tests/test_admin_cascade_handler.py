@@ -253,7 +253,9 @@ def test_show_cascade_chains_empty(setup_cascade):
     assert result is not None
     bot.edit_message_text.assert_called_once()
     args, kwargs = bot.edit_message_text.call_args
-    assert "Каскадов пока нет" in args[0]
+    assert "Создайте первый каскад с помощью мастера" in args[0]
+    assert "добавьте их в разделе «Серверы»" in args[0]
+    assert "Каскадов пока нет" not in args[0]
     assert kwargs["parse_mode"] == "HTML"
     assert kwargs["reply_markup"] is not None
 
