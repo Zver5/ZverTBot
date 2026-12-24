@@ -17,14 +17,13 @@ LE_LIVE_DIR = Path(f"/etc/letsencrypt/live/{CERT_NAME}")
 CERTBOT_VENV = Path("/opt/zvertbot-certbot/bin/certbot")
 
 
-def check_http_challenge_port() -> None:
-    """Fail early if Certbot standalone cannot bind TCP/80 on this VPS."""
-    sockets: list[socket.socket] = []
+def check_http_challenge_port(ip: str) -> None:
+    """Check TCP/80 on the public address used by the HTTP-01 challenge."""
+    address = ipaddress.ip_address(ip)
+    family = socket.AF_INET if address.version == 4 else socket.AF_INET6
     try:
-        ipv4 = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        sockets.append(ipv4)
-        ipv4.bind(("0.0.0.0", 80))
-
+        with socket.socket(family, socket.SOCK_STREAM) as probe:
+            probe.bind((str(address), 80))
     except OSError as exc:
         raise RuntimeError(
             "TCP/80 занят или недоступен. Для выпуска и продления IP-сертификата "
