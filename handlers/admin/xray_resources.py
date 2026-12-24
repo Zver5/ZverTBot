@@ -2,6 +2,24 @@
 
 import html
 
+_RESOURCE_TOKENS = {}
+
+
+def _register_resource_token(cid, resource_type, tag):
+    token = f"{resource_type[0]}{len(_RESOURCE_TOKENS.get(cid, {}))}"
+    _RESOURCE_TOKENS.setdefault(cid, {})[token] = (resource_type, tag)
+    return token
+
+
+def _resolve_resource_token(cid, payload):
+    resource_type, separator, token = payload.partition(":")
+    if not separator or resource_type not in {"inbound", "outbound"}:
+        return None, None
+    stored = _RESOURCE_TOKENS.get(cid, {}).get(token)
+    if stored is None or stored[0] != resource_type:
+        return None, None
+    return stored
+
 from telebot import types
 
 from core.access import is_admin
@@ -60,6 +78,7 @@ def show_xray_resources(bot, cid, call, data, notice=None):
         f"📥 <b>Inbound ({len(inbounds)})</b>",
     ]
     keyboard = types.InlineKeyboardMarkup(row_width=2)
+    _RESOURCE_TOKENS[cid] = {}
 
     for index, inbound in enumerate(inbounds):
         if not isinstance(inbound, dict):
@@ -70,10 +89,11 @@ def show_xray_resources(bot, cid, call, data, notice=None):
             lines.append(f"⚠️ Inbound #{index + 1}: отсутствует tag")
             continue
         lines.append(f"• {_resource_label(inbound, 'inbound')}")
+        token = _register_resource_token(cid, "inbound", tag)
         keyboard.add(
             types.InlineKeyboardButton(
                 f"📥 {tag[:35]}",
-                callback_data=f"{XRAY_RESOURCE_VIEW_CALLBACK_PREFIX}inbound:{tag}",
+                callback_data=f"{XRAY_RESOURCE_VIEW_CALLBACK_PREFIX}inbound:{token}",
             )
         )
 
@@ -87,10 +107,11 @@ def show_xray_resources(bot, cid, call, data, notice=None):
             lines.append(f"⚠️ Outbound #{index + 1}: отсутствует tag")
             continue
         lines.append(f"• {_resource_label(outbound, 'outbound')}")
+        token = _register_resource_token(cid, "outbound", tag)
         keyboard.add(
             types.InlineKeyboardButton(
                 f"📤 {tag[:35]}",
-                callback_data=f"{XRAY_RESOURCE_VIEW_CALLBACK_PREFIX}outbound:{tag}",
+                callback_data=f"{XRAY_RESOURCE_VIEW_CALLBACK_PREFIX}outbound:{token}",
             )
         )
 
@@ -114,8 +135,8 @@ def show_xray_resource(bot, cid, call, data):
         return CallbackResponse("Недостаточно прав", show_alert=True)
 
     payload = data.removeprefix(XRAY_RESOURCE_VIEW_CALLBACK_PREFIX)
-    resource_type, separator, tag = payload.partition(":")
-    if not separator or resource_type not in {"inbound", "outbound"} or not tag:
+    resource_type, tag = _resolve_resource_token(cid, payload)
+    if not tag:
         return CallbackResponse("Некорректный ресурс Xray", show_alert=True)
 
     try:
@@ -176,12 +197,13 @@ def show_xray_resource(bot, cid, call, data):
         lines.append("✅ Зависимости не обнаружены.")
 
     keyboard = types.InlineKeyboardMarkup(row_width=2)
+    token = payload.partition(":")[2]
     if not blocked and dependencies is not None:
         keyboard.add(
             types.InlineKeyboardButton(
                 "🗑 Удалить ресурс",
                 callback_data=(
-                    f"{XRAY_RESOURCE_DELETE_CALLBACK_PREFIX}{resource_type}:{tag}"
+                    f"{XRAY_RESOURCE_DELETE_CALLBACK_PREFIX}{resource_type}:{token}"
                 ),
             )
         )
@@ -241,12 +263,12 @@ def request_xray_resource_delete(bot, cid, call, data):
         types.InlineKeyboardButton(
             "🗑 Да, удалить",
             callback_data=(
-                f"{XRAY_RESOURCE_DELETE_CONFIRM_CALLBACK_PREFIX}{resource_type}:{tag}"
+                f"{XRAY_RESOURCE_DELETE_CONFIRM_CALLBACK_PREFIX}{resource_type}:{payload.partition(':')[2]}"
             ),
         ),
         types.InlineKeyboardButton(
             "❌ Отмена",
-            callback_data=f"{XRAY_RESOURCE_VIEW_CALLBACK_PREFIX}{resource_type}:{tag}",
+            callback_data=f"{XRAY_RESOURCE_VIEW_CALLBACK_PREFIX}{resource_type}:{payload.partition(':')[2]}",
         ),
     )
     label = html.escape(tag)
