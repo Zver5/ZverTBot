@@ -235,16 +235,16 @@ def naiveproxy_delete_user(
     try:
         config = load_naive_config()
         previous = deepcopy(config)
-        actual = next(
-            (
-                name
-                for name in config["users"]
-                if name.casefold() == username.casefold()
-            ),
-            None,
-        )
-        if actual is None:
+        matches = [
+            name
+            for name in config["users"]
+            if name.casefold() == username.casefold()
+        ]
+        if len(matches) > 1:
+            return False, f"Несколько клиентов NaiveProxy соответствуют имени {username}"
+        if not matches:
             return False, f"Клиент {username} не найден"
+        actual = matches[0]
         del config["users"][actual]
         if not config["users"]:
             return False, "Нельзя удалить последнего пользователя NaiveProxy"
