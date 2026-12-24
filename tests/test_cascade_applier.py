@@ -420,3 +420,49 @@ def test_remove_outbound_rolls_back_when_xray_restart_fails(tmp_path, monkeypatc
 
     assert json.loads(config_file.read_text(encoding="utf-8")) == original
     assert attempts["count"] == 2
+
+
+def test_build_removal_recovers_orphaned_legacy_vless_outbound():
+    original = sample_config()
+    tag = f"zvertbot-cascade-{CHAIN_ID}"
+    # Ownership is established by the bot's namespaced tag, not by requiring
+    # the outbound to match the latest Reality schema byte-for-byte.
+    original["outbounds"].append(
+        {"tag": tag, "protocol": "vless", "settings": {"legacy": True}}
+    )
+
+    candidate, returned_tag = applier.build_cascade_removal_candidate(
+        original, CHAIN_ID
+    )
+
+    assert returned_tag == tag
+    assert all(item.get("tag") != tag for item in candidate["outbounds"])
+    assert candidate["routing"] == original["routing"]
+
+
+def test_replacement_preserves_optional_reality_spider_x():
+    original = sample_config()
+    tag = f"zvertbot-cascade-{CHAIN_ID}"
+    connection = {**CONNECTION, "spider_x": "/custom/path"}
+    original["outbounds"].append(
+        applier.build_cascade_outbound(tag=tag, **connection)
+    )
+
+    candidate, returned_tag = applier.build_cascade_replacement_candidate(
+        original, connection, CHAIN_ID
+    )
+
+    assert returned_tag == tag
+    assert candidate["outbounds"][-1]["streamSettings"]["realitySettings"][
+        "spiderX"
+    ] == "/custom/path"
+    assert applier._is_managed_cascade_outbound(candidate["outbounds"][-1], tag)
+
+
+def test_build_candidate_accepts_chain_ids_supported_by_registry_model():
+    candidate, tag = applier.build_cascade_candidate(
+        sample_config(), CONNECTION, "chain-1"
+    )
+
+    assert tag == "zvertbot-cascade-chain-1"
+    assert candidate["outbounds"][-1]["tag"] == tag
