@@ -240,9 +240,10 @@ def test_remove_outbound_does_not_invalidate_check_before_backup(tmp_path, monke
         applier, "delete_connection_check", lambda chain_id: deleted.append(chain_id)
     )
 
-    with pytest.raises(OSError, match="backup"):
+    with pytest.raises(RuntimeError, match="backup") as exc_info:
         applier.remove_cascade_outbound(CHAIN_ID)
 
+    assert isinstance(exc_info.value.__cause__, OSError)
     assert deleted == []
     assert json.loads(config_file.read_text(encoding="utf-8")) == original
 
