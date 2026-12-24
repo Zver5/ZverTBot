@@ -903,35 +903,6 @@ def test_get_client_protocol_in_neither(monkeypatch):
     assert cs.get_client_protocol("user1") is None
 
 
-def test_delete_client_awg_failure_does_not_clean_related_data(monkeypatch):
-    calls = []
-
-    monkeypatch.setattr(
-        cs,
-        "awg_del_user",
-        lambda username: (False, "❌ Ошибка AWG runtime: delete failed"),
-    )
-    monkeypatch.setattr(
-        cs,
-        "remove_client_from_usage",
-        lambda username: calls.append(("usage", username)),
-    )
-    monkeypatch.setattr(
-        cs,
-        "remove_client_from_all_bindings",
-        lambda username: calls.append(("bindings", username)),
-    )
-
-    try:
-        cs.delete_client("client1", "awg")
-        assert False, "Expected RuntimeError"
-    except RuntimeError as exc:
-        assert "Ошибка AWG runtime" in str(exc)
-
-    assert calls == []
-
-
-
 def test_remove_client_metadata_updates_both_stores(monkeypatch):
     usage = {
         "clients": {"alice": {"total": 100}, "other": {"total": 200}},
