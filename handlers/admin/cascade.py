@@ -727,8 +727,9 @@ def show_cascade_outbounds(bot, cid, call, data):
                         )
                     else:
                         lines.append(
-                            "Это подключение используется правилами Xray, но связанный каскад "
-                            "не найден. Проверьте правила маршрутизации перед удалением."
+                            "Это подключение используется правилами Xray, "
+                            "но связанный каскад не найден. "
+                            "Проверьте правила маршрутизации перед удалением."
                         )
             else:
                 lines.append("")
@@ -1815,7 +1816,9 @@ def start_configure_cascade_connection(bot, cid, call, data):
     node_ids = chain.get("node_ids", [])
     exit_node = registry["nodes"].get(node_ids[1], {}) if len(node_ids) > 1 else {}
     if "exit" not in exit_node.get("roles", []):
-        return CallbackResponse("У каскада не настроен выходной сервер", show_alert=True)
+        return CallbackResponse(
+            "У каскада не настроен выходной сервер", show_alert=True
+        )
 
     CASCADE_CONNECTION_DRAFTS[cid] = chain_id
     bot.edit_message_text(
