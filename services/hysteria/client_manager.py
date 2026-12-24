@@ -89,8 +89,8 @@ def _apply(
     on_commit=None,
 ) -> None:
     was_active = _service_is_active()
-    save_hysteria_config(config)
     try:
+        save_hysteria_config(config)
         if was_active:
             _restart_service()
         else:
