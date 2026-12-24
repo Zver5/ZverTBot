@@ -1291,14 +1291,14 @@ def test_show_cascade_chain_groups_buttons_two_per_row(setup_cascade, monkeypatc
     call = Mock()
     call.message.message_id = 789
 
-    cascade_module.show_cascade_chain_clients(bot, 123, call, "cascade:chain:view:chain-1")
+    cascade_module.show_cascade_chain_clients(bot, 123, call, "cascade:chain:clients:chain-1")
 
     keyboard = bot.edit_message_text.call_args.kwargs["reply_markup"]
     rows = keyboard.keyboard
 
     route_rows = rows[:2]
     action_rows = rows[2:4]
-    configure_back_row = rows[4]
+    client_back_row = rows[4]
 
     assert [len(row) for row in route_rows] == [2, 1]
     assert all(
@@ -1314,11 +1314,8 @@ def test_show_cascade_chain_groups_buttons_two_per_row(setup_cascade, monkeypatc
         "🗑 Удалить исходящий узел",
     ]
 
-    assert len(configure_back_row) == 2
-    assert [button.callback_data for button in configure_back_row] == [
-        "cascade:chain:configure:chain-1",
-        cascade_module.CASCADE_CHAINS_CALLBACK,
-    ]
+    assert len(client_back_row) == 1
+    assert client_back_row[0].callback_data == "cascade:chain:view:chain-1"
 
 
 def test_show_cascade_chain_displays_existing_client_route(setup_cascade, monkeypatch):
@@ -1335,7 +1332,7 @@ def test_show_cascade_chain_displays_existing_client_route(setup_cascade, monkey
     call = Mock()
     call.message.message_id = 789
 
-    cascade_module.show_cascade_chain_clients(bot, 123, call, f"cascade:chain:view:{chain_id}")
+    cascade_module.show_cascade_chain_clients(bot, 123, call, f"cascade:chain:clients:{chain_id}")
 
     screen = bot.edit_message_text.call_args.args[0]
     keyboard = bot.edit_message_text.call_args.kwargs["reply_markup"]
@@ -1378,7 +1375,7 @@ def test_show_cascade_chain_does_not_blame_fin_for_another_users_cascade_rule(
 
     screen = bot.edit_message_text.call_args.args[0]
 
-    assert "ZverXF3</code> → F3" in screen
+    assert "ZverXF3</code>" in screen
     assert "FIN" not in screen
     assert "ZverXF3</code>" in screen
     assert "другое правило Xray" not in screen
@@ -1398,14 +1395,14 @@ def test_show_cascade_chain_offers_enable_for_client_without_route(
     call = Mock()
     call.message.message_id = 789
 
-    cascade_module.show_cascade_chain_clients(bot, 123, call, f"cascade:chain:view:{chain_id}")
+    cascade_module.show_cascade_chain_clients(bot, 123, call, f"cascade:chain:clients:{chain_id}")
 
     screen = bot.edit_message_text.call_args.args[0]
     keyboard = bot.edit_message_text.call_args.kwargs["reply_markup"]
     buttons = [button for row in keyboard.keyboard for button in row]
 
-    assert "xray</code> → WAWA (без каскада)" in screen
-    assert any("F3" in button.text for button in buttons)
+    assert "xray</code> · без каскада" in screen
+    assert any(button.text.startswith("➕ Назначить каскад") for button in buttons)
 
 
 def test_show_cascade_chain_does_not_offer_toggle_for_conflicting_route(
@@ -1423,7 +1420,7 @@ def test_show_cascade_chain_does_not_offer_toggle_for_conflicting_route(
     call = Mock()
     call.message.message_id = 789
 
-    cascade_module.show_cascade_chain_clients(bot, 123, call, f"cascade:chain:view:{chain_id}")
+    cascade_module.show_cascade_chain_clients(bot, 123, call, f"cascade:chain:clients:{chain_id}")
 
     screen = bot.edit_message_text.call_args.args[0]
     keyboard = bot.edit_message_text.call_args.kwargs["reply_markup"]
