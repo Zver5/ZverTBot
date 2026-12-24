@@ -57,7 +57,7 @@ def apply_environment(tmp_path, monkeypatch):
         save,
     )
     monkeypatch.setattr(
-        routing_policy_applier,
+        config_transaction,
         "get_service_state",
         lambda service: "active",
     )
@@ -65,7 +65,7 @@ def apply_environment(tmp_path, monkeypatch):
     def restart(service):
         state["restarts"] += 1
 
-    monkeypatch.setattr(routing_policy_applier, "restart_service", restart)
+    monkeypatch.setattr(config_transaction, "restart_service", restart)
     return state, config_path
 
 
@@ -94,7 +94,7 @@ def test_apply_routing_policy_rebuilds_rules_and_persists_applied_state(
 
 def test_apply_routing_policy_refuses_inactive_xray(apply_environment, monkeypatch):
     monkeypatch.setattr(
-        routing_policy_applier,
+        config_transaction,
         "get_service_state",
         lambda service: "inactive",
     )
@@ -113,7 +113,7 @@ def test_apply_routing_policy_rolls_back_if_restart_fails(
         if state["restarts"] == 1:
             raise RuntimeError("restart failed")
 
-    monkeypatch.setattr(routing_policy_applier, "restart_service", fail_once)
+    monkeypatch.setattr(config_transaction, "restart_service", fail_once)
     with pytest.raises(RuntimeError, match="исходная конфигурация восстановлена"):
         routing_policy_applier.apply_routing_policy()
 
