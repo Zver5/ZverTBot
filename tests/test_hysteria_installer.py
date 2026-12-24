@@ -31,7 +31,7 @@ def patch_setup_dependencies(monkeypatch, tmp_path):
     monkeypatch.setattr(installer, "HYSTERIA_CONF", config_path)
     monkeypatch.setattr(installer, "HYSTERIA_CERT", tmp_path / "fullchain.pem")
     monkeypatch.setattr(installer, "HYSTERIA_KEY", tmp_path / "privkey.pem")
-    monkeypatch.setattr(installer, "check_http_challenge_port", lambda: None)
+    monkeypatch.setattr(installer, "check_http_challenge_port", lambda *_args: None)
     monkeypatch.setattr(installer, "_ensure_service_file", lambda: None)
     monkeypatch.setattr(installer, "choose_udp_port", lambda: 26882)
     monkeypatch.setattr(
