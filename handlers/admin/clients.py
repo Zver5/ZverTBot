@@ -363,7 +363,7 @@ def handle_search_callback(bot, cid, call, data):
     if proto is None:
         return False
 
-    search_kb = types.InlineKeyboardMarkup()
+    search_kb = types.InlineKeyboardMarkup(row_width=2)
     search_kb.add(
         types.InlineKeyboardButton(
             "↩️ Назад",
@@ -407,7 +407,7 @@ def process_search_input(message, proto):
             reply_markup=protocol_list_kb(proto, filtered),
         )
     else:
-        kb = types.InlineKeyboardMarkup()
+        kb = types.InlineKeyboardMarkup(row_width=2)
         kb.add(
             types.InlineKeyboardButton(
                 "↩️ Назад",
@@ -450,7 +450,7 @@ def handle_create_client_callback(bot, cid, call, data):
 
         bot.clear_step_handler_by_chat_id(cid)
 
-        kb = types.InlineKeyboardMarkup()
+        kb = types.InlineKeyboardMarkup(row_width=2)
         kb.add(
             types.InlineKeyboardButton(
                 "↩️ Назад",
@@ -566,7 +566,7 @@ def _render_rename_screen(bot, cid, message_id, error=None):
         chat_id=cid,
         message_id=message_id,
         parse_mode="Markdown",
-        reply_markup=types.InlineKeyboardMarkup().add(
+        reply_markup=types.InlineKeyboardMarkup(row_width=2).add(
             types.InlineKeyboardButton(
                 "↩️ Назад",
                 callback_data=NAV_BACK_CALLBACK,
