@@ -283,29 +283,38 @@ def test_show_cascade_chains_empty(setup_cascade):
     assert kwargs["reply_markup"] is not None
 
 
-def test_show_cascade_chains_displays_entry_and_exit(setup_cascade):
+def test_show_cascade_chains_displays_names_flags_and_active_status(
+    setup_cascade, monkeypatch
+):
     repository.save_node(
         {
             "id": "entry-1",
             "name": "Entry Germany",
             "host": "entry.example.net",
+            "location": "DE",
             "roles": ["entry"],
         }
     )
     repository.save_node(
         {
             "id": "exit-1",
-            "name": "Exit USA",
+            "name": "Exit Turkey",
             "host": "exit.example.net",
+            "location": "TR",
             "roles": ["exit"],
         }
     )
     repository.save_chain(
         {
             "id": "chain-1",
-            "name": "Germany to USA",
+            "name": "Germany to Turkey",
             "node_ids": ["entry-1", "exit-1"],
         }
+    )
+    monkeypatch.setattr(
+        cascade_module,
+        "_cascade_route_summary",
+        lambda chain_id: ("Настроена", "Каскадом пользуются все клиенты (2)"),
     )
     bot = Mock()
     call = Mock()
@@ -315,9 +324,10 @@ def test_show_cascade_chains_displays_entry_and_exit(setup_cascade):
 
     bot.edit_message_text.assert_called_once()
     args, kwargs = bot.edit_message_text.call_args
-    assert "Germany to USA" in args[0]
-    assert "Entry Germany" in args[0]
-    assert "Exit USA" in args[0]
+    assert "🔀 <b>Каскады · 1 активен</b>" in args[0]
+    assert "🇩🇪 Entry Germany → 🇹🇷 Exit Turkey" in args[0]
+    assert "✅ Работает" in args[0]
+    assert "Germany to Turkey" not in args[0]
     assert "chain-1" not in args[0]
     assert kwargs["parse_mode"] == "HTML"
     buttons = [button for row in kwargs["reply_markup"].keyboard for button in row]
