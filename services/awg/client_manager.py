@@ -161,10 +161,18 @@ def awg_del_user(
     """Delete an AWG peer and compensate every completed step on failure."""
     try:
         original_registry = load_awg_registry()
-        if username not in original_registry:
+        actual_username = next(
+            (
+                name
+                for name in original_registry
+                if isinstance(name, str) and name.casefold() == username.casefold()
+            ),
+            None,
+        )
+        if actual_username is None:
             return False, "❌ Не найден"
 
-        peer = original_registry[username]
+        peer = original_registry[actual_username]
         pub = peer.get("pubkey")
         if not pub:
             return False, "❌ Нет PublicKey"
@@ -189,7 +197,7 @@ def awg_del_user(
             return False, "❌ Нет IP клиента для безопасного отката"
 
         updated_registry = dict(original_registry)
-        del updated_registry[username]
+        del updated_registry[actual_username]
 
         runtime_removed = False
         config_may_have_changed = False
@@ -224,7 +232,7 @@ def awg_del_user(
                         )
                         logger.error(
                             "awg.runtime.rollback_failed | username=%s | error=%s",
-                            username,
+                            actual_username,
                             error,
                         )
                         errors.append(f"runtime: {error}")
@@ -258,14 +266,14 @@ def awg_del_user(
         if on_commit is not None:
             on_commit()
 
-        logger.info("awg.client.deleted | username=%s", username)
+        logger.info("awg.client.deleted | username=%s", actual_username)
         return True, "Удалён"
 
     except Exception as e:
         rollback_errors = rollback() if "rollback" in locals() else []
         logger.error(
             "awg.client.delete_failed | username=%s | error=%s",
-            username,
+            actual_username if "actual_username" in locals() else username,
             e,
         )
         details = (
