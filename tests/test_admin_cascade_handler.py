@@ -1298,9 +1298,8 @@ def test_show_cascade_chain_groups_buttons_two_per_row(setup_cascade, monkeypatc
     keyboard = bot.edit_message_text.call_args.kwargs["reply_markup"]
     rows = keyboard.keyboard
 
-    route_rows = rows[:2]
-    action_rows = rows[2:4]
-    client_back_row = rows[4]
+    route_rows = rows[:-1]
+    client_back_row = rows[-1]
 
     assert [len(row) for row in route_rows] == [2, 1]
     assert all(
@@ -1308,15 +1307,19 @@ def test_show_cascade_chain_groups_buttons_two_per_row(setup_cascade, monkeypatc
         for row in route_rows
         for button in row
     )
-
-    assert [len(row) for row in action_rows] == [2, 1]
-    assert [button.text for row in action_rows for button in row] == [
-        "🗑 Удалить каскад",
-        "🔎 Проверить связь",
-        "🗑 Удалить подключение",
-    ]
+    assert all(
+        button.callback_data
+        not in {
+            "cascade:chain:check:chain-1",
+            "cascade:outbound:delete:chain-1",
+            "cascade:chain:delete:chain-1",
+        }
+        for row in route_rows
+        for button in row
+    )
 
     assert len(client_back_row) == 1
+    assert client_back_row[0].text == "⬅️ Назад"
     assert client_back_row[0].callback_data == "cascade:chain:view:chain-1"
 
 
@@ -1344,6 +1347,7 @@ def test_show_cascade_chain_displays_existing_client_route(setup_cascade, monkey
 
     assert "xray" in screen
     assert "xray</code> → F3" in screen
+    assert "Выходное подключение настроено" not in screen
     assert "Правило #" not in screen
     assert "Правило #" not in screen
     assert any("WAWA" in button.text for button in buttons)
