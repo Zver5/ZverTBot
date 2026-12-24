@@ -248,7 +248,7 @@ def test_empty_registry_starts_inline_entry_registration_without_advanced_menu(
     wizard.start_cascade_wizard(bot, 901, call, "cascade:wizard:start")
 
     text = bot.edit_message_text.call_args.args[0]
-    assert "этот VPS" in text
+    assert "входной точкой каскада" in text
     assert "cascade:add" not in text
     assert (
         bot.register_next_step_handler.call_args.args[1]
