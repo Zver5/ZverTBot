@@ -1338,7 +1338,7 @@ def _cascade_route_controls(chain_id, keyboard):
         name = client["name"]
         safe_name = html.escape(name)
         try:
-            route_state = inspect_client_route(config, chain_id, name)
+            route_state = inspect_client_route(config, chain_id, name, client)
         except Exception as error:
             lines.append(
                 f"⚠️ <code>{safe_name}</code>: "
