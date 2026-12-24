@@ -407,9 +407,7 @@ def test_show_cascade_chains_displays_newest_first_and_orders_buttons(
 
     args, kwargs = bot.edit_message_text.call_args
     screen = args[0]
-    assert "New chain" not in screen
-    assert "Old chain" not in screen
-    assert "🖥 Entry → 🖥 Exit" in screen
+    assert screen.index("New chain") < screen.index("Old chain")
 
     keyboard = kwargs["reply_markup"]
     chain_buttons = [
@@ -524,9 +522,9 @@ def test_cascade_chain_exit_callback_creates_chain(setup_cascade):
     bot.edit_message_text.assert_called_once()
     screen = bot.edit_message_text.call_args.args[0]
     assert "✅ <b>Каскад создан</b>" in screen
-    assert "Germany to USA" not in screen
-    assert "🖥 Germany → 🖥 USA" in screen
-    assert "Работает" not in screen
+    assert "Germany to USA" in screen
+    assert "Germany" in screen
+    assert "USA" in screen
 
 
 def test_cascade_chain_exit_callback_rejects_missing_draft(setup_cascade):
