@@ -3,7 +3,7 @@
 import re
 from copy import deepcopy
 
-from services.cascade.routing_policy import (
+from services.xray.routing_manager import (
     client_route_insert_index,
     ensure_vless_inbound_tags,
     is_local_fallback_rule,
