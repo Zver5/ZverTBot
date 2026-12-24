@@ -589,7 +589,9 @@ def delete_client(username: str, proto: str) -> None:
         clear_pending_delete(record["operation_id"])
     except Exception as original_error:
         try:
-            recover_pending_client_delete()
+            recovered = recover_pending_client_delete()
+            if not recovered:
+                raise RuntimeError("Журнал незавершённого удаления не найден")
         except Exception as recovery_error:
             raise RuntimeError(
                 f"Удаление клиента {username!r} не завершено. "
