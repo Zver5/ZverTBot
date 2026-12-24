@@ -1525,7 +1525,9 @@ def _cascade_assigned_clients(chain_id):
         return [
             client["name"]
             for client in clients
-            if inspect_client_route(config, chain_id, client["name"], client)["effective"]
+            if inspect_client_route(
+                config, chain_id, client["name"], client
+            )["effective"]
         ]
     except Exception:
         return None
@@ -1552,6 +1554,7 @@ def _render_cascade_chain(bot, cid, call, data, manage_clients=False):
     check = get_connection_check(chain_id) if connection else None
     outbound_state = _cascade_outbound_state(chain_id)
     kb = types.InlineKeyboardMarkup(row_width=2)
+    assigned_clients = _cascade_assigned_clients(chain_id)
     if manage_clients and outbound_state is True:
         routing_status = _cascade_route_controls(chain_id, kb)
     elif manage_clients and outbound_state is None:
@@ -1559,7 +1562,6 @@ def _render_cascade_chain(bot, cid, call, data, manage_clients=False):
     elif manage_clients:
         routing_status = "Сначала настройте выходное подключение."
     else:
-        assigned_clients = _cascade_assigned_clients(chain_id)
         if assigned_clients is None:
             routing_status = "⚠️ Не удалось прочитать назначения клиентов."
         elif assigned_clients:
@@ -1627,10 +1629,19 @@ def _render_cascade_chain(bot, cid, call, data, manage_clients=False):
             if check and check.get("success") is False
             else "Проверка не выполнялась"
         )
-    elif cascade_label == "Каскад задействован":
-        state_icon = "✅"
-    elif cascade_label == "Каскад частично задействован":
+    elif assigned_clients is None:
         state_icon = "⚠️"
+        cascade_label = "Не удалось определить назначенных клиентов"
+    elif outbound_state is True:
+        count = len(assigned_clients)
+        state_icon = "✅" if count else "⚪"
+        if count == 1:
+            client_label = "1 клиент"
+        elif count % 10 in (2, 3, 4) and count % 100 not in (12, 13, 14):
+            client_label = f"{count} клиента"
+        else:
+            client_label = f"{count} клиентов"
+        cascade_label = f"Используют каскад: {client_label}"
     elif cascade_label in ("Состояние не определено", "Нет VLESS-клиентов"):
         state_icon = "⚠️"
     else:
