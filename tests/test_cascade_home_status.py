@@ -97,10 +97,9 @@ def test_home_cascade_block_shows_verified_active_chain(monkeypatch):
 
     assert result == (
         "🔀 VPN-каскады\n"
-        "🟢 Работают: 1 · 🔴 Требуют внимания: 0 · ⚪ Не активированы: 0\n"
+        "🟢 Работают: 1\n"
         "\n"
-        "🇩🇪 Входящий → 🇫🇮 Выходящий\n"
-        "🟢 Работает"
+        "🇩🇪 Входящий → 🇫🇮 Выходящий 🟢"
     )
 
 def test_home_cascade_block_hides_invalid_chain_id(monkeypatch):
@@ -127,15 +126,15 @@ def test_home_cascade_block_hides_disabled_chain(monkeypatch):
     registry["chains"]["11111111111111111111111111111111"]["enabled"] = False
 
     result = home.get_home_cascade_block()
-    assert "⚪ Не активирован" in result
-    assert "🔴 Ошибка" not in result
+    assert result.endswith("⚪️")
+    assert not result.endswith("🔴")
 
 
 def test_home_cascade_block_hides_non_active_chain(monkeypatch):
     _, _, _, registry, _ = _patch_valid(monkeypatch)
     registry["chains"]["11111111111111111111111111111111"]["status"] = "degraded"
 
-    assert "🔴 Ошибка" in home.get_home_cascade_block()
+    assert home.get_home_cascade_block().endswith("🔴")
 
 
 def test_home_cascade_block_hides_missing_outbound(monkeypatch):
@@ -322,9 +321,11 @@ def test_home_cascade_block_displays_multiple_verified_chains(monkeypatch):
     result = home.get_home_cascade_block()
 
     assert result is not None
-    assert "🟢 Работают: 2 · 🔴 Требуют внимания: 0 · ⚪ Не активированы: 0" in result
+    assert "🟢 Работают: 2" in result
+    assert "🔴 Требуют внимания:" not in result
+    assert "Не активированы:" not in result
     assert result.count("🇩🇪 Входящий → 🇫🇮 Выходящий") == 2
-    assert result.count("🟢 Работает") == 2
+    assert result.count(" 🟢") == 2
 
 
 def test_home_cascade_block_distinguishes_disabled_chain(monkeypatch):
