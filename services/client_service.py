@@ -933,7 +933,7 @@ def show_history_action(bot, cid, mid=None):
 
                 text += "━━━━━━━━━━━━━━━━━━━━"
 
-        kb = types.InlineKeyboardMarkup()
+        kb = types.InlineKeyboardMarkup(row_width=2)
         kb.add(
             types.InlineKeyboardButton(
                 "↩️ Назад",
