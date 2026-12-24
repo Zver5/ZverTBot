@@ -23,8 +23,9 @@ from data.storage import (
     save_client_bindings,
 )
 from data.traffic import (
-    remove_client_from_usage,
+    load_usage_strict,
     rename_client_in_usage,
+    save_usage_strict,
 )
 from services.awg.client_manager import awg_del_user
 from services.awg.config_generator import awg_get_config
@@ -370,35 +371,97 @@ def rename_client(old_name, new_name):
     return errors
 
 
+def _remove_client_metadata(username: str) -> None:
+    """Remove usage and Telegram bindings as one compensating transaction.
+
+    Protocol configuration is changed first. This callback is then executed
+    inside that protocol's apply/rollback boundary. If the second metadata
+    store fails, the first one is restored before the exception propagates.
+    """
+    original_usage = load_usage_strict()
+    original_bindings = load_client_bindings()
+    updated_usage = deepcopy(original_usage)
+    updated_bindings = deepcopy(original_bindings)
+
+    usage_clients = updated_usage.get("clients", {})
+    usage_changed = username in usage_clients
+    if usage_changed:
+        del usage_clients[username]
+
+    bindings_changed = False
+    for chat_id, value in list(updated_bindings.items()):
+        clients = value if isinstance(value, list) else ([value] if value else [])
+        filtered = [
+            client
+            for client in clients
+            if not (
+                isinstance(client, str)
+                and client.casefold() == username.casefold()
+            )
+        ]
+        if len(filtered) != len(clients):
+            bindings_changed = True
+            if filtered:
+                updated_bindings[chat_id] = filtered
+            else:
+                del updated_bindings[chat_id]
+
+    usage_saved = False
+    try:
+        if usage_changed:
+            save_usage_strict(updated_usage)
+            usage_saved = True
+        if bindings_changed:
+            save_client_bindings(updated_bindings)
+    except Exception as original_error:
+        rollback_errors = []
+        if usage_saved:
+            try:
+                save_usage_strict(original_usage)
+            except Exception as rollback_error:
+                rollback_errors.append(f"usage.json: {rollback_error}")
+        if rollback_errors:
+            raise RuntimeError(
+                f"Не удалось удалить связанные данные клиента: {original_error}; "
+                f"ошибка восстановления: {'; '.join(rollback_errors)}"
+            ) from original_error
+        raise
+
+
 @profile()
 @client_operation_lock
 def delete_client(username: str, proto: str) -> None:
-    """Удалить клиента из конфигурации и связанных хранилищ."""
+    """Delete a client with protocol-specific rollback around metadata cleanup."""
+    if not username or not isinstance(username, str):
+        raise ValueError("Некорректное имя клиента")
+
+    cleanup_metadata = lambda: _remove_client_metadata(username)
+
     if proto == "vless":
         original_config = load_xray_config()
         config = deepcopy(original_config)
         removed = remove_client_from_all_inbounds(config, username)
         if not removed:
             raise ValueError(f"VLESS-клиент {username!r} не найден")
-        apply_xray_config(config, expected_config=original_config)
+        apply_xray_config(
+            config,
+            expected_config=original_config,
+            on_commit=cleanup_metadata,
+        )
     elif proto == "awg":
-        ok, message = awg_del_user(username)
+        ok, message = awg_del_user(username, on_commit=cleanup_metadata)
         if not ok:
             raise RuntimeError(message)
     elif proto == "hysteria":
-        ok, message = hysteria_delete_user(username)
+        ok, message = hysteria_delete_user(username, on_commit=cleanup_metadata)
         if not ok:
             raise RuntimeError(message)
     elif proto == "naiveproxy":
-        ok, message = naiveproxy_delete_user(username)
+        ok, message = naiveproxy_delete_user(username, on_commit=cleanup_metadata)
         if not ok:
             raise RuntimeError(message)
     else:
         raise ValueError(f"Unknown protocol: {proto}")
-
-    remove_client_from_usage(username)
-    remove_client_from_all_bindings(username)
-
 
 @profile()
 def send_qr_or_conf(bot, chat_id, username, proto, config_only=False):
