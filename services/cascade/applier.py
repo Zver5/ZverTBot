@@ -297,5 +297,12 @@ def _apply_managed_outbound_candidate(candidate, original, operation, chain_id):
 def remove_cascade_outbound(chain_id):
     """Remove a managed outbound and its owned client rules transactionally."""
     original = config_manager.load_xray_config()
+    tag = f"zvertbot-cascade-{chain_id}"
+    dependencies = inspect_outbound_dependencies(original, tag)
+    if dependencies["direct_rules"]:
+        raise ValueError(
+            "Нельзя удалить outbound: сначала перенаправьте клиентов "
+            "на входной сервер"
+        )
     candidate, _ = build_cascade_removal_candidate(original, chain_id)
     return _apply_managed_outbound_candidate(candidate, original, "remove", chain_id)
