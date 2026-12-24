@@ -106,7 +106,7 @@ def test_home_cascade_block_hides_invalid_chain_id(monkeypatch):
     chain_id, credentials, _, registry, check = _patch_valid(monkeypatch)
 
     chain = registry["chains"].pop(chain_id)
-    registry["chains"]["invalid-chain"] = chain
+    registry["chains"]["invalid chain"] = chain
 
     monkeypatch.setattr(
         home,
