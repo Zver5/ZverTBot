@@ -219,7 +219,7 @@ def test_delete_preview_rejects_protected_inbound_even_if_called_directly(monkey
     )
 
     assert result.show_alert is True
-    assert "служебной зависимостью" in result.text
+    assert "служебной секцией api" in result.text
     assert token not in xray_resources._DELETE_DRAFTS.get(100, {})
 
 
