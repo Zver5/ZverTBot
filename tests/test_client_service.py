@@ -974,6 +974,82 @@ def test_remove_client_metadata_restores_usage_if_bindings_save_fails(monkeypatc
     assert binding_calls == 2
 
 
+
+def test_remove_client_metadata_cleans_naiveproxy_counters_and_keeps_offsets(
+    monkeypatch,
+):
+    usage = {"clients": {}}
+    bindings = {}
+    state = {
+        "files": {"12345": 9876},
+        "clients": {
+            "Alice": {"uplink": 100, "downlink": 200},
+            "other": {"uplink": 300, "downlink": 400},
+        },
+    }
+    saved_state = []
+
+    monkeypatch.setattr(cs, "load_usage_strict", lambda: usage.copy())
+    monkeypatch.setattr(cs, "load_client_bindings", lambda: bindings.copy())
+    monkeypatch.setattr(cs, "load_naiveproxy_traffic_state", lambda: {
+        "files": state["files"].copy(),
+        "clients": state["clients"].copy(),
+    })
+
+    def save_state(data):
+        saved_state.append(data)
+        state.clear()
+        state.update(data)
+
+    monkeypatch.setattr(cs, "save_naiveproxy_traffic_state", save_state)
+
+    cs._remove_client_metadata("alice", proto="naiveproxy")
+
+    assert state["files"] == {"12345": 9876}
+    assert state["clients"] == {"other": {"uplink": 300, "downlink": 400}}
+    assert len(saved_state) == 1
+
+
+def test_remove_client_metadata_restores_naiveproxy_state_if_write_fails(
+    monkeypatch,
+):
+    original = {
+        "files": {"12345": 9876},
+        "clients": {"alice": {"uplink": 100, "downlink": 200}},
+    }
+    state = {
+        "files": original["files"].copy(),
+        "clients": original["clients"].copy(),
+    }
+    writes = 0
+
+    monkeypatch.setattr(cs, "load_usage_strict", lambda: {})
+    monkeypatch.setattr(cs, "load_client_bindings", lambda: {})
+    monkeypatch.setattr(
+        cs,
+        "load_naiveproxy_traffic_state",
+        lambda: {
+            "files": state["files"].copy(),
+            "clients": state["clients"].copy(),
+        },
+    )
+
+    def save_state(data):
+        nonlocal writes
+        writes += 1
+        state.clear()
+        state.update(data)
+        if writes == 1:
+            raise OSError("traffic state disk full")
+
+    monkeypatch.setattr(cs, "save_naiveproxy_traffic_state", save_state)
+
+    with pytest.raises(OSError, match="traffic state disk full"):
+        cs._remove_client_metadata("alice", proto="naiveproxy")
+
+    assert state == original
+    assert writes == 2
+
 def test_remove_client_metadata_fails_closed_on_usage_read_error(monkeypatch):
     monkeypatch.setattr(
         cs,
