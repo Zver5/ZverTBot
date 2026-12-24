@@ -2,7 +2,7 @@
 
 from copy import deepcopy
 
-from services.cascade.routing_policy import ensure_vless_inbound_tags
+from services.xray.routing_manager import ensure_vless_inbound_tags
 from services.xray.config_manager import load_xray_config
 
 
