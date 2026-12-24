@@ -155,7 +155,9 @@ def inspect_client_outbound_route(
     if positions:
         for rule in rules[:positions[0]]:
             if isinstance(rule, dict) and not _is_precedence_rule(rule):
-                if _matches_client_scope(rule, set(client["inbound_tags"]), client_name):
+                if _matches_client_scope(
+                    rule, set(client["inbound_tags"]), client_name
+                ):
                     effective = False
                     break
     else:
