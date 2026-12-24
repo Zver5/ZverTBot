@@ -194,3 +194,73 @@ def test_apply_unchanged_config_still_reconciles_registry(apply_environment):
     assert len(rule_registry.load_rule_registry()["rules"]) == len(
         routing_policy.build_policy_rules(routing_policy.RULE_DEFAULTS)
     )
+
+
+
+def test_pending_commit_journal_replays_metadata_on_next_policy_read(
+    apply_environment, monkeypatch, tmp_path
+):
+    state, _config_path = apply_environment
+    from data.storage import _save_json
+
+    journal_path = tmp_path / "policy-commit-journal.json"
+    monkeypatch.setattr(
+        routing_policy_applier, "_POLICY_COMMIT_JOURNAL", journal_path
+    )
+    policy_before = routing_policy.load_routing_policy()
+    registry_before = rule_registry.load_rule_registry()
+    desired = dict(routing_policy.RULE_DEFAULTS)
+    _save_json(
+        str(journal_path),
+        {
+            "schema_version": routing_policy_applier._JOURNAL_SCHEMA_VERSION,
+            "decision": "commit",
+            "desired": desired,
+            "registry_before": registry_before,
+            "policy_before": policy_before,
+        },
+    )
+
+    recovered = routing_policy.load_routing_policy()
+
+    assert recovered["applied"] == desired
+    assert all(
+        entry["owner"] == "global_policy"
+        for entry in rule_registry.load_rule_registry()["rules"]
+    )
+    assert not journal_path.exists()
+    assert state["restarts"] == 0
+
+
+def test_pending_rollback_journal_restores_both_metadata_stores(
+    apply_environment, monkeypatch, tmp_path
+):
+    from data.storage import _save_json
+
+    journal_path = tmp_path / "policy-commit-journal.json"
+    monkeypatch.setattr(
+        routing_policy_applier, "_POLICY_COMMIT_JOURNAL", journal_path
+    )
+    policy_before = routing_policy.load_routing_policy()
+    registry_before = rule_registry.load_rule_registry()
+    _save_json(
+        str(journal_path),
+        {
+            "schema_version": routing_policy_applier._JOURNAL_SCHEMA_VERSION,
+            "decision": "rollback",
+            "desired": dict(routing_policy.RULE_DEFAULTS),
+            "registry_before": registry_before,
+            "policy_before": policy_before,
+        },
+    )
+    rule_registry.sync_owner_rules(
+        [{"type": "field", "domain": ["example.org"], "outboundTag": "direct"}],
+        "global_policy",
+    )
+    routing_policy.mark_policy_applied(dict(routing_policy.RULE_DEFAULTS))
+
+    restored = routing_policy.load_routing_policy()
+
+    assert restored == policy_before
+    assert rule_registry.load_rule_registry() == registry_before
+    assert not journal_path.exists()
