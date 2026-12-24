@@ -335,3 +335,19 @@ def test_home_cascade_block_distinguishes_disabled_chain(monkeypatch):
     monkeypatch.setattr(home, "load_registry", lambda: registry)
     result = home.get_home_cascade_block()
     assert result.endswith("⚪️")
+
+
+def test_home_cascade_block_accepts_registry_model_chain_ids(monkeypatch):
+    chain_id, credentials, config, registry, check = _patch_valid(monkeypatch)
+    chain = registry["chains"].pop(chain_id)
+    registry["chains"]["chain-1"] = chain
+    config["outbounds"][0]["tag"] = "zvertbot-cascade-chain-1"
+    config["routing"]["rules"][0]["outboundTag"] = "zvertbot-cascade-chain-1"
+    monkeypatch.setattr(home, "load_registry", lambda: registry)
+    monkeypatch.setattr(home, "get_cascade_credentials", lambda _: credentials)
+    monkeypatch.setattr(home, "get_connection_check", lambda _: check)
+
+    result = home.get_home_cascade_block()
+
+    assert result is not None
+    assert result.endswith("🟢")
