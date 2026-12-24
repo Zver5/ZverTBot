@@ -848,7 +848,7 @@ def test_delete_client_awg_commits_metadata_inside_awg_transaction(monkeypatch):
     monkeypatch.setattr(
         cs,
         "_remove_client_metadata",
-        lambda username: calls.append(("metadata", username)),
+        lambda username, proto=None: calls.append(("metadata", username, proto)),
     )
 
     def fake_delete(username, *, on_commit=None):
@@ -877,7 +877,7 @@ def test_delete_client_awg_failure_does_not_clean_related_data(monkeypatch):
     monkeypatch.setattr(
         cs,
         "_remove_client_metadata",
-        lambda username: calls.append(("metadata", username)),
+        lambda username, proto=None: calls.append(("metadata", username, proto)),
     )
 
     with pytest.raises(RuntimeError, match="Ошибка AWG runtime"):
