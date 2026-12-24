@@ -782,7 +782,14 @@ def _apply_awg_transaction(candidate: str, *, existed: bool) -> str | None:
 
 def _get_available_xray_port() -> int:
     """Return an ephemeral TCP port available on the configured server IP."""
-    address = ipaddress.ip_address(SERVER_IP)
+    if not SERVER_IP:
+        raise ValueError("SERVER_IP не задан в .env; нельзя выбрать порт Xray")
+
+    try:
+        address = ipaddress.ip_address(SERVER_IP)
+    except ValueError as exc:
+        raise ValueError("SERVER_IP должен содержать корректный IP-адрес") from exc
+
     family = socket.AF_INET if address.version == 4 else socket.AF_INET6
     with socket.socket(family, socket.SOCK_STREAM) as sock:
         sock.bind((str(address), 0))
