@@ -26,7 +26,11 @@ def _resource_label(resource, resource_type):
     if resource_type == "inbound":
         port = resource.get("port")
         listen = resource.get("listen", "0.0.0.0")
-        endpoint = f" · {html.escape(str(listen))}:{html.escape(str(port))}" if port else ""
+        endpoint = (
+            f" · {html.escape(str(listen))}:{html.escape(str(port))}"
+            if port
+            else ""
+        )
     else:
         endpoint = ""
     return f"<code>{tag}</code> · {protocol}{endpoint}"
@@ -123,7 +127,9 @@ def show_xray_resource(bot, cid, call, data):
             if isinstance(item, dict) and item.get("tag") == tag
         ]
         if len(matches) != 1:
-            return CallbackResponse("Ресурс не найден или tag неоднозначен", show_alert=True)
+            return CallbackResponse(
+                "Ресурс не найден или tag неоднозначен", show_alert=True
+            )
         resource = matches[0]
         if resource_type == "inbound":
             _, report = build_inbound_removal_candidate(config, tag)
@@ -158,9 +164,14 @@ def show_xray_resource(bot, cid, call, data):
     if dependencies is None:
         lines.append(f"⚠️ Удаление заблокировано: {html.escape(report['error'])}")
     elif blocked:
-        lines.append("🔒 Удаление заблокировано: ресурс используется служебной зависимостью.")
+        lines.append(
+            "🔒 Удаление заблокировано: ресурс используется служебной зависимостью."
+        )
     elif dependencies:
-        lines.append(f"⚠️ Найдено зависимостей: {dependencies}. Они будут обработаны вместе с ресурсом.")
+        lines.append(
+            f"⚠️ Найдено зависимостей: {dependencies}. "
+            "Они будут обработаны вместе с ресурсом."
+        )
     else:
         lines.append("✅ Зависимости не обнаружены.")
 
@@ -208,7 +219,10 @@ def request_xray_resource_delete(bot, cid, call, data):
         )
         _candidate, report = builder(config, tag)
         if resource_type == "inbound":
-            impact = f"Будут удалены ссылки из {len(report['routing_rules'])} routing rules."
+            impact = (
+                f"Будут удалены ссылки из {len(report['routing_rules'])} "
+                "routing rules."
+            )
         else:
             impact = (
                 f"Будут очищены {len(report['direct_rules'])} прямых routing rules, "
