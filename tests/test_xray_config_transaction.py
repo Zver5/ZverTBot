@@ -188,3 +188,14 @@ def test_after_restart_failure_rolls_back_without_stopping_unknown_prior_state(
     assert state["restarts"] == 2
     assert state["stops"] == 0
     assert state["service"] == "active"
+
+
+
+def test_apply_xray_config_requires_active_even_for_noop(transaction_env):
+    _, original, state = transaction_env
+    state["service"] = "inactive"
+
+    with pytest.raises(RuntimeError, match="не активен"):
+        config_transaction.apply_xray_config(original, require_active=True)
+
+    assert state["restarts"] == 0
