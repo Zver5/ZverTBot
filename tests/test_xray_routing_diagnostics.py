@@ -102,4 +102,4 @@ def test_reports_malformed_domain_strategy_without_crashing():
     issues = diagnose_xray_routing(config)
 
     assert any(issue["code"] == "invalid_domain_strategy" for issue in issues)
-\n
+
