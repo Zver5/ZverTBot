@@ -64,7 +64,7 @@ def _resume_wizard(bot, cid, call):
         return False
 
     if draft.get("rollback_failed") or draft.get("cleanup_failed"):
-        keyboard = types.InlineKeyboardMarkup()
+        keyboard = types.InlineKeyboardMarkup(row_width=2)
         keyboard.add(
             types.InlineKeyboardButton(
                 "✖️ Закрыть мастер",
@@ -202,7 +202,7 @@ def _resume_wizard(bot, cid, call):
 
 
 def _cancel_keyboard():
-    keyboard = types.InlineKeyboardMarkup()
+    keyboard = types.InlineKeyboardMarkup(row_width=2)
     keyboard.add(
         types.InlineKeyboardButton(
             "✖️ Отменить настройку", callback_data=CASCADE_WIZARD_CANCEL_CALLBACK
@@ -1098,7 +1098,7 @@ def handle_wizard_confirm(bot, cid, call, data):
             "⏳ <b>Применяю каскад</b>\n\n"
             "Повторно проверяю подключение, регистрирую новые ресурсы "
             "и применяю конфигурацию Xray. При ошибке будет выполнен откат.",
-            types.InlineKeyboardMarkup(),
+            types.InlineKeyboardMarkup(row_width=2),
         )
         chain_id = draft["chain_id"]
         entry = draft["entry_node"]
@@ -1373,7 +1373,7 @@ def cancel_cascade_wizard(bot, cid, call, data):
         )
         return CallbackResponse("Настройка отменена")
 
-    keyboard = types.InlineKeyboardMarkup()
+    keyboard = types.InlineKeyboardMarkup(row_width=2)
     keyboard.add(
         types.InlineKeyboardButton("⬅️ Назад", callback_data="nav:cascade")
     )
