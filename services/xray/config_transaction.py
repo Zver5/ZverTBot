@@ -16,6 +16,9 @@ def _verify_listeners(
     ports: Iterable[int],
     listener_check: Callable[[int], bool] | None,
 ) -> None:
+    ports = tuple(ports)
+    if not ports:
+        return
     if listener_check is None:
         raise ValueError("Для проверки Xray listeners не задан listener_check")
     missing = [port for port in ports if not listener_check(port)]
