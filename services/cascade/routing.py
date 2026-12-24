@@ -4,8 +4,11 @@ import re
 from copy import deepcopy
 
 from services.xray.routing_manager import (
+    RULE_DEFAULTS,
+    build_policy_rules,
     client_route_insert_index,
     ensure_vless_inbound_tags,
+    is_api_route,
     is_local_fallback_rule,
 )
 
@@ -115,6 +118,34 @@ def _matches_client_scope(rule: dict, inbound_tags: set, client_name: str) -> bo
 
 
 
+def _rule_may_intercept_client(rule, inbound_tags, client_name):
+    """Conservatively detect an earlier rule that can catch this client."""
+    if not isinstance(rule, dict):
+        return True
+
+    rule_tags = rule.get("inboundTag")
+    if rule_tags is None:
+        tags_match = True
+    elif isinstance(rule_tags, list):
+        if not all(isinstance(tag, str) and tag for tag in rule_tags):
+            return True
+        tags_match = bool(inbound_tags.intersection(rule_tags))
+    else:
+        return True
+
+    if not tags_match:
+        return False
+
+    rule_users = rule.get("user")
+    if rule_users is None:
+        return True
+    if not isinstance(rule_users, list):
+        return True
+    if not all(isinstance(user, str) and user for user in rule_users):
+        return True
+    return client_name in rule_users
+
+
 def inspect_client_route(config: dict, chain_id: str, client_name: str) -> dict:
     """Inspect actual cascade routing without preparing or mutating a candidate."""
     if not isinstance(config, dict):
@@ -142,12 +173,27 @@ def inspect_client_route(config: dict, chain_id: str, client_name: str) -> dict:
         "user": [client_name],
         "outboundTag": tag,
     }
-    matching = [rule for rule in _rules(config) if rule == expected_rule]
+    rules = _rules(config)
+    matching_positions = [
+        index for index, rule in enumerate(rules) if rule == expected_rule
+    ]
+    effective = len(matching_positions) == 1
+    if effective:
+        all_enabled = {key: True for key in RULE_DEFAULTS}
+        policy_rules = [rule for _, rule in build_policy_rules(all_enabled)]
+        route_position = matching_positions[0]
+        for rule in rules[:route_position]:
+            if is_api_route(rule) or rule in policy_rules:
+                continue
+            if _rule_may_intercept_client(rule, set(client["inbound_tags"]), client_name):
+                effective = False
+                break
+
     return {
         "outbound_present": True,
-        "route_present": bool(matching),
-        "route_count": len(matching),
-        "effective": len(matching) == 1,
+        "route_present": bool(matching_positions),
+        "route_count": len(matching_positions),
+        "effective": effective,
     }
 
 
