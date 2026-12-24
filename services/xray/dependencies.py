@@ -194,14 +194,15 @@ def build_outbound_removal_candidate(config, outbound_tag):
         rules = routing.get("rules", [])
         if not isinstance(rules, list):
             raise ValueError("routing.rules должен быть списком")
-        routing["rules"] = [
-            rule
-            for rule in rules
-            if not (
-                isinstance(rule, dict)
-                and rule.get("outboundTag") == outbound_tag
-            )
-        ]
+        if "rules" in routing:
+            routing["rules"] = [
+                rule
+                for rule in rules
+                if not (
+                    isinstance(rule, dict)
+                    and rule.get("outboundTag") == outbound_tag
+                )
+            ]
 
         balancers = routing.get("balancers", [])
         if not isinstance(balancers, list):
