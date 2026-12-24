@@ -662,6 +662,11 @@ def show_cascade_outbounds(bot, cid, call, data):
                 lines.append("⚪ не привязан к существующему каскаду")
 
             try:
+                dependencies = inspect_outbound_dependencies(config, tag)
+                if dependencies["direct_rules"]:
+                    raise ValueError(
+                        "Подключение используется правилами маршрутизации клиентов"
+                    )
                 build_cascade_removal_candidate(config, chain_id)
             except ValueError as error:
                 routing = config.get("routing", {})
@@ -2064,6 +2069,13 @@ def request_cascade_outbound_delete(bot, cid, call, data):
     chain = load_registry()["chains"].get(chain_id)
     try:
         config = config_manager.load_xray_config()
+        dependencies = inspect_outbound_dependencies(
+            config, f"zvertbot-cascade-{chain_id}"
+        )
+        if dependencies["direct_rules"]:
+            raise ValueError(
+                "Сначала перенаправьте клиентов на входной сервер"
+            )
         _, tag = build_cascade_removal_candidate(config, chain_id)
     except ValueError as error:
         return CallbackResponse(str(error), show_alert=True)
