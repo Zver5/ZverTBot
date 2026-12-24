@@ -20,17 +20,6 @@ from services.xray.dependencies import (
 from services.xray.resource_manager import remove_inbound, remove_outbound
 
 
-def _keyboard():
-    keyboard = types.InlineKeyboardMarkup(row_width=2)
-    keyboard.add(
-        types.InlineKeyboardButton(
-            "↩️ Назад",
-            callback_data=XRAY_RESOURCES_CALLBACK,
-        )
-    )
-    return keyboard
-
-
 def _resource_label(resource, resource_type):
     tag = html.escape(str(resource.get("tag", "без tag")))
     protocol = html.escape(str(resource.get("protocol", "не указан")))
@@ -66,7 +55,7 @@ def show_xray_resources(bot, cid, call, data, notice=None):
         "",
         f"📥 <b>Inbound ({len(inbounds)})</b>",
     ]
-    keyboard = types.InlineKeyboardMarkup(row_width=1)
+    keyboard = types.InlineKeyboardMarkup(row_width=2)
 
     for index, inbound in enumerate(inbounds):
         if not isinstance(inbound, dict):
@@ -107,7 +96,7 @@ def show_xray_resources(bot, cid, call, data, notice=None):
         types.InlineKeyboardButton("↩️ Назад", callback_data="nav:home")
     )
     bot.edit_message_text(
-        "\\n".join(lines),
+        "\n.join(lines),
         cid,
         call.message.message_id,
         parse_mode="HTML",
@@ -192,7 +181,7 @@ def show_xray_resource(bot, cid, call, data):
         )
     )
     bot.edit_message_text(
-        "\\n".join(lines),
+        "\n.join(lines),
         cid,
         call.message.message_id,
         parse_mode="HTML",
