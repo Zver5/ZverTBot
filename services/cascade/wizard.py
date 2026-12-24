@@ -8,12 +8,12 @@ from services.cascade.applier import (
     build_cascade_replacement_candidate,
 )
 from services.cascade.connection_status import delete_connection_check
-from services.cascade.repository import update_chain_status
 from services.cascade.credentials import (
     delete_cascade_credentials,
     get_cascade_credentials,
     save_cascade_credentials,
 )
+from services.cascade.repository import update_chain_status
 from services.cascade.routing import build_client_route_candidate
 from services.xray import config_manager
 from utils.atomic import atomic_write
@@ -148,9 +148,9 @@ def apply_cascade_setup(
 
     status_update = None
     if expected_node_ids is not None:
-        status_update = lambda: update_chain_status(
-            chain_id, list(expected_node_ids)
-        )
+
+        def status_update():
+            return update_chain_status(chain_id, list(expected_node_ids))
     backup = _apply_xray_and_credentials(
         candidate, chain_id, connection, path, status_update=status_update
     )
