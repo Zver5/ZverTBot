@@ -1,4 +1,4 @@
-"""Transactional application of a cascaee VLESS outbound."""
+"""Transactional application of a cascade VLESS outbound."""
 
 import re
 from copy import deepcopy
