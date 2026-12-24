@@ -45,6 +45,10 @@ from services.naiveproxy.client_manager import (
 )
 from services.naiveproxy.config_manager import load_naive_config
 from services.naiveproxy.link_generator import naiveproxy_get_link
+from services.naiveproxy.traffic import (
+    load_naiveproxy_traffic_state,
+    save_naiveproxy_traffic_state,
+)
 from services.xray.config_manager import (
     get_all_vless_clients,
     get_vless_inbounds,
@@ -370,7 +374,7 @@ def rename_client(old_name, new_name):
     return errors
 
 
-def _remove_client_metadata(username: str) -> None:
+def _remove_client_metadata(username: str, proto: str | None = None) -> None:
     """Remove usage and Telegram bindings as one compensating transaction.
 
     Protocol configuration is changed first. This callback is then executed
@@ -379,8 +383,12 @@ def _remove_client_metadata(username: str) -> None:
     """
     original_usage = load_usage_strict()
     original_bindings = load_client_bindings()
+    original_naive_state = (
+        load_naiveproxy_traffic_state() if proto == "naiveproxy" else None
+    )
     updated_usage = deepcopy(original_usage)
     updated_bindings = deepcopy(original_bindings)
+    updated_naive_state = deepcopy(original_naive_state)
 
     usage_clients = updated_usage.get("clients", {})
     usage_names = [
@@ -391,6 +399,18 @@ def _remove_client_metadata(username: str) -> None:
     usage_changed = bool(usage_names)
     for name in usage_names:
         del usage_clients[name]
+
+    naive_state_changed = False
+    if updated_naive_state is not None:
+        naive_clients = updated_naive_state.get("clients", {})
+        naive_names = [
+            name
+            for name in naive_clients
+            if isinstance(name, str) and name.casefold() == username.casefold()
+        ]
+        for name in naive_names:
+            del naive_clients[name]
+        naive_state_changed = bool(naive_names)
 
     bindings_changed = False
     for chat_id, value in list(updated_bindings.items()):
@@ -412,6 +432,7 @@ def _remove_client_metadata(username: str) -> None:
 
     usage_write_attempted = False
     bindings_write_attempted = False
+    naive_state_write_attempted = False
     try:
         if usage_changed:
             usage_write_attempted = True
@@ -419,6 +440,9 @@ def _remove_client_metadata(username: str) -> None:
         if bindings_changed:
             bindings_write_attempted = True
             save_client_bindings(updated_bindings)
+        if naive_state_changed:
+            naive_state_write_attempted = True
+            save_naiveproxy_traffic_state(updated_naive_state)
     except Exception as original_error:
         rollback_errors = []
         if bindings_write_attempted:
@@ -431,6 +455,13 @@ def _remove_client_metadata(username: str) -> None:
                 save_usage_strict(original_usage)
             except Exception as rollback_error:
                 rollback_errors.append(f"usage.json: {rollback_error}")
+        if naive_state_write_attempted:
+            try:
+                save_naiveproxy_traffic_state(original_naive_state)
+            except Exception as rollback_error:
+                rollback_errors.append(
+                    f"naiveproxy_traffic_state.json: {rollback_error}"
+                )
         if rollback_errors:
             raise RuntimeError(
                 f"Не удалось удалить связанные данные клиента: {original_error}; "
@@ -447,7 +478,7 @@ def delete_client(username: str, proto: str) -> None:
         raise ValueError("Некорректное имя клиента")
 
     def cleanup_metadata() -> None:
-        _remove_client_metadata(username)
+        _remove_client_metadata(username, proto=proto)
 
     if proto == "vless":
         original_config = load_xray_config()
