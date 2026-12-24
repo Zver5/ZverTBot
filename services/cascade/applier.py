@@ -349,12 +349,13 @@ def build_cascade_removal_candidate(config: dict, chain_id: str):
 
     candidate = deepcopy(config)
     candidate["outbounds"].pop(matches[0])
-    candidate_routing = candidate.setdefault("routing", {})
-    candidate_routing["rules"] = [
+    remaining_rules = [
         rule
         for rule in rules
         if not (isinstance(rule, dict) and rule.get("outboundTag") == tag)
     ]
+    if len(remaining_rules) != len(rules):
+        candidate.setdefault("routing", {})["rules"] = remaining_rules
     return candidate, tag
 
 
@@ -387,17 +388,18 @@ def _validate_managed_outbound_delta(candidate, original, operation, chain_id):
         if len(new) != len(old) - 1:
             raise ValueError("Удаление должно убрать ровно один outbound")
         expected["outbounds"].pop(index)
-        expected_routing = expected.get("routing", {})
-        if not isinstance(expected_routing, dict):
-            raise ValueError("Секция routing должна быть объектом")
-        expected_rules = expected_routing.get("rules", [])
-        if not isinstance(expected_rules, list):
-            raise ValueError("routing.rules должен быть списком")
-        expected_routing["rules"] = [
-            rule
-            for rule in expected_rules
-            if not (isinstance(rule, dict) and rule.get("outboundTag") == tag)
-        ]
+        if "routing" in expected:
+            expected_routing = expected["routing"]
+            if not isinstance(expected_routing, dict):
+                raise ValueError("Секция routing должна быть объектом")
+            expected_rules = expected_routing.get("rules", [])
+            if not isinstance(expected_rules, list):
+                raise ValueError("routing.rules должен быть списком")
+            expected_routing["rules"] = [
+                rule
+                for rule in expected_rules
+                if not (isinstance(rule, dict) and rule.get("outboundTag") == tag)
+            ]
     else:
         raise ValueError("Неизвестная операция с outbound")
     if candidate != expected:
