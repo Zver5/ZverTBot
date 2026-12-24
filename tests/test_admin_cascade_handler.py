@@ -83,9 +83,9 @@ def test_role_callback_saves_node(setup_cascade, role, expected_roles):
     assert "Test node" in screen
     assert "node.example.net" in screen
     expected_label = {
-        "entry": "Входящий",
-        "exit": "Исходящий",
-        "both": "Входящий · Исходящий",
+        "entry": "Входной",
+        "exit": "Выходной",
+        "both": "Входной · Выходной",
     }[role]
     assert f"Роль: {expected_label}" in screen
 
@@ -186,7 +186,7 @@ def test_cancel_node_wizard_clears_draft_and_returns_to_nodes(setup_cascade):
     assert 123 not in cascade_module.CASCADE_NODE_DRAFTS
     assert 123 not in cascade_module.INPUT_REQUEST_MSGS
     bot.clear_step_handler_by_chat_id.assert_called_once_with(123)
-    assert "Добавление узла отменено" in bot.edit_message_text.call_args.args[0]
+    assert "Добавление сервера отменено" in bot.edit_message_text.call_args.args[0]
 
 
 def test_start_add_cascade_chain_requests_name(setup_cascade):
@@ -326,8 +326,8 @@ def test_show_cascade_nodes_displays_newest_first_and_russian_roles(setup_cascad
 
     screen = bot.edit_message_text.call_args.args[0]
     assert screen.index("New node") < screen.index("Old node")
-    assert "Роль: Входящий · Исходящий" in screen
-    assert "Роль: Входящий" in screen
+    assert "Роль: Входной · Выходной" in screen
+    assert "Роль: Входной" in screen
     assert "Роли:" not in screen
 
 
@@ -443,7 +443,7 @@ def test_cascade_chain_entry_callback_rejects_node_without_entry_role(
     )
 
     assert result is not None
-    assert "не имеет роли входного узла" in result.text
+    assert "не отмечен как входной" in result.text
     assert "entry_node_id" not in cascade_module.CASCADE_CHAIN_DRAFTS[123]
 
 
@@ -522,7 +522,7 @@ def test_cascade_chain_exit_callback_rejects_node_without_exit_role(
     )
 
     assert result is not None
-    assert "не имеет роли выходного узла" in result.text
+    assert "не отмечен как выходной" in result.text
 
 
 def test_cascade_chain_exit_callback_rejects_same_node(setup_cascade):
@@ -772,7 +772,7 @@ def test_show_cascade_chain_rejects_missing_chain(setup_cascade):
     )
 
     assert result is not None
-    assert "не найдена" in result.text.lower()
+    assert "не найден" in result.text.lower()
 
 
 CASCADE_TEST_VLESS_LINK = (
@@ -890,7 +890,7 @@ def test_process_cascade_vless_link_applies_connection_without_leaking_link(
     cascade_module.telegram_bot.delete_message.assert_called_once_with(123, 456)
 
     sent_text = cascade_module.telegram_bot.send_message.call_args.args[1]
-    assert "Исходящее подключение сохранено" in sent_text
+    assert "Выходное подключение сохранено" in sent_text
     assert CASCADE_TEST_VLESS_LINK not in sent_text
     assert "Xray обновлён и перезапущен" in sent_text
     assert "/tmp/cascade-test-backup.json" in sent_text
@@ -1084,7 +1084,7 @@ def test_check_cascade_chain_connection_rejects_missing_chain(setup_cascade):
     )
 
     assert result.show_alert is True
-    assert "не найдена" in result.text.lower()
+    assert "не найден" in result.text.lower()
 
 
 def test_show_cascade_chain_hides_apply_button_when_outbound_exists(
@@ -1665,7 +1665,7 @@ def test_delete_node_rejects_node_used_by_chain(setup_cascade):
         Mock(), 123, Mock(), "cascade:node:delete:entry-1"
     )
     assert result.show_alert is True
-    assert "используется каскадом" in result.text
+    assert "используется в каскаде" in result.text
     assert "entry-1" in repository.load_registry()["nodes"]
 
 
@@ -1713,7 +1713,7 @@ def test_delete_chain_is_blocked_when_xray_outbound_exists(setup_cascade, monkey
         Mock(), 123, Mock(), "cascade:chain:delete:chain-1"
     )
     assert result.show_alert is True
-    assert "подключение" in result.text
+    assert "подключение" in result.text.lower()
     assert "chain-1" in repository.load_registry()["chains"]
 
 
