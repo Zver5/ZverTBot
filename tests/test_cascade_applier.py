@@ -233,7 +233,7 @@ def test_remove_outbound_does_not_invalidate_check_before_backup(tmp_path, monke
     def fail_backup(_path):
         raise OSError("backup")
 
-    monkeypatch.setattr(applier, "_create_backup", fail_backup)
+    monkeypatch.setattr(config_transaction, "create_config_backup", fail_backup)
     deleted = []
     monkeypatch.setattr(
         applier, "delete_connection_check", lambda chain_id: deleted.append(chain_id)
