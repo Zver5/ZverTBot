@@ -60,7 +60,7 @@ def test_build_candidate_rejects_duplicate_outbound():
 
 def test_build_candidate_rejects_invalid_chain_id():
     with pytest.raises(ValueError, match="ID каскада"):
-        applier.build_cascade_candidate(sample_config(), CONNECTION, "bad-id")
+        applier.build_cascade_candidate(sample_config(), CONNECTION, "bad id")
 
 
 def test_apply_candidate_creates_backup_and_saves_config(tmp_path, monkeypatch):
