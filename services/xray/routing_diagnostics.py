@@ -239,6 +239,18 @@ def diagnose_xray_routing(config):
                     })
 
     domain_strategy = routing.get("domainStrategy", "AsIs")
+    if not isinstance(domain_strategy, str) or domain_strategy not in {
+        "AsIs",
+        "IPIfNonMatch",
+        "IPOnDemand",
+    }:
+        issues.append({
+            "severity": "error",
+            "code": "invalid_domain_strategy",
+            "path": "routing.domainStrategy",
+            "message": "Некорректное значение routing.domainStrategy",
+        })
+
     ip_rules = [
         index for index, rule in enumerate(rules)
         if isinstance(rule, dict) and "ip" in rule
