@@ -698,3 +698,32 @@ def test_start_wizard_blocks_when_client_discovery_fails(monkeypatch):
     message = bot.edit_message_text.call_args.args[0]
     assert "Нет VPN-пользователей" in message
     bot.register_next_step_handler.assert_not_called()
+
+
+def test_new_exit_name_skips_manual_host_input(monkeypatch):
+    cid = 460
+    bot = Mock()
+    monkeypatch.setattr(wizard, "is_admin", lambda chat_id: True)
+    monkeypatch.setattr(wizard, "telegram_bot", bot)
+    wizard.CASCADE_WIZARD_DRAFTS[cid] = {}
+    message = Mock()
+    message.chat.id = cid
+    message.message_id = 779
+    message.text = "Finland"
+
+    try:
+        wizard.process_wizard_exit_name(message)
+
+        draft = wizard.CASCADE_WIZARD_DRAFTS[cid]
+        assert draft["new_exit"] == {"name": "Finland"}
+        assert draft["stage"] == "exit_location"
+        prompt = bot.send_message.call_args.args[1]
+        assert "Шаг 2 из 2" in prompt
+        assert "локацию выходного узла" in prompt
+        assert "Введите IP-адрес" not in prompt
+        bot.register_next_step_handler_by_chat_id.assert_called_once_with(
+            cid, wizard.process_wizard_exit_location
+        )
+    finally:
+        wizard.CASCADE_WIZARD_DRAFTS.pop(cid, None)
+        wizard.INPUT_REQUEST_MSGS.pop(cid, None)
