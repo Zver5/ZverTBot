@@ -1767,3 +1767,25 @@ def test_delete_chain_is_blocked_when_balancer_still_selects_its_outbound(
 
     assert reason is not None
     assert "балансировщик" in reason
+
+
+def test_show_cascade_outbounds_does_not_blame_routes_for_other_errors(
+    setup_cascade, monkeypatch
+):
+    tag = "zvertbot-cascade-bad id"
+    config = {
+        "outbounds": [{"tag": tag, "protocol": "vless"}],
+        "routing": {"rules": []},
+    }
+    monkeypatch.setattr(
+        cascade_module.config_manager, "load_xray_config", lambda: config
+    )
+    bot, call = Mock(), Mock()
+    call.message.message_id = 789
+
+    cascade_module.show_cascade_outbounds(bot, 123, call, "cascade:outbounds")
+
+    screen = bot.edit_message_text.call_args.args[0]
+    assert "Удаление недоступно" in screen
+    assert "Некорректный ID каскада" in screen
+    assert "Сначала измените или отключите маршруты" not in screen
