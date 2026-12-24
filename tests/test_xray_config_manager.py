@@ -755,3 +755,130 @@ def test_normalize_xray_api_config_is_idempotent():
     first = cm.normalize_xray_api_config(sample_config())
     second = cm.normalize_xray_api_config(first)
     assert second == first
+
+
+
+def test_rename_vless_client_updates_only_matching_routing_selectors():
+    config = {
+        "inbounds": [
+            {
+                "protocol": "vless",
+                "tag": "vless-in",
+                "settings": {
+                    "clients": [{"id": "uuid-1", "email": "old-user"}],
+                },
+            },
+            {
+                "protocol": "vmess",
+                "tag": "vmess-in",
+                "settings": {"clients": [{"id": "vmess-1", "email": "old-user"}]},
+            },
+        ],
+        "routing": {
+            "rules": [
+                {
+                    "type": "field",
+                    "inboundTag": ["vless-in"],
+                    "user": ["old-user"],
+                    "outboundTag": "proxy",
+                },
+                {
+                    "type": "field",
+                    "inboundTag": ["vless-in"],
+                    "user": ["old-user", "other-user"],
+                    "outboundTag": "direct",
+                },
+                {
+                    "type": "field",
+                    "inboundTag": ["vmess-in"],
+                    "user": ["old-user"],
+                    "outboundTag": "block",
+                },
+            ],
+        },
+    }
+
+    assert cm.rename_client_in_config(config, "old-user", "new-user") is True
+
+    rules = config["routing"]["rules"]
+    assert rules[0]["user"] == ["new-user"]
+    assert rules[1]["user"] == ["new-user", "other-user"]
+    assert rules[2]["user"] == ["old-user"]
+
+
+def test_remove_vless_client_cleans_routing_without_widening_shared_rules():
+    config = {
+        "inbounds": [
+            {
+                "protocol": "vless",
+                "tag": "vless-in",
+                "settings": {
+                    "clients": [{"id": "uuid-1", "email": "target-user"}],
+                },
+            },
+            {
+                "protocol": "vmess",
+                "tag": "vmess-in",
+                "settings": {"clients": [{"id": "vmess-1", "email": "target-user"}]},
+            },
+        ],
+        "routing": {
+            "rules": [
+                {
+                    "type": "field",
+                    "user": ["target-user"],
+                    "outboundTag": "proxy",
+                },
+                {
+                    "type": "field",
+                    "inboundTag": ["vless-in"],
+                    "user": ["target-user", "other-user"],
+                    "outboundTag": "direct",
+                },
+                {
+                    "type": "field",
+                    "inboundTag": ["vmess-in"],
+                    "user": ["target-user"],
+                    "outboundTag": "block",
+                },
+                {
+                    "type": "field",
+                    "domain": ["example.com"],
+                    "outboundTag": "direct",
+                },
+            ],
+        },
+    }
+
+    assert cm.remove_client_from_all_inbounds(config, "target-user") == 1
+
+    rules = config["routing"]["rules"]
+    assert len(rules) == 3
+    assert rules[0]["user"] == ["other-user"]
+    assert rules[1]["user"] == ["target-user"]
+    assert rules[2]["domain"] == ["example.com"]
+    assert config["inbounds"][1]["settings"]["clients"][0]["email"] == "target-user"
+
+
+def test_vless_route_sync_preserves_scalar_user_shape_on_rename():
+    config = {
+        "inbounds": [
+            {
+                "protocol": "vless",
+                "tag": "vless-in",
+                "settings": {"clients": [{"id": "uuid-1", "email": "old-user"}]},
+            }
+        ],
+        "routing": {
+            "rules": [
+                {
+                    "type": "field",
+                    "user": "old-user",
+                    "outboundTag": "proxy",
+                }
+            ]
+        },
+    }
+
+    assert cm.rename_client_in_config(config, "old-user", "new-user") is True
+    assert config["routing"]["rules"][0]["user"] == "new-user"
