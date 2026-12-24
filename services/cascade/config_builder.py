@@ -39,6 +39,7 @@ def build_cascade_outbound(
     server_name: str,
     public_key: str,
     short_id: str,
+    spider_x: str = "",
 ) -> dict:
     """Build a VLESS Reality outbound to the cascade exit node."""
     if not re.fullmatch(r"zvertbot-cascade-[a-zA-Z0-9_-]{1,40}", tag):
@@ -56,6 +57,13 @@ def build_cascade_outbound(
         raise ValueError("Некорректный Short ID Reality")
     if flow not in {"", "xtls-rprx-vision"}:
         raise ValueError("Неподдерживаемый flow для первой версии")
+    if spider_x and (
+        not isinstance(spider_x, str)
+        or not spider_x.startswith("/")
+        or len(spider_x) > 256
+        or any(ord(char) < 32 or char.isspace() for char in spider_x)
+    ):
+        raise ValueError("Некорректный Reality SpiderX")
 
     user = {"id": uuid, "encryption": "none"}
     if flow:
@@ -72,6 +80,7 @@ def build_cascade_outbound(
                 "fingerprint": "chrome",
                 "publicKey": public_key,
                 "shortId": short_id,
+                **({"spiderX": spider_x} if spider_x else {}),
             },
         },
     }
@@ -180,6 +189,7 @@ def parse_vless_reality_link(link: str) -> dict:
         "pbk",
         "sid",
         "spx",
+        "support-x25519mlkem768",
     }
     unknown = set(params) - allowed
     if unknown:
@@ -229,10 +239,19 @@ def parse_vless_reality_link(link: str) -> dict:
     if not re.fullmatch(r"[0-9a-fA-F]{1,32}", short_id):
         raise ValueError("Некорректный Short ID Reality")
 
-    if "spx" in values and values["spx"] != "/":
-        raise ValueError("Неподдерживаемый параметр Reality spx")
+    spider_x = values.get("spx", "")
+    if spider_x and (
+        not spider_x.startswith("/")
+        or len(spider_x) > 256
+        or any(ord(char) < 32 or char.isspace() for char in spider_x)
+    ):
+        raise ValueError("Некорректный параметр Reality spx")
 
-    return {
+    mlkem_hint = values.get("support-x25519mlkem768")
+    if mlkem_hint not in {None, "true", "false"}:
+        raise ValueError("Некорректный параметр support-x25519mlkem768")
+
+    result = {
         "address": address,
         "port": port,
         "uuid": uuid,
@@ -241,3 +260,6 @@ def parse_vless_reality_link(link: str) -> dict:
         "public_key": public_key,
         "short_id": short_id,
     }
+    if spider_x:
+        result["spider_x"] = spider_x
+    return result
