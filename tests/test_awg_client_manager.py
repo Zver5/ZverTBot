@@ -225,7 +225,11 @@ def test_awg_del_user_success(monkeypatch):
 
     monkeypatch.setattr(cm, "load_awg_registry", lambda: registry)
 
-    monkeypatch.setattr(cm, "save_awg_registry", lambda data: registry.update(data))
+    def save_registry(data):
+        registry.clear()
+        registry.update(data)
+
+    monkeypatch.setattr(cm, "save_awg_registry", save_registry)
 
     monkeypatch.setattr(cm.subprocess, "run", lambda *args, **kwargs: None)
 
@@ -235,6 +239,7 @@ def test_awg_del_user_success(monkeypatch):
 
     assert ok is True
     assert result == "Удалён"
+    assert registry == {}
 
 
 def test_awg_del_user_runtime_failure_keeps_registry(monkeypatch):
