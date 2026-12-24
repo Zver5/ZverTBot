@@ -61,22 +61,31 @@ def apply_xray_config(
 
     except Exception as original_error:
         rollback_errors = []
+        config_restored = not write_attempted
         if write_attempted:
             try:
                 atomic_write(path, backup.read_text(encoding="utf-8"))
+                config_restored = True
             except Exception as rollback_error:
                 rollback_errors.append(f"восстановление config.json: {rollback_error}")
 
-        if restart_attempted:
+        if restart_attempted and config_restored:
             try:
                 if old_state == "active":
                     restart_service("xray")
                     if get_service_state("xray") != "active":
                         raise RuntimeError("Xray не восстановился после отката")
-                elif get_service_state("xray") == "active":
-                    run_systemctl("stop", "xray", timeout=15, check=True)
+                elif old_state in {"inactive", "failed", "dead"}:
                     if get_service_state("xray") == "active":
-                        raise RuntimeError("Xray остался активен после отката")
+                        run_systemctl("stop", "xray", timeout=15, check=True)
+                        if get_service_state("xray") == "active":
+                            raise RuntimeError("Xray остался активен после отката")
+                elif get_service_state("xray") == "active":
+                    # If the previous state is unknown, keep the service up
+                    # and restart it against the restored configuration.
+                    restart_service("xray")
+                    if get_service_state("xray") != "active":
+                        raise RuntimeError("Xray не восстановился после отката")
             except Exception as rollback_error:
                 rollback_errors.append(
                     f"восстановление состояния Xray: {rollback_error}"
