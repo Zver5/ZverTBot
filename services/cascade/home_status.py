@@ -283,12 +283,12 @@ def _chain_block(chain_id, chain, registry, config, now):
         return None
     route = _chain_route(chain, registry)
     if chain.get("enabled") is not True:
-        status = "⚪ Не активирован"
+        status = "⚪️"
     elif _chain_is_healthy(chain_id, chain, registry, config, now):
-        status = "🟢 Работает"
+        status = "🟢"
     else:
-        status = "🔴 Ошибка"
-    return f"{route}\n{status}"
+        status = "🔴"
+    return f"{route} {status}"
 
 
 def get_home_cascade_block():
@@ -308,7 +308,7 @@ def get_home_cascade_block():
 
         now = datetime.now(timezone.utc)
         blocks = []
-        counts = {"🟢 Работает": 0, "🔴 Ошибка": 0, "⚪ Не активирован": 0}
+        counts = {"🟢": 0, "🔴": 0, "⚪️": 0}
 
         for chain_id, chain in chains.items():
             if not isinstance(chain_id, str) or not chain_id:
@@ -316,20 +316,22 @@ def get_home_cascade_block():
 
             block = _chain_block(chain_id, chain, registry, config, now)
             if block:
-                status = block.rsplit("\n", 1)[-1]
+                status = block.rsplit(" ", 1)[-1]
                 counts[status] += 1
                 blocks.append(block)
 
         if not blocks:
             return None
 
-        summary = (
-            "🔀 VPN-каскады\n"
-            f"🟢 Работают: {counts['🟢 Работает']} · "
-            f"🔴 Требуют внимания: {counts['🔴 Ошибка']} · "
-            f"⚪ Не активированы: {counts['⚪ Не активирован']}"
-        )
-        return summary + "\n\n" + "\n\n".join(blocks)
+        summary = ["🔀 VPN-каскады"]
+        if counts["🟢"]:
+            summary.append(f"🟢 Работают: {counts['🟢']}")
+        if counts["🔴"]:
+            summary.append(f"🔴 Требуют внимания: {counts['🔴']}")
+        if counts["⚪️"]:
+            summary.append(f"⚪️ Не активированы: {counts['⚪️']}")
+
+        return "\n".join(summary + [""] + blocks)
 
     except Exception:
         # Ошибка чтения статуса не должна ломать главное меню.
