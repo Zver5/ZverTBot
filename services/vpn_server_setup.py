@@ -24,7 +24,8 @@ from services.awg.network import (
     build_awg_input_firewall_hooks,
     build_awg_network_hooks,
 )
-from services.xray import config_transaction, firewall as xray_firewall
+from services.xray import config_transaction
+from services.xray import firewall as xray_firewall
 from services.xray.config_manager import (
     get_vless_inbounds,
     get_xray_readiness,
