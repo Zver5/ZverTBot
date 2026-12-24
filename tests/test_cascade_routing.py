@@ -169,7 +169,7 @@ def test_build_enable_preserves_other_client_route_rules():
     assert unrelated in candidate["routing"]["rules"]
 
 
-def test_build_enable_rejects_broad_inbound_route():
+def test_build_enable_overrides_broad_inbound_route_for_selected_client():
     config = sample_config()
     generic = {
         "type": "field",
@@ -178,18 +178,64 @@ def test_build_enable_rejects_broad_inbound_route():
     }
     config["routing"]["rules"].append(generic)
 
-    with pytest.raises(ValueError, match="другое или более широкое"):
-        build_client_route_candidate(config, CHAIN_ID, "xray", enabled=True)
-
-
-def test_build_enable_detects_user_rule_without_inbound_scope():
-    config = sample_config()
-    config["routing"]["rules"].append(
-        {"type": "field", "user": ["xray"], "outboundTag": "direct"}
+    candidate, _, changed = build_client_route_candidate(
+        config, CHAIN_ID, "xray", enabled=True
     )
 
-    with pytest.raises(ValueError, match="другое или более широкое"):
-        build_client_route_candidate(config, CHAIN_ID, "xray", enabled=True)
+    assert changed is True
+    assert candidate["routing"]["rules"][0]["user"] == ["xray"]
+    assert candidate["routing"]["rules"][0]["outboundTag"] == TAG
+    assert candidate["routing"]["rules"][1] == generic
+    assert inspect_client_route(candidate, CHAIN_ID, "xray")["effective"] is True
+    assert config["routing"]["rules"] == [generic]
+
+
+def test_build_enable_overrides_existing_user_rule_without_inbound_scope():
+    config = sample_config()
+    existing = {"type": "field", "user": ["xray"], "outboundTag": "direct"}
+    config["routing"]["rules"].append(existing)
+
+    candidate, _, changed = build_client_route_candidate(
+        config, CHAIN_ID, "xray", enabled=True
+    )
+
+    assert changed is True
+    assert candidate["routing"]["rules"][0]["user"] == ["xray"]
+    assert candidate["routing"]["rules"][0]["outboundTag"] == TAG
+    assert candidate["routing"]["rules"][1] == existing
+    assert inspect_client_route(candidate, CHAIN_ID, "xray")["effective"] is True
+
+
+def test_build_enable_keeps_global_policy_ahead_of_client_route():
+    config = sample_config()
+    policy = {
+        "type": "field",
+        "domain": ["geosite:category-ads-all"],
+        "outboundTag": "block",
+    }
+    generic = {
+        "type": "field",
+        "inboundTag": ["vless-reality-50837"],
+        "outboundTag": "direct",
+    }
+    config["routing"]["rules"] = [policy, generic]
+
+    candidate, _, changed = build_client_route_candidate(
+        config, CHAIN_ID, "xray", enabled=True
+    )
+
+    assert changed is True
+    assert candidate["routing"]["rules"] == [
+        policy,
+        {
+            "type": "field",
+            "inboundTag": ["vless-reality-50837", "vless-reality-50838"],
+            "user": ["xray"],
+            "outboundTag": TAG,
+        },
+        generic,
+    ]
+    assert inspect_client_route(candidate, CHAIN_ID, "xray")["effective"] is True
 
 
 def test_inspect_ignores_another_users_rule_to_same_cascade_outbound():
