@@ -224,6 +224,7 @@ def _chain_route(chain, registry):
     return f"{entry_flag} {entry_name} → {exit_flag} {exit_name}"
 
 
+
 def _chain_block(chain_id, chain, registry, config, now):
     if (
         not isinstance(chain_id, str)
@@ -241,6 +242,7 @@ def _chain_block(chain_id, chain, registry, config, now):
         status = "⚠️ Требует внимания"
     return route, status
 
+
 def _active_count_label(count):
     last_two = count % 100
     last_digit = count % 10
@@ -249,6 +251,7 @@ def _active_count_label(count):
     if 2 <= last_digit <= 4 and not 12 <= last_two <= 14:
         return f"{count} активны"
     return f"{count} активных"
+
 
 
 def get_home_cascade_block():
