@@ -165,6 +165,33 @@ def test_build_removal_refuses_unknown_balancer_dependency():
         applier.build_cascade_removal_candidate(original, CHAIN_ID)
 
 
+@pytest.mark.parametrize(
+    ("section", "reference"),
+    [
+        ("proxySettings", {"tag": f"zvertbot-cascade-{CHAIN_ID}"}),
+    ],
+)
+def test_build_removal_refuses_proxy_settings_reference(section, reference):
+    original = sample_config()
+    tag = f"zvertbot-cascade-{CHAIN_ID}"
+    original["outbounds"].append(applier.build_cascade_outbound(tag=tag, **CONNECTION))
+    original["outbounds"][0][section] = reference
+
+    with pytest.raises(ValueError, match="другие компоненты Xray"):
+        applier.build_cascade_removal_candidate(original, CHAIN_ID)
+
+
+@pytest.mark.parametrize("section", ["observatory", "burstObservatory"])
+def test_build_removal_refuses_observatory_selector_reference(section):
+    original = sample_config()
+    tag = f"zvertbot-cascade-{CHAIN_ID}"
+    original["outbounds"].append(applier.build_cascade_outbound(tag=tag, **CONNECTION))
+    original[section] = {"subjectSelector": [tag]}
+
+    with pytest.raises(ValueError, match="другие компоненты Xray"):
+        applier.build_cascade_removal_candidate(original, CHAIN_ID)
+
+
 def test_build_removal_refuses_unknown_direct_reference():
     original = sample_config()
     tag = f"zvertbot-cascade-{CHAIN_ID}"
