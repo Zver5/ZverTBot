@@ -16,7 +16,13 @@ import threading
 from functools import wraps
 from pathlib import Path
 
-LOCK_FILE = Path("/tmp/zvertbot-client-operations.lock")
+# The production service runs as root: use /run/lock so tmpfiles cleanup
+# cannot unlink an old, still-open /tmp lock inode. Non-root development and
+# CI use the system temporary directory.
+_LOCK_DIR = Path("/run/lock")
+if os.geteuid() != 0 or not _LOCK_DIR.is_dir():
+    _LOCK_DIR = Path("/tmp")
+LOCK_FILE = _LOCK_DIR / "zvertbot-client-operations.lock"
 
 _lock_state = threading.local()
 
