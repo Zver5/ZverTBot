@@ -42,16 +42,6 @@ def show_routing_policy(bot, cid, call, data, notice=None):
         return CallbackResponse("Недостаточно прав", show_alert=True)
 
     legacy = _legacy(data)
-    toggle_prefix = (
-        CASCADE_POLICY_TOGGLE_CALLBACK_PREFIX
-        if legacy
-        else XRAY_ROUTING_TOGGLE_CALLBACK_PREFIX
-    )
-    apply_callback = (
-        CASCADE_POLICY_APPLY_CALLBACK if legacy else XRAY_ROUTING_APPLY_CALLBACK
-    )
-    back_callback = CASCADE_ADVANCED_CALLBACK if legacy else NAV_HOME_CALLBACK
-
     policy = load_routing_policy()
     desired = policy["desired"]
     applied = policy["applied"]
@@ -90,7 +80,11 @@ def show_routing_policy(bot, cid, call, data, notice=None):
         toggle_buttons.append(
             types.InlineKeyboardButton(
                 button_label,
-                callback_data=f"{toggle_prefix}{key}",
+                callback_data=(
+                    f"{CASCADE_POLICY_TOGGLE_CALLBACK_PREFIX}{key}"
+                    if legacy
+                    else f"{XRAY_ROUTING_TOGGLE_CALLBACK_PREFIX}{key}"
+                ),
             )
         )
 
@@ -107,7 +101,11 @@ def show_routing_policy(bot, cid, call, data, notice=None):
         )
         apply_button = types.InlineKeyboardButton(
             "💾 Применить политику и перезапустить Xray",
-            callback_data=apply_callback,
+            callback_data=(
+                CASCADE_POLICY_APPLY_CALLBACK
+                if legacy
+                else XRAY_ROUTING_APPLY_CALLBACK
+            ),
         )
     else:
         apply_button = None
@@ -136,7 +134,9 @@ def show_routing_policy(bot, cid, call, data, notice=None):
 
     back_button = types.InlineKeyboardButton(
         "⬅️ Назад",
-        callback_data=back_callback,
+        callback_data=(
+            CASCADE_ADVANCED_CALLBACK if legacy else NAV_HOME_CALLBACK
+        ),
     )
     if apply_button is not None:
         keyboard.row(apply_button)
