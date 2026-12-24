@@ -86,3 +86,10 @@ def test_rejects_invalid_connection_fields(credentials_file, connection, field, 
         credentials.save_cascade_credentials("chain-1", invalid)
 
     assert credentials.load_cascade_credentials() == {}
+
+def test_save_credentials_with_spiderx(credentials_file, connection):
+    updated = {**connection, "spider_x": "/604954327a96c6b"}
+
+    credentials.save_cascade_credentials("chain-1", updated)
+
+    assert credentials.get_cascade_credentials("chain-1") == updated
