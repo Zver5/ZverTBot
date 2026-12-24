@@ -38,8 +38,8 @@ def _valid_data():
 
     registry = {
         "nodes": {
-            "entry": {"location": "DE"},
-            "exit": {"location": "FI"},
+            "entry": {"name": "F3DE", "location": "DE"},
+            "exit": {"name": "TR", "location": "TR"},
         },
         "chains": {
             chain_id: {
@@ -96,10 +96,8 @@ def test_home_cascade_block_shows_verified_active_chain(monkeypatch):
     result = home.get_home_cascade_block()
 
     assert result == (
-        "🔀 VPN-каскады\n"
-        "🟢 Работают: 1\n"
-        "\n"
-        "🇩🇪 Входящий → 🇫🇮 Выходящий 🟢"
+        "🔀 Каскады · 1 активен\n"
+        "🇩🇪 F3DE → 🇹🇷 TR ✅ Работает"
     )
 
 def test_home_cascade_block_accepts_additional_supported_outbound_fields(monkeypatch):
@@ -109,7 +107,7 @@ def test_home_cascade_block_accepts_additional_supported_outbound_fields(monkeyp
     result = home.get_home_cascade_block()
 
     assert result is not None
-    assert result.endswith("🟢")
+    assert result.endswith("✅ Работает")
 
 
 def test_home_cascade_block_hides_invalid_chain_id(monkeypatch):
@@ -136,7 +134,7 @@ def test_home_cascade_block_hides_disabled_chain(monkeypatch):
     registry["chains"]["11111111111111111111111111111111"]["enabled"] = False
 
     result = home.get_home_cascade_block()
-    assert result.endswith("⚪️")
+    assert result.endswith("⚪ Не используется")
     assert not result.endswith("🔴")
 
 
@@ -331,11 +329,11 @@ def test_home_cascade_block_displays_multiple_verified_chains(monkeypatch):
     result = home.get_home_cascade_block()
 
     assert result is not None
-    assert "🟢 Работают: 2" in result
+    assert "🔀 Каскады · 2 активны" in result
     assert "🔴 Требуют внимания:" not in result
     assert "Не активированы:" not in result
-    assert result.count("🇩🇪 Входящий → 🇫🇮 Выходящий") == 2
-    assert result.count(" 🟢") == 2
+    assert result.count("🇩🇪 F3DE → 🇹🇷 TR ✅ Работает") == 2
+    assert result.count(" ✅ Работает") == 2
 
 
 def test_home_cascade_block_distinguishes_disabled_chain(monkeypatch):
