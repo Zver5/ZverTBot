@@ -1222,7 +1222,7 @@ def _cascade_route_summary(chain_id):
         config = config_manager.load_xray_config()
         clients = discover_cascade_clients(config)
         if not clients:
-            return "Не удалось определить", "Нет VLESS-клиентов"
+            return "Не настроена", "Нет назначенных клиентов"
 
         enabled_count = sum(
             inspect_client_route(config, chain_id, client["name"])["effective"]
@@ -1231,11 +1231,11 @@ def _cascade_route_summary(chain_id):
     except Exception:
         return "Не удалось определить", "Не удалось прочитать маршруты каскада"
 
+    if enabled_count == 0:
+        return "Не настроена", "Нет клиентов, использующих каскад"
     if enabled_count == len(clients):
-        return "Настроена", "Каскад задействован"
-    if enabled_count:
-        return "Частично настроена", "Каскад частично задействован"
-    return "Не настроена", "Каскад не задействован"
+        return "Настроена", f"Каскад используют все клиенты ({enabled_count})"
+    return "Частично настроена", f"Каскад используют {enabled_count} из {len(clients)} клиентов"
 
 
 def _cascade_chain_delete_block_reason(chain_id):
@@ -1336,14 +1336,15 @@ def _cascade_route_controls(chain_id, keyboard):
         name = client["name"]
         safe_name = html.escape(name)
         try:
-            _, _, changed = build_client_route_candidate(
-                config, chain_id, name, enabled=True
-            )
+            route_state = inspect_client_route(config, chain_id, name)
         except Exception as error:
-            lines.append(f"⚠️ <code>{safe_name}</code>: {html.escape(str(error))}")
+            lines.append(
+                f"⚠️ <code>{safe_name}</code>: "
+                f"не удалось определить состояние ({html.escape(type(error).__name__)})"
+            )
             continue
 
-        enabled = not changed
+        enabled = route_state["effective"]
         digest = hashlib.sha256(name.encode("utf-8")).hexdigest()[:12]
         short_name = name[:32] + ("…" if len(name) > 32 else "")
         if enabled:
