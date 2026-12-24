@@ -24,7 +24,7 @@ def test_invalid_managed_certificate_checks_http01_port(monkeypatch):
     installer._preflight_http01_if_needed("203.0.113.10")
 
     validate.assert_called_once_with(installer.HYSTERIA_CERT, "203.0.113.10")
-    check_port.assert_called_once_with()
+    check_port.assert_called_once_with("203.0.113.10")
 
 
 def test_ensure_service_file_updates_existing_stale_unit(monkeypatch, tmp_path):
