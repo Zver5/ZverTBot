@@ -825,7 +825,7 @@ def test_delete_client_vless_commits_metadata_inside_xray_transaction(monkeypatc
     monkeypatch.setattr(
         cs,
         "_remove_client_metadata",
-        lambda username: calls.append(("metadata", username)),
+        lambda username, proto=None: calls.append(("metadata", username, proto)),
     )
 
     def fake_apply(config, **kwargs):
@@ -839,7 +839,7 @@ def test_delete_client_vless_commits_metadata_inside_xray_transaction(monkeypatc
     assert calls == [
         ("xray", "client1"),
         ("apply", {"inbounds": []}),
-        ("metadata", "client1"),
+        ("metadata", "client1", "vless"),
     ]
 
 
@@ -860,7 +860,7 @@ def test_delete_client_awg_commits_metadata_inside_awg_transaction(monkeypatch):
 
     cs.delete_client("client1", "awg")
 
-    assert calls == [("awg", "client1"), ("metadata", "client1")]
+    assert calls == [("awg", "client1"), ("metadata", "client1", "awg")]
 
 
 def test_delete_client_awg_failure_does_not_clean_related_data(monkeypatch):
