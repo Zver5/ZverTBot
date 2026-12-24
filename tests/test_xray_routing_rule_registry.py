@@ -136,3 +136,90 @@ def test_load_rejects_corrupted_registry_schema(registry_env):
 
     with pytest.raises(ValueError, match="Повреждён реестр"):
         registry.load_rule_registry()
+
+
+
+def test_plan_rule_removal_only_removes_owned_rule(registry_env):
+    first = _rule("direct")
+    unrelated = _rule("proxy")
+    registry.register_rule(first, "global_policy", rule_id="owned-rule")
+
+    plan = registry.plan_rule_removal(
+        [first, unrelated],
+        "owned-rule",
+        requester="global_policy",
+    )
+
+    assert plan["rules"] == [unrelated]
+    assert plan["index"] == 0
+    assert plan["id"] == "owned-rule"
+    assert plan["owner"] == "global_policy"
+    assert plan["priority"] == 100
+    assert [first, unrelated] == [first, unrelated]
+
+
+def test_plan_rule_removal_rejects_another_owner(registry_env):
+    rule = _rule()
+    registry.register_rule(rule, "cascade", rule_id="cascade-rule")
+
+    with pytest.raises(PermissionError, match="принадлежит компоненту"):
+        registry.plan_rule_removal(
+            [rule],
+            "cascade-rule",
+            requester="global_policy",
+        )
+
+
+def test_plan_rule_removal_fails_closed_for_missing_or_ambiguous_rule(
+    registry_env,
+):
+    rule = _rule()
+    registry.register_rule(rule, "manual", rule_id="manual-rule")
+
+    with pytest.raises(ValueError, match="отсутствует"):
+        registry.plan_rule_removal(
+            [],
+            "manual-rule",
+            requester="manual",
+        )
+
+    with pytest.raises(ValueError, match="неоднозначно"):
+        registry.plan_rule_removal(
+            [rule, copy.deepcopy(rule)],
+            "manual-rule",
+            requester="manual",
+        )
+
+
+def test_plan_rule_update_preserves_position_and_checks_owner(registry_env):
+    original = _rule("direct")
+    replacement = _rule("proxy")
+    unrelated = _rule("block")
+    registry.register_rule(original, "global_policy", rule_id="policy-rule")
+
+    plan = registry.plan_rule_update(
+        [unrelated, original],
+        "policy-rule",
+        replacement,
+        requester="global_policy",
+    )
+
+    assert plan["rules"] == [unrelated, replacement]
+    assert plan["index"] == 1
+    assert plan["id"] == "policy-rule"
+    assert plan["owner"] == "global_policy"
+
+
+def test_plan_rule_update_rejects_duplicate_registered_target(registry_env):
+    original = _rule("direct")
+    target = _rule("proxy")
+    registry.register_rule(original, "manual", rule_id="first")
+    registry.register_rule(target, "manual", rule_id="second")
+
+    with pytest.raises(ValueError, match="уже зарегистрировано"):
+        registry.plan_rule_update(
+            [original],
+            "first",
+            target,
+            requester="manual",
+        )
