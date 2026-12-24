@@ -269,3 +269,20 @@ def build_outbound_removal_candidate(config, outbound_tag):
         ]
 
     return candidate, report
+
+
+
+def test_build_outbound_removal_keeps_exact_selector_that_matches_prefixed_sibling():
+    config = _config()
+    config["outbounds"].append(
+        {"tag": "proxy-main-backup", "protocol": "freedom"}
+    )
+    config["routing"]["balancers"] = [
+        {"tag": "pool-main", "selector": ["proxy-main"]}
+    ]
+    config["observatory"] = {"subjectSelector": ["proxy-main"]}
+
+    candidate, _ = build_outbound_removal_candidate(config, "proxy-main")
+
+    assert candidate["routing"]["balancers"] == config["routing"]["balancers"]
+    assert candidate["observatory"]["subjectSelector"] == ["proxy-main"]
