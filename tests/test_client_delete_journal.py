@@ -469,3 +469,23 @@ def test_naiveproxy_recovery_restarts_when_legacy_admin_api_blocks_reload(
     )
 
     assert restarts == [True]
+
+
+def test_journal_rejects_backward_phase_and_uncommitted_clear(
+    tmp_path,
+    monkeypatch,
+):
+    path = tmp_path / "client_delete_journal.json"
+    monkeypatch.setattr(journal, "JOURNAL_PATH", path)
+    record = journal.prepare_delete("vless", "alice")
+
+    with pytest.raises(RuntimeError, match="до фиксации"):
+        journal.clear_pending_delete(record["operation_id"])
+
+    journal.set_delete_phase(record["operation_id"], "metadata_applied")
+    with pytest.raises(RuntimeError, match="обратный переход"):
+        journal.set_delete_phase(record["operation_id"], "prepared")
+
+    journal.set_delete_phase(record["operation_id"], "committed")
+    journal.clear_pending_delete(record["operation_id"])
+    assert journal.load_pending_delete() is None
