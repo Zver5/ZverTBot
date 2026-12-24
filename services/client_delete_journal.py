@@ -1,0 +1,337 @@
+"""Durable journal and crash recovery for confirmed client deletions."""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import stat
+import subprocess
+import uuid
+from datetime import datetime, timezone
+from pathlib import Path
+
+from config.paths import DATA_DIR
+from utils.atomic import atomic_write
+from utils.client_operation_lock import client_operation_lock
+from utils.logger import logger
+
+JOURNAL_PATH = DATA_DIR / "client_delete_journal.json"
+_SCHEMA_VERSION = 1
+_PROTOCOLS = {"vless", "awg", "hysteria", "naiveproxy"}
+_PHASES = {"prepared", "protocol_applied", "metadata_applied", "committed"}
+_MAX_JOURNAL_SIZE = 16 * 1024
+
+
+def _validate_record(record: object) -> dict:
+    if not isinstance(record, dict):
+        raise RuntimeError("Журнал удаления имеет некорректный формат")
+    if record.get("schema_version") != _SCHEMA_VERSION:
+        raise RuntimeError("Неизвестная версия журнала удаления")
+    if record.get("action") != "delete_client":
+        raise RuntimeError("Неизвестная операция в журнале удаления")
+    if not isinstance(record.get("operation_id"), str) or not record["operation_id"]:
+        raise RuntimeError("В журнале отсутствует идентификатор операции")
+    if record.get("protocol") not in _PROTOCOLS:
+        raise RuntimeError("В журнале указан неизвестный протокол")
+    if not isinstance(record.get("username"), str) or not record["username"]:
+        raise RuntimeError("В журнале отсутствует имя клиента")
+    if record.get("phase") not in _PHASES:
+        raise RuntimeError("В журнале указана неизвестная фаза операции")
+    if not isinstance(record.get("created_at"), str):
+        raise RuntimeError("В журнале отсутствует время создания операции")
+    if record["protocol"] == "awg":
+        if not isinstance(record.get("public_key"), str) or not record["public_key"]:
+            raise RuntimeError("В журнале AWG отсутствует PublicKey")
+        if not isinstance(record.get("ip"), str) or not record["ip"]:
+            raise RuntimeError("В журнале AWG отсутствует IP клиента")
+    return record
+
+
+def load_pending_delete() -> dict | None:
+    """Load and strictly validate the single in-flight deletion record."""
+    path = Path(JOURNAL_PATH)
+    if path.is_symlink():
+        raise RuntimeError(f"Журнал удаления не может быть символьной ссылкой: {path}")
+    try:
+        info = path.stat()
+    except FileNotFoundError:
+        return None
+    if not stat.S_ISREG(info.st_mode):
+        raise RuntimeError(f"Журнал удаления должен быть обычным файлом: {path}")
+    if info.st_size > _MAX_JOURNAL_SIZE:
+        raise RuntimeError(f"Журнал удаления слишком велик: {path}")
+    try:
+        record = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise RuntimeError(f"Не удалось прочитать журнал удаления: {path}") from exc
+    return _validate_record(record)
+
+
+def has_pending_delete() -> bool:
+    """Return whether a deletion is pending; corruption is deliberately fatal."""
+    return load_pending_delete() is not None
+
+
+def prepare_delete(
+    protocol: str,
+    username: str,
+    *,
+    public_key: str | None = None,
+    ip: str | None = None,
+) -> dict:
+    """Durably record administrator intent before changing protocol state."""
+    if protocol not in _PROTOCOLS:
+        raise ValueError(f"Неизвестный протокол: {protocol}")
+    if not isinstance(username, str) or not username:
+        raise ValueError("Некорректное имя клиента")
+    if protocol == "awg" and (not public_key or not ip):
+        raise ValueError("Для журналирования AWG нужны PublicKey и IP")
+
+    pending = load_pending_delete()
+    if pending is not None:
+        raise RuntimeError(
+            "Есть незавершённое удаление клиента "
+            f"{pending['username']!r} ({pending['protocol']}). "
+            "Сначала выполните восстановление."
+        )
+
+    record = {
+        "schema_version": _SCHEMA_VERSION,
+        "operation_id": uuid.uuid4().hex,
+        "action": "delete_client",
+        "protocol": protocol,
+        "username": username,
+        "phase": "prepared",
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    }
+    if protocol == "awg":
+        record["public_key"] = public_key
+        record["ip"] = ip
+
+    Path(JOURNAL_PATH).parent.mkdir(parents=True, exist_ok=True)
+    atomic_write(
+        JOURNAL_PATH,
+        json.dumps(record, indent=2, ensure_ascii=False),
+    )
+    return record
+
+
+def set_delete_phase(operation_id: str, phase: str) -> None:
+    if phase not in _PHASES:
+        raise ValueError(f"Неизвестная фаза удаления: {phase}")
+    record = load_pending_delete()
+    if record is None or record["operation_id"] != operation_id:
+        raise RuntimeError("Журнал удаления изменился во время операции")
+    record["phase"] = phase
+    atomic_write(
+        JOURNAL_PATH,
+        json.dumps(record, indent=2, ensure_ascii=False),
+    )
+
+
+def clear_pending_delete(operation_id: str) -> None:
+    record = load_pending_delete()
+    if record is None:
+        return
+    if record["operation_id"] != operation_id:
+        raise RuntimeError("Отказ от удаления чужой записи журнала")
+
+    path = Path(JOURNAL_PATH)
+    directory_fd = os.open(
+        path.parent,
+        os.O_RDONLY | getattr(os, "O_DIRECTORY", 0),
+    )
+    try:
+        path.unlink()
+        os.fsync(directory_fd)
+    finally:
+        os.close(directory_fd)
+
+
+def _recover_awg(record: dict) -> None:
+    from data.storage import load_awg_registry, save_awg_registry
+    from services.awg.config_manager import (
+        load_awg_config,
+        parse_awg_peers,
+        remove_peer_from_config,
+    )
+    from services.awg.runtime import _parse_show_output
+
+    public_key = record["public_key"]
+    username = record["username"]
+    registry = load_awg_registry()
+    name_matches = [
+        name for name in registry
+        if isinstance(name, str) and name.casefold() == username.casefold()
+    ]
+    key_matches = [
+        name for name, peer in registry.items()
+        if isinstance(peer, dict) and peer.get("pubkey") == public_key
+    ]
+    if len(name_matches) > 1 or len(key_matches) > 1:
+        raise RuntimeError("В реестре AWG обнаружены неоднозначные записи клиента")
+    if name_matches and registry[name_matches[0]].get("pubkey") != public_key:
+        raise RuntimeError("Имя клиента AWG теперь принадлежит другому PublicKey")
+
+    config = load_awg_config()
+    configured = [
+        peer for peer in parse_awg_peers(config)
+        if peer.public_key == public_key
+    ]
+    if len(configured) > 1:
+        raise RuntimeError("В awg0.conf найдено несколько peer с этим PublicKey")
+
+    awg_binary = shutil.which("awg")
+    if awg_binary is None:
+        raise RuntimeError("Команда awg недоступна для восстановления удаления")
+
+    show = subprocess.run(
+        [awg_binary, "show", "awg0"],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=5,
+    )
+    if show.returncode == 0:
+        runtime_peers = _parse_show_output(show.stdout)
+        if public_key in runtime_peers:
+            removed = subprocess.run(
+                [awg_binary, "set", "awg0", "peer", public_key, "remove"],
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=10,
+            )
+            if removed.returncode:
+                raise RuntimeError(
+                    removed.stderr.strip() or "Не удалось удалить AWG peer из runtime"
+                )
+    else:
+        service = subprocess.run(
+            ["systemctl", "is-active", "--quiet", "awg-quick@awg0.service"],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=5,
+        )
+        if service.returncode != 3:
+            raise RuntimeError(
+                "Не удалось достоверно определить состояние AWG runtime; "
+                "автоматическое восстановление остановлено"
+            )
+
+    if configured and not remove_peer_from_config(public_key):
+        raise RuntimeError("Не удалось удалить AWG peer из awg0.conf")
+
+    remove_names = set(name_matches + key_matches)
+    if remove_names:
+        updated_registry = {
+            name: peer for name, peer in registry.items()
+            if name not in remove_names
+        }
+        save_awg_registry(updated_registry)
+
+
+def _recover_protocol(record: dict) -> None:
+    protocol = record["protocol"]
+    username = record["username"]
+
+    if protocol == "vless":
+        from services.xray.config_manager import (
+            load_xray_config,
+            remove_client_from_all_inbounds,
+        )
+        from services.xray.config_transaction import apply_xray_config
+
+        original = load_xray_config()
+        candidate = json.loads(json.dumps(original))
+        if remove_client_from_all_inbounds(candidate, username):
+            apply_xray_config(candidate, expected_config=original)
+        return
+
+    if protocol == "awg":
+        _recover_awg(record)
+        return
+
+    if protocol == "hysteria":
+        from services.hysteria.client_manager import hysteria_delete_user
+        from services.hysteria.config_manager import (
+            get_hysteria_users,
+            load_hysteria_config,
+        )
+
+        config = load_hysteria_config()
+        matches = [
+            name for name in get_hysteria_users(config)
+            if name.casefold() == username.casefold()
+        ]
+        if len(matches) > 1:
+            raise RuntimeError("В Hysteria 2 найдено несколько одноимённых клиентов")
+        if matches:
+            ok, message = hysteria_delete_user(matches[0])
+            if not ok:
+                raise RuntimeError(message)
+        return
+
+    if protocol == "naiveproxy":
+        from services.naiveproxy.client_manager import naiveproxy_delete_user
+        from services.naiveproxy.config_manager import load_naive_config
+
+        config = load_naive_config()
+        users = config.get("users")
+        if not isinstance(users, dict):
+            raise RuntimeError("Некорректный список пользователей NaiveProxy")
+        matches = [
+            name for name in users
+            if isinstance(name, str) and name.casefold() == username.casefold()
+        ]
+        if len(matches) > 1:
+            raise RuntimeError("В NaiveProxy найдено несколько одноимённых клиентов")
+        if matches:
+            if len(users) <= 1:
+                raise RuntimeError(
+                    "В NaiveProxy остался последний пользователь; "
+                    "автоматическое удаление небезопасно"
+                )
+            ok, message = naiveproxy_delete_user(matches[0])
+            if not ok:
+                raise RuntimeError(message)
+        return
+
+    raise RuntimeError(f"Неизвестный протокол восстановления: {protocol}")
+
+
+@client_operation_lock(allow_pending_delete=True)
+def recover_pending_client_delete() -> bool:
+    """Finish an administrator-confirmed deletion before the bot starts."""
+    record = load_pending_delete()
+    if record is None:
+        return False
+
+    operation_id = record["operation_id"]
+    if record["phase"] in {"metadata_applied", "committed"}:
+        clear_pending_delete(operation_id)
+        logger.warning(
+            "client.delete.recovery.cleaned | protocol=%s | username=%s",
+            record["protocol"],
+            record["username"],
+        )
+        return True
+
+    _recover_protocol(record)
+    set_delete_phase(operation_id, "protocol_applied")
+
+    from services.client_service import _remove_client_metadata
+
+    _remove_client_metadata(record["username"], proto=record["protocol"])
+    set_delete_phase(operation_id, "metadata_applied")
+    set_delete_phase(operation_id, "committed")
+    clear_pending_delete(operation_id)
+
+    logger.warning(
+        "client.delete.recovery.completed | protocol=%s | username=%s",
+        record["protocol"],
+        record["username"],
+    )
+    return True
