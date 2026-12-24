@@ -950,11 +950,12 @@ def test_remove_client_metadata_updates_both_stores(monkeypatch):
         "save_usage_strict",
         lambda data: (saved_usage.append(data), usage.update(data)),
     )
-    monkeypatch.setattr(
-        cs,
-        "save_client_bindings",
-        lambda data: (saved_bindings.append(data), bindings.update(data)),
-    )
+    def save_bindings(data):
+        saved_bindings.append(data)
+        bindings.clear()
+        bindings.update(data)
+
+    monkeypatch.setattr(cs, "save_client_bindings", save_bindings)
 
     cs._remove_client_metadata("alice")
 
