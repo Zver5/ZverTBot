@@ -1,0 +1,141 @@
+"""Server-wide transactional lifecycle operations for Xray inbounds/outbounds.
+
+These operations are intentionally independent from cascade ownership and UI.
+They plan changes against the full server config, then delegate persistence and
+service recovery to the shared Xray transaction.
+"""
+
+from copy import deepcopy
+
+from services.xray import config_manager
+from services.xray.config_transaction import apply_xray_config
+from services.xray.dependencies import (
+    build_inbound_removal_candidate,
+    build_outbound_removal_candidate,
+)
+from utils.client_operation_lock import client_operation_lock
+
+
+def _validate_resource(config, section, resource):
+    if not isinstance(config, dict):
+        raise ValueError("Конфигурация Xray должна быть объектом")
+    if section not in {"inbounds", "outbounds"}:
+        raise ValueError("Неизвестный тип ресурса Xray")
+    if not isinstance(resource, dict):
+        raise ValueError("Ресурс Xray должен быть объектом")
+
+    tag = resource.get("tag")
+    if not isinstance(tag, str) or not tag.strip():
+        raise ValueError("Для управления ресурс должен иметь непустой tag")
+
+    entries = config.get(section, [])
+    if not isinstance(entries, list):
+        raise ValueError(f"Секция {section} должна быть списком")
+    return tag, entries
+
+
+def _build_add_candidate(config, section, resource):
+    tag, entries = _validate_resource(config, section, resource)
+    if any(isinstance(item, dict) and item.get("tag") == tag for item in entries):
+        raise ValueError(f"Ресурс {section} с тегом {tag!r} уже существует")
+
+    candidate = deepcopy(config)
+    candidate.setdefault(section, []).append(deepcopy(resource))
+    return candidate, tag
+
+
+def _build_update_candidate(config, section, tag, replacement):
+    if not isinstance(tag, str) or not tag.strip():
+        raise ValueError("Тег ресурса должен быть непустой строкой")
+    replacement_tag, entries = _validate_resource(config, section, replacement)
+    if replacement_tag != tag:
+        raise ValueError(
+            "Изменение tag через update запрещено: сначала перенесите зависимости"
+        )
+
+    matches = [
+        index
+        for index, item in enumerate(entries)
+        if isinstance(item, dict) and item.get("tag") == tag
+    ]
+    if len(matches) != 1:
+        raise ValueError("Ресурс не найден или тег используется неоднозначно")
+
+    candidate = deepcopy(config)
+    candidate[section][matches[0]] = deepcopy(replacement)
+    return candidate, tag
+
+
+def _apply_candidate(candidate, original, operation, section, tag, report=None):
+    if not config_manager.validate_xray_config(candidate):
+        raise ValueError("Изменение не прошло проверку конфигурации Xray")
+
+    result = apply_xray_config(
+        candidate,
+        expected_config=original,
+        require_active=True,
+    )
+    return {
+        "operation": operation,
+        "resource_type": section.removesuffix("s"),
+        "tag": tag,
+        "changed": result["changed"],
+        "backup": result["backup"],
+        "dependencies": report,
+    }
+
+
+@client_operation_lock
+def add_inbound(inbound):
+    """Add one tagged inbound without changing existing server resources."""
+    original = config_manager.load_xray_config()
+    candidate, tag = _build_add_candidate(original, "inbounds", inbound)
+    return _apply_candidate(candidate, original, "add", "inbounds", tag)
+
+
+@client_operation_lock
+def update_inbound(tag, replacement):
+    """Replace one inbound while preserving its stable routing tag."""
+    original = config_manager.load_xray_config()
+    candidate, tag = _build_update_candidate(
+        original, "inbounds", tag, replacement
+    )
+    return _apply_candidate(candidate, original, "update", "inbounds", tag)
+
+
+@client_operation_lock
+def remove_inbound(tag):
+    """Remove one inbound and prune only its own inboundTag references."""
+    original = config_manager.load_xray_config()
+    candidate, report = build_inbound_removal_candidate(original, tag)
+    return _apply_candidate(
+        candidate, original, "remove", "inbounds", tag, report
+    )
+
+
+@client_operation_lock
+def add_outbound(outbound):
+    """Add one tagged outbound without changing existing server resources."""
+    original = config_manager.load_xray_config()
+    candidate, tag = _build_add_candidate(original, "outbounds", outbound)
+    return _apply_candidate(candidate, original, "add", "outbounds", tag)
+
+
+@client_operation_lock
+def update_outbound(tag, replacement):
+    """Replace one outbound while preserving its stable routing tag."""
+    original = config_manager.load_xray_config()
+    candidate, tag = _build_update_candidate(
+        original, "outbounds", tag, replacement
+    )
+    return _apply_candidate(candidate, original, "update", "outbounds", tag)
+
+
+@client_operation_lock
+def remove_outbound(tag):
+    """Remove one outbound and safely clean its supported Xray dependencies."""
+    original = config_manager.load_xray_config()
+    candidate, report = build_outbound_removal_candidate(original, tag)
+    return _apply_candidate(
+        candidate, original, "remove", "outbounds", tag, report
+    )
