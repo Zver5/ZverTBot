@@ -102,6 +102,16 @@ def test_home_cascade_block_shows_verified_active_chain(monkeypatch):
         "🇩🇪 Входящий → 🇫🇮 Выходящий 🟢"
     )
 
+def test_home_cascade_block_accepts_additional_supported_outbound_fields(monkeypatch):
+    _, _, config, _, _ = _patch_valid(monkeypatch)
+    config["outbounds"][0]["mux"] = {"enabled": False}
+
+    result = home.get_home_cascade_block()
+
+    assert result is not None
+    assert result.endswith("🟢")
+
+
 def test_home_cascade_block_hides_invalid_chain_id(monkeypatch):
     chain_id, credentials, _, registry, check = _patch_valid(monkeypatch)
 
