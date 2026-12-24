@@ -195,3 +195,130 @@ def test_build_outbound_removal_candidate_requires_unique_existing_tag():
 
     with pytest.raises(ValueError, match="не найден или"):
         build_outbound_removal_candidate(config, "proxy-main")
+
+
+
+def test_build_outbound_removal_keeps_selector_matching_prefixed_sibling():
+    from services.xray.dependencies import build_outbound_removal_candidate
+
+    config = _config()
+    config["outbounds"].append(
+        {"tag": "proxy-main-backup", "protocol": "freedom"}
+    )
+    config["routing"]["balancers"] = [
+        {"tag": "pool-main", "selector": ["proxy-main"]}
+    ]
+    config["observatory"] = {"subjectSelector": ["proxy-main"]}
+
+    candidate, _ = build_outbound_removal_candidate(config, "proxy-main")
+
+    assert candidate["routing"]["balancers"] == config["routing"]["balancers"]
+    assert candidate["observatory"]["subjectSelector"] == ["proxy-main"]
+
+
+def _inbound_config():
+    return {
+        "inbounds": [
+            {"tag": "vless-main", "protocol": "vless"},
+            {"tag": "vless-backup", "protocol": "vless"},
+        ],
+        "outbounds": [{"tag": "direct", "protocol": "freedom"}],
+        "routing": {
+            "rules": [
+                {
+                    "type": "field",
+                    "inboundTag": ["vless-main", "vless-backup"],
+                    "outboundTag": "direct",
+                },
+                {
+                    "type": "field",
+                    "inboundTag": ["vless-main"],
+                    "outboundTag": "direct",
+                },
+                {"type": "field", "outboundTag": "direct"},
+            ]
+        },
+    }
+
+
+def test_inspect_inbound_dependencies_finds_routing_references():
+    from services.xray.dependencies import inspect_inbound_dependencies
+
+    config = _inbound_config()
+
+    report = inspect_inbound_dependencies(config, "vless-main")
+
+    assert [item["index"] for item in report["routing_rules"]] == [0, 1]
+    assert report["api"] == []
+
+
+def test_build_inbound_removal_candidate_preserves_shared_route_for_other_inbound():
+    from services.xray.dependencies import build_inbound_removal_candidate
+
+    config = _inbound_config()
+
+    candidate, _ = build_inbound_removal_candidate(config, "vless-main")
+
+    assert [item["tag"] for item in candidate["inbounds"]] == ["vless-backup"]
+    assert candidate["routing"]["rules"] == [
+        {
+            "type": "field",
+            "inboundTag": ["vless-backup"],
+            "outboundTag": "direct",
+        },
+        {"type": "field", "outboundTag": "direct"},
+    ]
+    assert config["routing"]["rules"][0]["inboundTag"] == [
+        "vless-main",
+        "vless-backup",
+    ]
+
+
+def test_build_inbound_removal_candidate_removes_rule_when_no_inbound_remains():
+    from services.xray.dependencies import build_inbound_removal_candidate
+
+    config = _inbound_config()
+    config["routing"]["rules"] = [
+        {
+            "type": "field",
+            "inboundTag": "vless-main",
+            "outboundTag": "direct",
+        }
+    ]
+
+    candidate, _ = build_inbound_removal_candidate(config, "vless-main")
+
+    assert candidate["routing"]["rules"] == []
+
+
+def test_build_inbound_removal_candidate_blocks_api_inbound():
+    from services.xray.dependencies import build_inbound_removal_candidate
+
+    config = _inbound_config()
+    config["api"] = {
+        "tag": "vless-main",
+        "services": ["HandlerService"],
+    }
+
+    with pytest.raises(ValueError, match="служебной секцией api"):
+        build_inbound_removal_candidate(config, "vless-main")
+
+
+def test_inspect_inbound_dependencies_rejects_malformed_inbound_tag():
+    from services.xray.dependencies import inspect_inbound_dependencies
+
+    config = _inbound_config()
+    config["routing"]["rules"][0]["inboundTag"] = [None]
+
+    with pytest.raises(ValueError, match="inboundTag"):
+        inspect_inbound_dependencies(config, "vless-main")
+
+
+def test_build_inbound_removal_candidate_requires_unique_existing_tag():
+    from services.xray.dependencies import build_inbound_removal_candidate
+
+    config = _inbound_config()
+    config["inbounds"].append({"tag": "vless-main", "protocol": "vless"})
+
+    with pytest.raises(ValueError, match="Дублирующийся тег inbound"):
+        build_inbound_removal_candidate(config, "vless-main")
