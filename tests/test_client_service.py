@@ -1050,6 +1050,7 @@ def test_remove_client_metadata_restores_naiveproxy_state_if_write_fails(
     assert state == original
     assert writes == 2
 
+
 def test_remove_client_metadata_fails_closed_on_usage_read_error(monkeypatch):
     monkeypatch.setattr(
         cs,
