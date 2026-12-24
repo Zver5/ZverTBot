@@ -235,7 +235,7 @@ def test_awg_del_user_success(monkeypatch):
 
     monkeypatch.setattr(cm, "remove_peer_from_config", lambda pub: True)
 
-    ok, result = cm.awg_del_user("user1")
+    ok, result = cm.awg_del_user("USER1")
 
     assert ok is True
     assert result == "Удалён"
