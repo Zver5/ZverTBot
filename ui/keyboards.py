@@ -107,7 +107,7 @@ def main_menu_kb():
                 callback_data=NAV_VPN_CONFIG_CALLBACK,
             ),
             types.InlineKeyboardButton(
-                "🧭 Маршрутизация Xray",
+                "🚦 Маршрутизация",
                 callback_data=XRAY_ROUTING_CALLBACK,
             ),
         )
@@ -121,7 +121,7 @@ def main_menu_kb():
     elif xray_installed:
         kb.add(
             types.InlineKeyboardButton(
-                "🧭 Маршрутизация Xray",
+                "🚦 Маршрутизация",
                 callback_data=XRAY_ROUTING_CALLBACK,
             )
         )
