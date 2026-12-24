@@ -108,6 +108,8 @@ def _apply(
         try:
             if was_active:
                 _restart_service()
+                if not _service_is_active():
+                    raise RuntimeError("Hysteria 2 не активна после отката")
             elif _service_is_active():
                 _stop_service()
         except Exception as rollback_error:
