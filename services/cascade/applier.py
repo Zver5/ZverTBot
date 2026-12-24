@@ -9,7 +9,10 @@ from services.cascade.connection_status import delete_connection_check
 from services.xray import config_manager
 from services.xray.config_backup import create_config_backup
 from services.xray.config_transaction import apply_xray_config
-from services.xray.dependencies import build_outbound_removal_candidate
+from services.xray.dependencies import (
+    build_outbound_removal_candidate,
+    inspect_outbound_dependencies,
+)
 from utils.client_operation_lock import client_operation_lock
 
 
