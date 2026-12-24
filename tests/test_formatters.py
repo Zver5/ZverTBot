@@ -115,7 +115,7 @@ def test_cheburcheck_without_state(tmp_path, monkeypatch):
 def test_get_help_text_shows_cascade_only_when_helper_returns_block(monkeypatch):
     block = (
         "🔀 VPN-каскады\n"
-        "🟢 1 работают · 🔴 0 требуют внимания · ⚪ 0 не активированы\n"
+        "🟢 Работают: 1 · 🔴 Требуют внимания: 0 · ⚪ Не активированы: 0\n"
         "\n"
         "🇩🇪 Входящий → 🇫🇮 Выходящий\n"
         "🟢 Работает"
