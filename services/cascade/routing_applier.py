@@ -42,6 +42,9 @@ def apply_client_cascade_route(
             "message": ("Маршрут уже включён." if enabled else "Маршрут уже отключён."),
         }
 
+    if not config_manager.validate_xray_config(candidate):
+        raise ValueError("Изменённая конфигурация маршрута не прошла проверку Xray")
+
     result = apply_xray_config(
         candidate,
         expected_config=original_config,
