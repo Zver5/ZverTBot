@@ -593,7 +593,7 @@ def show_cascade_outbounds(bot, cid, call, data):
             chain_id = tag.removeprefix("zvertbot-cascade-")
             chain = chains.get(chain_id)
 
-            settings = outbound.get("settings") or {}
+            settings = outbound.get("settings")
             targets = settings.get("vnext", []) if isinstance(settings, dict) else []
             target = targets[0] if isinstance(targets, list) and targets else {}
             address = target.get("address", "?") if isinstance(target, dict) else "?"
