@@ -21,31 +21,24 @@ def test_get_client_protocol_detects_hysteria_user(monkeypatch):
     assert client_service.get_client_protocol("alice") == "hysteria"
 
 
-def test_delete_client_removes_hysteria_user_and_related_state(monkeypatch):
+def test_delete_client_removes_hysteria_user_and_commits_metadata(monkeypatch):
     calls = []
     monkeypatch.setattr(
         client_service,
-        "hysteria_delete_user",
-        lambda username: (calls.append(("delete", username)) or True, "deleted"),
+        "_remove_client_metadata",
+        lambda username: calls.append(("metadata", username)),
     )
-    monkeypatch.setattr(
-        client_service,
-        "remove_client_from_usage",
-        lambda username: calls.append(("usage", username)),
-    )
-    monkeypatch.setattr(
-        client_service,
-        "remove_client_from_all_bindings",
-        lambda username: calls.append(("bindings", username)),
-    )
+
+    def fake_delete(username, *, on_commit=None):
+        calls.append(("delete", username))
+        on_commit()
+        return True, "deleted"
+
+    monkeypatch.setattr(client_service, "hysteria_delete_user", fake_delete)
 
     client_service.delete_client("alice", "hysteria")
 
-    assert calls == [
-        ("delete", "alice"),
-        ("usage", "alice"),
-        ("bindings", "alice"),
-    ]
+    assert calls == [("delete", "alice"), ("metadata", "alice")]
 
 
 def test_hysteria_config_only_sends_connection_uri(monkeypatch):
