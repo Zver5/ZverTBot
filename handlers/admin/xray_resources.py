@@ -335,6 +335,7 @@ def confirm_xray_resource_delete(bot, cid, call, data):
     resource_type, tag = _resolve_resource_token(cid, payload)
     if not tag:
         return CallbackResponse("Некорректный ресурс Xray", show_alert=True)
+    token = payload.partition(":")[2]
 
     expected_config = _DELETE_DRAFTS.get(cid, {}).pop(token, None)
     if expected_config is None:
