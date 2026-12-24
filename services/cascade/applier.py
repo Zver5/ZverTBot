@@ -513,7 +513,7 @@ def apply_cascade_replacement_candidate(candidate, expected_config, chain_id):
 
 @client_operation_lock
 def remove_cascade_outbound(chain_id):
-    """Remove an unused managed outbound with backup and Xray validation."""
+    """Remove a managed outbound and its owned client rules transactionally."""
     original = config_manager.load_xray_config()
     candidate, _ = build_cascade_removal_candidate(original, chain_id)
     return _apply_managed_outbound_candidate(candidate, original, "remove", chain_id)
