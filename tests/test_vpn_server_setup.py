@@ -609,7 +609,9 @@ def test_setup_xray_server_reconfigures_reality_without_losing_identity(
     )
     monkeypatch.setattr(vpn_server_setup, "validate_xray_config", lambda config: True)
     monkeypatch.setattr(
-        vpn_server_setup.config_transaction, "get_service_state", lambda service: "inactive"
+        vpn_server_setup.config_transaction,
+        "get_service_state",
+        lambda service: "inactive",
     )
     monkeypatch.setattr(
         xray_config_manager,
@@ -817,7 +819,11 @@ def test_xray_reconfigure_rolls_back_config_when_restart_fails(
         if len(restart_calls) == 1:
             raise RuntimeError("simulated restart failure")
 
-    monkeypatch.setattr(vpn_server_setup.config_transaction, "restart_service", fail_first_restart)
+    monkeypatch.setattr(
+        vpn_server_setup.config_transaction,
+        "restart_service",
+        fail_first_restart,
+    )
 
     result = vpn_server_setup.setup_xray_server(
         port=8443,
@@ -1315,9 +1321,15 @@ def test_setup_xray_server_replaces_only_installer_template(
     monkeypatch.setattr(vpn_server_setup, "validate_xray_config", lambda _config: True)
     states = iter(("inactive", "active"))
     monkeypatch.setattr(
-        vpn_server_setup.config_transaction, "get_service_state", lambda _service: next(states)
+        vpn_server_setup.config_transaction,
+        "get_service_state",
+        lambda _service: next(states),
     )
-    monkeypatch.setattr(vpn_server_setup.config_transaction, "run_systemctl", lambda *args, **kwargs: None)
+    monkeypatch.setattr(
+        vpn_server_setup.config_transaction,
+        "run_systemctl",
+        lambda *args, **kwargs: None,
+    )
     monkeypatch.setattr(
         vpn_server_setup, "_is_tcp_port_listening", lambda port: port == dynamic_port
     )
@@ -1368,7 +1380,9 @@ def test_setup_xray_server_reconfigures_only_selected_multi_inbound(
     )
     monkeypatch.setattr(vpn_server_setup, "validate_xray_config", lambda _config: True)
     monkeypatch.setattr(
-        vpn_server_setup.config_transaction, "get_service_state", lambda _service: "inactive"
+        vpn_server_setup.config_transaction,
+        "get_service_state",
+        lambda _service: "inactive",
     )
     monkeypatch.setattr(
         vpn_server_setup.xray_firewall,
