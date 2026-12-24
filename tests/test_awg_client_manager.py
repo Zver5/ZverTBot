@@ -585,7 +585,11 @@ def test_awg_del_user_registry_save_failure_restores_runtime(monkeypatch):
         registry.update(data)
 
     monkeypatch.setattr(cm, "save_awg_registry", save_registry)
-    monkeypatch.setattr(cm, "load_awg_config", lambda: "[Interface]\nPrivateKey = key\n")
+    monkeypatch.setattr(
+        cm,
+        "load_awg_config",
+        lambda: "[Interface]\nPrivateKey = key\n",
+    )
     monkeypatch.setattr(cm, "save_awg_config", lambda content: None)
     monkeypatch.setattr(cm, "remove_peer_from_config", lambda pub: True)
 
