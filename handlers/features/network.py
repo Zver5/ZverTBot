@@ -102,7 +102,7 @@ def _run_mtr(bot, cid, message_id, target):
         try:
             # Проверка что mtr установлен
             if not shutil.which("mtr"):
-                kb = types.InlineKeyboardMarkup()
+                kb = types.InlineKeyboardMarkup(row_width=2)
                 kb.add(
                     types.InlineKeyboardButton(
                         "↩️ Назад", callback_data=NAV_BACK_CALLBACK
@@ -136,7 +136,7 @@ def _run_mtr(bot, cid, message_id, target):
             )
         except Exception as e:
             logger.error("network.mtr.failed | error=%s", e)
-            kb = types.InlineKeyboardMarkup()
+            kb = types.InlineKeyboardMarkup(row_width=2)
             kb.add(
                 types.InlineKeyboardButton("↩️ Назад", callback_data=NAV_BACK_CALLBACK)
             )
