@@ -199,3 +199,104 @@ def test_apply_xray_config_requires_active_even_for_noop(transaction_env):
         config_transaction.apply_xray_config(original, require_active=True)
 
     assert state["restarts"] == 0
+
+
+def test_apply_xray_config_creates_and_starts_new_service(
+    transaction_env, monkeypatch
+):
+    path, original, state = transaction_env
+    path.unlink()
+    state["service"] = "inactive"
+    candidate = _config()
+    starts = []
+
+    def systemctl(action, service, **kwargs):
+        if action == "start":
+            starts.append(service)
+            state["service"] = "active"
+        elif action == "stop":
+            state["stops"] += 1
+            state["service"] = "inactive"
+
+    monkeypatch.setattr(config_transaction, "run_systemctl", systemctl)
+
+    result = config_transaction.apply_xray_config(
+        candidate,
+        allow_create=True,
+        expect_missing=True,
+        service_policy="start-if-inactive",
+        verify_ports=[2096],
+        listener_check=lambda port: port == 2096,
+    )
+
+    assert result == {"changed": True, "backup": None}
+    assert json.loads(path.read_text(encoding="utf-8")) == candidate
+    assert starts == ["xray"]
+    assert state["restarts"] == 0
+    assert state["service"] == "active"
+
+
+def test_new_xray_config_rolls_back_and_stops_service_on_listener_failure(
+    transaction_env, monkeypatch
+):
+    path, _original, state = transaction_env
+    path.unlink()
+    state["service"] = "inactive"
+
+    def systemctl(action, service, **kwargs):
+        if action == "start":
+            state["service"] = "active"
+        elif action == "stop":
+            state["stops"] += 1
+            state["service"] = "inactive"
+
+    monkeypatch.setattr(config_transaction, "run_systemctl", systemctl)
+
+    with pytest.raises(RuntimeError, match="не открыл TCP/2096"):
+        config_transaction.apply_xray_config(
+            _config(),
+            allow_create=True,
+            expect_missing=True,
+            service_policy="start-if-inactive",
+            verify_ports=[2096],
+            listener_check=lambda _port: False,
+        )
+
+    assert not path.exists()
+    assert state["stops"] == 1
+    assert state["service"] == "inactive"
+
+
+def test_preserve_service_policy_keeps_inactive_xray_stopped(
+    transaction_env,
+):
+    path, _original, state = transaction_env
+    state["service"] = "inactive"
+    candidate = _config()
+    candidate["outbounds"].append({"tag": "proxy", "protocol": "freedom"})
+    committed = []
+
+    result = config_transaction.apply_xray_config(
+        candidate,
+        service_policy="preserve",
+        on_commit=lambda: committed.append(True),
+    )
+
+    assert result["changed"] is True
+    assert state["restarts"] == 0
+    assert state["service"] == "inactive"
+    assert committed == [True]
+
+
+def test_expect_missing_rejects_existing_xray_config(transaction_env):
+    path, original, state = transaction_env
+
+    with pytest.raises(RuntimeError, match="появилась после подготовки"):
+        config_transaction.apply_xray_config(
+            _config(),
+            allow_create=True,
+            expect_missing=True,
+        )
+
+    assert json.loads(path.read_text(encoding="utf-8")) == original
+    assert state["restarts"] == 0
