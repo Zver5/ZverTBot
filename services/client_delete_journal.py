@@ -179,6 +179,14 @@ def set_delete_phase(operation_id: str, phase: str) -> None:
     record = load_pending_delete()
     if record is None or record["operation_id"] != operation_id:
         raise RuntimeError("Журнал удаления изменился во время операции")
+    phase_order = {
+        "prepared": 0,
+        "protocol_applied": 1,
+        "metadata_applied": 2,
+        "committed": 3,
+    }
+    if phase_order[phase] < phase_order[record["phase"]]:
+        raise RuntimeError("Запрещён обратный переход фазы удаления")
     record["phase"] = phase
     _write_record(record)
 
@@ -189,6 +197,8 @@ def clear_pending_delete(operation_id: str) -> None:
         return
     if record["operation_id"] != operation_id:
         raise RuntimeError("Отказ от удаления чужой записи журнала")
+    if record["phase"] != "committed":
+        raise RuntimeError("Нельзя очистить журнал до фиксации удаления")
 
     path = Path(JOURNAL_PATH)
     directory_fd = os.open(
@@ -419,6 +429,8 @@ def recover_pending_client_delete() -> bool:
 
     operation_id = record["operation_id"]
     if record["phase"] in {"metadata_applied", "committed"}:
+        if record["phase"] == "metadata_applied":
+            set_delete_phase(operation_id, "committed")
         clear_pending_delete(operation_id)
         logger.warning(
             "client.delete.recovery.cleaned | protocol=%s | username=%s",
