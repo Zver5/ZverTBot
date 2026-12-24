@@ -160,6 +160,14 @@ def inspect_client_outbound_route(
                     break
     else:
         effective = False
+        conflict = any(
+            isinstance(rule, dict)
+            and not _is_precedence_rule(rule)
+            and _matches_client_scope(
+                rule, set(client["inbound_tags"]), client_name
+            )
+            for rule in rules
+        )
 
     return {
         "outbound_present": True,
