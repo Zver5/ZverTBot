@@ -77,7 +77,7 @@ def test_resource_inventory_lists_server_inbounds_and_outbounds(monkeypatch):
         bot, 100, _call(), "xray:resources"
     )
 
-    text, kwargs = bot.edits[0]
+    text, kwargs = bot.edits[-1]
     assert result.text is None
     assert "Inbound (2)" in text[0]
     assert "Outbound (3)" in text[0]
@@ -91,6 +91,7 @@ def test_resource_inventory_lists_server_inbounds_and_outbounds(monkeypatch):
     assert f"xray:resource:view:inbound:{inbound_token}" in callbacks
     assert f"xray:resource:view:outbound:{outbound_token}" in callbacks
     assert all(len(callback.encode()) <= 64 for callback in callbacks)
+    assert [len(row) for row in kwargs["reply_markup"].keyboard] == [2, 2, 1, 1]
 
 
 def test_outbound_delete_confirmation_shows_dependency_impact(monkeypatch):
@@ -102,7 +103,7 @@ def test_outbound_delete_confirmation_shows_dependency_impact(monkeypatch):
         bot, 100, _call(), f"xray:resource:delete:outbound:{token}"
     )
 
-    text, kwargs = bot.edits[0]
+    text, kwargs = bot.edits[-1]
     assert result.text is None
     assert "1 прямых routing rules" in text[0]
     assert "изменит маршрут" in text[0]
@@ -126,7 +127,7 @@ def test_inbound_api_dependency_blocks_delete_button(monkeypatch):
         bot, 100, _call(), f"xray:resource:view:inbound:{token}"
     )
 
-    text, kwargs = bot.edits[0]
+    text, kwargs = bot.edits[-1]
     assert result.text is None
     assert "Удаление заблокировано" in text[0]
     callbacks = [
@@ -157,7 +158,7 @@ def test_confirm_removal_calls_server_wide_manager(monkeypatch):
 
     assert calls == ["proxy-main"]
     assert result.text is None
-    assert "удалён" in bot.edits[0][0][0]
+    assert "удалён" in bot.edits[-1][0][0]
 
 
 def test_long_resource_tags_use_telegram_safe_callback_data(monkeypatch):
