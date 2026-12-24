@@ -301,7 +301,7 @@ def test_single_existing_entry_resumes_at_exit_selection(monkeypatch):
     )
     assert (
         "Если вам нужен другой входной сервер, добавьте его "
-        "в раздел «Ещё» → «Серверы»."
+        "в раздел «Ещё» → Серверы."
         in text
     )
     assert "<b>Шаг 2 из 5 · Выходной сервер</b>" in text
