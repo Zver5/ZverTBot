@@ -109,6 +109,10 @@ from core.navigation import (
     SYSTEM_SERVICE_XRAY_CALLBACK,
     SYSTEM_SERVICES_CALLBACK,
     VPN_CONFIG_CALLBACK_PREFIX,
+    XRAY_RESOURCE_DELETE_CALLBACK_PREFIX,
+    XRAY_RESOURCE_DELETE_CONFIRM_CALLBACK_PREFIX,
+    XRAY_RESOURCE_VIEW_CALLBACK_PREFIX,
+    XRAY_RESOURCES_CALLBACK,
     XRAY_ROUTING_APPLY_CALLBACK,
     XRAY_ROUTING_CALLBACK,
     XRAY_ROUTING_TOGGLE_CALLBACK_PREFIX,
@@ -187,6 +191,12 @@ from handlers.admin.xray_routing import (
     handle_routing_policy_apply,
     handle_routing_policy_toggle,
     show_routing_policy,
+)
+from handlers.admin.xray_resources import (
+    confirm_xray_resource_delete,
+    request_xray_resource_delete,
+    show_xray_resource,
+    show_xray_resources,
 )
 from handlers.client.menu import handle_request_bind
 from handlers.client.navigation import handle_client_navigation_callback
@@ -509,6 +519,29 @@ CALLBACK_ROUTES = (
         XRAY_ROUTING_APPLY_CALLBACK,
         handle_routing_policy_apply,
         CallbackAccess.ADMIN,
+    ),
+    CallbackRoute(
+        XRAY_RESOURCES_CALLBACK,
+        show_xray_resources,
+        CallbackAccess.ADMIN,
+    ),
+    CallbackRoute(
+        XRAY_RESOURCE_VIEW_CALLBACK_PREFIX,
+        show_xray_resource,
+        CallbackAccess.ADMIN,
+        prefix=True,
+    ),
+    CallbackRoute(
+        XRAY_RESOURCE_DELETE_CALLBACK_PREFIX,
+        request_xray_resource_delete,
+        CallbackAccess.ADMIN,
+        prefix=True,
+    ),
+    CallbackRoute(
+        XRAY_RESOURCE_DELETE_CONFIRM_CALLBACK_PREFIX,
+        confirm_xray_resource_delete,
+        CallbackAccess.ADMIN,
+        prefix=True,
     ),
     CallbackRoute(
         SYSTEM_SERVICES_CALLBACK,
