@@ -105,3 +105,46 @@ def test_sync_and_archive_keeps_naiveproxy_clients_active(monkeypatch, tmp_path)
 
     assert "alice" in data["clients"]
     assert not (tmp_path / "archive.json").exists()
+
+
+def test_collect_access_log_traffic_rejects_corrupt_state_without_overwriting(
+    tmp_path,
+):
+    import pytest
+
+    log = tmp_path / "access.log"
+    state = tmp_path / "traffic-state.json"
+    log.write_text(_event("alice", 100, 200) + "\\n", encoding="utf-8")
+    corrupt_content = "{broken json"
+    state.write_text(corrupt_content, encoding="utf-8")
+
+    with pytest.raises(ValueError, match="состояние NaiveProxy traffic"):
+        collect_access_log_traffic(log, state)
+
+    assert state.read_text(encoding="utf-8") == corrupt_content
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        "[]",
+        '{"clients": []}',
+        '{"files": []}',
+        '{"clients": {"alice": "invalid"}}',
+    ],
+)
+def test_collect_access_log_traffic_rejects_invalid_state_shapes(
+    tmp_path,
+    payload,
+):
+    import pytest
+
+    log = tmp_path / "access.log"
+    state = tmp_path / "traffic-state.json"
+    log.write_text(_event("alice", 100, 200) + "\\n", encoding="utf-8")
+    state.write_text(payload, encoding="utf-8")
+
+    with pytest.raises(ValueError):
+        collect_access_log_traffic(log, state)
+
+    assert state.read_text(encoding="utf-8") == payload
