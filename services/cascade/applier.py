@@ -9,6 +9,7 @@ from services.cascade.connection_status import delete_connection_check
 from services.xray import config_manager
 from services.xray.config_backup import create_config_backup
 from services.xray.config_transaction import apply_xray_config
+from services.xray.dependencies import inspect_outbound_dependencies
 from utils.client_operation_lock import client_operation_lock
 
 
@@ -261,32 +262,22 @@ def build_cascade_removal_candidate(config: dict, chain_id: str):
     rules = routing.get("rules", [])
     if not isinstance(rules, list):
         raise ValueError("routing.rules должен быть списком")
-    balancers = routing.get("balancers", [])
-    if not isinstance(balancers, list):
-        raise ValueError("routing.balancers должен быть списком")
-
-    matching_balancers = {
-        item.get("tag")
-        for item in balancers
-        if isinstance(item, dict)
-        and isinstance(item.get("selector"), list)
-        and any(
-            isinstance(selector, str)
-            and (selector == tag or tag.startswith(selector))
-            for selector in item["selector"]
-        )
-    }
-    if matching_balancers:
+    dependencies = inspect_outbound_dependencies(config, tag)
+    if dependencies["balancers"]:
         raise ValueError(
             "Outbound используется балансировщиком (selector содержит ссылку). "
             "Нельзя безопасно удалить его автоматически."
         )
+    if (
+        dependencies["proxy_settings"]
+        or dependencies["observatories"]
+    ):
+        raise ValueError(
+            "На outbound ссылаются другие компоненты Xray. "
+            "Автоматическое удаление небезопасно."
+        )
 
-    references = [
-        rule
-        for rule in rules
-        if isinstance(rule, dict) and rule.get("outboundTag") == tag
-    ]
+    references = [item["rule"] for item in dependencies["direct_rules"]]
     unmanaged = [
         rule for rule in references if not _is_managed_cascade_route_rule(rule, tag)
     ]
@@ -354,32 +345,20 @@ def _validate_managed_outbound_delta(candidate, original, operation, chain_id):
             "Candidate содержит изменения за пределами каскадного outbound"
         )
     if operation == "remove":
-        routing = candidate.get("routing", {})
-        rules = routing.get("rules", []) if isinstance(routing, dict) else []
+        dependencies = inspect_outbound_dependencies(candidate, tag)
         if any(
-            isinstance(rule, dict) and rule.get("outboundTag") == tag for rule in rules
+            dependencies[key]
+            for key in (
+                "direct_rules",
+                "balancers",
+                "balancer_rules",
+                "proxy_settings",
+                "observatories",
+            )
         ):
-            raise ValueError("Нельзя удалить outbound, на который ссылается routing")
-        balancers = routing.get("balancers", [])
-        if isinstance(balancers, list):
-            used_balancers = {
-                item.get("tag")
-                for item in balancers
-                if isinstance(item, dict)
-                and isinstance(item.get("selector"), list)
-                and any(
-                    isinstance(selector, str)
-                    and (selector == tag or tag.startswith(selector))
-                    for selector in item["selector"]
-                )
-            }
-            if any(
-                isinstance(rule, dict) and rule.get("balancerTag") in used_balancers
-                for rule in rules
-            ):
-                raise ValueError(
-                    "Нельзя удалить outbound, выбранный через routing balancer"
-                )
+            raise ValueError(
+                "Нельзя удалить outbound: в конфигурации остались зависимости"
+            )
 
 
 def _apply_managed_outbound_candidate(candidate, original, operation, chain_id):
