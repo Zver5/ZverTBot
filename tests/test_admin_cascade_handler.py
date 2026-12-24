@@ -853,10 +853,10 @@ def test_start_configure_cascade_connection_requests_link(setup_cascade):
     assert result is not None
     assert cascade_module.CASCADE_CONNECTION_DRAFTS[123] == "chain-1"
     prompt = bot.edit_message_text.call_args.args[0]
-    assert "Замена исходящего подключения" in prompt
+    assert "Замена выходного подключения" in prompt
     assert "VLESS Reality TCP" in prompt
-    assert "нового выходного сервера этого каскада" in prompt
-    assert "автоматически удалено после получения" in prompt
+    assert "текущего выходного сервера" in prompt
+    assert "удалит автоматически после получения" in prompt
     bot.register_next_step_handler.assert_called_once_with(
         call.message, cascade_module.process_cascade_vless_link
     )
