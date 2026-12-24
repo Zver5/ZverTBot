@@ -76,7 +76,7 @@ CASCADE_CONNECTION_DRAFTS = {}
 
 
 def cascade_node_cancel_kb():
-    kb = types.InlineKeyboardMarkup()
+    kb = types.InlineKeyboardMarkup(row_width=2)
     kb.add(
         types.InlineKeyboardButton(
             "✖️ Отменить добавление",
@@ -812,7 +812,7 @@ def process_cascade_chain_name(message):
     entry_nodes = [node for node in nodes.values() if "entry" in node.get("roles", [])]
     if not entry_nodes:
         CASCADE_CHAIN_DRAFTS.pop(cid, None)
-        kb = types.InlineKeyboardMarkup()
+        kb = types.InlineKeyboardMarkup(row_width=2)
         kb.add(
             types.InlineKeyboardButton(
                 "➕ Добавить сервер",
@@ -1673,7 +1673,7 @@ def cancel_cascade_connection(bot, cid, call, data):
 
 
 def cascade_connection_cancel_kb():
-    kb = types.InlineKeyboardMarkup()
+    kb = types.InlineKeyboardMarkup(row_width=2)
     kb.add(
         types.InlineKeyboardButton(
             "✖️ Отмена",
@@ -1795,7 +1795,7 @@ def process_cascade_vless_link(message):
 
     CASCADE_CONNECTION_DRAFTS.pop(cid, None)
     INPUT_REQUEST_MSGS.pop(cid, None)
-    kb = types.InlineKeyboardMarkup()
+    kb = types.InlineKeyboardMarkup(row_width=2)
     kb.add(
         types.InlineKeyboardButton(
             "⬅️ Назад",
