@@ -1548,3 +1548,13 @@ def test_xray_transaction_rolls_back_firewall_when_candidate_is_unchanged(
     assert result is None
     assert mock_xray_firewall_transaction.commit_calls == 0
     assert mock_xray_firewall_transaction.rollback_calls == 1
+
+
+@pytest.mark.parametrize("server_ip", [None, "not-an-ip"])
+def test_get_available_xray_port_rejects_missing_or_invalid_server_ip(
+    monkeypatch, server_ip
+):
+    monkeypatch.setattr(vpn_server_setup, "SERVER_IP", server_ip)
+
+    with pytest.raises(ValueError, match="SERVER_IP"):
+        vpn_server_setup._get_available_xray_port()
