@@ -352,6 +352,29 @@ def test_inspect_route_detects_earlier_broad_rule():
     assert state["conflict"] is True
 
 
+def test_inspect_route_detects_local_fallback_shadowing_cascade():
+    config = sample_config()
+    inbound_tags = ["vless-reality-50837", "vless-reality-50838"]
+    cascade_rule = {
+        "type": "field",
+        "inboundTag": inbound_tags,
+        "user": ["xray"],
+        "outboundTag": TAG,
+    }
+    local_fallback = {
+        "type": "field",
+        "inboundTag": inbound_tags,
+        "outboundTag": "direct",
+    }
+    config["routing"]["rules"] = [local_fallback, cascade_rule]
+
+    state = inspect_client_route(config, CHAIN_ID, "xray")
+
+    assert state["route_present"] is True
+    assert state["effective"] is False
+    assert state["conflict"] is True
+
+
 def test_build_enable_places_client_route_before_local_fallback():
     config = sample_config()
     inbound_tags = [
