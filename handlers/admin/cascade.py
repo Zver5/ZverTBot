@@ -362,7 +362,7 @@ def cascade_nodes_kb(nodes=None):
 
 
 def format_cascade_node_roles(roles):
-    labels = {"entry": "Входящий", "exit": "Исходящий"}
+    labels = {"entry": "Входной", "exit": "Выходной"}
     return " · ".join(labels[role] for role in ("entry", "exit") if role in roles)
 
 
@@ -451,7 +451,7 @@ def process_cascade_node_name(message):
     CASCADE_NODE_DRAFTS[cid] = {"name": name}
     telegram_bot.send_message(
         cid,
-        f"✅ Название узла: <b>{html.escape(name)}</b>\n\n"
+        f"✅ Название сервера: <b>{html.escape(name)}</b>\n\n"
         "Шаг 2 из 4. Введите IPv4/IPv6-адрес или доменное имя "
         "(без порта и https://):",
         parse_mode="HTML",
@@ -486,15 +486,15 @@ def process_cascade_node_host(message):
     if draft is None:
         telegram_bot.send_message(
             cid,
-            "❌ Черновик узла не найден. Начните добавление заново.",
+            "❌ Черновик сервера не найден. Начните добавление заново.",
         )
         return
 
     draft["host"] = host
     telegram_bot.send_message(
         cid,
-        f"✅ Адрес узла сохранён: <code>{html.escape(host)}</code>\n\n"
-        "Шаг 3 из 4. Укажите локацию узла:\n"
+        f"✅ Адрес сервера сохранён: <code>{html.escape(host)}</code>\n\n"
+        "Шаг 3 из 4. Укажите локацию сервера:\n"
         "• Код страны: 🇷🇺 RU, 🇩🇪 DE, 🇫🇮 FI — "
         "бот сам добавит название.\n"
         "• Можно указать произвольный текст.\n"
@@ -520,7 +520,7 @@ def process_cascade_node_location(message):
     draft = CASCADE_NODE_DRAFTS.get(cid)
     if draft is None:
         telegram_bot.send_message(
-            cid, "❌ Черновик узла не найден. Начните добавление заново."
+            cid, "❌ Черновик сервера не найден. Начните добавление заново."
         )
         return
 
@@ -528,7 +528,7 @@ def process_cascade_node_location(message):
     telegram_bot.send_message(
         cid,
         f"✅ Локация: {html.escape(format_cascade_location(location))}\n\n"
-        "Шаг 4 из 4. Выберите роль узла:",
+        "Шаг 4 из 4. Выберите роль сервера:",
         reply_markup=cascade_role_kb(),
         parse_mode="HTML",
     )
@@ -583,7 +583,7 @@ def show_cascade_outbounds(bot, cid, call, data):
     delete_buttons = []
 
     if not outbounds:
-        lines.append("Выходных узлов в конфигурации Xray нет.")
+        lines.append("Выходных серверов в конфигурации Xray нет.")
     else:
         for outbound in outbounds:
             tag = str(outbound.get("tag", ""))
@@ -634,7 +634,7 @@ def show_cascade_outbounds(bot, cid, call, data):
                 entry_name = (
                     str(entry_node.get("name", "")).strip()
                     if isinstance(entry_node, dict)
-                    else "Входной узел"
+                    else "Входной сервер"
                 )
                 route_exit_name = exit_name or display_name
                 route_entry_label = (
@@ -727,7 +727,7 @@ def show_cascade_outbounds(bot, cid, call, data):
                     else:
                         lines.append(
                             "Сначала измените или отключите маршруты, "
-                            "использующие этот выходной узел."
+                            "использующие этот выходной сервер."
                         )
             else:
                 lines.append("")
@@ -813,7 +813,7 @@ def process_cascade_chain_name(message):
         )
         kb.add(
             types.InlineKeyboardButton(
-                "🖥 К списку узлов",
+                "🖥 К списку серверов",
                 callback_data=CASCADE_NODES_CALLBACK,
             )
         )
@@ -869,7 +869,7 @@ def cascade_chain_exit_kb(nodes):
         kb.row(*node_buttons[index : index + 2])
     kb.add(
         types.InlineKeyboardButton(
-            "↩️ К списку цепочек",
+            "↩️ К списку каскадов",
             callback_data=CASCADE_CHAINS_CALLBACK,
         )
     )
@@ -882,7 +882,7 @@ def handle_cascade_chain_entry_callback(bot, cid, call, data):
 
     node_id = data.removeprefix(CASCADE_CHAIN_ENTRY_CALLBACK_PREFIX)
     if not node_id:
-        return CallbackResponse("Не указан ID входного узла", show_alert=True)
+        return CallbackResponse("Не указан ID входного сервера", show_alert=True)
 
     draft = CASCADE_CHAIN_DRAFTS.get(cid)
     if not draft:
@@ -931,7 +931,7 @@ def handle_cascade_chain_exit_callback(bot, cid, call, data):
 
     node_id = data.removeprefix(CASCADE_CHAIN_EXIT_CALLBACK_PREFIX)
     if not node_id:
-        return CallbackResponse("Не указан ID выходного узла", show_alert=True)
+        return CallbackResponse("Не указан ID выходного сервера", show_alert=True)
 
     draft = CASCADE_CHAIN_DRAFTS.get(cid)
     if not draft or not draft.get("entry_node_id"):
@@ -1318,7 +1318,7 @@ def _cascade_route_controls(chain_id, keyboard):
     )
     exit_label = html.escape(
         format_cascade_location(
-            exit_node.get("location") or exit_node.get("name") or "выходной узел"
+            exit_node.get("location") or exit_node.get("name") or "выходной сервер"
         )
     )
 
@@ -1463,19 +1463,19 @@ def _cascade_rule_details(chain_id):
     try:
         config = config_manager.load_xray_config()
     except Exception:
-        return "⚠️ Не удалось прочитать правила использования цепочки."
+        return "⚠️ Не удалось прочитать правила использования каскада."
     tag = f"zvertbot-cascade-{chain_id}"
     routing = config.get("routing", {})
     rules = routing.get("rules", []) if isinstance(routing, dict) else []
     if not isinstance(rules, list):
-        return "⚠️ Не удалось определить правила использования цепочки."
+        return "⚠️ Не удалось определить правила использования каскада."
     matching = [
         rule
         for rule in rules
         if isinstance(rule, dict) and rule.get("outboundTag") == tag
     ]
     if not matching:
-        return "⚪ Пока ни один клиент не использует эту цепочку."
+        return "⚪ Пока ни один клиент не использует эту каскад."
     lines = []
     for rule in matching:
         inbound = rule.get("inboundTag")
@@ -1610,12 +1610,12 @@ def _render_cascade_chain(bot, cid, call, data, manage_clients=False):
     exit_host = html.escape(str(exit_node.get("host", "—")))
     entry_location = html.escape(
         format_cascade_location(
-            entry.get("location") or entry.get("name") or "Входной узел"
+            entry.get("location") or entry.get("name") or "Входной сервер"
         )
     )
     exit_location = html.escape(
         format_cascade_location(
-            exit_node.get("location") or exit_node.get("name") or "Выходной узел"
+            exit_node.get("location") or exit_node.get("name") or "Выходной сервер"
         )
     )
     chain_name = html.escape(str(chain.get("name", "Без названия")))
@@ -1647,13 +1647,13 @@ def _render_cascade_chain(bot, cid, call, data, manage_clients=False):
         state_icon = "⚪"
 
     client_section_title = (
-        "<b>👥 Управление клиентами</b>"
+        "<b>👥 Клиенты</b>"
         if manage_clients
         else "<b>👥 Используют каскад</b>"
     )
     text = (
         f"🔗 <b>VPN-КАСКАД · {chain_name}</b>\n\n"
-        "<b>🌐 Узлы маршрута</b>\n"
+        "<b>🌐 Серверы маршрута</b>\n"
         f"📥 <b>ВХОД</b> · {entry_name} · {entry_location}\n"
         f"<code>{entry_host}</code>\n"
         "⬇️\n"
@@ -1727,7 +1727,7 @@ def check_cascade_chain_connection(bot, cid, call, data):
     chain_id = data.removeprefix(CASCADE_CHAIN_CHECK_CALLBACK_PREFIX)
     registry = load_registry()
     if chain_id not in registry["chains"]:
-        return CallbackResponse("Цепочка не найдена", show_alert=True)
+        return CallbackResponse("Каскад не найдена", show_alert=True)
 
     connection = get_cascade_credentials(chain_id)
     if not connection:
@@ -1738,7 +1738,7 @@ def check_cascade_chain_connection(bot, cid, call, data):
 
     bot.edit_message_text(
         "⏳ <b>Проверка соединения</b>\n\n"
-        "Проверяем VLESS Reality через выходной узел.\n"
+        "Проверяем VLESS Reality через выходной сервер.\n"
         "Работающий Xray не затрагивается.",
         cid,
         call.message.message_id,
@@ -1809,12 +1809,12 @@ def start_configure_cascade_connection(bot, cid, call, data):
     registry = load_registry()
     chain = registry["chains"].get(chain_id)
     if chain is None:
-        return CallbackResponse("Цепочка не найдена", show_alert=True)
+        return CallbackResponse("Каскад не найдена", show_alert=True)
 
     node_ids = chain.get("node_ids", [])
     exit_node = registry["nodes"].get(node_ids[1], {}) if len(node_ids) > 1 else {}
     if "exit" not in exit_node.get("roles", []):
-        return CallbackResponse("У цепочки не настроен исходящий узел", show_alert=True)
+        return CallbackResponse("У каскада не настроен исходящий сервер", show_alert=True)
 
     CASCADE_CONNECTION_DRAFTS[cid] = chain_id
     bot.edit_message_text(
@@ -1965,7 +1965,7 @@ def cancel_cascade_node_add(bot, cid, call, data):
         cid,
         call,
         CASCADE_NODES_CALLBACK,
-        notice="Добавление узла отменено",
+        notice="Добавление сервера отменено",
     )
 
 
@@ -1986,7 +1986,7 @@ def handle_cascade_role_callback(bot, cid, call, data):
     draft = CASCADE_NODE_DRAFTS.get(cid)
     if not draft or not draft.get("host"):
         return CallbackResponse(
-            "Черновик узла не найден. Начните добавление заново.",
+            "Черновик сервера не найден. Начните добавление заново.",
             show_alert=True,
         )
 
@@ -1998,7 +1998,7 @@ def handle_cascade_role_callback(bot, cid, call, data):
     ):
         telegram_bot.send_message(
             cid,
-            "❌ Шаг 2 из 4. Узел с таким адресом уже зарегистрирован. "
+            "❌ Шаг 2 из 4. Сервер с таким адресом уже зарегистрирован. "
             "Введите другой адрес:",
             reply_markup=cascade_node_cancel_kb(),
         )
@@ -2021,7 +2021,7 @@ def handle_cascade_role_callback(bot, cid, call, data):
     try:
         save_node(node)
     except (ValueError, KeyError) as exc:
-        return CallbackResponse(f"Не удалось сохранить узел: {exc}", show_alert=True)
+        return CallbackResponse(f"Не удалось сохранить сервер: {exc}", show_alert=True)
 
     CASCADE_NODE_DRAFTS.pop(cid, None)
     INPUT_REQUEST_MSGS.pop(cid, None)
@@ -2106,7 +2106,7 @@ def request_cascade_chain_delete(bot, cid, call, data):
     registry = load_registry()
     chain = registry["chains"].get(chain_id)
     if chain is None:
-        return CallbackResponse("Цепочка не найдена", show_alert=True)
+        return CallbackResponse("Каскад не найдена", show_alert=True)
 
     reason = _cascade_chain_delete_block_reason(chain_id)
     if reason:
@@ -2234,7 +2234,7 @@ def request_cascade_outbound_delete(bot, cid, call, data):
     )
     bot.edit_message_text(
         "⚠️ <b>Удаление подключения из Xray</b>"\n\n"
-        f"Цепочка: <b>{chain_label}</b>\n"
+        f"Каскад: <b>{chain_label}</b>\n"
         f"Выходное подключение: <code>{html.escape(tag)}</code>\n"
         f"Сервер назначения: <code>{html.escape(str(address))}:"
         f"{html.escape(str(port))}</code>\n\n"
