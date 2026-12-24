@@ -51,6 +51,7 @@ from core.navigation import (
     SYSTEM_SERVICE_VPS_MONITOR_CALLBACK,
     SYSTEM_SERVICE_XRAY_CALLBACK,
     SYSTEM_SERVICES_CALLBACK,
+    XRAY_RESOURCES_CALLBACK,
     XRAY_ROUTING_CALLBACK,
 )
 from services.client_service import get_users_list
@@ -109,6 +110,10 @@ def main_menu_kb():
             types.InlineKeyboardButton(
                 "🚦 Маршрутизация",
                 callback_data=XRAY_ROUTING_CALLBACK,
+            ),
+            types.InlineKeyboardButton(
+                "🧩 Ресурсы Xray",
+                callback_data=XRAY_RESOURCES_CALLBACK,
             ),
         )
     elif configurable_protocols:
