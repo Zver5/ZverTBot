@@ -640,6 +640,7 @@ def _sync_vless_client_routes(
             )
             if (
                 not isinstance(scoped_tags, list)
+                or not all(isinstance(tag, str) for tag in scoped_tags)
                 or not vless_tags.intersection(scoped_tags)
                 or not set(scoped_tags).issubset(vless_tags)
             ):
