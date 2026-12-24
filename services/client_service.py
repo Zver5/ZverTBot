@@ -482,7 +482,12 @@ def delete_client(username: str, proto: str) -> None:
     """Delete a client with a durable journal and protocol-specific recovery."""
     if not username or not isinstance(username, str):
         raise ValueError("Некорректное имя клиента")
-    if proto not in {"vless", "awg", "hysteria", "naiveproxy"}:
+    if not isinstance(proto, str) or proto not in {
+        "vless",
+        "awg",
+        "hysteria",
+        "naiveproxy",
+    }:
         raise ValueError(f"Unknown protocol: {proto}")
 
     awg_identity = {}
@@ -520,6 +525,7 @@ def delete_client(username: str, proto: str) -> None:
         )
         if not isinstance(ip, str) or not ip:
             raise ValueError("Для AWG-клиента не найден IP")
+        ip = ip.split("/", 1)[0]
         awg_identity = {"public_key": public_key, "ip": ip}
     elif proto == "hysteria":
         from services.hysteria.config_manager import (
