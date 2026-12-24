@@ -415,6 +415,20 @@ def test_build_removal_refuses_unknown_direct_reference():
         applier.build_cascade_removal_candidate(original, CHAIN_ID)
 
 
+def test_removal_validation_preserves_routing_without_rules_key():
+    original = sample_config()
+    tag = f"zvertbot-cascade-{CHAIN_ID}"
+    original["outbounds"].append(applier.build_cascade_outbound(tag=tag, **CONNECTION))
+    original["routing"] = {"domainStrategy": "IPIfNonMatch"}
+
+    candidate, _ = applier.build_cascade_removal_candidate(original, CHAIN_ID)
+
+    applier._validate_managed_outbound_delta(
+        candidate, original, "remove", CHAIN_ID
+    )
+    assert candidate["routing"] == original["routing"]
+
+
 def test_build_removal_removes_only_unused_managed_outbound():
     original = sample_config()
     tag = f"zvertbot-cascade-{CHAIN_ID}"
