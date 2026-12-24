@@ -827,10 +827,13 @@ def test_delete_client_vless_cleans_usage_and_bindings(monkeypatch):
     monkeypatch.setattr(
         cs,
         "remove_client_from_all_inbounds",
-        lambda config, username: calls.append(("xray", username)),
+        lambda config, username: calls.append(("xray", username)) or 1,
     )
-    monkeypatch.setattr(cs, "save_xray_config", lambda config: None)
-    monkeypatch.setattr(cs, "reload_xray", lambda: None)
+    monkeypatch.setattr(
+        cs,
+        "apply_xray_config",
+        lambda config, **kwargs: calls.append(("apply", kwargs)),
+    )
     monkeypatch.setattr(
         cs,
         "remove_client_from_usage",
@@ -846,6 +849,7 @@ def test_delete_client_vless_cleans_usage_and_bindings(monkeypatch):
 
     assert calls == [
         ("xray", "client1"),
+        ("apply", {"expected_config": {"inbounds": []}}),
         ("usage", "client1"),
         ("bindings", "client1"),
     ]
@@ -1201,11 +1205,12 @@ def test_rename_client_rolls_back_previous_changes_on_failure(monkeypatch):
         "rename_client_in_config",
         lambda config, old, new: True,
     )
-    monkeypatch.setattr(cs, "save_xray_config", lambda config: None)
     monkeypatch.setattr(
         cs,
-        "reload_xray",
-        lambda: (_ for _ in ()).throw(RuntimeError("xray reload failed")),
+        "apply_xray_config",
+        lambda config, **kwargs: (_ for _ in ()).throw(
+            RuntimeError("xray reload failed")
+        ),
     )
 
     monkeypatch.setattr(cs, "load_awg_registry", lambda: awg)
