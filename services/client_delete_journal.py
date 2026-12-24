@@ -301,13 +301,28 @@ def _recover_protocol(record: dict) -> None:
             remove_client_from_all_inbounds,
         )
         from services.xray.config_transaction import apply_xray_config
+        from utils.service_control import get_service_state, restart_service
 
         original = load_xray_config()
         candidate = json.loads(json.dumps(original))
         remove_client_from_all_inbounds(candidate, username)
         _sync_vless_client_routes(candidate, username)
         if candidate != original:
-            apply_xray_config(candidate, expected_config=original)
+            apply_xray_config(
+                candidate,
+                expected_config=original,
+                service_policy="preserve",
+            )
+        elif record["phase"] == "prepared":
+            service_state = get_service_state("xray")
+            if service_state == "active":
+                restart_service("xray")
+                if get_service_state("xray") != "active":
+                    raise RuntimeError("Xray не активен после восстановления удаления")
+            elif service_state not in {"inactive", "failed", "dead"}:
+                raise RuntimeError(
+                    "Не удалось определить состояние Xray при восстановлении удаления"
+                )
         return
 
     if protocol == "awg":
@@ -335,6 +350,10 @@ def _recover_protocol(record: dict) -> None:
             ok, message = hysteria_delete_user(matches[0])
             if not ok:
                 raise RuntimeError(message)
+        else:
+            from services.hysteria.client_manager import _apply
+
+            _apply(config, config, start_if_inactive=False)
         return
 
     if protocol == "naiveproxy":
@@ -360,6 +379,10 @@ def _recover_protocol(record: dict) -> None:
             ok, message = naiveproxy_delete_user(matches[0])
             if not ok:
                 raise RuntimeError(message)
+        else:
+            from services.naiveproxy.client_manager import _apply
+
+            _apply(config, config, start_if_inactive=False)
         return
 
     raise RuntimeError(f"Неизвестный протокол восстановления: {protocol}")
