@@ -14,6 +14,7 @@ import ast
 from pathlib import Path
 
 from core.callback_router import all_prefixes, get
+from ui import keyboards
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -507,3 +508,28 @@ def test_inline_keyboard_rows_are_limited_to_two_buttons():
         "Найдены клавиатуры с более чем двумя кнопками в строке:\\n"
         + "\\n".join(f"  - {item}" for item in violations)
     )
+
+
+
+def test_main_menu_exposes_server_wide_xray_routing(monkeypatch):
+    monkeypatch.setattr(keyboards, "get_users_list", lambda _protocol: [])
+    monkeypatch.setattr(keyboards, "get_configurable_protocols", lambda: ["xray"])
+    monkeypatch.setattr(keyboards, "get_installed_protocols", lambda: ["xray"])
+    monkeypatch.setattr(keyboards, "get_update_info", lambda: {})
+
+    markup = keyboards.main_menu_kb()
+    buttons = [button for row in markup.keyboard for button in row]
+    callbacks = [button.callback_data for button in buttons]
+
+    assert "xray:routing" in callbacks
+    assert all(len(row) <= 2 for row in markup.keyboard)
+
+
+def test_cascade_menus_do_not_expose_server_wide_routing_policy():
+    for markup in (keyboards.cascade_menu_kb(), keyboards.cascade_advanced_kb()):
+        callbacks = [
+            button.callback_data for row in markup.keyboard for button in row
+        ]
+        assert "cascade:policy" not in callbacks
+        assert "xray:routing" not in callbacks
+        assert all(len(row) <= 2 for row in markup.keyboard)
