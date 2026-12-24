@@ -1,4 +1,5 @@
 import hashlib
+from html.parser import HTMLParser
 from unittest.mock import Mock
 
 import pytest
@@ -16,6 +17,26 @@ CASCADE_TEST_CONNECTION = {
     "public_key": "Xm3kOItCRU6rvXVyMJnNW62NULnT1XFpJtYw7b8pzhc",
     "short_id": "e7d2a3e7a69d4cf0",
 }
+
+
+
+class _CodeElementText(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.in_code = False
+        self.values = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "code":
+            self.in_code = True
+
+    def handle_endtag(self, tag):
+        if tag == "code":
+            self.in_code = False
+
+    def handle_data(self, data):
+        if self.in_code:
+            self.values.append(data)
 
 
 @pytest.fixture
@@ -81,7 +102,9 @@ def test_role_callback_saves_node(setup_cascade, role, expected_roles):
     screen = bot.edit_message_text.call_args.args[0]
     assert "✅ <b>Сервер добавлен</b>" in screen
     assert "Test node" in screen
-    assert "node.example.net" in screen
+    code_text = _CodeElementText()
+    code_text.feed(screen)
+    assert code_text.values == ["node.example.net"]
     expected_label = {
         "entry": "Входной",
         "exit": "Выходной",
