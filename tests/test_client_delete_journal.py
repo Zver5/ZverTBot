@@ -322,3 +322,78 @@ def test_vless_recovery_cleans_stale_user_routing_selector(
 
     assert len(applied) == 1
     assert applied[0]["routing"]["rules"] == []
+
+
+def test_vless_prepared_recovery_restarts_active_service_when_config_is_already_saved(
+    monkeypatch,
+):
+    from services.xray import config_manager
+    from utils import service_control
+
+    original = {"inbounds": [], "routing": {"rules": []}}
+    restarts = []
+    monkeypatch.setattr(config_manager, "load_xray_config", lambda: original)
+    monkeypatch.setattr(
+        config_manager,
+        "remove_client_from_all_inbounds",
+        lambda _config, _username: 0,
+    )
+    monkeypatch.setattr(service_control, "get_service_state", lambda _name: "active")
+    monkeypatch.setattr(
+        service_control,
+        "restart_service",
+        lambda name: restarts.append(name),
+    )
+
+    journal._recover_protocol(
+        {"protocol": "vless", "username": "alice", "phase": "prepared"}
+    )
+
+    assert restarts == ["xray"]
+
+
+def test_hysteria_recovery_reapplies_config_when_user_already_absent(
+    monkeypatch,
+):
+    from services.hysteria import client_manager, config_manager
+
+    config = {"auth": {"userpass": {}}}
+    applied = []
+    monkeypatch.setattr(config_manager, "load_hysteria_config", lambda: config)
+    monkeypatch.setattr(config_manager, "get_hysteria_users", lambda _config: {})
+    monkeypatch.setattr(
+        client_manager,
+        "_apply",
+        lambda current, previous, **kwargs: applied.append(
+            (current, previous, kwargs)
+        ),
+    )
+
+    journal._recover_protocol(
+        {"protocol": "hysteria", "username": "alice", "phase": "prepared"}
+    )
+
+    assert applied == [(config, config, {"start_if_inactive": False})]
+
+
+def test_naiveproxy_recovery_reapplies_config_when_user_already_absent(
+    monkeypatch,
+):
+    from services.naiveproxy import client_manager, config_manager
+
+    config = {"users": {"bob": "password"}}
+    applied = []
+    monkeypatch.setattr(config_manager, "load_naive_config", lambda: config)
+    monkeypatch.setattr(
+        client_manager,
+        "_apply",
+        lambda current, previous, **kwargs: applied.append(
+            (current, previous, kwargs)
+        ),
+    )
+
+    journal._recover_protocol(
+        {"protocol": "naiveproxy", "username": "alice", "phase": "prepared"}
+    )
+
+    assert applied == [(config, config, {"start_if_inactive": False})]
