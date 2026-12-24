@@ -1,6 +1,6 @@
 """Single transaction boundary for applying Xray configuration changes."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 
 from services.xray import config_manager
@@ -8,6 +8,24 @@ from services.xray.config_backup import create_config_backup
 from utils.atomic import atomic_write
 from utils.client_operation_lock import client_operation_lock
 from utils.service_control import get_service_state, restart_service, run_systemctl
+
+_INACTIVE_STATES = {"inactive", "failed", "dead"}
+
+
+def _verify_listeners(ports: Iterable[int]) -> None:
+    from services.vpn_server_setup import _is_tcp_port_listening
+
+    missing = [port for port in ports if not _is_tcp_port_listening(port)]
+    if not missing:
+        return
+    if len(missing) == 1:
+        raise RuntimeError(
+            f"Xray не открыл TCP/{missing[0]} после применения конфигурации"
+        )
+    ports_text = ", ".join(str(port) for port in missing)
+    raise RuntimeError(
+        f"Xray не открыл TCP-порты после применения конфигурации: {ports_text}"
+    )
 
 
 @client_operation_lock
@@ -17,90 +35,141 @@ def apply_xray_config(
     expected_config: dict | None = None,
     require_active: bool = False,
     after_restart: Callable[[], None] | None = None,
+    allow_create: bool = False,
+    expect_missing: bool = False,
+    service_policy: str = "restart",
+    verify_ports: Iterable[int] = (),
+    on_commit: Callable[[], None] | None = None,
 ) -> dict:
-    """Validate, persist, restart and verify Xray config with rollback.
+    """Apply Xray config with stale checks, backup, service verification and rollback.
 
-    Callers prepare the candidate without side effects. The shared operation
-    lock then covers the stale-config check, backup, write, restart and rollback.
+    service_policy:
+    - restart: restart Xray regardless of its previous state;
+    - start-if-inactive: start Xray if it was not active;
+    - preserve: leave an inactive service stopped.
+
+    The operation lock covers stale-config detection, backup, write, service
+    transition, listener checks, commit callback and rollback.
     """
-    path = Path(config_manager.XRAY_CONF)
-    if not path.is_file() or path.is_symlink():
-        raise FileNotFoundError(f"Рабочая конфигурация Xray не найдена: {path}")
+    if service_policy not in {"restart", "start-if-inactive", "preserve"}:
+        raise ValueError(f"Unknown Xray service policy: {service_policy}")
 
-    current = config_manager.load_xray_config()
+    path = Path(config_manager.XRAY_CONF)
+    if path.is_symlink():
+        raise ValueError(f"Символьная ссылка на конфигурацию Xray запрещена: {path}")
+
+    exists = path.is_file()
+    if not exists and not allow_create:
+        raise FileNotFoundError(f"Рабочая конфигурация Xray не найдена: {path}")
+    if expect_missing and exists:
+        raise RuntimeError(
+            "Конфигурация Xray появилась после подготовки. Повторите операцию."
+        )
+
+    current = config_manager.load_xray_config() if exists else None
     if expected_config is not None and current != expected_config:
         raise RuntimeError(
             "Конфигурация Xray изменилась после подготовки. Повторите операцию."
         )
+    if expected_config is not None and not exists:
+        raise RuntimeError(
+            "Конфигурация Xray исчезла после подготовки. Повторите операцию."
+        )
+
     old_state = get_service_state("xray")
     if require_active and old_state != "active":
         raise RuntimeError(
             f"Xray сейчас не активен (state={old_state}). Изменения не применены."
         )
 
-    if candidate == current:
+    if current is not None and candidate == current:
         return {"changed": False, "backup": None}
 
-    backup = create_config_backup(path)
+    backup = None
     write_attempted = False
-    restart_attempted = False
+    service_action = None
 
     try:
+        if exists:
+            backup = create_config_backup(path)
+
         write_attempted = True
         config_manager.save_xray_config(candidate)
 
-        restart_attempted = True
-        restart_service("xray")
-        new_state = get_service_state("xray")
-        if new_state != "active":
-            raise RuntimeError(
-                f"Xray не перешёл в active после применения (state={new_state})"
-            )
-        if after_restart is not None:
-            after_restart()
+        if old_state == "active" or service_policy == "restart":
+            restart_service("xray")
+            service_action = "restart"
+        elif service_policy == "start-if-inactive":
+            run_systemctl("start", "xray", timeout=15, check=True)
+            service_action = "start"
+
+        if service_action:
+            new_state = get_service_state("xray")
+            if new_state != "active":
+                raise RuntimeError(
+                    f"Xray не перешёл в active после применения (state={new_state})"
+                )
+            _verify_listeners(verify_ports)
+            if after_restart is not None:
+                after_restart()
+
+        if on_commit is not None:
+            on_commit()
 
     except Exception as original_error:
         rollback_errors = []
         config_restored = not write_attempted
+
         if write_attempted:
             try:
-                atomic_write(path, backup.read_text(encoding="utf-8"))
+                if backup is not None:
+                    atomic_write(path, backup.read_text(encoding="utf-8"))
+                else:
+                    path.unlink(missing_ok=True)
                 config_restored = True
             except Exception as rollback_error:
                 rollback_errors.append(f"восстановление config.json: {rollback_error}")
 
-        if restart_attempted and config_restored:
+        if service_action and config_restored:
             try:
+                current_state = get_service_state("xray")
                 if old_state == "active":
                     restart_service("xray")
                     if get_service_state("xray") != "active":
                         raise RuntimeError("Xray не восстановился после отката")
-                elif old_state in {"inactive", "failed", "dead"}:
-                    if get_service_state("xray") == "active":
+                elif old_state in _INACTIVE_STATES:
+                    if current_state == "active":
                         run_systemctl("stop", "xray", timeout=15, check=True)
                         if get_service_state("xray") == "active":
                             raise RuntimeError("Xray остался активен после отката")
-                elif get_service_state("xray") == "active":
-                    # If the previous state is unknown, keep the service up
-                    # and restart it against the restored configuration.
-                    restart_service("xray")
-                    if get_service_state("xray") != "active":
-                        raise RuntimeError("Xray не восстановился после отката")
+                elif current_state == "active":
+                    if backup is not None:
+                        restart_service("xray")
+                        if get_service_state("xray") != "active":
+                            raise RuntimeError("Xray не восстановился после отката")
+                    else:
+                        run_systemctl("stop", "xray", timeout=15, check=True)
+                        if get_service_state("xray") == "active":
+                            raise RuntimeError("Xray остался активен после отката")
             except Exception as rollback_error:
                 rollback_errors.append(
                     f"восстановление состояния Xray: {rollback_error}"
                 )
 
         if rollback_errors:
+            backup_text = f" Резервная копия: {backup}" if backup else ""
             raise RuntimeError(
                 f"Применение Xray config не выполнено: {original_error}. "
-                f"ОШИБКИ ОТКАТА: {'; '.join(rollback_errors)}. "
-                f"Резервная копия: {backup}"
+                f"ОШИБКИ ОТКАТА: {'; '.join(rollback_errors)}.{backup_text}"
             ) from original_error
 
+        backup_text = f" Резервная копия: {backup}" if backup else ""
         raise RuntimeError(
-            "Применение Xray config не выполнено, исходная конфигурация "
-            f"восстановлена: {original_error}. Резервная копия: {backup}"
+            "Применение Xray config не выполнено, исходное состояние "
+            f"восстановлено: {original_error}.{backup_text}"
         ) from original_error
 
-    return {"changed": True, "backup": str(backup)}
+    return {
+        "changed": True,
+        "backup": str(backup) if backup else None,
+    }
