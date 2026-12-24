@@ -9,10 +9,10 @@ from services.cascade.credentials import get_cascade_credentials
 from services.cascade.location import format_cascade_location
 from services.cascade.repository import load_registry
 from services.cascade.routing import inspect_client_route
+from services.xray import config_manager
 from services.xray.client_routing import (
     discover_vless_clients as discover_cascade_clients,
 )
-from services.xray import config_manager
 
 CHAIN_ID_RE = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,47}")
 CHECK_MAX_AGE = timedelta(minutes=60)
