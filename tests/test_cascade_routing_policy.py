@@ -264,3 +264,16 @@ def test_policy_candidate_preserves_unrelated_server_routes():
     )
     assert custom_rule in rules
     assert rules.index(custom_rule) < rules.index(cascade_route)
+
+
+def test_policy_enables_sniffing_when_only_ads_block_is_enabled():
+    config = sample_config()
+    settings = {key: False for key in routing_policy.RULE_DEFAULTS}
+    settings["ads_block"] = True
+
+    candidate = routing_policy.build_routing_policy_candidate(config, settings)
+
+    sniffing = candidate["inbounds"][0]["sniffing"]
+    assert sniffing["enabled"] is True
+    assert sniffing["routeOnly"] is True
+    assert sniffing["destOverride"] == ["http", "tls", "quic"]
