@@ -1519,3 +1519,32 @@ def test_get_available_xray_port_binds_configured_server_ip(monkeypatch):
         ),
         ("bind", ("198.51.100.10", 0)),
     ]
+
+
+def test_xray_transaction_rolls_back_firewall_when_candidate_is_unchanged(
+    monkeypatch, tmp_path, mock_xray_firewall_transaction
+):
+    import json
+
+    config_path = tmp_path / "config.json"
+    candidate = {"inbounds": [{"protocol": "vless", "port": 54321}]}
+    config_path.write_text(json.dumps(candidate), encoding="utf-8")
+
+    monkeypatch.setattr(vpn_server_setup, "XRAY_CONF", config_path)
+    monkeypatch.setattr(xray_config_manager, "XRAY_CONF", config_path)
+    monkeypatch.setattr(vpn_server_setup, "validate_xray_config", lambda _config: True)
+    monkeypatch.setattr(
+        vpn_server_setup.config_transaction,
+        "get_service_state",
+        lambda _service: "active",
+    )
+
+    result = vpn_server_setup._apply_xray_transaction(
+        candidate,
+        existed=True,
+        expected_config=candidate,
+    )
+
+    assert result is None
+    assert mock_xray_firewall_transaction.commit_calls == 0
+    assert mock_xray_firewall_transaction.rollback_calls == 1
