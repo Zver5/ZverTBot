@@ -141,21 +141,21 @@ def test_home_cascade_block_hides_missing_outbound(monkeypatch):
     _, _, config, _, _ = _patch_valid(monkeypatch)
     config["outbounds"] = []
 
-    assert "🔴 Ошибка" in home.get_home_cascade_block()
+    assert home.get_home_cascade_block().endswith("🔴")
 
 
 def test_home_cascade_block_hides_outbound_mismatch(monkeypatch):
     _, _, config, _, _ = _patch_valid(monkeypatch)
     config["outbounds"][0]["settings"]["vnext"][0]["address"] = "198.51.100.5"
 
-    assert "🔴 Ошибка" in home.get_home_cascade_block()
+    assert home.get_home_cascade_block().endswith("🔴")
 
 
 def test_home_cascade_block_requires_real_client_route(monkeypatch):
     _, _, config, _, _ = _patch_valid(monkeypatch)
     config["routing"]["rules"] = []
 
-    assert "🔴 Ошибка" in home.get_home_cascade_block()
+    assert home.get_home_cascade_block().endswith("🔴")
 
 
 def test_home_cascade_block_hides_route_intercepted_by_earlier_global_rule(
@@ -171,7 +171,7 @@ def test_home_cascade_block_hides_route_intercepted_by_earlier_global_rule(
         },
     )
 
-    assert "🔴 Ошибка" in home.get_home_cascade_block()
+    assert home.get_home_cascade_block().endswith("🔴")
 
 
 def test_home_cascade_block_allows_earlier_global_policy_rule(monkeypatch):
@@ -232,7 +232,7 @@ def test_home_cascade_block_hides_route_after_broad_inbound_rule(monkeypatch):
         },
     )
 
-    assert "🔴 Ошибка" in home.get_home_cascade_block()
+    assert home.get_home_cascade_block().endswith("🔴")
 
 
 def test_home_cascade_block_hides_failed_connection_check(monkeypatch):
@@ -246,7 +246,7 @@ def test_home_cascade_block_hides_failed_connection_check(monkeypatch):
         },
     )
 
-    assert "🔴 Ошибка" in home.get_home_cascade_block()
+    assert home.get_home_cascade_block().endswith("🔴")
 
 
 def test_home_cascade_block_hides_old_connection_check(monkeypatch):
@@ -265,7 +265,7 @@ def test_home_cascade_block_hides_old_connection_check(monkeypatch):
         },
     )
 
-    assert "🔴 Ошибка" in home.get_home_cascade_block()
+    assert home.get_home_cascade_block().endswith("🔴")
 
 
 def test_home_cascade_block_hides_timezone_naive_check(monkeypatch):
@@ -279,7 +279,7 @@ def test_home_cascade_block_hides_timezone_naive_check(monkeypatch):
         },
     )
 
-    assert "🔴 Ошибка" in home.get_home_cascade_block()
+    assert home.get_home_cascade_block().endswith("🔴")
 
 
 def test_home_cascade_block_does_not_run_network_check(monkeypatch):
