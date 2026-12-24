@@ -547,7 +547,7 @@ def cascade_chains_kb(chains=None):
         kb.row(*chain_buttons[index : index + 2])
 
     back_button = types.InlineKeyboardButton(
-        "⬅️ К каскадам",
+        "⬅️ Назад",
         callback_data=NAV_CASCADE_CALLBACK,
     )
     kb.row(back_button)
@@ -1934,7 +1934,7 @@ def process_cascade_vless_link(message):
     kb = types.InlineKeyboardMarkup()
     kb.add(
         types.InlineKeyboardButton(
-            "↩️ К каскаду",
+            "⬅️ Назад",
             callback_data=f"{CASCADE_CHAIN_VIEW_CALLBACK_PREFIX}{chain_id}",
         )
     )
