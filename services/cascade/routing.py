@@ -4,11 +4,8 @@ import re
 from copy import deepcopy
 
 from services.xray.routing_manager import (
-    RULE_DEFAULTS,
-    build_policy_rules,
     client_route_insert_index,
     ensure_vless_inbound_tags,
-    is_api_route,
     is_local_fallback_rule,
 )
 
@@ -117,37 +114,8 @@ def _matches_client_scope(rule: dict, inbound_tags: set, client_name: str) -> bo
     return isinstance(rule_users, list) and client_name in rule_users
 
 
-
-def _rule_may_intercept_client(rule, inbound_tags, client_name):
-    """Conservatively detect an earlier rule that can catch this client."""
-    if not isinstance(rule, dict):
-        return True
-
-    rule_tags = rule.get("inboundTag")
-    if rule_tags is None:
-        tags_match = True
-    elif isinstance(rule_tags, list):
-        if not all(isinstance(tag, str) and tag for tag in rule_tags):
-            return True
-        tags_match = bool(inbound_tags.intersection(rule_tags))
-    else:
-        return True
-
-    if not tags_match:
-        return False
-
-    rule_users = rule.get("user")
-    if rule_users is None:
-        return True
-    if not isinstance(rule_users, list):
-        return True
-    if not all(isinstance(user, str) and user for user in rule_users):
-        return True
-    return client_name in rule_users
-
-
 def inspect_client_route(config: dict, chain_id: str, client_name: str) -> dict:
-    """Inspect actual cascade routing without preparing or mutating a candidate."""
+    """Read the exact Xray rule assigned to one client and cascade."""
     if not isinstance(config, dict):
         raise ValueError("Некорректная конфигурация Xray")
 
@@ -155,10 +123,10 @@ def inspect_client_route(config: dict, chain_id: str, client_name: str) -> dict:
     outbounds = config.get("outbounds", [])
     if not isinstance(outbounds, list):
         raise ValueError("Секция outbounds должна быть списком")
-    outbound_count = sum(
+    outbound_present = sum(
         isinstance(item, dict) and item.get("tag") == tag for item in outbounds
-    )
-    if outbound_count != 1:
+    ) == 1
+    if not outbound_present:
         return {
             "outbound_present": False,
             "route_present": False,
@@ -167,35 +135,18 @@ def inspect_client_route(config: dict, chain_id: str, client_name: str) -> dict:
         }
 
     client = _find_client(config, client_name)
-    expected_rule = {
+    expected = {
         "type": "field",
         "inboundTag": client["inbound_tags"],
         "user": [client_name],
         "outboundTag": tag,
     }
-    rules = _rules(config)
-    matching_positions = [
-        index for index, rule in enumerate(rules) if rule == expected_rule
-    ]
-    effective = len(matching_positions) == 1
-    if effective:
-        all_enabled = {key: True for key in RULE_DEFAULTS}
-        policy_rules = [rule for _, rule in build_policy_rules(all_enabled)]
-        route_position = matching_positions[0]
-        for rule in rules[:route_position]:
-            if is_api_route(rule) or rule in policy_rules:
-                continue
-            if _rule_may_intercept_client(
-                rule, set(client["inbound_tags"]), client_name
-            ):
-                effective = False
-                break
-
+    matching = [rule for rule in _rules(config) if rule == expected]
     return {
         "outbound_present": True,
-        "route_present": bool(matching_positions),
-        "route_count": len(matching_positions),
-        "effective": effective,
+        "route_present": bool(matching),
+        "route_count": len(matching),
+        "effective": len(matching) == 1,
     }
 
 
@@ -238,22 +189,13 @@ def build_client_route_candidate(
         return deepcopy(config), tag, False
 
     if enabled:
-        # A personalized rule for this exact client is authoritative. Generic
-        # server policy and rules for other clients are independent and must
-        # not be reported as cascade conflicts.
         for rule in rules:
             if not isinstance(rule, dict) or is_local_fallback_rule(candidate, rule):
                 continue
-            rule_users = rule.get("user")
-            if (
-                isinstance(rule_users, list)
-                and client_name in rule_users
-                and _matches_client_scope(rule, inbound_tags, client_name)
-                and rule.get("outboundTag") != tag
-            ):
+            if _matches_client_scope(rule, inbound_tags, client_name):
                 raise ValueError(
-                    "Для этого клиента уже задано персональное правило "
-                    "маршрутизации. Сначала измените именно его."
+                    "Для этого клиента уже существует другое или более широкое "
+                    "правило маршрутизации. Изменение отменено."
                 )
 
         candidate_rules = candidate.setdefault("routing", {}).setdefault("rules", [])
