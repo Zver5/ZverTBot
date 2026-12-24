@@ -106,7 +106,7 @@ def inspect_outbound_dependencies(config, outbound_tag):
             raise ValueError(f"Некорректный proxySettings у outbounds[{index}]")
         if proxy_settings.get("tag") == outbound_tag:
             report["proxy_settings"].append(
-                {"index": index, "outbound_tag": outbound.get("tag")}
+                {"index": index, "proxy_tag": proxy_settings.get("tag")}
             )
 
     for section in ("observatory", "burstObservatory"):
