@@ -3,7 +3,7 @@ import json
 import pytest
 
 from services.xray import routing_manager as routing_policy
-from services.cascade import routing_policy_applier
+from services.xray import routing_applier as routing_policy_applier
 
 
 def _config():
