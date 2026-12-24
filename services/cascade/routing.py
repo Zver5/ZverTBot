@@ -225,7 +225,9 @@ def build_client_route_candidate(
     exact = [rule for rule in rules if rule == expected_rule]
 
     if enabled and exact:
-        return candidate, tag, candidate != config
+        state = inspect_client_route(candidate, chain_id, client_name, client)
+        if state["effective"] and state["route_count"] == 1:
+            return candidate, tag, candidate != config
 
     if not enabled and not exact:
         return deepcopy(config), tag, False
@@ -235,6 +237,7 @@ def build_client_route_candidate(
         # inbound/user rules. Keep those rules intact for every other client;
         # global policy and API rules retain their higher priority.
         candidate_rules = candidate.setdefault("routing", {}).setdefault("rules", [])
+        candidate_rules[:] = [rule for rule in candidate_rules if rule != expected_rule]
         insert_at = client_route_insert_index(candidate_rules)
         candidate_rules.insert(insert_at, expected_rule)
         return candidate, tag, True
