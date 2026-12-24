@@ -13,6 +13,8 @@ from services.awg.config_manager import (
     get_awg_readiness,
     load_awg_config,
     remove_peer_from_config,
+    load_awg_config,
+    save_awg_config,
 )
 from services.awg.ip_manager import find_free_awg_ip
 from utils.client_operation_lock import client_operation_lock
@@ -151,83 +153,89 @@ def awg_add_user(username: str) -> tuple[bool, str]:
 
 
 @client_operation_lock
-def awg_del_user(username: str) -> tuple[bool, str]:
-    """
-    Удаляет клиента AmneziaWG.
-
-    Процесс:
-    1. Проверка наличия в реестре
-    2. Удаление из running config (awg set peer remove)
-    3. Удаление из awg0.conf (по PublicKey, все 4 строки)
-    4. Удаление из реестра awg_users.json
-
-    Args:
-        username: Имя клиента для удаления
-
-    Returns:
-        (success, message): Кортеж (True, "Удалён") или (False, ошибка)
-    """
+def awg_del_user(
+    username: str,
+    *,
+    on_commit=None,
+) -> tuple[bool, str]:
+    """Delete an AWG peer and compensate every completed step on failure."""
     try:
-        reg = load_awg_registry()
-
-        if username not in reg:
+        original_registry = load_awg_registry()
+        if username not in original_registry:
             return False, "❌ Не найден"
 
-        pub = reg[username].get("pubkey")
+        peer = original_registry[username]
+        pub = peer.get("pubkey")
+        ip = peer.get("ip")
         if not pub:
             return False, "❌ Нет PublicKey"
+        if not ip:
+            return False, "❌ Нет IP клиента для безопасного отката"
 
-        # Удаление из running config
+        original_config = load_awg_config()
+        updated_registry = dict(original_registry)
+        del updated_registry[username]
+
+        runtime_removed = False
+        config_may_have_changed = False
+        registry_may_have_changed = False
+
+        def rollback() -> list[str]:
+            errors = []
+            if registry_may_have_changed:
+                try:
+                    save_awg_registry(original_registry)
+                except Exception as exc:
+                    errors.append(f"реестр: {exc}")
+            if config_may_have_changed:
+                try:
+                    save_awg_config(original_config)
+                except Exception as exc:
+                    errors.append(f"awg0.conf: {exc}")
+            if runtime_removed:
+                try:
+                    result = subprocess.run(
+                        [
+                            "awg", "set", "awg0", "peer", pub,
+                            "allowed-ips", f"{ip}/32",
+                        ],
+                        capture_output=True,
+                        text=True,
+                    )
+                    if getattr(result, "returncode", 0) != 0:
+                        errors.append(
+                            "runtime: "
+                            + (getattr(result, "stderr", "") or "команда завершилась с ошибкой")
+                        )
+                except Exception as exc:
+                    errors.append(f"runtime: {exc}")
+            return errors
+
         result = subprocess.run(
             ["awg", "set", "awg0", "peer", pub, "remove"],
             capture_output=True,
             text=True,
         )
-
         if getattr(result, "returncode", 0) != 0:
-            logger.error(
-                "awg.runtime.delete_failed | username=%s | error=%s",
-                username,
-                getattr(result, "stderr", ""),
+            return False, (
+                f"❌ Ошибка AWG runtime: {getattr(result, 'stderr', '')}"
             )
-            return False, f"❌ Ошибка AWG runtime: {getattr(result, 'stderr', '')}"
+        runtime_removed = True
 
-        # Удаление из awg0.conf (по PublicKey — надёжнее чем по комментарию)
-        config_removed = remove_peer_from_config(pub)
-
-        if not config_removed:
-            logger.error(
-                "awg.config.delete_failed | username=%s | reason=%s",
-                username,
-                "peer_not_removed",
+        config_may_have_changed = True
+        if not remove_peer_from_config(pub):
+            rollback_errors = rollback()
+            details = (
+                f"; ошибки отката: {'; '.join(rollback_errors)}"
+                if rollback_errors else ""
             )
+            return False, f"❌ Ошибка удаления из awg0.conf{details}"
 
-            rollback = subprocess.run(
-                [
-                    "awg",
-                    "set",
-                    "awg0",
-                    "peer",
-                    pub,
-                    "allowed-ips",
-                    f"{reg[username].get('ip')}/32",
-                ],
-                capture_output=True,
-                text=True,
-            )
+        registry_may_have_changed = True
+        save_awg_registry(updated_registry)
 
-            if getattr(rollback, "returncode", 0) != 0:
-                logger.error(
-                    "awg.runtime.rollback_failed | username=%s | error=%s",
-                    username,
-                    getattr(rollback, "stderr", ""),
-                )
-
-            return False, "❌ Ошибка удаления из awg0.conf"
-
-        # Удаление из реестра
-        del reg[username]
-        save_awg_registry(reg)
+        if on_commit is not None:
+            on_commit()
 
         logger.info("awg.client.deleted | username=%s", username)
         return True, "Удалён"
@@ -238,4 +246,7 @@ def awg_del_user(username: str) -> tuple[bool, str]:
             username,
             e,
         )
+        # The operation may have failed after runtime/config mutation. The
+        # inner rollback owns those compensations; an exception before its
+        # scope is established leaves the original state untouched.
         return False, f"❌ Ошибка AWG: {e!s}"
