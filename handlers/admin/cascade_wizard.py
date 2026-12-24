@@ -1311,7 +1311,6 @@ def handle_wizard_confirm(bot, cid, call, data):
     backup = html.escape(str(result["backup"]))
     entry_name = html.escape(draft["entry_node"]["name"])
     exit_name = html.escape(draft["exit_node"]["name"])
-    
 
     CASCADE_WIZARD_DRAFTS.pop(cid, None)
     INPUT_REQUEST_MSGS.pop(cid, None)
