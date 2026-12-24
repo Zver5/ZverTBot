@@ -1814,11 +1814,11 @@ def start_configure_cascade_connection(bot, cid, call, data):
     node_ids = chain.get("node_ids", [])
     exit_node = registry["nodes"].get(node_ids[1], {}) if len(node_ids) > 1 else {}
     if "exit" not in exit_node.get("roles", []):
-        return CallbackResponse("У каскада не настроен исходящий сервер", show_alert=True)
+        return CallbackResponse("У каскада не настроен выходной сервер", show_alert=True)
 
     CASCADE_CONNECTION_DRAFTS[cid] = chain_id
     bot.edit_message_text(
-        "🔌 <b>Замена исходящего подключения</b>\n\n"
+        "🔌 <b>Замена выходного подключения</b>\n\n"
         "Отправьте VLESS Reality TCP-ссылку нового выходного сервера.\n"
         "Сообщение со ссылкой будет автоматически удалено после получения.",
         cid,
