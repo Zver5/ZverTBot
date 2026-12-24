@@ -1001,51 +1001,49 @@ def show_cascade_chains(bot, cid, call, data, notice=None):
 
     if not chains:
         text = (
-            "🔗 <b>Список каскадов</b>"
+            "🔀 <b>Каскады · 0 активных</b>"
             + nl
             + nl
             + "Создайте первый каскад с помощью мастера: выберите входной и "
-            "выходной серверы и настройте выходное подключение.\n\n"
+            "выходной серверы и настройте выходное подключение.\\n\\n"
             "Если нужных серверов ещё нет, добавьте их в разделе «Серверы»."
         )
     else:
-        lines = ["🔗 <b>Список VPN-каскадов</b>"]
+        chain_rows = []
+        active_count = 0
         for chain in reversed(list(chains.values())):
             node_ids = chain.get("node_ids", [])
             entry = nodes.get(node_ids[0], {}) if len(node_ids) > 0 else {}
             exit_node = nodes.get(node_ids[1], {}) if len(node_ids) > 1 else {}
-            chain_name = html.escape(str(chain.get("name", "Без названия")))
-            entry_name = html.escape(str(entry.get("name", "—")))
-            exit_name = html.escape(str(exit_node.get("name", "—")))
-            routing, cascade_state = _cascade_route_summary(chain["id"])
-            routing_icon = "🚦" if routing != "Не удалось определить" else "⚠️"
-            state_icon = (
-                "✅"
-                if cascade_state == "Каскад задействован"
-                else (
-                    "⚠️"
-                    if cascade_state
-                    in (
-                        "Состояние не определено",
-                        "Нет VLESS-клиентов",
-                        "Каскад частично задействован",
-                    )
-                    else "⚪"
-                )
+            entry_name = html.escape(str(entry.get("name") or "—"))
+            exit_name = html.escape(str(exit_node.get("name") or "—"))
+            entry_flag = _cascade_node_flag(entry)
+            exit_flag = _cascade_node_flag(exit_node)
+            _, cascade_state = _cascade_route_summary(chain["id"])
+            is_active = cascade_state.startswith("Каскадом польз")
+            if is_active:
+                active_count += 1
+                status = "✅ Работает"
+            elif cascade_state in (
+                "Состояние не определено",
+                "Не удалось прочитать маршруты каскада",
+            ):
+                status = "⚠️ Состояние не определено"
+            else:
+                status = "⚪ Не используется"
+            chain_rows.append(
+                f"{entry_flag} {entry_name} → {exit_flag} {exit_name}"
+                + nl
+                + status
             )
-            lines.append(
-                f"🔗 <b>{chain_name}</b>"
-                + nl
-                + nl
-                + f"📥 Входной сервер: {entry_name}"
-                + nl
-                + f"📤 Выходной сервер: {exit_name}"
-                + nl
-                + nl
-                + f"{routing_icon} Маршрутизация: {routing}"
-                + nl
-                + f"{state_icon} Состояние: {cascade_state}"
-            )
+
+        if active_count == 1:
+            active_label = "1 активен"
+        elif 2 <= active_count % 10 <= 4 and not 12 <= active_count % 100 <= 14:
+            active_label = f"{active_count} активны"
+        else:
+            active_label = f"{active_count} активных"
+        lines = [f"🔀 <b>Каскады · {active_label}</b>", *chain_rows]
         text = (nl + nl).join(lines)
 
     if notice:
