@@ -9,8 +9,8 @@ from services.cascade.connection_monitor import (
     start_connection_monitor,
     stop_connection_monitor,
 )
-from services.update_checker import start_update_checker
 from services.client_delete_journal import recover_pending_client_delete
+from services.update_checker import start_update_checker
 from utils.logger import logger
 
 # Finish a confirmed deletion before handlers, collectors, or monitors start.
