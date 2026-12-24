@@ -1274,8 +1274,14 @@ def test_show_cascade_chain_groups_buttons_two_per_row(setup_cascade, monkeypatc
     )
     monkeypatch.setattr(
         cascade_module,
-        "build_client_route_candidate",
-        lambda config, chain_id, name, enabled: (None, None, False),
+        "inspect_client_route",
+        lambda config, chain_id, name: {
+            "outbound_present": True,
+            "route_present": True,
+            "route_count": 1,
+            "effective": True,
+            "conflict": False,
+        },
     )
     monkeypatch.setattr(
         cascade_module, "_cascade_chain_delete_block_reason", lambda chain_id: None
@@ -1345,6 +1351,39 @@ def test_show_cascade_chain_displays_existing_client_route(setup_cascade, monkey
     )
 
 
+def test_show_cascade_chain_does_not_blame_fin_for_another_users_cascade_rule(
+    setup_cascade, monkeypatch
+):
+    chain_id, config = _prepare_route_ui_test(monkeypatch)
+    config["inbounds"][0]["settings"]["clients"].extend(
+        [
+            {"id": "uuid-fin", "email": "FIN"},
+            {"id": "uuid-zver", "email": "ZverXF3"},
+        ]
+    )
+    config["routing"]["rules"] = [
+        {
+            "type": "field",
+            "inboundTag": ["vless-reality-50837"],
+            "user": ["ZverXF3"],
+            "outboundTag": f"zvertbot-cascade-{chain_id}",
+        }
+    ]
+
+    bot = Mock()
+    call = Mock()
+    call.message.message_id = 789
+
+    cascade_module.show_cascade_chain(bot, 123, call, f"cascade:chain:view:{chain_id}")
+
+    screen = bot.edit_message_text.call_args.args[0]
+
+    assert "ZverXF3</code> → F3" in screen
+    assert "FIN</code> → WAWA (без каскада)" in screen
+    assert "FIN</code>:" not in screen
+    assert "другое правило Xray" not in screen
+
+
 def test_show_cascade_chain_offers_enable_for_client_without_route(
     setup_cascade, monkeypatch
 ):
@@ -1390,7 +1429,7 @@ def test_show_cascade_chain_does_not_offer_toggle_for_conflicting_route(
     keyboard = bot.edit_message_text.call_args.kwargs["reply_markup"]
     buttons = [button for row in keyboard.keyboard for button in row]
 
-    assert "другое или более широкое правило" in screen
+    assert "другое правило Xray" in screen
     assert not any("xray" in button.text for button in buttons)
 
 
