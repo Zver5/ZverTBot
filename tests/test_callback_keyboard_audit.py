@@ -473,17 +473,28 @@ def test_inline_keyboard_rows_are_limited_to_two_buttons():
                 node.func.attr if isinstance(node.func, ast.Attribute) else ""
             )
             if function_name == "InlineKeyboardMarkup":
-                for keyword in node.keywords:
-                    if (
-                        keyword.arg == "row_width"
-                        and isinstance(keyword.value, ast.Constant)
-                        and isinstance(keyword.value.value, int)
-                        and keyword.value.value > 2
-                    ):
-                        violations.append(
-                            f"{path.relative_to(ROOT)}:{node.lineno} "
-                            f"row_width={keyword.value.value}"
-                        )
+                row_width = next(
+                    (
+                        keyword.value
+                        for keyword in node.keywords
+                        if keyword.arg == "row_width"
+                    ),
+                    node.args[0] if node.args else None,
+                )
+                if row_width is None:
+                    violations.append(
+                        f"{path.relative_to(ROOT)}:{node.lineno} "
+                        "не задан row_width (значение по умолчанию шире двух)"
+                    )
+                elif (
+                    isinstance(row_width, ast.Constant)
+                    and isinstance(row_width.value, int)
+                    and row_width.value > 2
+                ):
+                    violations.append(
+                        f"{path.relative_to(ROOT)}:{node.lineno} "
+                        f"row_width={row_width.value}"
+                    )
 
             if function_name == "row" and len(node.args) > 2:
                 violations.append(
