@@ -1,0 +1,202 @@
+"""Server-wide Xray routing policy administration.
+
+The policy applies to all Xray clients and is intentionally independent
+of VPN cascade management. Legacy cascade callbacks remain supported.
+"""
+
+import html
+
+from telebot import types
+
+from core.access import is_admin
+from core.callback_response import CallbackResponse
+from core.navigation import (
+    CASCADE_ADVANCED_CALLBACK,
+    CASCADE_POLICY_APPLY_CALLBACK,
+    CASCADE_POLICY_CALLBACK,
+    CASCADE_POLICY_TOGGLE_CALLBACK_PREFIX,
+    NAV_HOME_CALLBACK,
+    XRAY_ROUTING_APPLY_CALLBACK,
+    XRAY_ROUTING_CALLBACK,
+    XRAY_ROUTING_TOGGLE_CALLBACK_PREFIX,
+)
+from services.xray.routing_applier import apply_routing_policy
+from services.xray.routing_manager import (
+    RULE_DEFAULTS,
+    RULE_LABELS,
+    load_routing_policy,
+    set_desired_rule,
+)
+
+
+def _legacy(data):
+    return data == CASCADE_POLICY_CALLBACK or data.startswith(
+        CASCADE_POLICY_TOGGLE_CALLBACK_PREFIX
+    ) or data == CASCADE_POLICY_APPLY_CALLBACK
+
+
+def show_routing_policy(bot, cid, call, data, notice=None):
+    if not is_admin(cid):
+        return CallbackResponse("Недостаточно прав", show_alert=True)
+
+    legacy = _legacy(data)
+    toggle_prefix = (
+        CASCADE_POLICY_TOGGLE_CALLBACK_PREFIX
+        if legacy
+        else XRAY_ROUTING_TOGGLE_CALLBACK_PREFIX
+    )
+    apply_callback = (
+        CASCADE_POLICY_APPLY_CALLBACK if legacy else XRAY_ROUTING_APPLY_CALLBACK
+    )
+    back_callback = CASCADE_ADVANCED_CALLBACK if legacy else NAV_HOME_CALLBACK
+
+    policy = load_routing_policy()
+    desired = policy["desired"]
+    applied = policy["applied"]
+    lines = [
+        "🧭 <b>Маршрутизация Xray · общая политика</b>",
+        "",
+        "Правила определяют обработку трафика для всех клиентов.",
+        "DIRECT — пропустить трафик напрямую через текущий VPN-сервер.",
+        "BLOCK — заблокировать соединение.",
+        "",
+        "Порядок обработки маршрутизации:",
+        "Служебные правила API → BLOCK → DIRECT → индивидуальные правила "
+        "→ остальные правила.",
+        "",
+        "🔒 Служебные правила API — всегда включены",
+        "",
+    ]
+    keyboard = types.InlineKeyboardMarkup(row_width=2)
+    toggle_buttons = []
+
+    display_order = (
+        "ads_block",
+        "bittorrent_block",
+        "private_ip_block",
+        "ru_ip_direct",
+        "ru_domain_direct",
+    )
+    for key in display_order:
+        wanted = desired[key]
+        active = applied[key]
+        state = "🟢 ВКЛ" if wanted else "⚪️ ВЫКЛ"
+        pending = " · ожидает применения" if wanted != active else ""
+        lines.append(f"{state} — {html.escape(RULE_LABELS[key])}{pending}")
+        button_label = (
+            f"Выкл: {RULE_LABELS[key]}" if wanted else f"Вкл: {RULE_LABELS[key]}"
+        )
+        toggle_buttons.append(
+            types.InlineKeyboardButton(
+                button_label,
+                callback_data=f"{toggle_prefix}{key}",
+            )
+        )
+
+    for index in range(0, len(toggle_buttons), 2):
+        keyboard.row(*toggle_buttons[index : index + 2])
+
+    if desired != applied:
+        lines.extend(
+            [
+                "",
+                "⚠️ Изменения сохранены, но ещё не применены к Xray.",
+                "Нажмите кнопку ниже, чтобы новые настройки начали действовать.",
+            ]
+        )
+        apply_button = types.InlineKeyboardButton(
+            "💾 Применить политику и перезапустить Xray",
+            callback_data=apply_callback,
+        )
+    else:
+        apply_button = None
+        lines.extend(
+            [
+                "",
+                "✅ Сохранённые настройки уже применены в Xray.",
+                "Дополнительное применение сейчас не требуется.",
+            ]
+        )
+
+    lines.append("")
+    if applied["private_ip_block"]:
+        lines.append(
+            "Блокировка локальных и частных IP включена; "
+            "доступ к домашней и локальной сети может быть ограничен."
+        )
+    else:
+        lines.append(
+            "Блокировка локальных и частных IP выключена, "
+            "чтобы сохранялся доступ к домашней и локальной сети."
+        )
+
+    if notice:
+        lines.insert(1, f"\\n{html.escape(notice)}")
+
+    back_button = types.InlineKeyboardButton(
+        "⬅️ Назад",
+        callback_data=back_callback,
+    )
+    if apply_button is not None:
+        keyboard.row(apply_button)
+    keyboard.row(back_button)
+
+    bot.edit_message_text(
+        "\\n".join(lines),
+        cid,
+        call.message.message_id,
+        parse_mode="HTML",
+        reply_markup=keyboard,
+    )
+    return CallbackResponse()
+
+
+def handle_routing_policy_toggle(bot, cid, call, data):
+    if not is_admin(cid):
+        return CallbackResponse("Недостаточно прав", show_alert=True)
+
+    legacy = data.startswith(CASCADE_POLICY_TOGGLE_CALLBACK_PREFIX)
+    prefix = (
+        CASCADE_POLICY_TOGGLE_CALLBACK_PREFIX
+        if legacy
+        else XRAY_ROUTING_TOGGLE_CALLBACK_PREFIX
+    )
+    key = data.removeprefix(prefix)
+    if key not in RULE_DEFAULTS:
+        return CallbackResponse("Неизвестное правило маршрутизации", show_alert=True)
+
+    try:
+        current = load_routing_policy()
+        set_desired_rule(key, not current["desired"][key])
+    except Exception as error:
+        return CallbackResponse(
+            f"Настройка не изменена: {html.escape(str(error))}",
+            show_alert=True,
+        )
+
+    return show_routing_policy(
+        bot, cid, call, CASCADE_POLICY_CALLBACK if legacy else XRAY_ROUTING_CALLBACK
+    )
+
+
+def handle_routing_policy_apply(bot, cid, call, data):
+    if not is_admin(cid):
+        return CallbackResponse("Недостаточно прав", show_alert=True)
+
+    try:
+        result = apply_routing_policy()
+    except Exception as error:
+        return CallbackResponse(
+            f"Политика не применена: {html.escape(type(error).__name__)}: "
+            f"{html.escape(str(error))}",
+            show_alert=True,
+        )
+
+    legacy = data == CASCADE_POLICY_APPLY_CALLBACK
+    return show_routing_policy(
+        bot,
+        cid,
+        call,
+        CASCADE_POLICY_CALLBACK if legacy else XRAY_ROUTING_CALLBACK,
+        notice=result["message"],
+    )
