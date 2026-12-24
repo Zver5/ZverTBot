@@ -702,3 +702,28 @@ def test_awg_del_user_uses_config_ip_when_legacy_registry_has_no_ip(monkeypatch)
     assert commands == [
         ["awg", "set", "awg0", "peer", "PUB123", "remove"],
     ]
+
+
+
+def test_awg_del_user_rejects_duplicate_public_key_in_config(monkeypatch):
+    from services.awg import client_manager as cm
+
+    registry = {"user1": {"pubkey": "PUB123", "ip": "10.66.66.10"}}
+    config = (
+        "[Interface]\nPrivateKey = key\n"
+        "[Peer]\nPublicKey = PUB123\nAllowedIPs = 10.66.66.10/32\n"
+        "[Peer]\nPublicKey = PUB123\nAllowedIPs = 10.66.66.11/32\n"
+    )
+
+    monkeypatch.setattr(cm, "load_awg_registry", lambda: registry)
+    monkeypatch.setattr(cm, "load_awg_config", lambda: config)
+    monkeypatch.setattr(
+        cm.subprocess,
+        "run",
+        lambda *args, **kwargs: pytest.fail("runtime must not be changed"),
+    )
+
+    ok, message = cm.awg_del_user("user1")
+
+    assert ok is False
+    assert "несколько peer" in message
