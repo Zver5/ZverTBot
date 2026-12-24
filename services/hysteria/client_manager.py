@@ -21,6 +21,51 @@ from utils.validators import (
 SERVICE_NAME = "hysteria-server.service"
 
 
+def _service_is_active() -> bool:
+    result = subprocess.run(
+        ["systemctl", "is-active", "--quiet", SERVICE_NAME],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=10,
+    )
+    return result.returncode == 0
+
+
+def _start_service() -> None:
+    result = subprocess.run(
+        ["systemctl", "start", SERVICE_NAME],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+    )
+    if result.returncode:
+        raise RuntimeError(
+            result.stderr.strip()
+            or result.stdout.strip()
+            or "Не удалось запустить Hysteria 2"
+        )
+
+
+def _stop_service() -> None:
+    result = subprocess.run(
+        ["systemctl", "stop", SERVICE_NAME],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+    )
+    if result.returncode and _service_is_active():
+        raise RuntimeError(
+            result.stderr.strip()
+            or result.stdout.strip()
+            or "Не удалось остановить Hysteria 2 после отката"
+        )
+    if _service_is_active():
+        raise RuntimeError("Hysteria 2 осталась активна после отката")
+
+
 def _restart_service() -> None:
     result = subprocess.run(
         ["systemctl", "restart", SERVICE_NAME],
@@ -43,19 +88,26 @@ def _apply(
     *,
     on_commit=None,
 ) -> None:
+    was_active = _service_is_active()
     save_hysteria_config(config)
     try:
-        _restart_service()
+        if was_active:
+            _restart_service()
+        else:
+            _start_service()
         if on_commit is not None:
             on_commit()
-    except Exception:
+    except Exception as original_error:
         save_hysteria_config(previous)
         try:
-            _restart_service()
+            if was_active:
+                _restart_service()
+            elif _service_is_active():
+                _stop_service()
         except Exception as rollback_error:
             raise RuntimeError(
                 f"Изменение не применено; ошибка отката службы: {rollback_error}"
-            )
+            ) from original_error
         raise
 
 
