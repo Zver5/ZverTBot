@@ -136,7 +136,10 @@ def hysteria_delete_user(
         if actual is None:
             return False, f"Клиент {username} не найден"
         del config["auth"]["userpass"][actual]
-        _apply(config, previous, on_commit=on_commit)
+        if on_commit is None:
+            _apply(config, previous)
+        else:
+            _apply(config, previous, on_commit=on_commit)
         return True, "Клиент удалён"
     except Exception as exc:
         return False, str(exc)
