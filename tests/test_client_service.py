@@ -102,8 +102,6 @@ def test_rename_client_not_in_usage(monkeypatch, tmp_path):
     monkeypatch.setattr(cs, "rename_client_in_usage", lambda old, new: False)
     monkeypatch.setattr(cs, "load_xray_config", lambda: {"inbounds": []})
     monkeypatch.setattr(cs, "rename_client_in_config", lambda cfg, old, new: False)
-    monkeypatch.setattr(cs, "save_xray_config", lambda cfg: None)
-    monkeypatch.setattr(cs, "reload_xray", lambda: None)
     monkeypatch.setattr(cs, "load_awg_registry", dict)
     monkeypatch.setattr(cs, "save_awg_registry", lambda reg: None)
     monkeypatch.setattr(cs, "load_client_bindings", dict)
