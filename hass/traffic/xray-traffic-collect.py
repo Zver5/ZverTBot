@@ -53,9 +53,16 @@ def get_naiveproxy_raw_stats():
     from config.paths import NAIVEPROXY_ACCESS_LOG
     from services.naiveproxy.traffic import collect_access_log_traffic
 
-    state_file = DATA_DIR / "naiveproxy_traffic_state.json"
     try:
-        return collect_access_log_traffic(NAIVEPROXY_ACCESS_LOG, state_file)
+        from services.naiveproxy.traffic import (
+            NAIVEPROXY_TRAFFIC_STATE,
+            collect_access_log_traffic,
+        )
+
+        return collect_access_log_traffic(
+            NAIVEPROXY_ACCESS_LOG,
+            NAIVEPROXY_TRAFFIC_STATE,
+        )
     except Exception as exc:
         logger.warning("naiveproxy_traffic.collect_failed | error=%s", exc)
         return {}
