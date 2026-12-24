@@ -1234,7 +1234,10 @@ def _cascade_route_summary(chain_id):
         return "Не настроена", "Нет клиентов, использующих каскад"
     if enabled_count == len(clients):
         return "Настроена", f"Каскад используют все клиенты ({enabled_count})"
-    return "Частично настроена", f"Каскад используют {enabled_count} из {len(clients)} клиентов"
+    return (
+        "Частично настроена",
+        f"Каскад используют {enabled_count} из {len(clients)} клиентов",
+    )
 
 
 def _cascade_chain_delete_block_reason(chain_id):
