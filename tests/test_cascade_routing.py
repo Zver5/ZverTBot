@@ -86,6 +86,7 @@ def test_inspect_route_is_read_only_and_reports_actual_rule():
         "route_present": False,
         "route_count": 0,
         "effective": False,
+        "conflict": False,
     }
     assert config == before
 
@@ -156,7 +157,7 @@ def test_build_enable_preserves_other_client_route_rules():
         "type": "field",
         "inboundTag": ["vless-reality-50837"],
         "user": ["FIN"],
-        "outboundTag": "direct",
+        "outboundTag": TAG,
     }
     config["routing"]["rules"].append(unrelated)
 
@@ -168,7 +169,7 @@ def test_build_enable_preserves_other_client_route_rules():
     assert unrelated in candidate["routing"]["rules"]
 
 
-def test_build_enable_allows_generic_inbound_policy_rule():
+def test_build_enable_rejects_broad_inbound_route():
     config = sample_config()
     generic = {
         "type": "field",
@@ -177,17 +178,25 @@ def test_build_enable_allows_generic_inbound_policy_rule():
     }
     config["routing"]["rules"].append(generic)
 
-    candidate, _, changed = build_client_route_candidate(
-        config, CHAIN_ID, "xray", enabled=True
-    )
+    with pytest.raises(ValueError, match="другое или более широкое"):
+        build_client_route_candidate(config, CHAIN_ID, "xray", enabled=True)
 
-    assert changed is True
-    cascade_rule = next(
-        rule for rule in candidate["routing"]["rules"]
-        if rule.get("outboundTag") == TAG and rule.get("user") == ["xray"]
-    )
-    assert cascade_rule in candidate["routing"]["rules"]
-    assert generic in candidate["routing"]["rules"]
+
+def test_inspect_ignores_another_users_rule_to_same_cascade_outbound():
+    config = sample_config()
+    fin_rule = {
+        "type": "field",
+        "inboundTag": ["vless-reality-50837"],
+        "user": ["FIN"],
+        "outboundTag": TAG,
+    }
+    config["routing"]["rules"].append(fin_rule)
+
+    state = inspect_client_route(config, CHAIN_ID, "xray")
+
+    assert state["route_present"] is False
+    assert state["effective"] is False
+    assert state["conflict"] is False
 
 
 def test_build_disable_removes_only_exact_rule():
