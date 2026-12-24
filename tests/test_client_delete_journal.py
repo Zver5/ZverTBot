@@ -358,42 +358,49 @@ def test_hysteria_recovery_reapplies_config_when_user_already_absent(
     from services.hysteria import client_manager, config_manager
 
     config = {"auth": {"userpass": {}}}
-    applied = []
+    saved = []
     monkeypatch.setattr(config_manager, "load_hysteria_config", lambda: config)
     monkeypatch.setattr(config_manager, "get_hysteria_users", lambda _config: {})
     monkeypatch.setattr(
-        client_manager,
-        "_apply",
-        lambda current, previous, **kwargs: applied.append(
-            (current, previous, kwargs)
-        ),
+        config_manager,
+        "save_hysteria_config",
+        lambda updated: saved.append(updated),
     )
+    monkeypatch.setattr(client_manager, "_service_is_active", lambda: False)
 
     journal._recover_protocol(
         {"protocol": "hysteria", "username": "alice", "phase": "prepared"}
     )
 
-    assert applied == [(config, config, {"start_if_inactive": False})]
+    assert saved == [config]
 
 
 def test_naiveproxy_recovery_reapplies_config_when_user_already_absent(
     monkeypatch,
+    tmp_path,
 ):
     from services.naiveproxy import client_manager, config_manager
 
     config = {"users": {"bob": "password"}}
-    applied = []
+    saved = []
+    caddyfile = tmp_path / "Caddyfile"
+    monkeypatch.setattr(client_manager, "CADDYFILE", caddyfile)
     monkeypatch.setattr(config_manager, "load_naive_config", lambda: config)
     monkeypatch.setattr(
-        client_manager,
-        "_apply",
-        lambda current, previous, **kwargs: applied.append(
-            (current, previous, kwargs)
-        ),
+        config_manager,
+        "save_naive_config",
+        lambda updated: saved.append(updated),
     )
+    monkeypatch.setattr(config_manager, "build_caddyfile", lambda _config: "caddy")
+    monkeypatch.setattr(client_manager, "_service_is_active", lambda: False)
+
+    from utils import atomic
+
+    monkeypatch.setattr(atomic, "atomic_write", lambda path, value: path.write_text(value))
 
     journal._recover_protocol(
         {"protocol": "naiveproxy", "username": "alice", "phase": "prepared"}
     )
 
-    assert applied == [(config, config, {"start_if_inactive": False})]
+    assert saved == [config]
+    assert caddyfile.read_text(encoding="utf-8") == "caddy"
