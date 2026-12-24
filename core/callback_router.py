@@ -44,6 +44,9 @@ from core.navigation import (
     CASCADE_POLICY_APPLY_CALLBACK,
     CASCADE_POLICY_CALLBACK,
     CASCADE_POLICY_TOGGLE_CALLBACK_PREFIX,
+    XRAY_ROUTING_CALLBACK,
+    XRAY_ROUTING_TOGGLE_CALLBACK_PREFIX,
+    XRAY_ROUTING_APPLY_CALLBACK,
     CASCADE_ROLE_CALLBACK_PREFIX,
     CASCADE_ROUTE_OFF_CALLBACK_PREFIX,
     CASCADE_ROUTE_ON_CALLBACK_PREFIX,
@@ -128,8 +131,6 @@ from handlers.admin.cascade import (
     handle_cascade_chain_exit_callback,
     handle_cascade_role_callback,
     handle_cascade_route_callback,
-    handle_routing_policy_apply,
-    handle_routing_policy_toggle,
     request_cascade_chain_delete,
     request_cascade_node_delete,
     request_cascade_outbound_delete,
@@ -138,10 +139,14 @@ from handlers.admin.cascade import (
     show_cascade_chains,
     show_cascade_nodes,
     show_cascade_outbounds,
-    show_routing_policy,
     start_add_cascade_chain,
     start_add_cascade_node,
     start_configure_cascade_connection,
+)
+from handlers.admin.xray_routing import (
+    handle_routing_policy_apply,
+    handle_routing_policy_toggle,
+    show_routing_policy,
 )
 from handlers.admin.cascade_wizard import (
     cancel_cascade_wizard,
@@ -486,6 +491,22 @@ CALLBACK_ROUTES = (
     ),
     CallbackRoute(
         CASCADE_POLICY_APPLY_CALLBACK,
+        handle_routing_policy_apply,
+        CallbackAccess.ADMIN,
+    ),
+    CallbackRoute(
+        XRAY_ROUTING_CALLBACK,
+        show_routing_policy,
+        CallbackAccess.ADMIN,
+    ),
+    CallbackRoute(
+        XRAY_ROUTING_TOGGLE_CALLBACK_PREFIX,
+        handle_routing_policy_toggle,
+        CallbackAccess.ADMIN,
+        prefix=True,
+    ),
+    CallbackRoute(
+        XRAY_ROUTING_APPLY_CALLBACK,
         handle_routing_policy_apply,
         CallbackAccess.ADMIN,
     ),
