@@ -45,8 +45,8 @@ def cascade_apply_env(tmp_path, monkeypatch):
     monkeypatch.setattr(
         wizard.config_manager, "validate_xray_config", lambda config: True
     )
-    monkeypatch.setattr(wizard, "get_service_state", lambda service: "active")
-    monkeypatch.setattr(wizard, "restart_service", lambda service: None)
+    monkeypatch.setattr(wizard.config_transaction, "get_service_state", lambda service: "active")
+    monkeypatch.setattr(wizard.config_transaction, "restart_service", lambda service: None)
     stored_credentials = {}
     monkeypatch.setattr(
         wizard,
@@ -120,7 +120,7 @@ def test_apply_cascade_setup_rolls_back_when_restart_fails(
         if attempts["count"] == 1:
             raise RuntimeError("restart failed")
 
-    monkeypatch.setattr(wizard, "restart_service", restart)
+    monkeypatch.setattr(wizard.config_transaction, "restart_service", restart)
 
     with pytest.raises(RuntimeError, match="исходная конфигурация восстановлена"):
         wizard.apply_cascade_setup(
@@ -326,7 +326,7 @@ def test_apply_cascade_connection_update_rolls_back_on_restart_failure(
         if calls["count"] == 1:
             raise RuntimeError("restart failed")
 
-    monkeypatch.setattr(wizard, "restart_service", restart)
+    monkeypatch.setattr(wizard.config_transaction, "restart_service", restart)
     connection = {
         "address": "new.example.net",
         "port": 8443,
@@ -415,7 +415,7 @@ def test_apply_cascade_setup_rolls_back_when_chain_activation_fails(
     def fail_activation(chain_id, expected_node_ids):
         raise OSError("registry is read-only")
 
-    monkeypatch.setattr(wizard, "restart_service", restart)
+    monkeypatch.setattr(wizard.config_transaction, "restart_service", restart)
     monkeypatch.setattr(wizard, "update_chain_status", fail_activation)
 
     with pytest.raises(RuntimeError, match="исходная конфигурация восстановлена"):
