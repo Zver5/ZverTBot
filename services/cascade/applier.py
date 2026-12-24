@@ -8,6 +8,7 @@ from services.cascade.config_builder import build_cascade_outbound
 from services.cascade.connection_status import delete_connection_check
 from services.xray import config_manager
 from services.xray.config_backup import create_config_backup
+from services.xray.config_transaction import apply_xray_config
 from utils.atomic import atomic_write
 from utils.client_operation_lock import client_operation_lock
 from utils.service_control import get_service_state, restart_service
@@ -455,53 +456,18 @@ def _validate_managed_outbound_delta(candidate, original, operation, chain_id):
 
 
 def _apply_managed_outbound_candidate(candidate, original, operation, chain_id):
-    path = config_manager.XRAY_CONF
-    if not path.is_file():
-        raise FileNotFoundError(f"Конфигурация Xray не найдена: {path}")
-    if get_service_state("xray") != "active":
-        raise RuntimeError("Xray не активен. Изменение outbound отменено.")
-    if config_manager.load_xray_config() != original:
-        raise RuntimeError("Конфигурация Xray изменилась. Повторите операцию.")
     _validate_managed_outbound_delta(candidate, original, operation, chain_id)
-    if not config_manager.validate_xray_config(candidate):
-        raise ValueError("Изменённая конфигурация не прошла проверку Xray")
-    backup = _create_backup(path)
-    wrote = restarted = False
-    try:
-        wrote = True
-        config_manager.save_xray_config(candidate)
-        restarted = True
-        restart_service("xray")
-        if get_service_state("xray") != "active":
-            raise RuntimeError("Xray не активен после изменения outbound")
-    except Exception as error:
-        rollback = []
-        if wrote:
-            try:
-                atomic_write(path, backup.read_text(encoding="utf-8"))
-            except Exception as exc:
-                rollback.append(f"восстановление конфигурации: {exc}")
-        if restarted:
-            try:
-                restart_service("xray")
-                if get_service_state("xray") != "active":
-                    raise RuntimeError("Xray не активен после отката")
-            except Exception as exc:
-                rollback.append(f"возврат Xray: {exc}")
-        if rollback:
-            raise RuntimeError(
-                f"Операция outbound не выполнена: {error}. ОШИБКИ ОТКАТА: "
-                f"{'; '.join(rollback)}. Backup: {backup}"
-            ) from error
-        raise RuntimeError(
-            "Операция outbound не выполнена, исходная конфигурация восстановлена: "
-            f"{error}. Backup: {backup}"
-        ) from error
-    if operation == "remove":
-        # A successful removal invalidates the previous connectivity check.
-        # Do this only after Xray accepted the new configuration.
-        delete_connection_check(chain_id)
-    return str(backup)
+    result = apply_xray_config(
+        candidate,
+        expected_config=original,
+        require_active=True,
+        after_restart=(
+            (lambda: delete_connection_check(chain_id))
+            if operation == "remove"
+            else None
+        ),
+    )
+    return result["backup"]
 
 
 @client_operation_lock
