@@ -88,7 +88,6 @@ def test_warns_when_ip_rules_use_as_is_domain_strategy():
 
 
 def test_invalid_top_level_sections_fail_closed():
-    assert diagnose_xray_routing([]) if False else True
     issues = diagnose_xray_routing({"inbounds": {}, "outbounds": [], "routing": []})
 
     assert {issue["code"] for issue in issues} >= {
