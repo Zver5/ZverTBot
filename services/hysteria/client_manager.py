@@ -87,15 +87,16 @@ def _apply(
     previous: dict,
     *,
     on_commit=None,
+    start_if_inactive: bool = True,
 ) -> None:
     was_active = _service_is_active()
     try:
         save_hysteria_config(config)
         if was_active:
             _restart_service()
-        else:
+        elif start_if_inactive:
             _start_service()
-        if not _service_is_active():
+        if (was_active or start_if_inactive) and not _service_is_active():
             raise RuntimeError("Hysteria 2 не активна после применения конфигурации")
         if on_commit is not None:
             on_commit()
@@ -207,7 +208,12 @@ def hysteria_delete_user(
         if on_commit is None:
             _apply(config, previous)
         else:
-            _apply(config, previous, on_commit=on_commit)
+            _apply(
+                config,
+                previous,
+                on_commit=on_commit,
+                start_if_inactive=False,
+            )
         return True, "Клиент удалён"
     except Exception as exc:
         return False, str(exc)
