@@ -48,6 +48,8 @@ def apply_environment(tmp_path, monkeypatch):
     )
 
     def save(candidate):
+        if not routing_policy_applier.config_manager.validate_xray_config(candidate):
+            raise ValueError("Новая политика не прошла проверку Xray")
         state["config"] = json.loads(json.dumps(candidate))
         config_path.write_text(json.dumps(candidate), encoding="utf-8")
 
