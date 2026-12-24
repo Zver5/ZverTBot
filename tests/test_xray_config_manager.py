@@ -134,6 +134,24 @@ def test_validate_xray_config_invalid_inbounds_type():
     assert cm.validate_xray_config_structure(config) is False
 
 
+def test_validate_xray_config_rejects_duplicate_inbound_tags():
+    config = sample_config()
+    config["inbounds"][0]["tag"] = "duplicate"
+    config["inbounds"][1]["tag"] = "duplicate"
+
+    assert cm.validate_xray_config_structure(config) is False
+
+
+def test_validate_xray_config_rejects_duplicate_outbound_tags():
+    config = sample_config()
+    config["outbounds"] = [
+        {"tag": "duplicate", "protocol": "freedom"},
+        {"tag": "duplicate", "protocol": "blackhole"},
+    ]
+
+    assert cm.validate_xray_config_structure(config) is False
+
+
 def test_validate_xray_config_rejects_non_object_inbound():
     config = {"inbounds": [None, {"protocol": "vless", "settings": {"clients": []}}]}
 
