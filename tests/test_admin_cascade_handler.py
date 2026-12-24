@@ -1663,7 +1663,10 @@ def test_routing_policy_screen_shows_global_rules_and_apply_button(
 
     args, kwargs = bot.edit_message_text.call_args
     assert "Общая политика маршрутизации" in args[0]
-    assert "DIRECT — пропустить трафик напрямую через текущий VPN-сервер." in args[0]
+    assert (
+        "DIRECT — пропустить трафик напрямую через текущий VPN-сервер."
+        in args[0]
+    )
     assert "BLOCK — заблокировать соединение." in args[0]
     assert (
         "Служебные правила API → BLOCK→ DIRECT → индивидуальные правила "
