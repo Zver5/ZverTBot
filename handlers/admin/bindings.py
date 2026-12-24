@@ -174,7 +174,7 @@ def render_bindings_active(bot, cid, message_id):
 
     if not active_list:
         text = "👥 *АКТИВНЫЕ ПРИВЯЗКИ (0):*\n\nНет активных привязок."
-        kb = types.InlineKeyboardMarkup()
+        kb = types.InlineKeyboardMarkup(row_width=2)
     else:
         text = "👥 *АКТИВНЫЕ ПРИВЯЗКИ (" + str(len(active_list)) + "):*\n\n"
         kb = types.InlineKeyboardMarkup(row_width=2)
@@ -219,7 +219,7 @@ def render_bindings_pending(bot, cid, message_id):
 
     if not pending:
         text = "📋 *ОЖИДАЮЩИЕ ЗАЯВКИ:*\n\nЗаявок нет."
-        kb = types.InlineKeyboardMarkup()
+        kb = types.InlineKeyboardMarkup(row_width=2)
     else:
         text = "📋 *ОЖИДАЮЩИЕ ЗАЯВКИ:*\n"
         kb = types.InlineKeyboardMarkup(row_width=2)
