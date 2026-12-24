@@ -1497,6 +1497,10 @@ def test_get_available_xray_port_binds_configured_server_ip(monkeypatch):
 
     assert vpn_server_setup._get_available_xray_port() == 49152
     assert calls == [
-        ("socket", vpn_server_setup.socket.AF_INET, vpn_server_setup.socket.SOCK_STREAM),
+        (
+            "socket",
+            vpn_server_setup.socket.AF_INET,
+            vpn_server_setup.socket.SOCK_STREAM,
+        ),
         ("bind", ("198.51.100.10", 0)),
     ]
