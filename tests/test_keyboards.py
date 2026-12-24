@@ -88,6 +88,7 @@ def test_system_menu_hides_uninstalled_protocols(monkeypatch):
     assert "system_service:awg" in callbacks
     assert "system_service:xray" not in callbacks
     assert "system_service:hysteria" not in callbacks
+    assert all(len(row) == 2 for row in menu.keyboard)
 
 
 def test_system_menu_without_vpn_protocols(monkeypatch):
@@ -103,6 +104,7 @@ def test_system_menu_without_vpn_protocols(monkeypatch):
     assert "system_service:awg" not in callbacks
     assert "system_service:xray" not in callbacks
     assert "system_service:hysteria" not in callbacks
+    assert all(len(row) == 2 for row in menu.keyboard)
 
 
 def test_clients_manage_menu_kb():
@@ -426,7 +428,9 @@ def test_cascade_menu_copy_matches_setup_button_and_uses_short_labels():
     assert "Настройте каскад" not in copy
     assert by_callback["cascade:wizard:start"] == "➕ Создать каскад"
     assert by_callback["cascade:chains"] == "📋 Список каскадов"
-    assert by_callback["cascade:advanced"] == "⚙️ Настройки"
+    assert by_callback["cascade:nodes"] == "🖥 Серверы"
+    assert by_callback["cascade:policy"] == "🚦 Маршрутизация"
+    assert "cascade:advanced" not in by_callback
     assert all(len(button.text) <= 24 for button in buttons)
 
 
