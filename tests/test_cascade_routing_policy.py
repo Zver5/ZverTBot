@@ -242,7 +242,7 @@ def test_policy_preserves_explicit_route_only_setting():
     assert sniffing["destOverride"] == ["http", "tls", "quic"]
 
 
-def test_policy_candidate_preserves_unrelated_server_routes_without_cascade_dependency():
+def test_policy_candidate_preserves_unrelated_server_routes():
     config = sample_config()
     custom_rule = {
         "type": "field",
@@ -256,7 +256,11 @@ def test_policy_candidate_preserves_unrelated_server_routes_without_cascade_depe
     settings = {key: False for key in routing_policy.RULE_DEFAULTS}
     candidate = routing_policy.build_routing_policy_candidate(config, settings)
 
-    assert custom_rule in candidate["routing"]["rules"]
-    assert candidate["routing"]["rules"].index(custom_rule) < candidate["routing"]["rules"].index(
-        next(rule for rule in candidate["routing"]["rules"] if rule.get("outboundTag", "").startswith("zvertbot-cascade-"))
+    rules = candidate["routing"]["rules"]
+    cascade_route = next(
+        rule
+        for rule in rules
+        if rule.get("outboundTag", "").startswith("zvertbot-cascade-")
     )
+    assert custom_rule in rules
+    assert rules.index(custom_rule) < rules.index(cascade_route)
