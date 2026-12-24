@@ -41,7 +41,6 @@ def save_naiveproxy_traffic_state(
     )
 
 
-
 def _counter(value: Any) -> int:
     try:
         return max(0, int(value))
