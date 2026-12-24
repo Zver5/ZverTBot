@@ -348,12 +348,9 @@ def build_cascade_removal_candidate(config: dict, chain_id: str):
             for selector in item["selector"]
         )
     }
-    if any(
-        isinstance(rule, dict) and rule.get("balancerTag") in matching_balancers
-        for rule in rules
-    ):
+    if matching_balancers:
         raise ValueError(
-            "Outbound используется балансировщиком. "
+            "Outbound используется в selector балансировщика. "
             "Нельзя безопасно удалить его автоматически."
         )
 
