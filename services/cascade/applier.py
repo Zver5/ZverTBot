@@ -299,8 +299,9 @@ def _is_managed_cascade_route_rule(rule: dict, outbound_tag: str) -> bool:
         and bool(rule["inboundTag"])
         and all(isinstance(item, str) and item for item in rule["inboundTag"])
         and isinstance(rule.get("user"), list)
-        and bool(rule["user"])
-        and all(isinstance(item, str) and item for item in rule["user"])
+        and len(rule["user"]) == 1
+        and isinstance(rule["user"][0], str)
+        and bool(rule["user"][0])
     )
 
 
