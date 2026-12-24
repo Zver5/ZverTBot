@@ -740,6 +740,9 @@ def _apply_xray_transaction(
             ) from original_error
         raise
 
+    if not result["changed"]:
+        firewall_transaction.rollback()
+
     return result["backup"]
 
 
