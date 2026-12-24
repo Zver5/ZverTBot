@@ -1075,18 +1075,14 @@ def show_routing_policy(bot, cid, call, data, notice=None):
         "DIRECT — пропустить трафик напрямую через текущий VPN-сервер.",
         "BLOCK — заблокировать соединение.",
         "",
-        "Порядок обработки маршрутизации :  ",
-        "    Служебные правила API → блокировки → DIRECT → "
-        "индивидуальные правила → остальные правила.",
+        "Порядок обработки маршрутизации :",
+        "Служебные правила API → BLOCK→ DIRECT → индивидуальные правила "
+        "→ остальные правила.",
+        "",
+        "🔒 Служебные правила API — всегда включены",
         "",
     ]
     keyboard = types.InlineKeyboardMarkup(row_width=2)
-    lines.extend(
-        [
-            "🔒 Служебные правила API — всегда включены",
-            "",
-        ]
-    )
     toggle_buttons = []
 
     display_order = (
@@ -1137,13 +1133,17 @@ def show_routing_policy(bot, cid, call, data, notice=None):
             ]
         )
 
-    lines.extend(
-        [
-            "",
+    lines.append("")
+    if applied["private_ip_block"]:
+        lines.append(
+            "Блокировка локальных и частных IP включена; "
+            "доступ к домашней и локальной сети может быть ограничен."
+        )
+    else:
+        lines.append(
             "Блокировка локальных и частных IP выключена, "
-            "чтобы сохранялся доступ к домашней и локальной сети.",
-        ]
-    )
+            "чтобы сохранялся доступ к домашней и локальной сети."
+        )
 
     if notice:
         lines.insert(1, f"\n{html.escape(notice)}")
