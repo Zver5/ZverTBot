@@ -9,7 +9,7 @@ from services.cascade.credentials import get_cascade_credentials
 from services.cascade.location import format_cascade_location
 from services.cascade.repository import load_registry
 from services.cascade.routing import discover_cascade_clients
-from services.cascade.routing_policy import (
+from services.xray.routing_manager import (
     RULE_DEFAULTS,
     build_policy_rules,
     is_api_route,
