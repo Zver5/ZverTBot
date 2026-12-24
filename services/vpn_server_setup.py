@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ipaddress
 import os
 import re
 import shutil
@@ -12,6 +13,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
+from config import SERVER_IP
 from config.paths import AWG_CONF, XRAY_ACCESS_LOG, XRAY_CONF
 from services.awg.config_manager import (
     get_awg_readiness,
@@ -812,9 +814,11 @@ def _apply_awg_transaction(candidate: str, *, existed: bool) -> str | None:
 
 
 def _get_available_xray_port() -> int:
-    """Возвращает свободный TCP-порт, выбранный ОС."""
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
-        sock.bind(("0.0.0.0", 0))
+    """Return an ephemeral TCP port available on the configured server IP."""
+    address = ipaddress.ip_address(SERVER_IP)
+    family = socket.AF_INET if address.version == 4 else socket.AF_INET6
+    with socket.socket(family, socket.SOCK_STREAM) as sock:
+        sock.bind((str(address), 0))
         return int(sock.getsockname()[1])
 
 
