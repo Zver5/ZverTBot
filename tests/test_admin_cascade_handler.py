@@ -1399,7 +1399,9 @@ def test_show_cascade_chain_offers_enable_for_client_without_route(
     call = Mock()
     call.message.message_id = 789
 
-    cascade_module.show_cascade_chain_clients(bot, 123, call, f"cascade:chain:clients:{chain_id}")
+    cascade_module.show_cascade_chain_clients(
+        bot, 123, call, f"cascade:chain:clients:{chain_id}"
+    )
 
     screen = bot.edit_message_text.call_args.args[0]
     keyboard = bot.edit_message_text.call_args.kwargs["reply_markup"]
