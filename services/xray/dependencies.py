@@ -1,0 +1,146 @@
+"""Dependency inspection for Xray outbound tags.
+
+The helpers are read-only. Destructive operations must refuse to proceed when
+configuration sections needed for dependency analysis are malformed.
+"""
+
+
+def _selector_matches(selector, outbound_tag):
+    """Xray balancer selectors are tag prefixes, not only exact tag matches."""
+    return selector == outbound_tag or outbound_tag.startswith(selector)
+
+
+def inspect_outbound_dependencies(config, outbound_tag):
+    """Return every supported reference to an outbound tag.
+
+    References covered:
+    - routing.rules[].outboundTag
+    - routing.rules[].balancerTag -> routing.balancers[].tag
+    - routing.balancers[].selector (prefix matching)
+    - outbounds[].proxySettings.tag
+    - observatory.subjectSelector
+    - burstObservatory.subjectSelector
+
+    Malformed sections are reported as errors so callers can fail closed.
+    """
+    if not isinstance(config, dict):
+        raise ValueError("Конфигурация Xray должна быть объектом")
+    if not isinstance(outbound_tag, str) or not outbound_tag.strip():
+        raise ValueError("Тег outbound должен быть непустой строкой")
+
+    report = {
+        "outbound_tag": outbound_tag,
+        "direct_rules": [],
+        "balancers": [],
+        "balancer_rules": [],
+        "proxy_settings": [],
+        "observatories": [],
+    }
+
+    routing = config.get("routing", {})
+    if not isinstance(routing, dict):
+        raise ValueError("Секция routing должна быть объектом")
+
+    rules = routing.get("rules", [])
+    if not isinstance(rules, list):
+        raise ValueError("routing.rules должен быть списком")
+    for index, rule in enumerate(rules):
+        if not isinstance(rule, dict):
+            raise ValueError(f"Некорректное routing.rules[{index}]")
+        if rule.get("outboundTag") == outbound_tag:
+            report["direct_rules"].append({"index": index, "rule": rule})
+
+    balancers = routing.get("balancers", [])
+    if not isinstance(balancers, list):
+        raise ValueError("routing.balancers должен быть списком")
+    balancer_tags = set()
+    for index, balancer in enumerate(balancers):
+        if not isinstance(balancer, dict):
+            raise ValueError(f"Некорректный routing.balancers[{index}]")
+        balancer_tag = balancer.get("tag")
+        if not isinstance(balancer_tag, str) or not balancer_tag.strip():
+            raise ValueError(
+                f"Некорректный тег routing.balancers[{index}]"
+            )
+        if balancer_tag in balancer_tags:
+            raise ValueError(f"Дублирующийся тег балансировщика {balancer_tag!r}")
+        balancer_tags.add(balancer_tag)
+
+        selector = balancer.get("selector", [])
+        if not isinstance(selector, list):
+            raise ValueError(
+                f"Некорректный selector у балансировщика {balancer_tag!r}"
+            )
+        matches = []
+        for item in selector:
+            if not isinstance(item, str) or not item.strip():
+                raise ValueError(
+                    f"Некорректный selector у балансировщика {balancer_tag!r}"
+                )
+            if _selector_matches(item, outbound_tag):
+                matches.append(item)
+        if matches:
+            report["balancers"].append(
+                {
+                    "index": index,
+                    "tag": balancer_tag,
+                    "selectors": matches,
+                }
+            )
+
+    matching_balancer_tags = {item["tag"] for item in report["balancers"]}
+    for index, rule in enumerate(rules):
+        if rule.get("balancerTag") in matching_balancer_tags:
+            report["balancer_rules"].append({"index": index, "rule": rule})
+
+    outbounds = config.get("outbounds", [])
+    if not isinstance(outbounds, list):
+        raise ValueError("Секция outbounds должна быть списком")
+    for index, outbound in enumerate(outbounds):
+        if not isinstance(outbound, dict):
+            raise ValueError(f"Некорректный outbounds[{index}]")
+        proxy_settings = outbound.get("proxySettings")
+        if proxy_settings is None:
+            continue
+        if not isinstance(proxy_settings, dict):
+            raise ValueError(f"Некорректный proxySettings у outbounds[{index}]")
+        if proxy_settings.get("tag") == outbound_tag:
+            report["proxy_settings"].append(
+                {"index": index, "outbound_tag": outbound.get("tag")}
+            )
+
+    for section in ("observatory", "burstObservatory"):
+        observatory = config.get(section)
+        if observatory is None:
+            continue
+        if not isinstance(observatory, dict):
+            raise ValueError(f"Секция {section} должна быть объектом")
+        selectors = observatory.get("subjectSelector", [])
+        if not isinstance(selectors, list):
+            raise ValueError(f"{section}.subjectSelector должен быть списком")
+        matches = []
+        for item in selectors:
+            if not isinstance(item, str) or not item.strip():
+                raise ValueError(f"Некорректный {section}.subjectSelector")
+            if _selector_matches(item, outbound_tag):
+                matches.append(item)
+        if matches:
+            report["observatories"].append(
+                {"section": section, "selectors": matches}
+            )
+
+    return report
+
+
+def outbound_has_dependencies(report):
+    """Whether a dependency report contains any outbound references."""
+    return any(
+        report.get(key)
+        for key in (
+            "direct_rules",
+            "balancers",
+            "balancer_rules",
+            "proxy_settings",
+            "observatories",
+        )
+    )
