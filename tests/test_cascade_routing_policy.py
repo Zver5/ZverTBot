@@ -110,6 +110,37 @@ def test_policy_candidate_omits_disabled_rules_and_keeps_private_off():
     assert rules[1]["ip"] == ["geoip:ru"]
 
 
+def test_policy_candidate_uses_ip_on_demand_for_geoip_rules():
+    config = sample_config()
+    settings = dict(routing_policy.RULE_DEFAULTS)
+
+    candidate = routing_policy.build_routing_policy_candidate(config, settings)
+
+    assert candidate["routing"]["domainStrategy"] == "IPOnDemand"
+    assert "domainStrategy" not in config["routing"]
+
+
+def test_policy_candidate_replaces_ip_if_non_match_with_fallback_rule():
+    config = sample_config()
+    config["routing"]["domainStrategy"] = "IPIfNonMatch"
+    settings = dict(routing_policy.RULE_DEFAULTS)
+
+    candidate = routing_policy.build_routing_policy_candidate(config, settings)
+
+    assert candidate["routing"]["domainStrategy"] == "IPOnDemand"
+    assert candidate["routing"]["rules"][-1]["outboundTag"] == "direct"
+
+
+def test_policy_candidate_preserves_domain_strategy_without_ip_policy():
+    config = sample_config()
+    config["routing"]["domainStrategy"] = "AsIs"
+    settings = {key: False for key in routing_policy.RULE_DEFAULTS}
+
+    candidate = routing_policy.build_routing_policy_candidate(config, settings)
+
+    assert candidate["routing"]["domainStrategy"] == "AsIs"
+
+
 def test_policy_candidate_requires_direct_and_block_outbounds():
     config = sample_config()
     config["outbounds"] = [
