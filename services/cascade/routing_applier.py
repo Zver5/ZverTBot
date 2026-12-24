@@ -1,8 +1,8 @@
 """Cascade-specific validation and adapter for shared Xray client routing."""
 
 from services.cascade.connection_status import get_connection_check
-from services.xray.client_routing_applier import apply_client_outbound_route
 from services.cascade.routing import _cascade_tag
+from services.xray.client_routing_applier import apply_client_outbound_route
 
 
 def apply_client_cascade_route(
