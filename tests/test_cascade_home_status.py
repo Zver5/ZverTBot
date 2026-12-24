@@ -96,7 +96,7 @@ def test_home_cascade_block_shows_verified_active_chain(monkeypatch):
     result = home.get_home_cascade_block()
 
     assert result == (
-        "🔀 VPN-каскад · 🟢 Работает\n"
+        "🔀 VPN-каскады\n🟢 1 работают · 🔴 0 требуют внимания · ⚪ 0 не активированы\n"
         "🇩🇪 Входящий → 🇫🇮 Выходящий"
     )
 
@@ -125,35 +125,35 @@ def test_home_cascade_block_hides_disabled_chain(monkeypatch):
     _, _, _, registry, _ = _patch_valid(monkeypatch)
     registry["chains"]["11111111111111111111111111111111"]["enabled"] = False
 
-    assert home.get_home_cascade_block() is None
+    assert "🔴 Ошибка" in home.get_home_cascade_block()
 
 
 def test_home_cascade_block_hides_non_active_chain(monkeypatch):
     _, _, _, registry, _ = _patch_valid(monkeypatch)
     registry["chains"]["11111111111111111111111111111111"]["status"] = "degraded"
 
-    assert home.get_home_cascade_block() is None
+    assert "🔴 Ошибка" in home.get_home_cascade_block()
 
 
 def test_home_cascade_block_hides_missing_outbound(monkeypatch):
     _, _, config, _, _ = _patch_valid(monkeypatch)
     config["outbounds"] = []
 
-    assert home.get_home_cascade_block() is None
+    assert "🔴 Ошибка" in home.get_home_cascade_block()
 
 
 def test_home_cascade_block_hides_outbound_mismatch(monkeypatch):
     _, _, config, _, _ = _patch_valid(monkeypatch)
     config["outbounds"][0]["settings"]["vnext"][0]["address"] = "198.51.100.5"
 
-    assert home.get_home_cascade_block() is None
+    assert "🔴 Ошибка" in home.get_home_cascade_block()
 
 
 def test_home_cascade_block_requires_real_client_route(monkeypatch):
     _, _, config, _, _ = _patch_valid(monkeypatch)
     config["routing"]["rules"] = []
 
-    assert home.get_home_cascade_block() is None
+    assert "🔴 Ошибка" in home.get_home_cascade_block()
 
 
 def test_home_cascade_block_hides_route_intercepted_by_earlier_global_rule(
@@ -169,7 +169,7 @@ def test_home_cascade_block_hides_route_intercepted_by_earlier_global_rule(
         },
     )
 
-    assert home.get_home_cascade_block() is None
+    assert "🔴 Ошибка" in home.get_home_cascade_block()
 
 
 def test_home_cascade_block_allows_earlier_global_policy_rule(monkeypatch):
@@ -230,7 +230,7 @@ def test_home_cascade_block_hides_route_after_broad_inbound_rule(monkeypatch):
         },
     )
 
-    assert home.get_home_cascade_block() is None
+    assert "🔴 Ошибка" in home.get_home_cascade_block()
 
 
 def test_home_cascade_block_hides_failed_connection_check(monkeypatch):
@@ -244,7 +244,7 @@ def test_home_cascade_block_hides_failed_connection_check(monkeypatch):
         },
     )
 
-    assert home.get_home_cascade_block() is None
+    assert "🔴 Ошибка" in home.get_home_cascade_block()
 
 
 def test_home_cascade_block_hides_old_connection_check(monkeypatch):
@@ -263,7 +263,7 @@ def test_home_cascade_block_hides_old_connection_check(monkeypatch):
         },
     )
 
-    assert home.get_home_cascade_block() is None
+    assert "🔴 Ошибка" in home.get_home_cascade_block()
 
 
 def test_home_cascade_block_hides_timezone_naive_check(monkeypatch):
@@ -277,7 +277,7 @@ def test_home_cascade_block_hides_timezone_naive_check(monkeypatch):
         },
     )
 
-    assert home.get_home_cascade_block() is None
+    assert "🔴 Ошибка" in home.get_home_cascade_block()
 
 
 def test_home_cascade_block_does_not_run_network_check(monkeypatch):
@@ -319,5 +319,16 @@ def test_home_cascade_block_displays_multiple_verified_chains(monkeypatch):
     result = home.get_home_cascade_block()
 
     assert result is not None
-    assert result.count("VPN-каскад · 🟢 Работает") == 2
+    assert "🟢 2 работают · 🔴 0 требуют внимания · ⚪ 0 не активированы" in result
     assert result.count("🇩🇪 Входящий → 🇫🇮 Выходящий") == 2
+    assert result.count("🟢 Работает") == 2
+
+
+
+def test_home_cascade_block_distinguishes_disabled_chain(monkeypatch):
+    _patch_valid(monkeypatch)
+    registry = home.load_registry()
+    registry["chains"]["11111111111111111111111111111111"]["enabled"] = False
+    monkeypatch.setattr(home, "load_registry", lambda: registry)
+    result = home.get_home_cascade_block()
+    assert "⚪ Не активирован" in result
