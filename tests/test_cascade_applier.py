@@ -438,9 +438,10 @@ def test_remove_outbound_does_not_invalidate_check_before_backup(tmp_path, monke
     monkeypatch.setattr(applier.config_manager, "load_xray_config", lambda: original)
     monkeypatch.setattr(applier.config_manager, "validate_xray_config", lambda _c: True)
     monkeypatch.setattr(applier, "get_service_state", lambda _s: "active")
-    monkeypatch.setattr(
-        applier, "_create_backup", lambda _path: (_ for _ in ()).throw(OSError("backup"))
-    )
+    def fail_backup(_path):
+        raise OSError("backup")
+
+    monkeypatch.setattr(applier, "_create_backup", fail_backup)
     deleted = []
     monkeypatch.setattr(
         applier, "delete_connection_check", lambda chain_id: deleted.append(chain_id)
