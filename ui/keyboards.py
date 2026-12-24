@@ -132,7 +132,7 @@ def cascade_home_text():
 
 
 def cascade_menu_kb():
-    """Главный экран каскада: настройка, список и служебные настройки."""
+    """Главный экран каскада с быстрым доступом к серверам и маршрутизации."""
     kb = types.InlineKeyboardMarkup(row_width=2)
     kb.add(
         types.InlineKeyboardButton(
@@ -142,11 +142,16 @@ def cascade_menu_kb():
             "📋 Список каскадов", callback_data=CASCADE_CHAINS_CALLBACK
         ),
     )
-    kb.row(
+    kb.add(
         types.InlineKeyboardButton(
-            "⚙️ Настройки", callback_data=CASCADE_ADVANCED_CALLBACK
+            "🖥 Серверы", callback_data=CASCADE_NODES_CALLBACK
         ),
-        types.InlineKeyboardButton("⬅️ Назад", callback_data=NAV_BACK_CALLBACK),
+        types.InlineKeyboardButton(
+            "🚦 Маршрутизация", callback_data=CASCADE_POLICY_CALLBACK
+        ),
+    )
+    kb.add(
+        types.InlineKeyboardButton("⬅️ Назад", callback_data=NAV_BACK_CALLBACK)
     )
     return kb
 
@@ -913,8 +918,16 @@ def system_services_menu_kb():
             )
         )
 
+    if len(buttons) % 2 == 0:
+        buttons.append(
+            types.InlineKeyboardButton(
+                "🏠 Главное меню", callback_data=NAV_HOME_CALLBACK
+            )
+        )
+    buttons.append(
+        types.InlineKeyboardButton("↩️ Назад", callback_data=NAV_BACK_CALLBACK)
+    )
     kb.add(*buttons, row_width=2)
-    kb.add(types.InlineKeyboardButton("↩️ Назад", callback_data=NAV_BACK_CALLBACK))
     return kb
 
 
