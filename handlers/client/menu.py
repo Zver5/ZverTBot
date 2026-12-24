@@ -301,7 +301,7 @@ def handle_client_stats(bot, cid, call, data):
     def _send_client_stats():
         try:
             text = get_client_stats_text(username, proto)
-            kb = types.InlineKeyboardMarkup()
+            kb = types.InlineKeyboardMarkup(row_width=2)
             kb.add(
                 types.InlineKeyboardButton(
                     "↩️ Назад", callback_data=f"client:account:{username}"
