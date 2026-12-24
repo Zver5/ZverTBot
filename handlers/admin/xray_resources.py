@@ -270,6 +270,15 @@ def request_xray_resource_delete(bot, cid, call, data):
             else build_outbound_removal_candidate
         )
         _candidate, report = builder(config, tag)
+        protected = (
+            bool(report["api"])
+            if resource_type == "inbound"
+            else bool(report["proxy_settings"])
+        )
+        if protected:
+            raise ValueError(
+                "Ресурс используется служебной зависимостью и не может быть удалён"
+            )
         _DELETE_DRAFTS.setdefault(cid, {})[token] = deepcopy(config)
         if resource_type == "inbound":
             impact = (
