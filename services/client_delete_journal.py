@@ -48,23 +48,52 @@ def _validate_record(record: object) -> dict:
     return record
 
 
+def _write_record(record: dict) -> None:
+    path = Path(JOURNAL_PATH)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    atomic_write(
+        path,
+        json.dumps(record, indent=2, ensure_ascii=False),
+    )
+    fd = os.open(
+        path,
+        os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0),
+    )
+    try:
+        os.fchmod(fd, 0o600)
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
 def load_pending_delete() -> dict | None:
     """Load and strictly validate the single in-flight deletion record."""
     path = Path(JOURNAL_PATH)
     if path.is_symlink():
         raise RuntimeError(f"Журнал удаления не может быть символьной ссылкой: {path}")
+    flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0)
+    flags |= getattr(os, "O_NOFOLLOW", 0)
     try:
-        info = path.stat()
+        fd = os.open(path, flags)
     except FileNotFoundError:
         return None
-    if not stat.S_ISREG(info.st_mode):
-        raise RuntimeError(f"Журнал удаления должен быть обычным файлом: {path}")
-    if info.st_size > _MAX_JOURNAL_SIZE:
-        raise RuntimeError(f"Журнал удаления слишком велик: {path}")
+    except OSError as exc:
+        raise RuntimeError(f"Не удалось безопасно открыть журнал удаления: {path}") from exc
+
     try:
-        record = json.loads(path.read_text(encoding="utf-8"))
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode):
+            raise RuntimeError(f"Журнал удаления должен быть обычным файлом: {path}")
+        if info.st_size > _MAX_JOURNAL_SIZE:
+            raise RuntimeError(f"Журнал удаления слишком велик: {path}")
+        with os.fdopen(fd, "r", encoding="utf-8") as file:
+            fd = -1
+            record = json.load(file)
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise RuntimeError(f"Не удалось прочитать журнал удаления: {path}") from exc
+    finally:
+        if fd >= 0:
+            os.close(fd)
     return _validate_record(record)
 
 
@@ -109,11 +138,7 @@ def prepare_delete(
         record["public_key"] = public_key
         record["ip"] = ip
 
-    Path(JOURNAL_PATH).parent.mkdir(parents=True, exist_ok=True)
-    atomic_write(
-        JOURNAL_PATH,
-        json.dumps(record, indent=2, ensure_ascii=False),
-    )
+    _write_record(record)
     return record
 
 
@@ -124,10 +149,7 @@ def set_delete_phase(operation_id: str, phase: str) -> None:
     if record is None or record["operation_id"] != operation_id:
         raise RuntimeError("Журнал удаления изменился во время операции")
     record["phase"] = phase
-    atomic_write(
-        JOURNAL_PATH,
-        json.dumps(record, indent=2, ensure_ascii=False),
-    )
+    _write_record(record)
 
 
 def clear_pending_delete(operation_id: str) -> None:
