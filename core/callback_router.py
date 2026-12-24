@@ -143,11 +143,6 @@ from handlers.admin.cascade import (
     start_add_cascade_node,
     start_configure_cascade_connection,
 )
-from handlers.admin.xray_routing import (
-    handle_routing_policy_apply,
-    handle_routing_policy_toggle,
-    show_routing_policy,
-)
 from handlers.admin.cascade_wizard import (
     cancel_cascade_wizard,
     handle_wizard_confirm,
@@ -188,6 +183,11 @@ from handlers.admin.tickets import (
 )
 from handlers.admin.update import handle_update_confirm_callback
 from handlers.admin.vpn_config import handle_vpn_config_callback
+from handlers.admin.xray_routing import (
+    handle_routing_policy_apply,
+    handle_routing_policy_toggle,
+    show_routing_policy,
+)
 from handlers.client.menu import handle_request_bind
 from handlers.client.navigation import handle_client_navigation_callback
 from handlers.client.tickets import (
