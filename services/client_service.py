@@ -4,6 +4,7 @@
 """
 
 import os
+from copy import deepcopy
 import subprocess
 import tempfile
 from io import BytesIO
@@ -45,6 +46,7 @@ from services.naiveproxy.client_manager import (
 from services.naiveproxy.config_manager import load_naive_config
 from services.naiveproxy.link_generator import naiveproxy_get_link
 from services.xray.client_manager import reload_xray
+from services.xray.config_transaction import apply_xray_config
 from services.xray.config_manager import (
     get_all_vless_clients,
     get_vless_inbounds,
@@ -234,9 +236,8 @@ def rename_client(old_name, new_name):
             try:
                 xray = copy.deepcopy(original_xray)
                 if rename_client_in_config(xray, old_name, new_name):
-                    save_xray_config(xray)
+                    apply_xray_config(xray, expected_config=original_xray)
                     xray_changed = True
-                    reload_xray()
                     success = True
             except Exception as e:
                 errors.append(f"Xray: {e}")
@@ -377,10 +378,12 @@ def rename_client(old_name, new_name):
 def delete_client(username: str, proto: str) -> None:
     """Удалить клиента из конфигурации и связанных хранилищ."""
     if proto == "vless":
-        config = load_xray_config()
-        remove_client_from_all_inbounds(config, username)
-        save_xray_config(config)
-        reload_xray()
+        original_config = load_xray_config()
+        config = deepcopy(original_config)
+        removed = remove_client_from_all_inbounds(config, username)
+        if not removed:
+            raise ValueError(f"VLESS-клиент {username!r} не найден")
+        apply_xray_config(config, expected_config=original_config)
     elif proto == "awg":
         ok, message = awg_del_user(username)
         if not ok:
