@@ -144,3 +144,126 @@ def outbound_has_dependencies(report):
             "observatories",
         )
     )
+
+
+
+def build_outbound_removal_candidate(config, outbound_tag):
+    """Remove an outbound and clean references that can be removed safely.
+
+    Direct routing rules targeting the outbound are removed. Exact selector
+    entries are pruned; prefix selectors remain only when they still select
+    another configured outbound. Empty balancers and their routing rules are
+    removed together. Chained outbounds using proxySettings are deliberately
+    blocked because silently changing their egress would be unsafe.
+    """
+    from copy import deepcopy
+
+    report = inspect_outbound_dependencies(config, outbound_tag)
+    if report["proxy_settings"]:
+        raise ValueError(
+            "Нельзя удалить outbound: от него зависит другое подключение "
+            "через proxySettings"
+        )
+
+    outbounds = config.get("outbounds", [])
+    if not isinstance(outbounds, list):
+        raise ValueError("Секция outbounds должна быть списком")
+    matches = [
+        index
+        for index, item in enumerate(outbounds)
+        if isinstance(item, dict) and item.get("tag") == outbound_tag
+    ]
+    if len(matches) != 1:
+        raise ValueError(
+            "Outbound не найден или тег используется неоднозначно"
+        )
+
+    candidate = deepcopy(config)
+    remaining_tags = {
+        item.get("tag")
+        for index, item in enumerate(outbounds)
+        if index != matches[0]
+        and isinstance(item, dict)
+        and isinstance(item.get("tag"), str)
+    }
+    candidate["outbounds"].pop(matches[0])
+
+    routing = candidate.get("routing")
+    removed_balancers = set()
+    if isinstance(routing, dict):
+        rules = routing.get("rules", [])
+        if not isinstance(rules, list):
+            raise ValueError("routing.rules должен быть списком")
+        routing["rules"] = [
+            rule
+            for rule in rules
+            if not (
+                isinstance(rule, dict)
+                and rule.get("outboundTag") == outbound_tag
+            )
+        ]
+
+        balancers = routing.get("balancers", [])
+        if not isinstance(balancers, list):
+            raise ValueError("routing.balancers должен быть списком")
+        kept_balancers = []
+        for balancer in balancers:
+            if not isinstance(balancer, dict):
+                raise ValueError("Некорректная запись routing.balancers")
+            selector = balancer.get("selector", [])
+            if not isinstance(selector, list):
+                raise ValueError("Некорректный selector балансировщика")
+            kept_selector = [
+                item
+                for item in selector
+                if not (
+                    isinstance(item, str)
+                    and _selector_matches(item, outbound_tag)
+                    and (
+                        item == outbound_tag
+                        or not any(
+                            tag.startswith(item) for tag in remaining_tags
+                        )
+                    )
+                )
+            ]
+            if kept_selector:
+                updated = deepcopy(balancer)
+                updated["selector"] = kept_selector
+                kept_balancers.append(updated)
+            else:
+                removed_balancers.add(balancer.get("tag"))
+        routing["balancers"] = kept_balancers
+        if removed_balancers:
+            routing["rules"] = [
+                rule
+                for rule in routing["rules"]
+                if not (
+                    isinstance(rule, dict)
+                    and rule.get("balancerTag") in removed_balancers
+                )
+            ]
+
+    for section in ("observatory", "burstObservatory"):
+        observatory = candidate.get(section)
+        if observatory is None:
+            continue
+        if not isinstance(observatory, dict):
+            raise ValueError(f"Секция {section} должна быть объектом")
+        selectors = observatory.get("subjectSelector", [])
+        if not isinstance(selectors, list):
+            raise ValueError(f"{section}.subjectSelector должен быть списком")
+        observatory["subjectSelector"] = [
+            item
+            for item in selectors
+            if not (
+                isinstance(item, str)
+                and _selector_matches(item, outbound_tag)
+                and (
+                    item == outbound_tag
+                    or not any(tag.startswith(item) for tag in remaining_tags)
+                )
+            )
+        ]
+
+    return candidate, report
