@@ -77,6 +77,27 @@ def test_apply_xray_config_creates_backup_and_restarts(transaction_env):
     assert state["restarts"] == 1
 
 
+def test_backup_failure_leaves_existing_config_unchanged(
+    transaction_env, monkeypatch
+):
+    path, original, state = transaction_env
+    candidate = _config()
+    candidate["outbounds"].append({"tag": "proxy", "protocol": "freedom"})
+
+    def fail_backup(_path):
+        raise OSError("backup failed")
+
+    monkeypatch.setattr(config_transaction, "create_config_backup", fail_backup)
+
+    with pytest.raises(RuntimeError, match="конфигурация не изменялась") as exc_info:
+        config_transaction.apply_xray_config(candidate)
+
+    assert isinstance(exc_info.value.__cause__, OSError)
+    assert "backup failed" in str(exc_info.value.__cause__)
+    assert json.loads(path.read_text(encoding="utf-8")) == original
+    assert state["restarts"] == 0
+
+
 def test_apply_xray_config_rejects_stale_candidate_without_writing(
     transaction_env,
 ):
