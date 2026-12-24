@@ -62,6 +62,14 @@ def _setup(monkeypatch):
     return bot, config
 
 
+def _token(cid, resource_type, tag):
+    return next(
+        token
+        for token, value in xray_resources._RESOURCE_TOKENS[cid].items()
+        if value == (resource_type, tag)
+    )
+
+
 def test_resource_inventory_lists_server_inbounds_and_outbounds(monkeypatch):
     bot, _config_data = _setup(monkeypatch)
 
@@ -78,15 +86,18 @@ def test_resource_inventory_lists_server_inbounds_and_outbounds(monkeypatch):
         for row in kwargs["reply_markup"].keyboard
         for button in row
     ]
-    assert "xray:resource:view:inbound:vless-main" in callbacks
-    assert "xray:resource:view:outbound:proxy-main" in callbacks
+    assert f"xray:resource:view:inbound:{_token(100, 'inbound', 'vless-main')}" in callbacks
+    assert f"xray:resource:view:outbound:{_token(100, 'outbound', 'proxy-main')}" in callbacks
+    assert all(len(callback.encode()) <= 64 for callback in callbacks)
 
 
 def test_outbound_delete_confirmation_shows_dependency_impact(monkeypatch):
     bot, _config_data = _setup(monkeypatch)
 
+    xray_resources.show_xray_resources(bot, 100, _call(), "xray:resources")
+    token = _token(100, "outbound", "proxy-main")
     result = xray_resources.request_xray_resource_delete(
-        bot, 100, _call(), "xray:resource:delete:outbound:proxy-main"
+        bot, 100, _call(), f"xray:resource:delete:outbound:{token}"
     )
 
     text, kwargs = bot.edits[0]
@@ -99,7 +110,7 @@ def test_outbound_delete_confirmation_shows_dependency_impact(monkeypatch):
         for button in row
     ]
     assert (
-        "xray:resource:delete_confirm:outbound:proxy-main" in callbacks
+        f"xray:resource:delete_confirm:outbound:{token}" in callbacks
     )
 
 
@@ -107,8 +118,10 @@ def test_inbound_api_dependency_blocks_delete_button(monkeypatch):
     bot, config = _setup(monkeypatch)
     config["api"] = {"tag": "vless-main", "services": ["HandlerService"]}
 
+    xray_resources.show_xray_resources(bot, 100, _call(), "xray:resources")
+    token = _token(100, "inbound", "vless-main")
     result = xray_resources.show_xray_resource(
-        bot, 100, _call(), "xray:resource:view:inbound:vless-main"
+        bot, 100, _call(), f"xray:resource:view:inbound:{token}"
     )
 
     text, kwargs = bot.edits[0]
@@ -131,13 +144,36 @@ def test_confirm_removal_calls_server_wide_manager(monkeypatch):
         lambda tag: calls.append(tag) or {"backup": "/backup/config.json"},
     )
 
+    xray_resources.show_xray_resources(bot, 100, _call(), "xray:resources")
+    token = _token(100, "outbound", "proxy-main")
     result = xray_resources.confirm_xray_resource_delete(
         bot,
         100,
         _call(),
-        "xray:resource:delete_confirm:outbound:proxy-main",
+        f"xray:resource:delete_confirm:outbound:{token}",
     )
 
     assert calls == ["proxy-main"]
     assert result.text is None
     assert "удалён" in bot.edits[0][0][0]
+
+
+def test_long_resource_tags_use_telegram_safe_callback_data(monkeypatch):
+    bot, config = _setup(monkeypatch)
+    long_tag = "inbound-" + "x" * 120
+    config["inbounds"][0]["tag"] = long_tag
+
+    xray_resources.show_xray_resources(bot, 100, _call(), "xray:resources")
+
+    callbacks = [
+        button.callback_data
+        for row in bot.edits[0][1]["reply_markup"].keyboard
+        for button in row
+    ]
+    assert all(len(callback.encode("utf-8")) <= 64 for callback in callbacks)
+    token = _token(100, "inbound", long_tag)
+    result = xray_resources.show_xray_resource(
+        bot, 100, _call(), f"xray:resource:view:inbound:{token}"
+    )
+    assert result.text is None
+    assert long_tag in bot.edits[-1][0][0]
