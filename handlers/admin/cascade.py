@@ -64,7 +64,6 @@ from services.cascade.repository import (
     save_node,
 )
 from services.cascade.routing import (
-    build_client_route_candidate,
     discover_cascade_clients,
     inspect_client_route,
 )
@@ -1345,6 +1344,13 @@ def _cascade_route_controls(chain_id, keyboard):
             continue
 
         enabled = route_state["effective"]
+        if not enabled and route_state["conflict"]:
+            lines.append(
+                f"⚠️ <code>{safe_name}</code>: для этого пользователя "
+                "уже задано другое правило Xray."
+            )
+            continue
+
         digest = hashlib.sha256(name.encode("utf-8")).hexdigest()[:12]
         short_name = name[:32] + ("…" if len(name) > 32 else "")
         if enabled:
