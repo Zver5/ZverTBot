@@ -125,33 +125,44 @@ def test_build_enable_adopts_existing_exact_rule():
     assert candidate["routing"]["rules"].count(rule) == 1
 
 
-def test_build_enable_rejects_conflicting_client_route():
+def test_build_enable_preserves_other_client_route_rules():
     config = sample_config()
-    config["routing"]["rules"].append(
-        {
-            "type": "field",
-            "inboundTag": ["vless-reality-50837"],
-            "user": ["xray"],
-            "outboundTag": "direct",
-        }
+    unrelated = {
+        "type": "field",
+        "inboundTag": ["vless-reality-50837"],
+        "user": ["FIN"],
+        "outboundTag": "direct",
+    }
+    config["routing"]["rules"].append(unrelated)
+
+    candidate, _, changed = build_client_route_candidate(
+        config, CHAIN_ID, "xray", enabled=True
     )
 
-    with pytest.raises(ValueError, match="другое или более широкое"):
-        build_client_route_candidate(config, CHAIN_ID, "xray", enabled=True)
+    assert changed is True
+    assert unrelated in candidate["routing"]["rules"]
 
 
-def test_build_enable_rejects_broad_inbound_route():
+def test_build_enable_allows_generic_inbound_policy_rule():
     config = sample_config()
-    config["routing"]["rules"].append(
-        {
-            "type": "field",
-            "inboundTag": ["vless-reality-50837"],
-            "outboundTag": "direct",
-        }
+    generic = {
+        "type": "field",
+        "inboundTag": ["vless-reality-50837"],
+        "outboundTag": "direct",
+    }
+    config["routing"]["rules"].append(generic)
+
+    candidate, _, changed = build_client_route_candidate(
+        config, CHAIN_ID, "xray", enabled=True
     )
 
-    with pytest.raises(ValueError, match="другое или более широкое"):
-        build_client_route_candidate(config, CHAIN_ID, "xray", enabled=True)
+    assert changed is True
+    cascade_rule = next(
+        rule for rule in candidate["routing"]["rules"]
+        if rule.get("outboundTag") == TAG and rule.get("user") == ["xray"]
+    )
+    assert cascade_rule in candidate["routing"]["rules"]
+    assert generic in candidate["routing"]["rules"]
 
 
 def test_build_disable_removes_only_exact_rule():
