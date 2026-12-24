@@ -378,8 +378,8 @@ def _remove_client_metadata(username: str, proto: str | None = None) -> None:
     """Remove usage and Telegram bindings as one compensating transaction.
 
     Protocol configuration is changed first. This callback is then executed
-    inside that protocol's apply/rollback boundary. If the second metadata
-    store fails, the first one is restored before the exception propagates.
+    inside that protocol's apply/rollback boundary. If any metadata store
+    fails, every store already attempted is restored before propagating.
     """
     original_usage = load_usage_strict()
     original_bindings = load_client_bindings()
