@@ -217,23 +217,6 @@ def build_cascade_replacement_candidate(config: dict, connection: dict, chain_id
     return candidate, tag
 
 
-def _is_managed_cascade_route_rule(rule: dict, outbound_tag: str) -> bool:
-    """Recognize only the exact client rule emitted by the cascade manager."""
-    return (
-        isinstance(rule, dict)
-        and set(rule) == {"type", "inboundTag", "user", "outboundTag"}
-        and rule.get("type") == "field"
-        and rule.get("outboundTag") == outbound_tag
-        and isinstance(rule.get("inboundTag"), list)
-        and bool(rule["inboundTag"])
-        and all(isinstance(item, str) and item for item in rule["inboundTag"])
-        and isinstance(rule.get("user"), list)
-        and len(rule["user"]) == 1
-        and isinstance(rule["user"][0], str)
-        and bool(rule["user"][0])
-    )
-
-
 def build_cascade_removal_candidate(config: dict, chain_id: str):
     """Remove a managed cascade outbound and safely clean its Xray references."""
     if not isinstance(config, dict):
