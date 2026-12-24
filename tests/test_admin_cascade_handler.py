@@ -5,6 +5,7 @@ from unittest.mock import Mock
 import pytest
 
 import handlers.admin.cascade as cascade_module
+import handlers.admin.xray_routing as xray_routing_module
 from services.cascade import connection_status, credentials, repository
 from services.cascade.config_builder import build_cascade_outbound
 
@@ -51,6 +52,7 @@ def setup_cascade(tmp_path, monkeypatch):
         tmp_path / "connection_status.json",
     )
     monkeypatch.setattr(cascade_module, "is_admin", lambda cid: True)
+    monkeypatch.setattr(xray_routing_module, "is_admin", lambda cid: True)
     monkeypatch.setattr(
         cascade_module.config_manager,
         "load_xray_config",
@@ -1659,7 +1661,7 @@ def test_cascade_route_callback_rejects_unknown_chain(setup_cascade, monkeypatch
 def test_routing_policy_screen_shows_global_rules_and_apply_button(
     setup_cascade, monkeypatch
 ):
-    desired = dict(cascade_module.RULE_DEFAULTS)
+    desired = dict(xray_routing_module.RULE_DEFAULTS)
     applied = {key: False for key in desired}
     monkeypatch.setattr(
         cascade_module,
@@ -1670,7 +1672,7 @@ def test_routing_policy_screen_shows_global_rules_and_apply_button(
     call = Mock()
     call.message.message_id = 456
 
-    cascade_module.show_routing_policy(bot, 123, call, "cascade:policy")
+    xray_routing_module.show_routing_policy(bot, 123, call, "xray:routing")
 
     args, kwargs = bot.edit_message_text.call_args
     assert "Общая политика маршрутизации" in args[0]
@@ -1688,14 +1690,14 @@ def test_routing_policy_screen_shows_global_rules_and_apply_button(
     assert "Блокировка локальных и частных IP выключена" in args[0]
     keyboard = kwargs["reply_markup"]
     callbacks = [button.callback_data for row in keyboard.keyboard for button in row]
-    assert "cascade:policy:apply" in callbacks
-    assert sum(item.startswith("cascade:policy:toggle:") for item in callbacks) == 5
+    assert "xray:routing:apply" in callbacks
+    assert sum(item.startswith("xray:routing:toggle:") for item in callbacks) == 5
 
 
 def test_routing_policy_screen_shows_applied_notice_and_private_ip_warning(
     setup_cascade, monkeypatch
 ):
-    desired = dict(cascade_module.RULE_DEFAULTS)
+    desired = dict(xray_routing_module.RULE_DEFAULTS)
     desired["private_ip_block"] = True
     applied = dict(desired)
     monkeypatch.setattr(
@@ -1707,7 +1709,7 @@ def test_routing_policy_screen_shows_applied_notice_and_private_ip_warning(
     call = Mock()
     call.message.message_id = 456
 
-    cascade_module.show_routing_policy(bot, 123, call, "cascade:policy")
+    xray_routing_module.show_routing_policy(bot, 123, call, "xray:routing")
 
     text = bot.edit_message_text.call_args.args[0]
     assert "✅ Сохранённые настройки уже применены в Xray." in text
@@ -1717,7 +1719,7 @@ def test_routing_policy_screen_shows_applied_notice_and_private_ip_warning(
 
 
 def test_routing_policy_toggle_changes_desired_value(setup_cascade, monkeypatch):
-    desired = dict(cascade_module.RULE_DEFAULTS)
+    desired = dict(xray_routing_module.RULE_DEFAULTS)
     monkeypatch.setattr(
         cascade_module,
         "load_routing_policy",
@@ -1735,8 +1737,8 @@ def test_routing_policy_toggle_changes_desired_value(setup_cascade, monkeypatch)
         lambda *args, **kwargs: "shown",
     )
 
-    result = cascade_module.handle_routing_policy_toggle(
-        Mock(), 123, Mock(), "cascade:policy:toggle:private_ip_block"
+    result = xray_routing_module.handle_routing_policy_toggle(
+        Mock(), 123, Mock(), "xray:routing:toggle:private_ip_block"
     )
 
     assert saved == [("private_ip_block", True)]
@@ -1756,8 +1758,8 @@ def test_routing_policy_apply_calls_transactional_applier(setup_cascade, monkeyp
         lambda *args, **kwargs: shown.append(kwargs.get("notice")),
     )
 
-    cascade_module.handle_routing_policy_apply(
-        Mock(), 123, Mock(), "cascade:policy:apply"
+    xray_routing_module.handle_routing_policy_apply(
+        Mock(), 123, Mock(), "xray:routing:apply"
     )
 
     assert shown == ["Политика применена"]
