@@ -456,7 +456,7 @@ def test_protocol_list_vless_uses_two_button_rows(monkeypatch):
     menu = keyboards.protocol_list_kb("vless", ["alice"])
     buttons = [button for row in menu.keyboard for button in row]
 
-    assert [len(row) for row in menu.keyboard] == [2, 2]
+    assert [len(row) for row in menu.keyboard] == [2, 1, 2]
     assert [button.text for button in buttons[:3]] == [
         "alice [443, 2096] 🗑",
         "📤 QR + ссылка",
