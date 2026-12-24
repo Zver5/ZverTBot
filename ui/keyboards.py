@@ -8,9 +8,7 @@ from core.navigation import (
     CASCADE_ADVANCED_CALLBACK,
     CASCADE_CHAINS_CALLBACK,
     CASCADE_NODES_CALLBACK,
-    CASCADE_OUTBOUNDS_CALLBACK,
     CASCADE_POLICY_CALLBACK,
-    CASCADE_STATUS_CALLBACK,
     CASCADE_WIZARD_START_CALLBACK,
     CLIENT_CONF_CALLBACK_PREFIX,
     CLIENT_CONF_RU_CALLBACK_PREFIX,
@@ -125,10 +123,10 @@ def cascade_menu_kb():
     kb = types.InlineKeyboardMarkup(row_width=2)
     kb.add(
         types.InlineKeyboardButton(
-            "🧭 Настроить VPN-каскад", callback_data=CASCADE_WIZARD_START_CALLBACK
+            "➕ Создать каскад", callback_data=CASCADE_WIZARD_START_CALLBACK
         ),
         types.InlineKeyboardButton(
-            "📊 Состояние каскада", callback_data=CASCADE_STATUS_CALLBACK
+            "📋 Мои каскады", callback_data=CASCADE_CHAINS_CALLBACK
         ),
     )
     kb.add(
@@ -146,15 +144,11 @@ def cascade_advanced_kb():
     """Технические инструменты каскада, скрытые за дополнительным меню."""
     kb = types.InlineKeyboardMarkup(row_width=2)
     kb.add(
-        types.InlineKeyboardButton("🖥 Узлы", callback_data=CASCADE_NODES_CALLBACK),
-        types.InlineKeyboardButton("🔗 Цепочки", callback_data=CASCADE_CHAINS_CALLBACK),
-    )
-    kb.add(
         types.InlineKeyboardButton(
-            "📤 Выходные узлы", callback_data=CASCADE_OUTBOUNDS_CALLBACK
+            "🖥 Реестр серверов", callback_data=CASCADE_NODES_CALLBACK
         ),
         types.InlineKeyboardButton(
-            "🚦 Политика маршрутизации", callback_data=CASCADE_POLICY_CALLBACK
+            "⚙️ Глобальная маршрутизация", callback_data=CASCADE_POLICY_CALLBACK
         ),
     )
     kb.add(
