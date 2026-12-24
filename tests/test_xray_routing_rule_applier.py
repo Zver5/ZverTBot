@@ -1,0 +1,131 @@
+import copy
+
+import pytest
+
+from services.xray import routing_rule_applier as applier
+from services.xray import routing_rule_registry as registry
+
+
+def _rule(tag):
+    return {"type": "field", "domain": [f"domain:{tag}"], "outboundTag": tag}
+
+
+@pytest.fixture
+def applier_env(tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        registry,
+        "ROUTING_RULE_REGISTRY_PATH",
+        tmp_path / "xray_routing_rules.json",
+    )
+    original = {
+        "inbounds": [{"tag": "in", "protocol": "vless"}],
+        "outbounds": [{"tag": "direct", "protocol": "freedom"}],
+        "routing": {"rules": [_rule("direct"), _rule("proxy")]},
+        "dns": {"servers": ["1.1.1.1"]},
+    }
+    active = copy.deepcopy(original)
+    monkeypatch.setattr(
+        applier.config_manager,
+        "load_xray_config",
+        lambda: copy.deepcopy(active),
+    )
+    monkeypatch.setattr(
+        applier.config_manager,
+        "validate_xray_config",
+        lambda candidate: isinstance(candidate, dict),
+    )
+    calls = []
+
+    def apply(candidate, **kwargs):
+        calls.append((copy.deepcopy(candidate), kwargs))
+        if kwargs.get("on_commit") is not None:
+            kwargs["on_commit"]()
+        return {"changed": candidate != original, "backup": "backup.json"}
+
+    monkeypatch.setattr(applier, "apply_xray_config", apply)
+    return original, calls
+
+
+def test_update_owned_rule_applies_only_replacement_and_commits_metadata(
+    applier_env,
+):
+    original, calls = applier_env
+    old_rule = _rule("direct")
+    new_rule = _rule("new")
+    registry.register_rule(old_rule, "global_policy", rule_id="policy-rule")
+
+    result = applier.update_owned_routing_rule(
+        "policy-rule",
+        new_rule,
+        requester="global_policy",
+    )
+
+    candidate, kwargs = calls[0]
+    assert candidate["routing"]["rules"] == [new_rule, _rule("proxy")]
+    assert candidate["dns"] == original["dns"]
+    assert kwargs["expected_config"] == original
+    assert kwargs["require_active"] is True
+    assert registry.load_rule_registry()["rules"][0]["fingerprint"] == (
+        registry.rule_fingerprint(new_rule)
+    )
+    assert result["operation"] == "update"
+    assert result["index"] == 0
+    assert result["changed"] is True
+
+
+def test_remove_owned_rule_preserves_unrelated_rules_and_unregisters(
+    applier_env,
+):
+    _original, calls = applier_env
+    owned = _rule("direct")
+    registry.register_rule(owned, "manual", rule_id="manual-rule")
+
+    result = applier.remove_owned_routing_rule(
+        "manual-rule",
+        requester="manual",
+    )
+
+    candidate, _kwargs = calls[0]
+    assert candidate["routing"]["rules"] == [_rule("proxy")]
+    assert registry.load_rule_registry()["rules"] == []
+    assert result["operation"] == "remove"
+    assert result["index"] == 0
+
+
+def test_owned_rule_applier_rejects_wrong_owner_before_config_apply(applier_env):
+    _original, calls = applier_env
+    rule = _rule("direct")
+    registry.register_rule(rule, "cascade", rule_id="cascade-rule")
+
+    with pytest.raises(PermissionError, match="принадлежит компоненту"):
+        applier.remove_owned_routing_rule(
+            "cascade-rule",
+            requester="global_policy",
+        )
+
+    assert calls == []
+
+
+def test_owned_rule_applier_does_not_commit_metadata_when_config_apply_fails(
+    applier_env, monkeypatch
+):
+    _original, calls = applier_env
+    old_rule = _rule("direct")
+    registry.register_rule(old_rule, "manual", rule_id="manual-rule")
+
+    def fail_apply(candidate, **kwargs):
+        calls.append((candidate, kwargs))
+        raise RuntimeError("Xray transaction failed")
+
+    monkeypatch.setattr(applier, "apply_xray_config", fail_apply)
+
+    with pytest.raises(RuntimeError, match="transaction failed"):
+        applier.update_owned_routing_rule(
+            "manual-rule",
+            _rule("new"),
+            requester="manual",
+        )
+
+    assert registry.load_rule_registry()["rules"][0]["fingerprint"] == (
+        registry.rule_fingerprint(old_rule)
+    )
