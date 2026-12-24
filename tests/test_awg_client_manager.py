@@ -669,7 +669,11 @@ def test_awg_del_user_uses_config_ip_when_legacy_registry_has_no_ip(monkeypatch)
     )
 
     monkeypatch.setattr(cm, "load_awg_registry", lambda: registry.copy())
-    monkeypatch.setattr(cm, "save_awg_registry", lambda data: registry.clear() or registry.update(data))
+    def save_registry(data):
+        registry.clear()
+        registry.update(data)
+
+    monkeypatch.setattr(cm, "save_awg_registry", save_registry)
     monkeypatch.setattr(cm, "load_awg_config", lambda: config)
     monkeypatch.setattr(cm, "save_awg_config", lambda content: None)
     monkeypatch.setattr(cm, "remove_peer_from_config", lambda pub: True)
