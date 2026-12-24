@@ -217,13 +217,14 @@ def request_xray_resource_delete(bot, cid, call, data):
             if resource_type == "inbound"
             else build_outbound_removal_candidate
         )
-        candidate, report = builder(config, tag)
+        _candidate, report = builder(config, tag)
         if resource_type == "inbound":
             impact = f"Будут удалены ссылки из {len(report['routing_rules'])} routing rules."
         else:
             impact = (
                 f"Будут очищены {len(report['direct_rules'])} прямых routing rules, "
                 f"{len(report['balancers'])} selectors балансировщиков, "
+                f"{len(report['balancer_rules'])} balancer rules и "
                 f"{len(report['observatories'])} observatory references."
             )
     except Exception as error:
