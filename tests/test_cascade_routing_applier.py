@@ -5,6 +5,7 @@ import pytest
 
 from services.cascade import routing_applier
 from services.xray import config_transaction
+from services.xray import client_routing_applier
 
 CHAIN_ID = "bbe323723f324cf2b0dbbde9bad3eeed"
 TAG = f"zvertbot-cascade-{CHAIN_ID}"
@@ -38,22 +39,22 @@ def setup_apply(tmp_path, monkeypatch):
     )
 
     monkeypatch.setattr(
-        routing_applier.config_manager,
+        client_routing_applier.config_manager,
         "XRAY_CONF",
         config_path,
     )
     monkeypatch.setattr(
-        routing_applier.config_manager,
+        client_routing_applier.config_manager,
         "load_xray_config",
         lambda: json.loads(config_path.read_text(encoding="utf-8")),
     )
     monkeypatch.setattr(
-        routing_applier.config_manager,
+        client_routing_applier.config_manager,
         "validate_xray_config",
         lambda config: True,
     )
     def save_config(config):
-        if not routing_applier.config_manager.validate_xray_config(config):
+        if not client_routing_applier.config_manager.validate_xray_config(config):
             raise ValueError("Новая конфигурация не прошла проверку Xray")
         config_path.write_text(
             json.dumps(config, ensure_ascii=False),
@@ -61,7 +62,7 @@ def setup_apply(tmp_path, monkeypatch):
         )
 
     monkeypatch.setattr(
-        routing_applier.config_manager,
+        client_routing_applier.config_manager,
         "save_xray_config",
         save_config,
     )
@@ -248,7 +249,7 @@ def test_inactive_xray_rejects_operation_without_changes(
 def test_invalid_candidate_is_not_saved(setup_apply, monkeypatch):
     path, original, restarts = setup_apply
     monkeypatch.setattr(
-        routing_applier.config_manager,
+        client_routing_applier.config_manager,
         "validate_xray_config",
         lambda config: False,
     )
@@ -302,7 +303,7 @@ def test_save_failure_restores_backup(setup_apply, monkeypatch):
         raise RuntimeError("save failed")
 
     monkeypatch.setattr(
-        routing_applier.config_manager,
+        client_routing_applier.config_manager,
         "save_xray_config",
         fail_save,
     )
