@@ -57,11 +57,13 @@ def build_cascade_outbound(
         raise ValueError("Некорректный Short ID Reality")
     if flow not in {"", "xtls-rprx-vision"}:
         raise ValueError("Неподдерживаемый flow для первой версии")
-    if spider_x and (
-        not isinstance(spider_x, str)
-        or not spider_x.startswith("/")
+    if not isinstance(spider_x, str) or (
+        spider_x
+        and (
+            not spider_x.startswith("/")
         or len(spider_x) > 256
-        or any(ord(char) < 32 or char.isspace() for char in spider_x)
+            or any(ord(char) < 32 or char.isspace() for char in spider_x)
+        )
     ):
         raise ValueError("Некорректный Reality SpiderX")
 
