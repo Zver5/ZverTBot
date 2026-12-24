@@ -142,18 +142,8 @@ def _resume_wizard(bot, cid, call):
             bot,
             cid,
             "➕ <b>Новый выходной сервер</b>\n\n"
-            "Шаг 1 из 3. Введите короткое название сервера:",
+            "Шаг 1 из 2. Введите короткое название сервера:",
             process_wizard_exit_name,
-        )
-        return True
-
-    if stage == "exit_host":
-        _resume_text_step(
-            bot,
-            cid,
-            "Введите IP-адрес или доменное имя выходного сервера "
-            "(без порта и https://):",
-            process_wizard_exit_host,
         )
         return True
 
@@ -161,7 +151,7 @@ def _resume_wizard(bot, cid, call):
         _resume_text_step(
             bot,
             cid,
-            "Шаг 3 из 3. Укажите локацию выходного узла:\n\n"
+            "Шаг 2 из 2. Укажите локацию выходного узла:\n\n"
             "• Код страны: 🇷🇺 RU, 🇩🇪 DE, 🇫🇮 FI — "
             "флаг и название определятся автоматически.\n"
             "• Код и название: 🇷🇺 RU-Россия.\n"
@@ -692,54 +682,11 @@ def process_wizard_exit_name(message):
     if not draft:
         return
     draft["new_exit"] = {"name": name}
-    draft["stage"] = "exit_host"
-    sent = telegram_bot.send_message(
-        cid,
-        f"✅ Название: <b>{html.escape(name)}</b>\n\n"
-        "Шаг 2 из 3. Введите IP-адрес или доменное имя выходного "
-        "сервера (без порта и https://):",
-        parse_mode="HTML",
-        reply_markup=_cancel_keyboard(),
-    )
-    INPUT_REQUEST_MSGS[cid] = sent.message_id
-    telegram_bot.register_next_step_handler_by_chat_id(cid, process_wizard_exit_host)
-
-
-def process_wizard_exit_host(message):
-    cid = message.chat.id
-    if not is_admin(cid):
-        return
-    safe_delete(telegram_bot, cid, message.message_id)
-    draft = CASCADE_WIZARD_DRAFTS.get(cid)
-    if not draft or not draft.get("new_exit"):
-        return
-    try:
-        host = validate_cascade_host((message.text or "").strip())
-        if any(
-            node.get("host", "").strip().lower() == host.lower()
-            for node in load_registry()["nodes"].values()
-        ):
-            raise ValueError(
-                "Сервер с таким адресом уже зарегистрирован — выберите его в списке"
-            )
-    except ValueError as error:
-        sent = telegram_bot.send_message(
-            cid,
-            f"❌ {html.escape(str(error))}\nВведите адрес ещё раз:",
-            parse_mode="HTML",
-            reply_markup=_cancel_keyboard(),
-        )
-        INPUT_REQUEST_MSGS[cid] = sent.message_id
-        telegram_bot.register_next_step_handler_by_chat_id(
-            cid, process_wizard_exit_host
-        )
-        return
-    draft["new_exit"]["host"] = host
     draft["stage"] = "exit_location"
     sent = telegram_bot.send_message(
         cid,
-        f"✅ Адрес: <code>{html.escape(host)}</code>\n\n"
-        "Шаг 3 из 3. Укажите локацию выходного узла:\n\n"
+        f"✅ Название: <b>{html.escape(name)}</b>\n\n"
+        "Шаг 2 из 2. Укажите локацию выходного узла:\n\n"
         "• Код страны: 🇷🇺 RU, 🇩🇪 DE, 🇫🇮 FI — "
         "флаг и название определятся автоматически.\n"
         "• Код и название: 🇷🇺 RU-Россия.\n"
@@ -749,9 +696,7 @@ def process_wizard_exit_host(message):
         reply_markup=_cancel_keyboard(),
     )
     INPUT_REQUEST_MSGS[cid] = sent.message_id
-    telegram_bot.register_next_step_handler_by_chat_id(
-        cid, process_wizard_exit_location
-    )
+    telegram_bot.register_next_step_handler_by_chat_id(cid, process_wizard_exit_location)
 
 
 def process_wizard_exit_location(message):
@@ -846,11 +791,22 @@ def process_wizard_vless_link(message):
 
     try:
         connection = parse_vless_reality_link(link)
-        expected = draft["exit_node"]["host"].strip().rstrip(".").lower()
         actual = connection["address"].strip().rstrip(".").lower()
-        if expected != actual:
+        if not actual:
+            raise ValueError("В VLESS-ссылке отсутствует адрес выходного сервера")
+        # Адрес выхода берём из самой VLESS-ссылки: отдельный ввод дублирует
+        # те же данные и может привести к расхождению.
+        draft["exit_node"]["host"] = actual
+        if draft.get("new_exit"):
+            draft["new_exit"]["host"] = actual
+        if any(
+            node.get("host", "").strip().lower() == actual
+            and node.get("id") != draft["exit_node"].get("id")
+            for node in load_registry()["nodes"].values()
+        ):
             raise ValueError(
-                "Адрес в VLESS-ссылке не совпадает с выбранным выходным сервером"
+                "Сервер с таким адресом уже зарегистрирован — отмените добавление "
+                "и выберите его из списка"
             )
 
         chain_id = draft.get("chain_id") or uuid4().hex
