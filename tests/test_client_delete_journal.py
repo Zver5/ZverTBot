@@ -280,3 +280,45 @@ def test_awg_recovery_fails_closed_when_runtime_state_is_ambiguous(
 
     assert registry == {"alice": {"pubkey": "PUBLIC_KEY", "ip": "10.66.66.10"}}
     assert calls == []
+
+
+def test_vless_recovery_cleans_stale_user_routing_selector(
+    monkeypatch,
+):
+    from copy import deepcopy
+
+    from services.xray import config_manager, config_transaction
+
+    original = {
+        "inbounds": [],
+        "routing": {
+            "rules": [
+                {
+                    "type": "field",
+                    "user": ["alice"],
+                    "outboundTag": "proxy",
+                }
+            ]
+        },
+    }
+    applied = []
+    monkeypatch.setattr(
+        config_manager,
+        "load_xray_config",
+        lambda: deepcopy(original),
+    )
+    monkeypatch.setattr(
+        config_manager,
+        "remove_client_from_all_inbounds",
+        lambda _config, _username: 0,
+    )
+    monkeypatch.setattr(
+        config_transaction,
+        "apply_xray_config",
+        lambda candidate, **kwargs: applied.append(candidate),
+    )
+
+    journal._recover_protocol({"protocol": "vless", "username": "alice"})
+
+    assert len(applied) == 1
+    assert applied[0]["routing"]["rules"] == []
