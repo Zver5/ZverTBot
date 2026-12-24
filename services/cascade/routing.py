@@ -153,7 +153,7 @@ def inspect_client_route(config: dict, chain_id: str, client_name: str) -> dict:
                 ):
                     effective = False
                     break
-        conflict = len(positions) != 1
+        conflict = not effective
     else:
         conflict = any(
             isinstance(rule, dict)
