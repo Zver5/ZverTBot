@@ -96,7 +96,8 @@ def show_xray_resources(bot, cid, call, data, notice=None):
         types.InlineKeyboardButton("↩️ Назад", callback_data="nav:home")
     )
     bot.edit_message_text(
-        "\n.join(lines),
+        "
+".join(lines),
         cid,
         call.message.message_id,
         parse_mode="HTML",
@@ -181,7 +182,8 @@ def show_xray_resource(bot, cid, call, data):
         )
     )
     bot.edit_message_text(
-        "\n.join(lines),
+        "
+".join(lines),
         cid,
         call.message.message_id,
         parse_mode="HTML",
@@ -242,11 +244,11 @@ def request_xray_resource_delete(bot, cid, call, data):
         else "Трафик, направлявшийся этими правилами, изменит маршрут после удаления."
     )
     bot.edit_message_text(
-        "⚠️ <b>Подтверждение удаления ресурса Xray</b>\\n\\n"
-        f"Тип: <b>{resource_type}</b>\\n"
-        f"Tag: <code>{label}</code>\\n\\n"
-        f"{html.escape(impact)}\\n"
-        f"{warning}\\n\\n"
+        "⚠️ <b>Подтверждение удаления ресурса Xray</b>\n\n"
+        f"Тип: <b>{resource_type}</b>\n"
+        f"Tag: <code>{label}</code>\n\n"
+        f"{html.escape(impact)}\n"
+        f"{warning}\n\n"
         "Конфигурация будет проверена, сохранена транзакционно, "
         "а Xray перезапущен с проверкой состояния и откатом при ошибке. "
         "Продолжить?",
