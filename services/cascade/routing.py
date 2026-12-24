@@ -214,7 +214,6 @@ def build_client_route_candidate(
     candidate = deepcopy(config)
     ensure_vless_inbound_tags(candidate)
     client = _find_client(candidate, client_name)
-    inbound_tags = set(client["inbound_tags"])
     expected_rule = {
         "type": "field",
         "inboundTag": client["inbound_tags"],
