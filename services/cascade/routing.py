@@ -9,7 +9,6 @@ from services.xray.routing_manager import (
     client_route_insert_index,
     ensure_vless_inbound_tags,
     is_api_route,
-    is_local_fallback_rule,
 )
 
 
