@@ -147,7 +147,11 @@ def _cascade_screen_text():
 _STATIC_SCREENS = {
     ADMIN_HOME: _render_static_screen(get_help_text, main_menu_kb),
     ADMIN_VPN_CONFIG: _render_static_screen(
-        lambda: "⚙️ Создание серверного конфига\n\nВыберите протокол:",
+        lambda: (
+            "⚙️ Создание серверного конфига\n\n"
+            "Создайте или перенастройте VPN-службу на этом сервере. "
+            "Выберите протокол для настройки:"
+        ),
         vpn_config_menu_kb,
     ),
     ADMIN_CREATE: _render_static_screen(
