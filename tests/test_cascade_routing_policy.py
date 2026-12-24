@@ -1,6 +1,6 @@
 import pytest
 
-from services.cascade import routing_policy
+from services.xray import routing_manager as routing_policy
 
 
 def sample_config():
