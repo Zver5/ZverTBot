@@ -35,12 +35,12 @@ from services.cascade.repository import (
     delete_node,
     load_registry,
 )
-from services.xray.client_routing import (
-    discover_vless_clients as discover_cascade_clients,
-)
 from services.cascade.wizard import apply_cascade_setup
 from services.vpn_config_status import get_xray_status
 from services.xray import config_manager
+from services.xray.client_routing import (
+    discover_vless_clients as discover_cascade_clients,
+)
 from utils.helpers import safe_delete
 
 CASCADE_WIZARD_DRAFTS = {}
