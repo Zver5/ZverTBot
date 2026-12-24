@@ -101,7 +101,7 @@ def _start_service() -> None:
         )
 
 
-def _apply(config: dict, previous: dict) -> None:
+def _apply(config: dict, previous: dict, *, on_commit=None) -> None:
     previous_caddyfile = CADDYFILE.read_text(encoding="utf-8")
     was_active = _service_is_active()
     # Caddy cannot enable its Admin API through that same API. Existing
@@ -119,6 +119,8 @@ def _apply(config: dict, previous: dict) -> None:
             _reload_service()
         else:
             _start_service()
+        if on_commit is not None:
+            on_commit()
     except Exception as original_error:
         rollback_errors = []
         try:
@@ -184,7 +186,11 @@ def naiveproxy_add_user(username: str) -> tuple[bool, str]:
         return False, str(exc)
 
 @client_operation_lock
-def naiveproxy_delete_user(username: str) -> tuple[bool, str]:
+def naiveproxy_delete_user(
+    username: str,
+    *,
+    on_commit=None,
+) -> tuple[bool, str]:
     try:
         config = load_naive_config()
         previous = deepcopy(config)
@@ -201,7 +207,7 @@ def naiveproxy_delete_user(username: str) -> tuple[bool, str]:
         del config["users"][actual]
         if not config["users"]:
             return False, "Нельзя удалить последнего пользователя NaiveProxy"
-        _apply(config, previous)
+        _apply(config, previous, on_commit=on_commit)
         return True, "Клиент удалён"
     except Exception as exc:
         return False, str(exc)
