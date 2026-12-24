@@ -406,16 +406,23 @@ def _remove_client_metadata(username: str) -> None:
             else:
                 del updated_bindings[chat_id]
 
-    usage_saved = False
+    usage_write_attempted = False
+    bindings_write_attempted = False
     try:
         if usage_changed:
+            usage_write_attempted = True
             save_usage_strict(updated_usage)
-            usage_saved = True
         if bindings_changed:
+            bindings_write_attempted = True
             save_client_bindings(updated_bindings)
     except Exception as original_error:
         rollback_errors = []
-        if usage_saved:
+        if bindings_write_attempted:
+            try:
+                save_client_bindings(original_bindings)
+            except Exception as rollback_error:
+                rollback_errors.append(f"client_bindings.json: {rollback_error}")
+        if usage_write_attempted:
             try:
                 save_usage_strict(original_usage)
             except Exception as rollback_error:
