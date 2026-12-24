@@ -67,7 +67,9 @@ def test_build_candidate_rejects_invalid_chain_id():
 def test_build_replacement_candidate_preserves_tag_and_routes():
     original = sample_config()
     tag = f"zvertbot-cascade-{CHAIN_ID}"
-    original["outbounds"].append(applier.build_cascade_outbound(tag=tag, **CONNECTION))
+    original["outbounds"].append(
+        applier.build_cascade_outbound(tag=tag, **CONNECTION)
+    )
     original["routing"]["rules"].append(
         {
             "type": "field",
@@ -174,7 +176,9 @@ def test_build_removal_refuses_unknown_balancer_dependency():
 def test_build_removal_refuses_proxy_settings_reference(section, reference):
     original = sample_config()
     tag = f"zvertbot-cascade-{CHAIN_ID}"
-    original["outbounds"].append(applier.build_cascade_outbound(tag=tag, **CONNECTION))
+    original["outbounds"].append(
+        applier.build_cascade_outbound(tag=tag, **CONNECTION)
+    )
     original["outbounds"][0][section] = reference
 
     with pytest.raises(ValueError, match="другие компоненты Xray"):
@@ -185,7 +189,9 @@ def test_build_removal_refuses_proxy_settings_reference(section, reference):
 def test_build_removal_refuses_observatory_selector_reference(section):
     original = sample_config()
     tag = f"zvertbot-cascade-{CHAIN_ID}"
-    original["outbounds"].append(applier.build_cascade_outbound(tag=tag, **CONNECTION))
+    original["outbounds"].append(
+        applier.build_cascade_outbound(tag=tag, **CONNECTION)
+    )
     original[section] = {"subjectSelector": [tag]}
 
     with pytest.raises(ValueError, match="другие компоненты Xray"):
