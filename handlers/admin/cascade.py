@@ -1842,7 +1842,7 @@ def start_configure_cascade_connection(bot, cid, call, data):
     connection = get_cascade_credentials(chain_id)
     action = "Изменение" if connection else "Добавление"
     bot.edit_message_text(
-        f"🔌 <b>{action} выходного подключения</b>\\n\\n"
+        f"🔌 <b>{action} выходного подключения</b>\n\n"
         "Отправьте VLESS Reality TCP-ссылку для текущего выходного сервера.\n"
         "Сообщение со ссылкой бот удалит автоматически после получения.",
         cid,
