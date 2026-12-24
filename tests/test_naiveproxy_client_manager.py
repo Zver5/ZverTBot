@@ -418,3 +418,19 @@ def test_delete_user_rolls_back_after_successful_legacy_admin_migration(
     assert state["config"] == config
     assert caddyfile.read_text(encoding="utf-8") == old_caddyfile
     assert state["restarts"] == 2
+
+
+
+def test_delete_user_rejects_case_insensitive_duplicate_names(monkeypatch):
+    config = sample_config({"Alice": "p" * 32, "alice": "q" * 32})
+    monkeypatch.setattr(manager, "load_naive_config", lambda: deepcopy(config))
+
+    def unexpected_apply(*_args, **_kwargs):
+        raise AssertionError("ambiguous client identity must not be applied")
+
+    monkeypatch.setattr(manager, "_apply", unexpected_apply)
+
+    ok, message = manager.naiveproxy_delete_user("ALICE")
+
+    assert ok is False
+    assert "Несколько клиентов" in message
