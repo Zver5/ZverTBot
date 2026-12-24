@@ -822,7 +822,7 @@ def test_show_cascade_chain_has_configure_connection_button(setup_cascade):
 
     assert "Исходящее подключение не настроено" in text
     assert "Состояние каскада" not in text
-    assert any(button.text == "🔌 Изменить выходной узел" for button in buttons)
+    assert any(button.text == "🔌 Изменить выходной сервер" for button in buttons)
     assert any(
         button.callback_data == "cascade:chain:configure:chain-1" for button in buttons
     )
