@@ -228,8 +228,8 @@ def request_xray_resource_delete(bot, cid, call, data):
         return CallbackResponse("Недостаточно прав", show_alert=True)
 
     payload = data.removeprefix(XRAY_RESOURCE_DELETE_CALLBACK_PREFIX)
-    resource_type, separator, tag = payload.partition(":")
-    if not separator or resource_type not in {"inbound", "outbound"} or not tag:
+    resource_type, tag = _resolve_resource_token(cid, payload)
+    if not tag:
         return CallbackResponse("Некорректный ресурс Xray", show_alert=True)
 
     try:
@@ -299,8 +299,8 @@ def confirm_xray_resource_delete(bot, cid, call, data):
         return CallbackResponse("Недостаточно прав", show_alert=True)
 
     payload = data.removeprefix(XRAY_RESOURCE_DELETE_CONFIRM_CALLBACK_PREFIX)
-    resource_type, separator, tag = payload.partition(":")
-    if not separator or resource_type not in {"inbound", "outbound"} or not tag:
+    resource_type, tag = _resolve_resource_token(cid, payload)
+    if not tag:
         return CallbackResponse("Некорректный ресурс Xray", show_alert=True)
 
     try:
