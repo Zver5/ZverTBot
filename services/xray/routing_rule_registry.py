@@ -10,7 +10,7 @@ import uuid
 from copy import deepcopy
 
 from config.paths import DATA_DIR
-from data.storage import _load_json, update_json
+from data.storage import _load_json, _save_json, update_json
 
 ROUTING_RULE_REGISTRY_PATH = DATA_DIR / "xray_routing_rules.json"
 _REGISTRY_SCHEMA_VERSION = 1
@@ -74,6 +74,13 @@ def load_rule_registry():
     """Load a validated copy of the sidecar registry."""
     stored = _load_json(str(ROUTING_RULE_REGISTRY_PATH), _DEFAULT_REGISTRY)
     return deepcopy(_validate_registry(stored))
+
+
+def restore_rule_registry(snapshot):
+    """Restore a previously captured, validated registry snapshot."""
+    validated = _validate_registry(deepcopy(snapshot))
+    _save_json(str(ROUTING_RULE_REGISTRY_PATH), validated)
+    return deepcopy(validated)
 
 
 def register_rule(rule, owner, *, priority=100, rule_id=None):
