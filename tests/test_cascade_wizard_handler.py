@@ -248,7 +248,7 @@ def test_empty_registry_starts_inline_entry_registration_without_advanced_menu(
     wizard.start_cascade_wizard(bot, 901, call, "cascade:wizard:start")
 
     text = bot.edit_message_text.call_args.args[0]
-    assert "этот VPS" in text
+    assert "входной точкой каскада" in text
     assert "cascade:add" not in text
     assert (
         bot.register_next_step_handler.call_args.args[1]
@@ -294,18 +294,18 @@ def test_single_existing_entry_resumes_at_exit_selection(monkeypatch):
         for row in bot.edit_message_text.call_args.kwargs["reply_markup"].keyboard
         for button in row
     ]
-    assert "🇩🇪 Входной узел: <b>Germany</b>" in text
+    assert "🇩🇪 Входной сервер: <b>Germany</b>" in text
     assert (
-        "Входной узел уже зарегистрирован — поэтому первый этап пропущен."
+        "Входной сервер уже зарегистрирован — поэтому первый этап пропущен."
         in text
     )
     assert (
-        "Если вам нужен другой входной узел, добавьте его "
-        "в Дополнительное управление → Узлы."
+        "Если вам нужен другой входной сервер, добавьте его "
+        "в раздел «Ещё» → Серверы."
         in text
     )
-    assert "<b>Шаг 2 из 5 · Исходящий узел</b>" in text
-    assert "Выберите зарегистрированный узел или добавьте новый." in text
+    assert "<b>Шаг 2 из 5 · Выходной сервер</b>" in text
+    assert "Выберите сервер или добавьте новый." in text
     exit_button = next(
         button
         for button in buttons
@@ -317,7 +317,7 @@ def test_single_existing_entry_resumes_at_exit_selection(monkeypatch):
         for button in buttons
         if button.callback_data == "cascade:wizard:add_exit"
     )
-    assert add_button.text == "➕ Исходящий узел"
+    assert add_button.text == "➕ Выходной сервер"
     assert wizard.CASCADE_WIZARD_DRAFTS[902]["entry_step_skipped"] is True
     assert any(
         button.callback_data == "cascade:wizard:exit:exit-1" for button in buttons
@@ -553,10 +553,20 @@ def test_cancel_callback_returns_to_cascade_main_menu(monkeypatch):
     assert result is not None
     edit_mock.assert_called_once()
     assert "VPN-каскад" in edit_mock.call_args.args[3]
+    assert "Создайте каскад" in edit_mock.call_args.args[3]
     keyboard = edit_mock.call_args.args[4]
-    callbacks = [button.callback_data for row in keyboard.keyboard for button in row]
+    buttons = [button for row in keyboard.keyboard for button in row]
+    callbacks = [button.callback_data for button in buttons]
+    assert any(
+        button.callback_data == "cascade:wizard:start"
+        and button.text == "➕ Создать каскад"
+        for button in buttons
+    )
     assert "cascade:wizard:start" in callbacks
-    assert "cascade:status" in callbacks
+    assert "cascade:chains" in callbacks
+    assert "cascade:nodes" in callbacks
+    assert "cascade:policy" in callbacks
+    assert "cascade:advanced" not in callbacks
     assert "nav:back" in callbacks
     bot.clear_step_handler_by_chat_id.assert_called_once_with(cid)
 
@@ -587,7 +597,7 @@ def test_cancel_callback_warns_after_cleanup_failure(monkeypatch):
     edit_mock.assert_called_once()
     message = edit_mock.call_args.args[3]
     assert "очистка новых записей завершилась не полностью" in message.lower()
-    assert "реестр каскадов" in message.lower()
+    assert "список каскадов" in message.lower()
     assert "заблокировано" in message.lower()
 
 def test_start_wizard_blocks_when_xray_is_not_installed_and_preserves_draft(
@@ -698,3 +708,73 @@ def test_start_wizard_blocks_when_client_discovery_fails(monkeypatch):
     message = bot.edit_message_text.call_args.args[0]
     assert "Нет VPN-пользователей" in message
     bot.register_next_step_handler.assert_not_called()
+
+
+def test_new_exit_name_skips_manual_host_input(monkeypatch):
+    cid = 460
+    bot = Mock()
+    monkeypatch.setattr(wizard, "is_admin", lambda chat_id: True)
+    monkeypatch.setattr(wizard, "telegram_bot", bot)
+    wizard.CASCADE_WIZARD_DRAFTS[cid] = {"stage": "exit_name"}
+    message = Mock()
+    message.chat.id = cid
+    message.message_id = 779
+    message.text = "Finland"
+
+    try:
+        wizard.process_wizard_exit_name(message)
+
+        draft = wizard.CASCADE_WIZARD_DRAFTS[cid]
+        assert draft["new_exit"] == {"name": "Finland"}
+        assert draft["stage"] == "exit_location"
+        prompt = bot.send_message.call_args.args[1]
+        assert "Шаг 2 из 2" in prompt
+        assert "локацию выходного сервера" in prompt
+        assert "Введите IP-адрес" not in prompt
+        bot.register_next_step_handler_by_chat_id.assert_called_once_with(
+            cid, wizard.process_wizard_exit_location
+        )
+    finally:
+        wizard.CASCADE_WIZARD_DRAFTS.pop(cid, None)
+        wizard.INPUT_REQUEST_MSGS.pop(cid, None)
+
+
+def test_new_exit_host_is_taken_from_vless_link(monkeypatch):
+    cid = 461
+    bot = Mock()
+    monkeypatch.setattr(wizard, "is_admin", lambda chat_id: True)
+    monkeypatch.setattr(wizard, "telegram_bot", bot)
+    monkeypatch.setattr(wizard, "safe_delete", lambda *args: None)
+    monkeypatch.setattr(wizard, "parse_vless_reality_link", lambda _: {
+        "address": "198.51.100.20",
+        "port": 443,
+        "uuid": "00000000-0000-0000-0000-000000000000",
+        "flow": "xtls-rprx-vision",
+        "server_name": "example.com",
+        "public_key": "public",
+        "short_id": "abcd",
+    })
+    monkeypatch.setattr(wizard, "load_registry", lambda: {"nodes": {}, "chains": {}})
+    monkeypatch.setattr(
+        wizard,
+        "check_cascade_connection",
+        lambda *args: {"success": True, "message": "OK"},
+    )
+    wizard.CASCADE_WIZARD_DRAFTS[cid] = {
+        "exit_node": {"id": "new-exit", "name": "Finland", "location": "FI-Finland"},
+        "new_exit": {"name": "Finland", "location": "FI-Finland"},
+    }
+    message = Mock()
+    message.chat.id = cid
+    message.message_id = 780
+    message.text = "vless://test-link"
+
+    try:
+        wizard.process_wizard_vless_link(message)
+        draft = wizard.CASCADE_WIZARD_DRAFTS[cid]
+        assert draft["exit_node"]["host"] == "198.51.100.20"
+        assert draft["new_exit"]["host"] == "198.51.100.20"
+        assert draft["stage"] == "client_select"
+    finally:
+        wizard.CASCADE_WIZARD_DRAFTS.pop(cid, None)
+        wizard.INPUT_REQUEST_MSGS.pop(cid, None)

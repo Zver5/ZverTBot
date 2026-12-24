@@ -138,21 +138,20 @@ def _clients_manage_screen_text():
 
 
 def _cascade_screen_text():
-    """Понятная стартовая страница мастера VPN-каскада."""
-    return (
-        "🔗 *VPN-каскад*\n\n"
-        "Мастер поможет подключить выходной сервер и направить через него "
-        "трафик выбранных VLESS-клиентов.\n\n"
-        "Выберите настройку каскада — бот проверит соединение, покажет маршрут "
-        "и запросит подтверждение до изменения Xray.\n\n"
-        "При ошибке применения предусмотрено восстановление исходной конфигурации."
-    )
+    """Показать единое описание главного экрана VPN-каскада."""
+    from ui.keyboards import cascade_home_text
+
+    return cascade_home_text()
 
 
 _STATIC_SCREENS = {
     ADMIN_HOME: _render_static_screen(get_help_text, main_menu_kb),
     ADMIN_VPN_CONFIG: _render_static_screen(
-        lambda: "⚙️ Создание серверного конфига\n\nВыберите протокол:",
+        lambda: (
+            "⚙️ Создание серверного конфига\n\n"
+            "Создайте или перенастройте VPN-службу на этом сервере. "
+            "Выберите протокол для настройки:"
+        ),
         vpn_config_menu_kb,
     ),
     ADMIN_CREATE: _render_static_screen(

@@ -79,15 +79,15 @@ def test_role_callback_saves_node(setup_cascade, role, expected_roles):
 
     bot.edit_message_text.assert_called_once()
     screen = bot.edit_message_text.call_args.args[0]
-    assert "✅ <b>Узел создан</b>" in screen
+    assert "✅ <b>Сервер добавлен</b>" in screen
     assert "Test node" in screen
     assert "node.example.net" in screen
     expected_label = {
-        "entry": "Входящий",
-        "exit": "Исходящий",
-        "both": "Входящий · Исходящий",
+        "entry": "Входной",
+        "exit": "Выходной",
+        "both": "Входной · Выходной",
     }[role]
-    assert f"Узел: {expected_label}" in screen
+    assert f"Роль: {expected_label}" in screen
 
 
 def test_role_callback_rejects_duplicate_host(setup_cascade):
@@ -186,7 +186,7 @@ def test_cancel_node_wizard_clears_draft_and_returns_to_nodes(setup_cascade):
     assert 123 not in cascade_module.CASCADE_NODE_DRAFTS
     assert 123 not in cascade_module.INPUT_REQUEST_MSGS
     bot.clear_step_handler_by_chat_id.assert_called_once_with(123)
-    assert "Добавление узла отменено" in bot.edit_message_text.call_args.args[0]
+    assert "Добавление сервера отменено" in bot.edit_message_text.call_args.args[0]
 
 
 def test_start_add_cascade_chain_requests_name(setup_cascade):
@@ -253,7 +253,9 @@ def test_show_cascade_chains_empty(setup_cascade):
     assert result is not None
     bot.edit_message_text.assert_called_once()
     args, kwargs = bot.edit_message_text.call_args
-    assert "Цепочек пока нет" in args[0]
+    assert "Создайте первый каскад с помощью мастера" in args[0]
+    assert "добавьте их в разделе «Серверы»" in args[0]
+    assert "Каскадов пока нет" not in args[0]
     assert kwargs["parse_mode"] == "HTML"
     assert kwargs["reply_markup"] is not None
 
@@ -326,8 +328,8 @@ def test_show_cascade_nodes_displays_newest_first_and_russian_roles(setup_cascad
 
     screen = bot.edit_message_text.call_args.args[0]
     assert screen.index("New node") < screen.index("Old node")
-    assert "Узел: Входящий · Исходящий" in screen
-    assert "Узел: Входящий" in screen
+    assert "Роль: Входной · Выходной" in screen
+    assert "Роль: Входной" in screen
     assert "Роли:" not in screen
 
 
@@ -422,7 +424,7 @@ def test_cascade_chain_entry_callback_rejects_missing_draft(setup_cascade):
     )
 
     assert result is not None
-    assert "Черновик цепочки не найден" in result.text
+    assert "Черновик каскада не найден" in result.text
 
 
 def test_cascade_chain_entry_callback_rejects_node_without_entry_role(
@@ -443,7 +445,7 @@ def test_cascade_chain_entry_callback_rejects_node_without_entry_role(
     )
 
     assert result is not None
-    assert "не имеет роли входного узла" in result.text
+    assert "не отмечен как входной" in result.text
     assert "entry_node_id" not in cascade_module.CASCADE_CHAIN_DRAFTS[123]
 
 
@@ -478,7 +480,7 @@ def test_cascade_chain_exit_callback_creates_chain(setup_cascade):
 
     registry = repository.load_registry()
     assert result is not None
-    assert result.text == "Цепочка создана"
+    assert result.text == "Каскад создан"
     assert len(registry["chains"]) == 1
     chain = next(iter(registry["chains"].values()))
     assert chain["name"] == "Germany to USA"
@@ -486,7 +488,7 @@ def test_cascade_chain_exit_callback_creates_chain(setup_cascade):
     assert 123 not in cascade_module.CASCADE_CHAIN_DRAFTS
     bot.edit_message_text.assert_called_once()
     screen = bot.edit_message_text.call_args.args[0]
-    assert "✅ <b>Цепочка создана</b>" in screen
+    assert "✅ <b>Каскад создан</b>" in screen
     assert "Germany to USA" in screen
     assert "Germany" in screen
     assert "USA" in screen
@@ -498,7 +500,7 @@ def test_cascade_chain_exit_callback_rejects_missing_draft(setup_cascade):
     )
 
     assert result is not None
-    assert "Черновик цепочки не найден" in result.text
+    assert "Черновик каскада не найден" in result.text
 
 
 def test_cascade_chain_exit_callback_rejects_node_without_exit_role(
@@ -522,7 +524,7 @@ def test_cascade_chain_exit_callback_rejects_node_without_exit_role(
     )
 
     assert result is not None
-    assert "не имеет роли выходного узла" in result.text
+    assert "не отмечен как выходной" in result.text
 
 
 def test_cascade_chain_exit_callback_rejects_same_node(setup_cascade):
@@ -601,7 +603,7 @@ def test_show_cascade_outbounds_lists_orphan_and_offers_delete(
     screen = bot.edit_message_text.call_args.args[0]
     keyboard = bot.edit_message_text.call_args.kwargs["reply_markup"]
     callbacks = [button.callback_data for row in keyboard.keyboard for button in row]
-    assert "не привязан к существующей цепочке" in screen
+    assert "не привязан к существующему каскаду" in screen
     assert "192.0.2.10:2097" in screen
     assert f"cascade:outbound:delete:{chain_id}" in callbacks
 
@@ -674,7 +676,7 @@ def test_show_cascade_outbounds_formats_used_node_for_admin(setup_cascade, monke
     assert "🇷🇺 Fornex → 🇩🇪 F3" in screen
     assert "ZverXF3" in screen
     assert "Удаление недоступно" in screen
-    assert "Изменить маршрут" in screen
+    assert "перейдите в раздел «Клиенты»" in screen
     assert tag not in screen
     assert f"cascade:outbound:delete:{chain_id}" not in callbacks
 
@@ -703,7 +705,7 @@ def test_request_and_confirm_delete_orphan_outbound(setup_cascade, monkeypatch):
     confirmation = bot.edit_message_text.call_args.args[0]
     markup = bot.edit_message_text.call_args.kwargs["reply_markup"]
     callbacks = [button.callback_data for row in markup.keyboard for button in row]
-    assert "Удаление выходного узла" in confirmation
+    assert "Удаление подключения" in confirmation
     assert f"cascade:outbound:delete_confirm:{chain_id}" in callbacks
     assert "cascade:outbounds" in callbacks
 
@@ -718,7 +720,36 @@ def test_request_and_confirm_delete_orphan_outbound(setup_cascade, monkeypatch):
     show.assert_called_once_with(
         bot, 123, call, cascade_module.CASCADE_OUTBOUNDS_CALLBACK
     )
-    assert "удалён из Xray" in result.text
+    assert "удалено из Xray" in result.text
+
+
+def test_cancel_outbound_delete_returns_to_parent_cascade_card(
+    setup_cascade, monkeypatch
+):
+    _create_test_cascade()
+    config = {
+        "outbounds": [
+            build_cascade_outbound(
+                tag="zvertbot-cascade-chain-1",
+                **CASCADE_TEST_CONNECTION,
+            )
+        ],
+        "routing": {"rules": []},
+    }
+    monkeypatch.setattr(
+        cascade_module.config_manager, "load_xray_config", lambda: config
+    )
+    bot, call = Mock(), Mock()
+    call.message.message_id = 789
+
+    cascade_module.request_cascade_outbound_delete(
+        bot, 123, call, "cascade:outbound:delete:chain-1"
+    )
+
+    keyboard = bot.edit_message_text.call_args.kwargs["reply_markup"]
+    buttons = [button for row in keyboard.keyboard for button in row]
+    cancel = next(button for button in buttons if button.text == "❌ Отмена")
+    assert cancel.callback_data == "cascade:chain:view:chain-1"
 
 
 def test_show_cascade_chain_displays_details(setup_cascade):
@@ -772,7 +803,7 @@ def test_show_cascade_chain_rejects_missing_chain(setup_cascade):
     )
 
     assert result is not None
-    assert "не найдена" in result.text.lower()
+    assert "не найден" in result.text.lower()
 
 
 CASCADE_TEST_VLESS_LINK = (
@@ -820,9 +851,9 @@ def test_show_cascade_chain_has_configure_connection_button(setup_cascade):
     keyboard = bot.edit_message_text.call_args.kwargs["reply_markup"]
     buttons = [button for row in keyboard.keyboard for button in row]
 
-    assert "Исходящее подключение не настроено" in text
+    assert "Выходное подключение не настроено" in text
     assert "Состояние каскада" not in text
-    assert any(button.text == "🔌 Изменить выходной узел" for button in buttons)
+    assert any(button.text == "🔌 Добавить подключение" for button in buttons)
     assert any(
         button.callback_data == "cascade:chain:configure:chain-1" for button in buttons
     )
@@ -853,10 +884,10 @@ def test_start_configure_cascade_connection_requests_link(setup_cascade):
     assert result is not None
     assert cascade_module.CASCADE_CONNECTION_DRAFTS[123] == "chain-1"
     prompt = bot.edit_message_text.call_args.args[0]
-    assert "Замена исходящего подключения" in prompt
+    assert "Добавление выходного подключения" in prompt
     assert "VLESS Reality TCP" in prompt
-    assert "нового выходного узла этой цепочки" in prompt
-    assert "автоматически удалено после получения" in prompt
+    assert "текущего выходного сервера" in prompt
+    assert "удалит автоматически после получения" in prompt
     bot.register_next_step_handler.assert_called_once_with(
         call.message, cascade_module.process_cascade_vless_link
     )
@@ -890,7 +921,7 @@ def test_process_cascade_vless_link_applies_connection_without_leaking_link(
     cascade_module.telegram_bot.delete_message.assert_called_once_with(123, 456)
 
     sent_text = cascade_module.telegram_bot.send_message.call_args.args[1]
-    assert "Исходящее подключение сохранено" in sent_text
+    assert "Выходное подключение сохранено" in sent_text
     assert CASCADE_TEST_VLESS_LINK not in sent_text
     assert "Xray обновлён и перезапущен" in sent_text
     assert "/tmp/cascade-test-backup.json" in sent_text
@@ -1084,7 +1115,7 @@ def test_check_cascade_chain_connection_rejects_missing_chain(setup_cascade):
     )
 
     assert result.show_alert is True
-    assert "не найдена" in result.text.lower()
+    assert "не найден" in result.text.lower()
 
 
 def test_show_cascade_chain_hides_apply_button_when_outbound_exists(
@@ -1274,8 +1305,14 @@ def test_show_cascade_chain_groups_buttons_two_per_row(setup_cascade, monkeypatc
     )
     monkeypatch.setattr(
         cascade_module,
-        "build_client_route_candidate",
-        lambda config, chain_id, name, enabled: (None, None, False),
+        "inspect_client_route",
+        lambda config, chain_id, name, client=None: {
+            "outbound_present": True,
+            "route_present": True,
+            "route_count": 1,
+            "effective": True,
+            "conflict": False,
+        },
     )
     monkeypatch.setattr(
         cascade_module, "_cascade_chain_delete_block_reason", lambda chain_id: None
@@ -1285,14 +1322,15 @@ def test_show_cascade_chain_groups_buttons_two_per_row(setup_cascade, monkeypatc
     call = Mock()
     call.message.message_id = 789
 
-    cascade_module.show_cascade_chain(bot, 123, call, "cascade:chain:view:chain-1")
+    cascade_module.show_cascade_chain_clients(
+        bot, 123, call, "cascade:chain:clients:chain-1"
+    )
 
     keyboard = bot.edit_message_text.call_args.kwargs["reply_markup"]
     rows = keyboard.keyboard
 
-    route_rows = rows[:2]
-    action_rows = rows[2:4]
-    configure_back_row = rows[4]
+    route_rows = rows[:-1]
+    client_back_row = rows[-1]
 
     assert [len(row) for row in route_rows] == [2, 1]
     assert all(
@@ -1300,19 +1338,20 @@ def test_show_cascade_chain_groups_buttons_two_per_row(setup_cascade, monkeypatc
         for row in route_rows
         for button in row
     )
+    assert all(
+        button.callback_data
+        not in {
+            "cascade:chain:check:chain-1",
+            "cascade:outbound:delete:chain-1",
+            "cascade:chain:delete:chain-1",
+        }
+        for row in route_rows
+        for button in row
+    )
 
-    assert [len(row) for row in action_rows] == [2, 1]
-    assert [button.text for row in action_rows for button in row] == [
-        "🗑 Удалить цепочку",
-        "🔎 Проверить связь",
-        "🗑 Удалить исходящий узел",
-    ]
-
-    assert len(configure_back_row) == 2
-    assert [button.callback_data for button in configure_back_row] == [
-        "cascade:chain:configure:chain-1",
-        cascade_module.CASCADE_CHAINS_CALLBACK,
-    ]
+    assert len(client_back_row) == 1
+    assert client_back_row[0].text == "⬅️ Назад"
+    assert client_back_row[0].callback_data == "cascade:chain:view:chain-1"
 
 
 def test_show_cascade_chain_displays_existing_client_route(setup_cascade, monkeypatch):
@@ -1329,7 +1368,9 @@ def test_show_cascade_chain_displays_existing_client_route(setup_cascade, monkey
     call = Mock()
     call.message.message_id = 789
 
-    cascade_module.show_cascade_chain(bot, 123, call, f"cascade:chain:view:{chain_id}")
+    cascade_module.show_cascade_chain_clients(
+        bot, 123, call, f"cascade:chain:clients:{chain_id}"
+    )
 
     screen = bot.edit_message_text.call_args.args[0]
     keyboard = bot.edit_message_text.call_args.kwargs["reply_markup"]
@@ -1337,12 +1378,46 @@ def test_show_cascade_chain_displays_existing_client_route(setup_cascade, monkey
 
     assert "xray" in screen
     assert "xray</code> → F3" in screen
+    assert "Выходное подключение настроено" not in screen
     assert "Правило #" not in screen
     assert "Правило #" not in screen
     assert any("WAWA" in button.text for button in buttons)
     assert any(
         button.callback_data.startswith("cascade:route:off:") for button in buttons
     )
+
+
+def test_show_cascade_chain_does_not_blame_fin_for_another_users_cascade_rule(
+    setup_cascade, monkeypatch
+):
+    chain_id, config = _prepare_route_ui_test(monkeypatch)
+    config["inbounds"][0]["settings"]["clients"].extend(
+        [
+            {"id": "uuid-fin", "email": "FIN"},
+            {"id": "uuid-zver", "email": "ZverXF3"},
+        ]
+    )
+    config["routing"]["rules"] = [
+        {
+            "type": "field",
+            "inboundTag": ["vless-reality-50837"],
+            "user": ["ZverXF3"],
+            "outboundTag": f"zvertbot-cascade-{chain_id}",
+        }
+    ]
+
+    bot = Mock()
+    call = Mock()
+    call.message.message_id = 789
+
+    cascade_module.show_cascade_chain(bot, 123, call, f"cascade:chain:view:{chain_id}")
+
+    screen = bot.edit_message_text.call_args.args[0]
+
+    assert "ZverXF3</code>" in screen
+    assert "FIN" not in screen
+    assert "ZverXF3</code>" in screen
+    assert "другое правило Xray" not in screen
 
 
 def test_show_cascade_chain_offers_enable_for_client_without_route(
@@ -1359,14 +1434,16 @@ def test_show_cascade_chain_offers_enable_for_client_without_route(
     call = Mock()
     call.message.message_id = 789
 
-    cascade_module.show_cascade_chain(bot, 123, call, f"cascade:chain:view:{chain_id}")
+    cascade_module.show_cascade_chain_clients(
+        bot, 123, call, f"cascade:chain:clients:{chain_id}"
+    )
 
     screen = bot.edit_message_text.call_args.args[0]
     keyboard = bot.edit_message_text.call_args.kwargs["reply_markup"]
     buttons = [button for row in keyboard.keyboard for button in row]
 
-    assert "xray</code> → WAWA (без каскада)" in screen
-    assert any("F3" in button.text for button in buttons)
+    assert "xray</code> · без каскада" in screen
+    assert any(button.text.startswith("➕ Подключить:") for button in buttons)
 
 
 def test_show_cascade_chain_does_not_offer_toggle_for_conflicting_route(
@@ -1384,13 +1461,15 @@ def test_show_cascade_chain_does_not_offer_toggle_for_conflicting_route(
     call = Mock()
     call.message.message_id = 789
 
-    cascade_module.show_cascade_chain(bot, 123, call, f"cascade:chain:view:{chain_id}")
+    cascade_module.show_cascade_chain_clients(
+        bot, 123, call, f"cascade:chain:clients:{chain_id}"
+    )
 
     screen = bot.edit_message_text.call_args.args[0]
     keyboard = bot.edit_message_text.call_args.kwargs["reply_markup"]
     buttons = [button for row in keyboard.keyboard for button in row]
 
-    assert "другое или более широкое правило" in screen
+    assert "другое правило Xray" in screen
     assert not any("xray" in button.text for button in buttons)
 
 
@@ -1419,7 +1498,7 @@ def test_cascade_route_callback_enables_de(setup_cascade, monkeypatch):
     applier = Mock(return_value={"message": "Маршрут переключён на F3"})
     monkeypatch.setattr(cascade_module, "apply_client_cascade_route", applier)
     viewer = Mock()
-    monkeypatch.setattr(cascade_module, "show_cascade_chain", viewer)
+    monkeypatch.setattr(cascade_module, "show_cascade_chain_clients", viewer)
 
     digest = hashlib.sha256("xray".encode("utf-8")).hexdigest()[:12]
     result = cascade_module.handle_cascade_route_callback(
@@ -1496,7 +1575,7 @@ def test_cascade_route_callback_disables_de(setup_cascade, monkeypatch):
     )
     applier = Mock(return_value={"message": "Маршрут переключён на WAWA"})
     monkeypatch.setattr(cascade_module, "apply_client_cascade_route", applier)
-    monkeypatch.setattr(cascade_module, "show_cascade_chain", Mock())
+    monkeypatch.setattr(cascade_module, "show_cascade_chain_clients", Mock())
 
     digest = hashlib.sha256("xray".encode("utf-8")).hexdigest()[:12]
     result = cascade_module.handle_cascade_route_callback(
@@ -1539,7 +1618,7 @@ def test_cascade_route_callback_rejects_unknown_chain(setup_cascade, monkeypatch
     )
 
     assert result.show_alert is True
-    assert "цепочка не найдена" in result.text.lower()
+    assert "каскад не найден" in result.text.lower()
     applier.assert_not_called()
 
 
@@ -1621,7 +1700,7 @@ def test_delete_node_rejects_node_used_by_chain(setup_cascade):
         Mock(), 123, Mock(), "cascade:node:delete:entry-1"
     )
     assert result.show_alert is True
-    assert "используется цепочкой" in result.text
+    assert "используется в каскаде" in result.text
     assert "entry-1" in repository.load_registry()["nodes"]
 
 
@@ -1633,7 +1712,7 @@ def test_confirm_delete_unused_node(setup_cascade):
     result = cascade_module.confirm_cascade_node_delete(
         bot, 123, call, "cascade:node:delete_confirm:free"
     )
-    assert result.text == "Узел удалён"
+    assert result.text == "Сервер удалён"
     assert "free" not in repository.load_registry()["nodes"]
 
 
@@ -1652,7 +1731,7 @@ def test_confirm_delete_chain_cleans_related_data(setup_cascade):
     result = cascade_module.confirm_cascade_chain_delete(
         bot, 123, call, "cascade:chain:delete_confirm:chain-1"
     )
-    assert result.text == "Цепочка удалена"
+    assert result.text == "Каскад удалён"
     assert "chain-1" not in repository.load_registry()["chains"]
     assert credentials.get_cascade_credentials("chain-1") is None
     assert connection_status.get_connection_check("chain-1") is None
@@ -1669,7 +1748,7 @@ def test_delete_chain_is_blocked_when_xray_outbound_exists(setup_cascade, monkey
         Mock(), 123, Mock(), "cascade:chain:delete:chain-1"
     )
     assert result.show_alert is True
-    assert "Outbound" in result.text
+    assert "подключение" in result.text.lower()
     assert "chain-1" in repository.load_registry()["chains"]
 
 
@@ -1767,3 +1846,25 @@ def test_delete_chain_is_blocked_when_balancer_still_selects_its_outbound(
 
     assert reason is not None
     assert "балансировщик" in reason
+
+
+def test_show_cascade_outbounds_does_not_blame_routes_for_other_errors(
+    setup_cascade, monkeypatch
+):
+    tag = "zvertbot-cascade-bad id"
+    config = {
+        "outbounds": [{"tag": tag, "protocol": "vless"}],
+        "routing": {"rules": []},
+    }
+    monkeypatch.setattr(
+        cascade_module.config_manager, "load_xray_config", lambda: config
+    )
+    bot, call = Mock(), Mock()
+    call.message.message_id = 789
+
+    cascade_module.show_cascade_outbounds(bot, 123, call, "cascade:outbounds")
+
+    screen = bot.edit_message_text.call_args.args[0]
+    assert "Удаление недоступно" in screen
+    assert "Некорректный ID каскада" in screen
+    assert "Сначала измените или отключите маршруты" not in screen

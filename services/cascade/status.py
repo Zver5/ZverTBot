@@ -2,17 +2,17 @@
 
 from copy import deepcopy
 
-from services.cascade.routing_policy import ensure_vless_inbound_tags
 from services.xray.config_manager import load_xray_config
+from services.xray.routing_manager import ensure_vless_inbound_tags
 
 
 def get_cascade_status_text() -> str:
-    """Показать схему входящих подключений и выходных узлов каскада."""
+    """Показать входные серверы и выходные подключения каскада."""
     try:
         config = load_xray_config()
     except Exception as error:
         return (
-            "🔗 *VPN-КАСКАД*\n\n"
+            "🔗 *VPN-каскад*\n\n"
             "❌ Не удалось получить состояние VPN-сервера.\n"
             f"Причина: `{type(error).__name__}`"
         )
@@ -44,13 +44,13 @@ def get_cascade_status_text() -> str:
         rules = []
 
     lines = [
-        "🔗 *VPN-КАСКАД*",
+        "🔗 *VPN-каскад*",
         "",
-        f"📥 *ВХОДЯЩИЙ УЗЕЛ · {len(inbounds)}*",
+        f"📥 *ВХОДНЫЕ СЕРВЕРЫ · {len(inbounds)}*",
     ]
 
     if not inbounds:
-        lines.append("Пока нет входящих узлов.")
+        lines.append("Пока нет входных серверов.")
 
     for inbound, preview_inbound in zip(inbounds, preview_inbounds):
         port = inbound.get("port", "?")
@@ -74,14 +74,14 @@ def get_cascade_status_text() -> str:
             "",
             "⬇️",
             "",
-            f"📤 *ИСХОДЯЩИЙ УЗЕЛ · {len(outbounds)}*",
+            f"📤 *ВЫХОДНЫЕ ПОДКЛЮЧЕНИЯ · {len(outbounds)}*",
         ]
     )
 
     if not outbounds:
         lines.extend(
             [
-                "Пока нет исходящих узлов.",
+                "Пока нет выходных подключений.",
                 "",
                 "⚪ *Каскад не настроен*",
                 "Трафик проходит по обычным правилам VPN.",

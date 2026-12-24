@@ -60,7 +60,7 @@ def test_build_candidate_rejects_duplicate_outbound():
 
 def test_build_candidate_rejects_invalid_chain_id():
     with pytest.raises(ValueError, match="ID каскада"):
-        applier.build_cascade_candidate(sample_config(), CONNECTION, "bad-id")
+        applier.build_cascade_candidate(sample_config(), CONNECTION, "bad id")
 
 
 def test_apply_candidate_creates_backup_and_saves_config(tmp_path, monkeypatch):
@@ -334,36 +334,99 @@ def test_build_replacement_requires_existing_managed_outbound():
         )
 
 
-def test_build_removal_refuses_outbound_referenced_by_routing():
+def test_build_removal_removes_owned_route_and_preserves_unrelated_fin_rule():
     original = sample_config()
     tag = f"zvertbot-cascade-{CHAIN_ID}"
     original["outbounds"].append(applier.build_cascade_outbound(tag=tag, **CONNECTION))
-    original["routing"]["rules"].append({"type": "field", "outboundTag": tag})
-    with pytest.raises(ValueError, match="Удалить выходной узел нельзя"):
-        applier.build_cascade_removal_candidate(original, CHAIN_ID)
+    cascade_rule = {
+        "type": "field",
+        "inboundTag": ["zvertbot-vless-in-2097"],
+        "user": ["ZverXF3"],
+        "outboundTag": tag,
+    }
+    fin_rule = {
+        "type": "field",
+        "inboundTag": ["vless-fin"],
+        "user": ["FIN"],
+        "outboundTag": "fin",
+    }
+    original["routing"]["rules"] = [cascade_rule, fin_rule]
+
+    candidate, returned_tag = applier.build_cascade_removal_candidate(
+        original, CHAIN_ID
+    )
+
+    assert returned_tag == tag
+    assert candidate["routing"]["rules"] == [fin_rule]
+    assert candidate["outbounds"] == original["outbounds"][:-1]
+    assert original["routing"]["rules"] == [cascade_rule, fin_rule]
 
 
-def test_build_removal_error_identifies_rule_client_and_inbound():
+def test_build_removal_keeps_unrelated_routing_rules_unchanged():
+    original = sample_config()
+    tag = f"zvertbot-cascade-{CHAIN_ID}"
+    original["outbounds"].append(applier.build_cascade_outbound(tag=tag, **CONNECTION))
+    unrelated = {"type": "field", "outboundTag": "direct"}
+    original["routing"]["rules"].append(unrelated)
+
+    candidate, _ = applier.build_cascade_removal_candidate(original, CHAIN_ID)
+
+    assert candidate["routing"]["rules"] == [unrelated]
+
+
+def test_build_removal_refuses_multi_user_rule_even_with_managed_shape():
     original = sample_config()
     tag = f"zvertbot-cascade-{CHAIN_ID}"
     original["outbounds"].append(applier.build_cascade_outbound(tag=tag, **CONNECTION))
     original["routing"]["rules"].append(
         {
             "type": "field",
-            "inboundTag": ["zvertbot-vless-in-2097"],
-            "user": ["ZverXF3"],
+            "inboundTag": ["vless-in"],
+            "user": ["client-a", "client-b"],
             "outboundTag": tag,
         }
     )
 
-    with pytest.raises(ValueError) as error:
+    with pytest.raises(ValueError, match="сторонним или нестандартным"):
         applier.build_cascade_removal_candidate(original, CHAIN_ID)
 
-    message = str(error.value)
-    assert "Удалить выходной узел нельзя" in message
-    assert "клиента: ZverXF3" in message
-    assert "правило №" not in message
-    assert "zvertbot-vless-in-2097" not in message
+
+def test_build_removal_refuses_unknown_balancer_dependency():
+    original = sample_config()
+    tag = f"zvertbot-cascade-{CHAIN_ID}"
+    original["outbounds"].append(applier.build_cascade_outbound(tag=tag, **CONNECTION))
+    original["routing"]["balancers"] = [
+        {"tag": "shared-balancer", "selector": [tag, "other-outbound"]}
+    ]
+
+    with pytest.raises(ValueError, match="балансировщиком"):
+        applier.build_cascade_removal_candidate(original, CHAIN_ID)
+
+
+def test_build_removal_refuses_unknown_direct_reference():
+    original = sample_config()
+    tag = f"zvertbot-cascade-{CHAIN_ID}"
+    original["outbounds"].append(applier.build_cascade_outbound(tag=tag, **CONNECTION))
+    original["routing"]["rules"].append(
+        {"type": "field", "outboundTag": tag, "domain": ["example.com"]}
+    )
+
+    with pytest.raises(ValueError, match="сторонним или нестандартным"):
+        applier.build_cascade_removal_candidate(original, CHAIN_ID)
+
+
+def test_removal_validation_preserves_routing_without_rules_key():
+    original = sample_config()
+    tag = f"zvertbot-cascade-{CHAIN_ID}"
+    original["outbounds"].append(applier.build_cascade_outbound(tag=tag, **CONNECTION))
+    original["routing"] = {"domainStrategy": "IPIfNonMatch"}
+
+    candidate, _ = applier.build_cascade_removal_candidate(original, CHAIN_ID)
+
+    applier._validate_managed_outbound_delta(
+        candidate, original, "remove", CHAIN_ID
+    )
+    assert candidate["routing"] == original["routing"]
 
 
 def test_build_removal_removes_only_unused_managed_outbound():
@@ -396,6 +459,32 @@ def test_remove_outbound_saves_validated_candidate_and_backup(tmp_path, monkeypa
     assert all(item.get("tag") != tag for item in saved["outbounds"])
     assert json.loads(open(backup, encoding="utf-8").read()) == original
 
+def test_remove_outbound_does_not_invalidate_check_before_backup(tmp_path, monkeypatch):
+    config_file = tmp_path / "config.json"
+    original = sample_config()
+    tag = f"zvertbot-cascade-{CHAIN_ID}"
+    original["outbounds"].append(applier.build_cascade_outbound(tag=tag, **CONNECTION))
+    config_file.write_text(json.dumps(original), encoding="utf-8")
+    monkeypatch.setattr(applier.config_manager, "XRAY_CONF", config_file)
+    monkeypatch.setattr(applier.config_manager, "load_xray_config", lambda: original)
+    monkeypatch.setattr(applier.config_manager, "validate_xray_config", lambda _c: True)
+    monkeypatch.setattr(applier, "get_service_state", lambda _s: "active")
+    def fail_backup(_path):
+        raise OSError("backup")
+
+    monkeypatch.setattr(applier, "_create_backup", fail_backup)
+    deleted = []
+    monkeypatch.setattr(
+        applier, "delete_connection_check", lambda chain_id: deleted.append(chain_id)
+    )
+
+    with pytest.raises(OSError, match="backup"):
+        applier.remove_cascade_outbound(CHAIN_ID)
+
+    assert deleted == []
+    assert json.loads(config_file.read_text(encoding="utf-8")) == original
+
+
 def test_remove_outbound_rolls_back_when_xray_restart_fails(tmp_path, monkeypatch):
     config_file = tmp_path / "config.json"
     original = sample_config()
@@ -420,3 +509,49 @@ def test_remove_outbound_rolls_back_when_xray_restart_fails(tmp_path, monkeypatc
 
     assert json.loads(config_file.read_text(encoding="utf-8")) == original
     assert attempts["count"] == 2
+
+
+def test_build_removal_recovers_orphaned_legacy_vless_outbound():
+    original = sample_config()
+    tag = f"zvertbot-cascade-{CHAIN_ID}"
+    # Ownership is established by the bot's namespaced tag, not by requiring
+    # the outbound to match the latest Reality schema byte-for-byte.
+    original["outbounds"].append(
+        {"tag": tag, "protocol": "vless", "settings": {"legacy": True}}
+    )
+
+    candidate, returned_tag = applier.build_cascade_removal_candidate(
+        original, CHAIN_ID
+    )
+
+    assert returned_tag == tag
+    assert all(item.get("tag") != tag for item in candidate["outbounds"])
+    assert candidate["routing"] == original["routing"]
+
+
+def test_replacement_preserves_optional_reality_spider_x():
+    original = sample_config()
+    tag = f"zvertbot-cascade-{CHAIN_ID}"
+    connection = {**CONNECTION, "spider_x": "/custom/path"}
+    original["outbounds"].append(
+        applier.build_cascade_outbound(tag=tag, **connection)
+    )
+
+    candidate, returned_tag = applier.build_cascade_replacement_candidate(
+        original, connection, CHAIN_ID
+    )
+
+    assert returned_tag == tag
+    assert candidate["outbounds"][-1]["streamSettings"]["realitySettings"][
+        "spiderX"
+    ] == "/custom/path"
+    assert applier._is_managed_cascade_outbound(candidate["outbounds"][-1], tag)
+
+
+def test_build_candidate_accepts_chain_ids_supported_by_registry_model():
+    candidate, tag = applier.build_cascade_candidate(
+        sample_config(), CONNECTION, "chain-1"
+    )
+
+    assert tag == "zvertbot-cascade-chain-1"
+    assert candidate["outbounds"][-1]["tag"] == tag

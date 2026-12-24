@@ -3,9 +3,12 @@
 import re
 from copy import deepcopy
 
-from services.cascade.routing_policy import (
+from services.xray.routing_manager import (
+    RULE_DEFAULTS,
+    build_policy_rules,
     client_route_insert_index,
     ensure_vless_inbound_tags,
+    is_api_route,
     is_local_fallback_rule,
 )
 
@@ -79,7 +82,7 @@ def discover_cascade_clients(config: dict) -> list[dict]:
 
 
 def _cascade_tag(chain_id: str) -> str:
-    if not re.fullmatch(r"[a-fA-F0-9]{32}", str(chain_id)):
+    if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,47}", str(chain_id)):
         raise ValueError("Некорректный ID каскада")
     return f"zvertbot-cascade-{chain_id}"
 
@@ -105,13 +108,93 @@ def _rules(config: dict) -> list:
 
 def _matches_client_scope(rule: dict, inbound_tags: set, client_name: str) -> bool:
     rule_tags = rule.get("inboundTag")
-    if not isinstance(rule_tags, list) or not inbound_tags.intersection(rule_tags):
-        return False
+    if rule_tags is not None:
+        if not isinstance(rule_tags, list) or not inbound_tags.intersection(rule_tags):
+            return False
 
     rule_users = rule.get("user")
     if rule_users is None:
         return True
     return isinstance(rule_users, list) and client_name in rule_users
+
+
+def _is_precedence_policy_rule(config: dict, rule: dict) -> bool:
+    """Recognize global policy/API rules that intentionally precede client routes."""
+    enabled = {key: True for key in RULE_DEFAULTS}
+    policy_rules = [item for _, item in build_policy_rules(enabled)]
+    return (
+        is_api_route(rule)
+        or rule in policy_rules
+        or is_local_fallback_rule(config, rule)
+    )
+
+
+def inspect_client_route(
+    config: dict, chain_id: str, client_name: str, client: dict | None = None
+) -> dict:
+    """Read the exact Xray rule assigned to one client and cascade."""
+    if not isinstance(config, dict):
+        raise ValueError("Некорректная конфигурация Xray")
+
+    tag = _cascade_tag(chain_id)
+    outbounds = config.get("outbounds", [])
+    if not isinstance(outbounds, list):
+        raise ValueError("Секция outbounds должна быть списком")
+    outbound_present = sum(
+        isinstance(item, dict) and item.get("tag") == tag for item in outbounds
+    ) == 1
+    if not outbound_present:
+        return {
+            "outbound_present": False,
+            "route_present": False,
+            "route_count": 0,
+            "effective": False,
+        }
+
+    client = client or _find_client(config, client_name)
+    if (
+        not isinstance(client, dict)
+        or client.get("name") != client_name
+        or not isinstance(client.get("inbound_tags"), list)
+        or not client["inbound_tags"]
+    ):
+        raise ValueError("Некорректные данные VLESS-клиента")
+    expected = {
+        "type": "field",
+        "inboundTag": client["inbound_tags"],
+        "user": [client_name],
+        "outboundTag": tag,
+    }
+    rules = _rules(config)
+    positions = [index for index, rule in enumerate(rules) if rule == expected]
+    conflict = False
+    effective = len(positions) == 1
+    if positions:
+        for rule in rules[: positions[0]]:
+            if isinstance(rule, dict) and not _is_precedence_policy_rule(config, rule):
+                if _matches_client_scope(
+                    rule, set(client["inbound_tags"]), client_name
+                ):
+                    effective = False
+                    break
+        conflict = not effective
+    else:
+        conflict = any(
+            isinstance(rule, dict)
+            and not _is_precedence_policy_rule(config, rule)
+            and _matches_client_scope(
+                rule, set(client["inbound_tags"]), client_name
+            )
+            for rule in rules
+        )
+
+    return {
+        "outbound_present": True,
+        "route_present": bool(positions),
+        "route_count": len(positions),
+        "effective": effective,
+        "conflict": conflict,
+    }
 
 
 def build_client_route_candidate(
@@ -135,7 +218,6 @@ def build_client_route_candidate(
     candidate = deepcopy(config)
     ensure_vless_inbound_tags(candidate)
     client = _find_client(candidate, client_name)
-    inbound_tags = set(client["inbound_tags"])
     expected_rule = {
         "type": "field",
         "inboundTag": client["inbound_tags"],
@@ -147,27 +229,19 @@ def build_client_route_candidate(
     exact = [rule for rule in rules if rule == expected_rule]
 
     if enabled and exact:
-        return candidate, tag, candidate != config
+        state = inspect_client_route(candidate, chain_id, client_name, client)
+        if state["effective"] and state["route_count"] == 1:
+            return candidate, tag, candidate != config
 
     if not enabled and not exact:
         return deepcopy(config), tag, False
 
     if enabled:
-        for rule in rules:
-            if not isinstance(rule, dict) or is_local_fallback_rule(candidate, rule):
-                continue
-            if _matches_client_scope(rule, inbound_tags, client_name):
-                raise ValueError(
-                    "Для этого клиента уже существует другое или более широкое "
-                    "правило маршрутизации. Изменение отменено."
-                )
-            if rule.get("outboundTag") == tag:
-                raise ValueError(
-                    "Для каскадного outbound уже существует другое правило. "
-                    "Изменение отменено."
-                )
-
+        # An explicit per-client assignment must take precedence over broader
+        # inbound/user rules. Keep those rules intact for every other client;
+        # global policy and API rules retain their higher priority.
         candidate_rules = candidate.setdefault("routing", {}).setdefault("rules", [])
+        candidate_rules[:] = [rule for rule in candidate_rules if rule != expected_rule]
         insert_at = client_route_insert_index(candidate_rules)
         candidate_rules.insert(insert_at, expected_rule)
         return candidate, tag, True

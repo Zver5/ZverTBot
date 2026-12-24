@@ -1,8 +1,11 @@
+from copy import deepcopy
+
 import pytest
 
 from services.cascade.routing import (
     build_client_route_candidate,
     discover_cascade_clients,
+    inspect_client_route,
 )
 
 CHAIN_ID = "bbe323723f324cf2b0dbbde9bad3eeed"
@@ -72,6 +75,29 @@ def test_discover_clients_rejects_duplicate_name_with_different_uuids():
         discover_cascade_clients(config)
 
 
+def test_inspect_route_is_read_only_and_reports_actual_rule():
+    config = sample_config()
+    before = deepcopy(config)
+
+    state = inspect_client_route(config, CHAIN_ID, "xray")
+
+    assert state == {
+        "outbound_present": True,
+        "route_present": False,
+        "route_count": 0,
+        "effective": False,
+        "conflict": False,
+    }
+    assert config == before
+
+    routed, _, _ = build_client_route_candidate(
+        config, CHAIN_ID, "xray", enabled=True
+    )
+    config["routing"]["rules"] = routed["routing"]["rules"]
+
+    assert inspect_client_route(config, CHAIN_ID, "xray")["effective"] is True
+
+
 def test_build_enable_candidate_routes_only_selected_client():
     original = sample_config()
 
@@ -125,33 +151,108 @@ def test_build_enable_adopts_existing_exact_rule():
     assert candidate["routing"]["rules"].count(rule) == 1
 
 
-def test_build_enable_rejects_conflicting_client_route():
+def test_build_enable_preserves_other_client_route_rules():
     config = sample_config()
-    config["routing"]["rules"].append(
+    unrelated = {
+        "type": "field",
+        "inboundTag": ["vless-reality-50837"],
+        "user": ["FIN"],
+        "outboundTag": TAG,
+    }
+    config["routing"]["rules"].append(unrelated)
+
+    candidate, _, changed = build_client_route_candidate(
+        config, CHAIN_ID, "xray", enabled=True
+    )
+
+    assert changed is True
+    assert unrelated in candidate["routing"]["rules"]
+
+
+def test_build_enable_overrides_broad_inbound_route_for_selected_client():
+    config = sample_config()
+    generic = {
+        "type": "field",
+        "inboundTag": ["vless-reality-50837"],
+        "outboundTag": "direct",
+    }
+    config["routing"]["rules"].append(generic)
+
+    candidate, _, changed = build_client_route_candidate(
+        config, CHAIN_ID, "xray", enabled=True
+    )
+
+    assert changed is True
+    assert candidate["routing"]["rules"][0]["user"] == ["xray"]
+    assert candidate["routing"]["rules"][0]["outboundTag"] == TAG
+    assert candidate["routing"]["rules"][1] == generic
+    assert inspect_client_route(candidate, CHAIN_ID, "xray")["effective"] is True
+    assert config["routing"]["rules"] == [generic]
+
+
+def test_build_enable_overrides_existing_user_rule_without_inbound_scope():
+    config = sample_config()
+    existing = {"type": "field", "user": ["xray"], "outboundTag": "direct"}
+    config["routing"]["rules"].append(existing)
+
+    candidate, _, changed = build_client_route_candidate(
+        config, CHAIN_ID, "xray", enabled=True
+    )
+
+    assert changed is True
+    assert candidate["routing"]["rules"][0]["user"] == ["xray"]
+    assert candidate["routing"]["rules"][0]["outboundTag"] == TAG
+    assert candidate["routing"]["rules"][1] == existing
+    assert inspect_client_route(candidate, CHAIN_ID, "xray")["effective"] is True
+
+
+def test_build_enable_keeps_global_policy_ahead_of_client_route():
+    config = sample_config()
+    policy = {
+        "type": "field",
+        "domain": ["geosite:category-ads-all"],
+        "outboundTag": "block",
+    }
+    generic = {
+        "type": "field",
+        "inboundTag": ["vless-reality-50837"],
+        "outboundTag": "direct",
+    }
+    config["routing"]["rules"] = [policy, generic]
+
+    candidate, _, changed = build_client_route_candidate(
+        config, CHAIN_ID, "xray", enabled=True
+    )
+
+    assert changed is True
+    assert candidate["routing"]["rules"] == [
+        policy,
         {
             "type": "field",
-            "inboundTag": ["vless-reality-50837"],
+            "inboundTag": ["vless-reality-50837", "vless-reality-50838"],
             "user": ["xray"],
-            "outboundTag": "direct",
-        }
-    )
+            "outboundTag": TAG,
+        },
+        generic,
+    ]
+    assert inspect_client_route(candidate, CHAIN_ID, "xray")["effective"] is True
 
-    with pytest.raises(ValueError, match="другое или более широкое"):
-        build_client_route_candidate(config, CHAIN_ID, "xray", enabled=True)
 
-
-def test_build_enable_rejects_broad_inbound_route():
+def test_inspect_ignores_another_users_rule_to_same_cascade_outbound():
     config = sample_config()
-    config["routing"]["rules"].append(
-        {
-            "type": "field",
-            "inboundTag": ["vless-reality-50837"],
-            "outboundTag": "direct",
-        }
-    )
+    fin_rule = {
+        "type": "field",
+        "inboundTag": ["vless-reality-50837"],
+        "user": ["FIN"],
+        "outboundTag": TAG,
+    }
+    config["routing"]["rules"].append(fin_rule)
 
-    with pytest.raises(ValueError, match="другое или более широкое"):
-        build_client_route_candidate(config, CHAIN_ID, "xray", enabled=True)
+    state = inspect_client_route(config, CHAIN_ID, "xray")
+
+    assert state["route_present"] is False
+    assert state["effective"] is False
+    assert state["conflict"] is False
 
 
 def test_build_disable_removes_only_exact_rule():
@@ -201,6 +302,54 @@ def test_build_route_rejects_missing_outbound():
 def test_build_route_rejects_unknown_client():
     with pytest.raises(ValueError, match="не найден"):
         build_client_route_candidate(sample_config(), CHAIN_ID, "missing", enabled=True)
+
+
+def test_build_enable_repairs_existing_cascade_rule_shadowed_by_broad_rule():
+    config = sample_config()
+    broad = {
+        "type": "field",
+        "inboundTag": ["vless-reality-50837"],
+        "outboundTag": "direct",
+    }
+    exact = {
+        "type": "field",
+        "inboundTag": ["vless-reality-50837", "vless-reality-50838"],
+        "user": ["xray"],
+        "outboundTag": TAG,
+    }
+    config["routing"]["rules"] = [broad, exact]
+
+    candidate, _, changed = build_client_route_candidate(
+        config, CHAIN_ID, "xray", enabled=True
+    )
+
+    assert changed is True
+    assert candidate["routing"]["rules"] == [exact, broad]
+    assert inspect_client_route(candidate, CHAIN_ID, "xray")["effective"] is True
+
+
+def test_inspect_route_detects_earlier_broad_rule():
+    config = sample_config()
+    cascade_rule = {
+        "type": "field",
+        "inboundTag": ["vless-reality-50837", "vless-reality-50838"],
+        "user": ["xray"],
+        "outboundTag": TAG,
+    }
+    config["routing"]["rules"] = [
+        {
+            "type": "field",
+            "inboundTag": ["vless-reality-50837"],
+            "outboundTag": "direct",
+        },
+        cascade_rule,
+    ]
+
+    state = inspect_client_route(config, CHAIN_ID, "xray")
+
+    assert state["route_present"] is True
+    assert state["effective"] is False
+    assert state["conflict"] is True
 
 
 def test_build_enable_places_client_route_before_local_fallback():

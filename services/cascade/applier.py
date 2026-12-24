@@ -1,15 +1,13 @@
 """Transactional application of a cascade VLESS outbound."""
 
 import re
-import shutil
-import uuid
 from copy import deepcopy
-from datetime import datetime, timezone
 from pathlib import Path
 
 from services.cascade.config_builder import build_cascade_outbound
 from services.cascade.connection_status import delete_connection_check
 from services.xray import config_manager
+from services.xray.config_backup import create_config_backup
 from utils.atomic import atomic_write
 from utils.client_operation_lock import client_operation_lock
 from utils.service_control import get_service_state, restart_service
@@ -23,7 +21,7 @@ def build_cascade_candidate(
     if not isinstance(config, dict):
         raise ValueError("Некорректная конфигурация Xray")
 
-    if not re.fullmatch(r"[a-fA-F0-9]{32}", str(chain_id)):
+    if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,47}", str(chain_id)):
         raise ValueError("Некорректный ID каскада")
 
     tag = f"zvertbot-cascade-{chain_id}"
@@ -89,11 +87,7 @@ def _validate_candidate_delta(candidate: dict, expected_config: dict) -> None:
 
 
 def _create_backup(path: Path) -> Path:
-    timestamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
-    backup = path.with_name(f"{path.name}.bak-{timestamp}-{uuid.uuid4().hex[:6]}")
-    shutil.copy2(path, backup)
-    backup.chmod(0o600)
-    return backup
+    return create_config_backup(path)
 
 
 @client_operation_lock
@@ -213,7 +207,10 @@ def _is_managed_cascade_outbound(outbound: dict, expected_tag: str) -> bool:
     reality = stream.get("realitySettings")
     if not isinstance(reality, dict):
         return False
-    if set(reality) != {"serverName", "fingerprint", "publicKey", "shortId"}:
+    if set(reality) not in (
+        {"serverName", "fingerprint", "publicKey", "shortId"},
+        {"serverName", "fingerprint", "publicKey", "shortId", "spiderX"},
+    ):
         return False
 
     server_name = reality.get("serverName")
@@ -240,6 +237,13 @@ def _is_managed_cascade_outbound(outbound: dict, expected_tag: str) -> bool:
         or not re.fullmatch(r"[0-9a-fA-F]+", short_id)
     ):
         return False
+    if "spiderX" in reality and (
+        not isinstance(reality["spiderX"], str)
+        or not reality["spiderX"].startswith("/")
+        or len(reality["spiderX"]) > 256
+        or any(ord(char) < 32 or char.isspace() for char in reality["spiderX"])
+    ):
+        return False
 
     return True
 
@@ -248,7 +252,7 @@ def build_cascade_replacement_candidate(config: dict, connection: dict, chain_id
     """Replace exactly one ZverTBot-managed outbound, preserving its routing tag."""
     if not isinstance(config, dict):
         raise ValueError("Некорректная конфигурация Xray")
-    if not re.fullmatch(r"[a-fA-F0-9]{32}", str(chain_id)):
+    if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,47}", str(chain_id)):
         raise ValueError("Некорректный ID каскада")
     tag = f"zvertbot-cascade-{chain_id}"
     outbounds = config.get("outbounds")
@@ -277,17 +281,35 @@ def build_cascade_replacement_candidate(config: dict, connection: dict, chain_id
         server_name=connection["server_name"],
         public_key=connection["public_key"],
         short_id=connection["short_id"],
+        spider_x=connection.get("spider_x", ""),
     )
     candidate = deepcopy(config)
     candidate["outbounds"][matches[0]] = replacement
     return candidate, tag
 
 
+def _is_managed_cascade_route_rule(rule: dict, outbound_tag: str) -> bool:
+    """Recognize only the exact client rule emitted by the cascade manager."""
+    return (
+        isinstance(rule, dict)
+        and set(rule) == {"type", "inboundTag", "user", "outboundTag"}
+        and rule.get("type") == "field"
+        and rule.get("outboundTag") == outbound_tag
+        and isinstance(rule.get("inboundTag"), list)
+        and bool(rule["inboundTag"])
+        and all(isinstance(item, str) and item for item in rule["inboundTag"])
+        and isinstance(rule.get("user"), list)
+        and len(rule["user"]) == 1
+        and isinstance(rule["user"][0], str)
+        and bool(rule["user"][0])
+    )
+
+
 def build_cascade_removal_candidate(config: dict, chain_id: str):
-    """Remove a managed outbound only when no routing rule references its tag."""
+    """Remove a managed outbound and its exact cascade-owned client rules."""
     if not isinstance(config, dict):
         raise ValueError("Некорректная конфигурация Xray")
-    if not re.fullmatch(r"[a-fA-F0-9]{32}", str(chain_id)):
+    if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,47}", str(chain_id)):
         raise ValueError("Некорректный ID каскада")
     tag = f"zvertbot-cascade-{chain_id}"
     outbounds = config.get("outbounds")
@@ -300,74 +322,65 @@ def build_cascade_removal_candidate(config: dict, chain_id: str):
     ]
     if len(matches) != 1:
         raise ValueError("Исходящее подключение цепочки не найдено или неоднозначно")
-    if not _is_managed_cascade_outbound(config["outbounds"][matches[0]], tag):
-        raise ValueError(
-            "Исходящее подключение цепочки не соответствует управляемому VLESS Reality"
-        )
+
+    outbound = config["outbounds"][matches[0]]
+    if not isinstance(outbound, dict) or outbound.get("protocol") != "vless":
+        raise ValueError("Управляемый outbound не является VLESS-подключением")
+
     routing = config.get("routing", {})
     if not isinstance(routing, dict):
         raise ValueError("Секция routing должна быть объектом")
     rules = routing.get("rules", [])
     if not isinstance(rules, list):
         raise ValueError("routing.rules должен быть списком")
-    references = [
-        (index, rule)
-        for index, rule in enumerate(rules, start=1)
-        if isinstance(rule, dict) and rule.get("outboundTag") == tag
-    ]
-    balancers = config.get("routing", {}).get("balancers", [])
+    balancers = routing.get("balancers", [])
     if not isinstance(balancers, list):
         raise ValueError("routing.balancers должен быть списком")
+
     matching_balancers = {
         item.get("tag")
         for item in balancers
         if isinstance(item, dict)
         and isinstance(item.get("selector"), list)
         and any(
-            isinstance(selector, str) and (selector == tag or tag.startswith(selector))
+            isinstance(selector, str)
+            and (selector == tag or tag.startswith(selector))
             for selector in item["selector"]
         )
     }
-    balancer_references = [
-        (index, rule)
-        for index, rule in enumerate(rules, start=1)
-        if isinstance(rule, dict) and rule.get("balancerTag") in matching_balancers
-    ]
-    if references or balancer_references:
-        clients = []
-        for _index, rule in references:
-            users = rule.get("user", [])
-            if isinstance(users, str):
-                users = [users]
-            if isinstance(users, list):
-                for user in users:
-                    name = str(user).strip()
-                    if name and name not in clients:
-                        clients.append(name)
-
-        if clients:
-            noun = "клиента" if len(clients) == 1 else "клиентов"
-            usage = f"в маршрутизации {noun}: {', '.join(clients)}"
-        else:
-            usage = "в правилах маршрутизации"
-
-        if balancer_references:
-            usage += " (в том числе через балансировщик)"
-
+    if matching_balancers:
         raise ValueError(
-            f"Удалить выходной узел нельзя: он используется {usage}. "
-            "Сначала измените или отключите соответствующие маршруты "
-            "и повторите удаление."
+            "Outbound используется балансировщиком (selector содержит ссылку). "
+            "Нельзя безопасно удалить его автоматически."
         )
+
+    references = [
+        rule
+        for rule in rules
+        if isinstance(rule, dict) and rule.get("outboundTag") == tag
+    ]
+    unmanaged = [
+        rule for rule in references if not _is_managed_cascade_route_rule(rule, tag)
+    ]
+    if unmanaged:
+        raise ValueError(
+            "Outbound используется сторонним или нестандартным правилом Xray. "
+            "Автоматическое удаление такой зависимости небезопасно."
+        )
+
     candidate = deepcopy(config)
     candidate["outbounds"].pop(matches[0])
+    if references:
+        candidate["routing"]["rules"] = [
+            rule for rule in rules if rule not in references
+        ]
     return candidate, tag
 
 
 def _validate_managed_outbound_delta(candidate, original, operation, chain_id):
     if not isinstance(candidate, dict) or not isinstance(original, dict):
         raise ValueError("Некорректная конфигурация candidate")
-    if not re.fullmatch(r"[a-fA-F0-9]{32}", str(chain_id)):
+    if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,47}", str(chain_id)):
         raise ValueError("Некорректный ID каскада")
     tag = f"zvertbot-cascade-{chain_id}"
     expected = deepcopy(original)
@@ -393,6 +406,19 @@ def _validate_managed_outbound_delta(candidate, original, operation, chain_id):
         if len(new) != len(old) - 1:
             raise ValueError("Удаление должно убрать ровно один outbound")
         expected["outbounds"].pop(index)
+        if "routing" in expected:
+            expected_routing = expected["routing"]
+            if not isinstance(expected_routing, dict):
+                raise ValueError("Секция routing должна быть объектом")
+            if "rules" in expected_routing:
+                expected_rules = expected_routing["rules"]
+                if not isinstance(expected_rules, list):
+                    raise ValueError("routing.rules должен быть списком")
+                expected_routing["rules"] = [
+                    rule
+                    for rule in expected_rules
+                    if not _is_managed_cascade_route_rule(rule, tag)
+                ]
     else:
         raise ValueError("Неизвестная операция с outbound")
     if candidate != expected:
@@ -439,8 +465,6 @@ def _apply_managed_outbound_candidate(candidate, original, operation, chain_id):
     _validate_managed_outbound_delta(candidate, original, operation, chain_id)
     if not config_manager.validate_xray_config(candidate):
         raise ValueError("Изменённая конфигурация не прошла проверку Xray")
-    if operation == "remove":
-        delete_connection_check(chain_id)
     backup = _create_backup(path)
     wrote = restarted = False
     try:
@@ -473,6 +497,10 @@ def _apply_managed_outbound_candidate(candidate, original, operation, chain_id):
             "Операция outbound не выполнена, исходная конфигурация восстановлена: "
             f"{error}. Backup: {backup}"
         ) from error
+    if operation == "remove":
+        # A successful removal invalidates the previous connectivity check.
+        # Do this only after Xray accepted the new configuration.
+        delete_connection_check(chain_id)
     return str(backup)
 
 
@@ -486,7 +514,7 @@ def apply_cascade_replacement_candidate(candidate, expected_config, chain_id):
 
 @client_operation_lock
 def remove_cascade_outbound(chain_id):
-    """Remove an unused managed outbound with backup and Xray validation."""
+    """Remove a managed outbound and its owned client rules transactionally."""
     original = config_manager.load_xray_config()
     candidate, _ = build_cascade_removal_candidate(original, chain_id)
     return _apply_managed_outbound_candidate(candidate, original, "remove", chain_id)

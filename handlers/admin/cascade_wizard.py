@@ -84,7 +84,7 @@ def _resume_wizard(bot, cid, call):
                 "⚠️ <b>Очистка новых записей завершилась не полностью.</b>\n\n"
                 "Рабочая конфигурация Xray восстановлена, но в реестре "
                 "могли остаться записи. Повторное применение заблокировано. "
-                "Проверьте реестр каскадов вручную."
+                "Проверьте список каскадов вручную."
             )
             if details_text:
                 warning += "\n\n" + details_text
@@ -123,7 +123,7 @@ def _resume_wizard(bot, cid, call):
         _resume_text_step(
             bot,
             cid,
-            "Укажите локацию входного узла:\n"
+            "Укажите локацию входного сервера:\n"
             "• Код страны: 🇷🇺 RU, 🇩🇪 DE, 🇫🇮 FI — "
             "флаг и название определятся автоматически.\n"
             "• Код и название: 🇷🇺 RU-Россия.\n"
@@ -142,18 +142,8 @@ def _resume_wizard(bot, cid, call):
             bot,
             cid,
             "➕ <b>Новый выходной сервер</b>\n\n"
-            "Шаг 1 из 3. Введите короткое название сервера:",
+            "Шаг 1 из 2. Введите короткое название сервера:",
             process_wizard_exit_name,
-        )
-        return True
-
-    if stage == "exit_host":
-        _resume_text_step(
-            bot,
-            cid,
-            "Введите IP-адрес или доменное имя выходного сервера "
-            "(без порта и https://):",
-            process_wizard_exit_host,
         )
         return True
 
@@ -161,7 +151,7 @@ def _resume_wizard(bot, cid, call):
         _resume_text_step(
             bot,
             cid,
-            "Шаг 3 из 3. Укажите локацию выходного узла:\n\n"
+            "Шаг 2 из 2. Укажите локацию выходного сервера:\n\n"
             "• Код страны: 🇷🇺 RU, 🇩🇪 DE, 🇫🇮 FI — "
             "флаг и название определятся автоматически.\n"
             "• Код и название: 🇷🇺 RU-Россия.\n"
@@ -237,7 +227,7 @@ def start_cascade_wizard(bot, cid, call, data):
             cid,
             call,
             "⚠️ <b>Xray не установлен</b>\n\n"
-            "Для создания VPN-каскада необходимо, чтобы на сервере был "
+            "Для настройки VPN-каскада необходимо, чтобы на сервере был "
             "установлен и настроен Xray.\n\n"
             "Сначала установите Xray и создайте серверную конфигурацию, "
             "затем возвращайтесь к настройке VPN-каскада.",
@@ -291,9 +281,9 @@ def start_cascade_wizard(bot, cid, call, data):
             call,
             "🧭 <b>Мастер настройки VPN-каскада</b>\n\n"
             "<b>Шаг 1 из 5 · Входной сервер</b>\n"
-            "Входной сервер — этот VPS, на котором сейчас работает бот и "
-            "принимаются подключения клиентов.\n\n"
-            "Введите название этого сервера:",
+            "Укажите сервер, на котором принимаются подключения ваших "
+            "VLESS-клиентов. Он будет входной точкой каскада.\n\n"
+            "Введите название входного сервера:",
             _cancel_keyboard(),
         )
         INPUT_REQUEST_MSGS[cid] = call.message.message_id
@@ -413,7 +403,7 @@ def process_wizard_entry_host(message):
     sent = telegram_bot.send_message(
         cid,
         f"✅ Адрес: <code>{html.escape(host)}</code>\n\n"
-        "Укажите локацию входного узла:\n"
+        "Укажите локацию входного сервера:\n"
         "• Код страны: 🇷🇺 RU, 🇩🇪 DE, 🇫🇮 FI — "
         "флаг и название определятся автоматически.\n"
         "• Код и название: 🇷🇺 RU-Россия.\n"
@@ -515,7 +505,7 @@ def _show_exit_choice(cid, bot=None, call=None):
         keyboard.add(*buttons)
     keyboard.add(
         types.InlineKeyboardButton(
-            "➕ Исходящий узел",
+            "➕ Выходной сервер",
             callback_data=CASCADE_WIZARD_EXIT_ADD_CALLBACK,
         ),
         types.InlineKeyboardButton(
@@ -523,17 +513,17 @@ def _show_exit_choice(cid, bot=None, call=None):
         ),
     )
     message_text = (
-        f"{_node_country_flag(entry)} Входной узел: "
+        f"{_node_country_flag(entry)} Входной сервер: "
         f"<b>{html.escape(str(entry['name']))}</b>\n"
         + (
-            "\nℹ️ Входной узел уже зарегистрирован — поэтому первый этап "
-            "пропущен. Если вам нужен другой входной узел, добавьте его "
-            "в Дополнительное управление → Узлы.\n"
+            "\nℹ️ Входной сервер уже зарегистрирован — поэтому первый этап "
+            "пропущен. Если вам нужен другой входной сервер, добавьте его "
+            "в раздел «Ещё» → Серверы.\n"
             if draft.get("entry_step_skipped")
             else ""
         )
-        + "\n<b>Шаг 2 из 5 · Исходящий узел</b>\n"
-        "Выберите зарегистрированный узел или добавьте новый."
+        + "\n<b>Шаг 2 из 5 · Выходной сервер</b>\n"
+        "Выберите сервер или добавьте новый."
     )
     target = bot or telegram_bot
     if call:
@@ -589,7 +579,7 @@ def handle_wizard_exit(bot, cid, call, data):
     ]
     if len(matching_chains) > 1:
         return CallbackResponse(
-            "Для этой пары узлов найдено несколько цепочек. "
+            "Для этой пары серверов найдено несколько каскадов. "
             "Сначала устраните дубликаты в управлении каскадами.",
             show_alert=True,
         )
@@ -606,7 +596,7 @@ def handle_wizard_exit(bot, cid, call, data):
 def _prepare_existing_chain(bot, cid, call, draft, chain, connection):
     status_message = bot.send_message(
         cid,
-        "⏳ Найдена существующая цепочка. Проверяю сохранённые параметры подключения.",
+        "⏳ Найден существующий каскад. Проверяю сохранённые параметры подключения.",
     )
     try:
         result = check_cascade_connection(connection, chain["id"])
@@ -646,7 +636,7 @@ def _prepare_existing_chain(bot, cid, call, draft, chain, connection):
         }
     )
     _show_client_choice(cid)
-    return CallbackResponse("Существующая цепочка найдена и проверена")
+    return CallbackResponse("Существующий каскад найден и проверен")
 
 
 def start_add_wizard_exit(bot, cid, call, data):
@@ -664,7 +654,7 @@ def start_add_wizard_exit(bot, cid, call, data):
         cid,
         call,
         "➕ <b>Новый выходной сервер</b>\n\n"
-        "Шаг 1 из 3. Введите короткое название сервера:",
+        "Шаг 1 из 2. Введите короткое название сервера:",
         _cancel_keyboard(),
     )
     INPUT_REQUEST_MSGS[cid] = call.message.message_id
@@ -692,54 +682,11 @@ def process_wizard_exit_name(message):
     if not draft:
         return
     draft["new_exit"] = {"name": name}
-    draft["stage"] = "exit_host"
-    sent = telegram_bot.send_message(
-        cid,
-        f"✅ Название: <b>{html.escape(name)}</b>\n\n"
-        "Шаг 2 из 3. Введите IP-адрес или доменное имя выходного "
-        "сервера (без порта и https://):",
-        parse_mode="HTML",
-        reply_markup=_cancel_keyboard(),
-    )
-    INPUT_REQUEST_MSGS[cid] = sent.message_id
-    telegram_bot.register_next_step_handler_by_chat_id(cid, process_wizard_exit_host)
-
-
-def process_wizard_exit_host(message):
-    cid = message.chat.id
-    if not is_admin(cid):
-        return
-    safe_delete(telegram_bot, cid, message.message_id)
-    draft = CASCADE_WIZARD_DRAFTS.get(cid)
-    if not draft or not draft.get("new_exit"):
-        return
-    try:
-        host = validate_cascade_host((message.text or "").strip())
-        if any(
-            node.get("host", "").strip().lower() == host.lower()
-            for node in load_registry()["nodes"].values()
-        ):
-            raise ValueError(
-                "Сервер с таким адресом уже зарегистрирован — выберите его в списке"
-            )
-    except ValueError as error:
-        sent = telegram_bot.send_message(
-            cid,
-            f"❌ {html.escape(str(error))}\nВведите адрес ещё раз:",
-            parse_mode="HTML",
-            reply_markup=_cancel_keyboard(),
-        )
-        INPUT_REQUEST_MSGS[cid] = sent.message_id
-        telegram_bot.register_next_step_handler_by_chat_id(
-            cid, process_wizard_exit_host
-        )
-        return
-    draft["new_exit"]["host"] = host
     draft["stage"] = "exit_location"
     sent = telegram_bot.send_message(
         cid,
-        f"✅ Адрес: <code>{html.escape(host)}</code>\n\n"
-        "Шаг 3 из 3. Укажите локацию выходного узла:\n\n"
+        f"✅ Название: <b>{html.escape(name)}</b>\n\n"
+        "Шаг 2 из 2. Укажите локацию выходного сервера:\n\n"
         "• Код страны: 🇷🇺 RU, 🇩🇪 DE, 🇫🇮 FI — "
         "флаг и название определятся автоматически.\n"
         "• Код и название: 🇷🇺 RU-Россия.\n"
@@ -837,7 +784,7 @@ def process_wizard_vless_link(message):
         elif failure_type == "cleanup":
             message_text = (
                 "⚠️ Мастер закрыт, но очистка новых записей завершилась "
-                "не полностью. Проверьте реестр каскадов вручную."
+                "не полностью. Проверьте список каскадов вручную."
             )
         else:
             message_text = "Настройка каскада отменена."
@@ -846,12 +793,27 @@ def process_wizard_vless_link(message):
 
     try:
         connection = parse_vless_reality_link(link)
-        expected = draft["exit_node"]["host"].strip().rstrip(".").lower()
         actual = connection["address"].strip().rstrip(".").lower()
-        if expected != actual:
-            raise ValueError(
-                "Адрес в VLESS-ссылке не совпадает с выбранным выходным сервером"
-            )
+        if not actual:
+            raise ValueError("В VLESS-ссылке отсутствует адрес выходного сервера")
+        if draft.get("new_exit"):
+            # Для нового сервера адрес берём из ссылки — не просим вводить его дважды.
+            draft["exit_node"]["host"] = actual
+            draft["new_exit"]["host"] = actual
+            if any(
+                node.get("host", "").strip().lower() == actual
+                for node in load_registry()["nodes"].values()
+            ):
+                raise ValueError(
+                    "Сервер с таким адресом уже зарегистрирован — отмените добавление "
+                    "и выберите его из списка"
+                )
+        else:
+            expected = draft["exit_node"].get("host", "").strip().rstrip(".").lower()
+            if expected != actual:
+                raise ValueError(
+                    "Адрес в VLESS-ссылке не совпадает с выбранным выходным сервером"
+                )
 
         chain_id = draft.get("chain_id") or uuid4().hex
         status_message = telegram_bot.send_message(
@@ -1082,9 +1044,9 @@ def _show_wizard_preview(bot, cid, call):
         "🔐 VLESS Reality: <b>проверено</b>\n"
         "📡 HTTPS-трафик: <b>проверен</b>\n\n"
         f"👥 <b>Через каскад пойдут {len(names)} клиентов:</b>\n{clients_text}\n\n"
-        "После подтверждения бот добавит outbound и правила выбранных клиентов, "
-        "проверит конфигурацию, перезапустит Xray и проверит его состояние. "
-        "При ошибке будет выполнен откат.",
+        "После подтверждения бот добавит подключение и настроит маршруты "
+        "выбранных клиентов, проверит конфигурацию и перезапустит Xray. "
+        "При ошибке бот попытается восстановить исходную конфигурацию.",
         keyboard,
     )
     return CallbackResponse()
@@ -1106,7 +1068,7 @@ def handle_wizard_confirm(bot, cid, call, data):
         return CallbackResponse(
             "Повторное применение заблокировано: при очистке не удалось "
             "удалить все созданные записи. Сначала проверьте реестр "
-            "VPN-каскада вручную.",
+            "каскада вручную.",
             show_alert=True,
         )
 
@@ -1159,7 +1121,7 @@ def handle_wizard_confirm(bot, cid, call, data):
         if draft.get("new_entry"):
             if entry["id"] in registered_nodes:
                 raise ValueError(
-                    "ID нового входного узла уже занят. Запустите мастер заново."
+                    "ID нового входного сервера уже занят. Запустите мастер заново."
                 )
             create_node(entry)
             created_nodes.append(entry["id"])
@@ -1173,14 +1135,14 @@ def handle_wizard_confirm(bot, cid, call, data):
                 or "entry" not in registered.get("roles", [])
             ):
                 raise ValueError(
-                    "Входной узел изменился или отсутствует в реестре. "
+                    "Входной сервер изменился или отсутствует в реестре. "
                     "Запустите мастер заново."
                 )
 
         if draft.get("new_exit"):
             if exit_node["id"] in registered_nodes:
                 raise ValueError(
-                    "ID нового выходного узла уже занят. Запустите мастер заново."
+                    "ID нового выходного сервера уже занят. Запустите мастер заново."
                 )
             create_node(exit_node)
             created_nodes.append(exit_node["id"])
@@ -1194,7 +1156,7 @@ def handle_wizard_confirm(bot, cid, call, data):
                 or "exit" not in registered.get("roles", [])
             ):
                 raise ValueError(
-                    "Выходной узел изменился или отсутствует в реестре. "
+                    "Выходной сервер изменился или отсутствует в реестре. "
                     "Запустите мастер заново."
                 )
 
@@ -1207,11 +1169,11 @@ def handle_wizard_confirm(bot, cid, call, data):
                 or registered_chain.get("node_ids") != expected_node_ids
             ):
                 raise ValueError(
-                    "Состав существующей цепочки изменился. Применение остановлено."
+                    "Состав существующего каскада изменился. Применение остановлено."
                 )
         else:
             if registered_chain:
-                raise ValueError("ID новой цепочки уже занят другой конфигурацией.")
+                raise ValueError("ID нового каскада уже занят другой конфигурацией.")
 
             create_chain(
                 {
@@ -1246,12 +1208,12 @@ def handle_wizard_confirm(bot, cid, call, data):
                 except Exception as cleanup_error:
                     chain_cleanup_failed = True
                     cleanup_errors.append(
-                        "цепочка "
+                        "каскад "
                         f"{draft['chain_id']}: "
                         f"{type(cleanup_error).__name__}: {cleanup_error}"
                     )
 
-            # Не удаляем узлы, если не удалось удалить созданную цепочку:
+            # Не удаляем серверы, если не удалось удалить созданную каскад:
             # они могут оставаться связанными с ней.
             if not chain_cleanup_failed:
                 for node_id in reversed(created_nodes):
@@ -1259,14 +1221,14 @@ def handle_wizard_confirm(bot, cid, call, data):
                         delete_node(node_id)
                     except Exception as cleanup_error:
                         cleanup_errors.append(
-                            "узел "
+                            "сервер "
                             f"{node_id}: "
                             f"{type(cleanup_error).__name__}: {cleanup_error}"
                         )
             elif created_nodes:
                 cleanup_errors.append(
-                    "узлы оставлены, поскольку не удалось удалить "
-                    "ссылающуюся на них новую цепочку: " + ", ".join(created_nodes)
+                    "серверы оставлены, поскольку не удалось удалить "
+                    "ссылающуюся на них новую каскад: " + ", ".join(created_nodes)
                 )
 
         draft["applying"] = False
@@ -1349,7 +1311,6 @@ def handle_wizard_confirm(bot, cid, call, data):
     backup = html.escape(str(result["backup"]))
     entry_name = html.escape(draft["entry_node"]["name"])
     exit_name = html.escape(draft["exit_node"]["name"])
-    outbound_tag = html.escape(result["outbound_tag"])
 
     CASCADE_WIZARD_DRAFTS.pop(cid, None)
     INPUT_REQUEST_MSGS.pop(cid, None)
@@ -1360,22 +1321,21 @@ def handle_wizard_confirm(bot, cid, call, data):
         bot,
         cid,
         call,
-        "✅ <b>VPN-каскад настроен</b>\n\n"
+        "✅ <b>VPN-каскад настроен и включён</b>\n\n"
         f"📥 {entry_name} → 📤 {exit_name}\n"
         f"👥 Клиенты: {names}\n"
-        f"🏷 Outbound: <code>{outbound_tag}</code>\n"
         f"💾 Резервная копия: <code>{backup}</code>\n\n"
-        "Xray активен, маршруты применены." + warning_text,
+        "Xray работает, выбранные клиенты подключены к каскаду." + warning_text,
         _success_keyboard(),
     )
-    return CallbackResponse("Каскад успешно настроен")
+    return CallbackResponse("Каскад настроен и включён")
 
 
 def _success_keyboard():
     keyboard = types.InlineKeyboardMarkup(row_width=2)
     keyboard.add(
         types.InlineKeyboardButton(
-            "📊 Состояние каскада", callback_data="cascade:status"
+            "📊 Статус", callback_data="cascade:status"
         ),
         types.InlineKeyboardButton("⬅️ Назад", callback_data="nav:cascade"),
     )
@@ -1400,18 +1360,13 @@ def cancel_cascade_wizard(bot, cid, call, data):
     failure_type = cancel_cascade_wizard_state(cid)
     if failure_type is None:
         # Мастер запускается из главного меню каскада, а не из экрана состояния.
-        from ui.keyboards import cascade_menu_kb
+        from ui.keyboards import cascade_home_text, cascade_menu_kb
 
         _edit(
             bot,
             cid,
             call,
-            "🔗 <b>VPN-каскад</b>\n\n"
-            "Мастер поможет подключить выходной сервер и направить через него "
-            "трафик выбранных VLESS-клиентов.\n\n"
-            "Выберите настройку каскада — бот проверит соединение, покажет маршрут "
-            "и запросит подтверждение до изменения Xray.\n\n"
-            "При ошибке применения предусмотрено восстановление исходной конфигурации.",
+            cascade_home_text(),
             cascade_menu_kb(),
         )
         return CallbackResponse("Настройка отменена")
@@ -1429,7 +1384,7 @@ def cancel_cascade_wizard(bot, cid, call, data):
     elif failure_type == "cleanup":
         message = (
             "⚠️ Мастер закрыт. Очистка новых записей завершилась не полностью. "
-            "Проверьте реестр каскадов вручную. Повторное применение "
+            "Проверьте список каскадов вручную. Повторное применение "
             "до проверки заблокировано."
         )
     else:
@@ -1446,7 +1401,7 @@ def show_cascade_status(bot, cid, call, data):
     keyboard = types.InlineKeyboardMarkup(row_width=2)
     keyboard.add(
         types.InlineKeyboardButton(
-            "🧭 Настроить каскад", callback_data="cascade:wizard:start"
+            "➕ Создать каскад", callback_data="cascade:wizard:start"
         ),
         types.InlineKeyboardButton("⬅️ Назад", callback_data="nav:cascade"),
     )
@@ -1469,9 +1424,9 @@ def show_cascade_advanced(bot, cid, call, data):
         bot,
         cid,
         call,
-        "⚙️ <b>Дополнительное управление каскадом</b>\n\n"
-        "Эти инструменты нужны для ручного управления узлами, цепочками, "
-        "исходящими подключениями и глобальной политикой маршрутизации.",
+        "⚙️ <b>Настройки VPN-каскада</b>\n\n"
+        "Управление серверами каскада и глобальными правилами "
+        "маршрутизации Xray.",
         cascade_advanced_kb(),
     )
     return CallbackResponse()

@@ -40,8 +40,8 @@ def test_entry_selection_explains_that_exit_must_be_another_node(monkeypatch):
         cascade_module.CASCADE_CHAIN_DRAFTS.pop(123, None)
 
     assert result.show_alert is True
-    assert "нет другого узла" in result.text
-    assert "должны быть разными" in result.text
+    assert "нет другого сервера" in result.text
+    assert "должны различаться" in result.text
 
 
 def test_xray_candidate_validation_logs_stdout_and_stderr(tmp_path, monkeypatch):
