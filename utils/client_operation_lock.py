@@ -10,6 +10,8 @@
 """
 
 import fcntl
+import os
+import stat
 import threading
 from functools import wraps
 from pathlib import Path
@@ -17,6 +19,29 @@ from pathlib import Path
 LOCK_FILE = Path("/tmp/zvertbot-client-operations.lock")
 
 _lock_state = threading.local()
+
+
+def _open_lock_file() -> int:
+    """Open a stable lock inode without following symlinks or truncating it."""
+    flags = os.O_CREAT | os.O_RDWR
+    flags |= getattr(os, "O_CLOEXEC", 0)
+    flags |= getattr(os, "O_NOFOLLOW", 0)
+
+    fd = os.open(LOCK_FILE, flags, 0o600)
+    try:
+        lock_stat = os.fstat(fd)
+        if not stat.S_ISREG(lock_stat.st_mode):
+            raise OSError("Файл блокировки должен быть обычным файлом")
+        if lock_stat.st_uid != os.geteuid():
+            raise PermissionError("Неверный владелец файла блокировки")
+
+        # Existing lock files may have been created by the previous open("w")
+        # implementation with broader umask-derived permissions.
+        os.fchmod(fd, 0o600)
+        return fd
+    except Exception:
+        os.close(fd)
+        raise
 
 
 def client_operation_lock(func):
@@ -38,8 +63,8 @@ def client_operation_lock(func):
                 _lock_state.depth -= 1
 
         LOCK_FILE.parent.mkdir(parents=True, exist_ok=True)
-
-        with LOCK_FILE.open("w", encoding="utf-8") as lock:
+        fd = _open_lock_file()
+        with os.fdopen(fd, "r+") as lock:
             fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
             _lock_state.depth = 1
             try:
