@@ -141,9 +141,11 @@ def test_xray_add_user_success(monkeypatch):
 
     monkeypatch.setattr(cm, "add_client_to_all_inbounds", lambda *args: 1)
 
-    monkeypatch.setattr(cm, "save_xray_config", lambda cfg: saved.append(cfg))
-
-    monkeypatch.setattr(cm, "reload_xray", lambda: None)
+    monkeypatch.setattr(
+        cm,
+        "apply_xray_config",
+        lambda cfg, **kwargs: saved.append((cfg, kwargs)),
+    )
 
     ok, uuid = cm.xray_add_user("user")
 
@@ -165,14 +167,12 @@ def test_xray_add_user_bad_config(monkeypatch):
 
     monkeypatch.setattr(cm, "add_client_to_all_inbounds", lambda *args: 1)
 
-    monkeypatch.setattr(cm, "save_xray_config", lambda cfg: None)
-
-    # save_xray_config теперь сам валидирует candidate-конфиг
-    # до замены рабочего config.
     monkeypatch.setattr(
         cm,
-        "save_xray_config",
-        lambda cfg: (_ for _ in ()).throw(ValueError("Конфиг Xray не прошёл проверку")),
+        "apply_xray_config",
+        lambda cfg, **kwargs: (_ for _ in ()).throw(
+            ValueError("Конфиг Xray не прошёл проверку")
+        ),
     )
 
     ok, msg = cm.xray_add_user("user")
@@ -244,15 +244,8 @@ def test_xray_add_user_uuid_command(monkeypatch):
     )
     monkeypatch.setattr(
         cm,
-        "save_xray_config",
-        lambda cfg: saved.append(cfg),
-    )
-
-    reloaded = []
-    monkeypatch.setattr(
-        cm,
-        "reload_xray",
-        lambda: reloaded.append(True),
+        "apply_xray_config",
+        lambda cfg, **kwargs: saved.append((cfg, kwargs)),
     )
 
     ok, uuid = cm.xray_add_user("user")
@@ -269,8 +262,9 @@ def test_xray_add_user_uuid_command(monkeypatch):
             },
         )
     ]
-    assert saved == [config]
-    assert reloaded == [True]
+    assert len(saved) == 1
+    assert saved[0][0] == config
+    assert saved[0][1]["expected_config"] is not config
 
 
 def test_xray_add_user_exception_returns_error(monkeypatch):
