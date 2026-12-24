@@ -36,12 +36,22 @@ def atomic_write(path: str | Path, content: str) -> None:
         os.chown(tmp_path, old_uid, old_gid)
         os.chmod(tmp_path, old_mode)
 
+        metadata_fd = os.open(
+            tmp_path,
+            os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0),
+        )
+        try:
+            os.fsync(metadata_fd)
+        finally:
+            os.close(metadata_fd)
+
         # Open the directory before replacement so its descriptor remains
         # valid while the directory entry is atomically swapped.
         directory_fd = os.open(path.parent, directory_flags)
         os.replace(tmp_path, path)
 
-        # fsync(file) persists contents; fsync(directory) persists the rename.
+        # fsync(file) persists contents and metadata; fsync(directory) persists
+        # the atomic rename.
         os.fsync(directory_fd)
 
     finally:
