@@ -705,7 +705,7 @@ def test_new_exit_name_skips_manual_host_input(monkeypatch):
     bot = Mock()
     monkeypatch.setattr(wizard, "is_admin", lambda chat_id: True)
     monkeypatch.setattr(wizard, "telegram_bot", bot)
-    wizard.CASCADE_WIZARD_DRAFTS[cid] = {}
+    wizard.CASCADE_WIZARD_DRAFTS[cid] = {"stage": "exit_name"}
     message = Mock()
     message.chat.id = cid
     message.message_id = 779
