@@ -201,72 +201,77 @@ def add_peer_to_config(username: str, pub: str, ip: str) -> None:
 
 @client_operation_lock
 def remove_peer_from_config(pub: str) -> bool:
-    """
-    Удаляет Peer-блок из awg0.conf по PublicKey.
-    Удаляет ВСЕ 4 строки: комментарий, [Peer], PublicKey, AllowedIPs.
-
-    Args:
-        pub: PublicKey клиента для удаления
-
-    Returns:
-        bool: True если блок найден и удалён, False иначе
-    """
+    """Remove exactly one peer block from awg0.conf by normalized PublicKey."""
     try:
-        with open(AWG_CONF, encoding="utf-8") as f:
-            lines = f.readlines()
+        with open(AWG_CONF, encoding="utf-8") as file:
+            lines = file.readlines()
 
-        # Ищем строку с PublicKey
-        pubkey_line_idx = -1
-        for i, line in enumerate(lines):
-            if f"PublicKey = {pub}" in line:
-                pubkey_line_idx = i
-                break
+        matches = []
+        for index, line in enumerate(lines):
+            if "=" not in line:
+                continue
+            key, value = line.split("=", 1)
+            if (
+                key.strip().lower() == "publickey"
+                and value.strip().replace(" ", "") == pub
+            ):
+                matches.append(index)
 
-        if pubkey_line_idx == -1:
+        if len(matches) != 1:
             logger.warning(
-                "awg.config.peer_not_found | pubkey_prefix=%s",
+                "awg.config.peer_remove_match_count | pubkey_prefix=%s | count=%s",
+                pub[:20],
+                len(matches),
+            )
+            return False
+
+        public_key_index = matches[0]
+        peer_start = None
+        for index in range(public_key_index, -1, -1):
+            if lines[index].strip().lower() == "[peer]":
+                peer_start = index
+                break
+            if lines[index].strip().lower() == "[interface]":
+                break
+        if peer_start is None:
+            logger.error(
+                "awg.config.peer_block_invalid | pubkey_prefix=%s",
                 pub[:20],
             )
             return False
 
-        # Находим начало блока (идём назад от PublicKey)
-        start_idx = pubkey_line_idx
-
-        # Ищем [Peer] (должен быть на 1 строку выше PublicKey)
-        if start_idx > 0 and lines[start_idx - 1].strip() == "[Peer]":
-            start_idx -= 1
-
-        # Ищем комментарий # Name: или # xxx (должен быть на 1 строку выше [Peer])
-        if start_idx > 0 and (
-            lines[start_idx - 1].strip().startswith("# Name:")
-            or lines[start_idx - 1].strip().startswith("# ")
+        start_index = peer_start
+        if (
+            start_index > 0
+            and lines[start_index - 1].strip().lower().startswith("# name:")
         ):
-            start_idx -= 1
+            start_index -= 1
 
-        # Находим конец блока (AllowedIPs — следующая строка после PublicKey)
-        end_idx = pubkey_line_idx + 1
+        end_index = len(lines)
+        for index in range(public_key_index + 1, len(lines)):
+            if lines[index].strip().startswith("["):
+                end_index = index
+                if (
+                    lines[index].strip().lower() == "[peer]"
+                    and index > 0
+                    and lines[index - 1].strip().lower().startswith("# name:")
+                ):
+                    end_index = index - 1
+                break
 
-        # Проверяем что следующая строка — AllowedIPs и включаем её в удаление
-        if end_idx < len(lines) and lines[end_idx].strip().startswith("AllowedIPs"):
-            end_idx += 1  # Теперь end_idx указывает на строку ПОСЛЕ AllowedIPs
-
-        # Удаляем блок (4 строки: комментарий, [Peer], PublicKey, AllowedIPs)
-        removed_lines = lines[start_idx:end_idx]
-        del lines[start_idx:end_idx]
-
-        # Сохраняем изменения атомарно
+        del lines[start_index:end_index]
         atomic_write(AWG_CONF, "".join(lines))
 
         logger.info(
-            "awg.config.peer_removed | lines=%s",
-            len(removed_lines),
+            "awg.config.peer_removed | pubkey_prefix=%s",
+            pub[:20],
         )
         return True
 
-    except Exception as e:
+    except Exception as exc:
         logger.error(
             "awg.config.peer_remove_failed | error=%s",
-            e,
+            exc,
         )
         return False
 
