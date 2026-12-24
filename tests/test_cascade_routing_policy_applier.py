@@ -39,6 +39,11 @@ def apply_environment(tmp_path, monkeypatch):
         "ROUTING_RULE_REGISTRY_PATH",
         tmp_path / "routing-rules.json",
     )
+    monkeypatch.setattr(
+        routing_policy_applier,
+        "_POLICY_COMMIT_JOURNAL",
+        tmp_path / "policy-commit-journal.json",
+    )
     monkeypatch.setattr(routing_policy_applier.config_manager, "XRAY_CONF", config_path)
 
     state = {"config": _config(), "restarts": 0}
