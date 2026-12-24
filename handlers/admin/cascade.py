@@ -536,12 +536,22 @@ def process_cascade_node_location(message):
 
 def cascade_chains_kb(chains=None):
     kb = types.InlineKeyboardMarkup(row_width=2)
+    chain_items = list(chains or [])
+
+    if not chain_items:
+        kb.add(
+            types.InlineKeyboardButton(
+                "🧭 Создать каскад",
+                callback_data="cascade:wizard:start",
+            )
+        )
+
     chain_buttons = [
         types.InlineKeyboardButton(
             (chain.get("name") or "Без названия")[:48],
             callback_data=CASCADE_CHAIN_VIEW_CALLBACK_PREFIX + chain["id"],
         )
-        for chain in reversed(list(chains or []))
+        for chain in reversed(chain_items)
     ]
     for index in range(0, len(chain_buttons), 2):
         kb.row(*chain_buttons[index : index + 2])
@@ -989,9 +999,10 @@ def show_cascade_chains(bot, cid, call, data, notice=None):
             "🔗 <b>Список каскадов</b>"
             + nl
             + nl
-            + "Каскадов пока нет. Создайте первый каскад из двух разных серверов: "
-            "входного и выходного.\n"
-            "Сначала добавьте серверы в разделе «Серверы»."
+            + "Каскадов пока нет.\n\n"
+            "Создайте первый каскад с помощью мастера: выберите входной и "
+            "выходной серверы и настройте выходное подключение.\n\n"
+            "Если нужных серверов ещё нет, добавьте их в разделе «Серверы»."
         )
     else:
         lines = ["🔗 <b>Список VPN-каскадов</b>"]
