@@ -7,12 +7,12 @@ from services.xray.routing_manager import ensure_vless_inbound_tags
 
 
 def get_cascade_status_text() -> str:
-    """Показать схему входящих подключений и выходных узлов каскада."""
+    """Показать входные серверы и выходные подключения каскада."""
     try:
         config = load_xray_config()
     except Exception as error:
         return (
-            "🔗 *VPN-КАСКАД*\n\n"
+            "🔗 *VPN-каскад*\n\n"
             "❌ Не удалось получить состояние VPN-сервера.\n"
             f"Причина: `{type(error).__name__}`"
         )
@@ -44,7 +44,7 @@ def get_cascade_status_text() -> str:
         rules = []
 
     lines = [
-        "🔗 *VPN-КАСКАД*",
+        "🔗 *VPN-каскад*",
         "",
         f"📥 *ВХОДНЫЕ СЕРВЕРЫ · {len(inbounds)}*",
     ]
