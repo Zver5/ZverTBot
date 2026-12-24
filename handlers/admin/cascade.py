@@ -66,6 +66,7 @@ from services.cascade.repository import (
 from services.cascade.routing import (
     build_client_route_candidate,
     discover_cascade_clients,
+    inspect_client_route,
 )
 from services.cascade.routing_applier import apply_client_cascade_route
 from services.cascade.wizard import apply_cascade_connection_update
@@ -1223,14 +1224,12 @@ def _cascade_route_summary(chain_id):
         if not clients:
             return "Не удалось определить", "Нет VLESS-клиентов"
 
-        enabled_count = 0
-        for client in clients:
-            _, _, changed = build_client_route_candidate(
-                config, chain_id, client["name"], enabled=True
-            )
-            enabled_count += not changed
+        enabled_count = sum(
+            inspect_client_route(config, chain_id, client["name"])["effective"]
+            for client in clients
+        )
     except Exception:
-        return "Не удалось определить", "Состояние не определено"
+        return "Не удалось определить", "Не удалось прочитать маршруты каскада"
 
     if enabled_count == len(clients):
         return "Настроена", "Каскад задействован"
