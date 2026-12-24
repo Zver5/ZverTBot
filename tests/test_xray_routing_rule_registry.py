@@ -223,3 +223,57 @@ def test_plan_rule_update_rejects_duplicate_registered_target(registry_env):
             target,
             requester="manual",
         )
+
+
+
+def test_sync_owner_rules_preserves_ids_and_removes_disabled_metadata(registry_env):
+    first = _rule("direct")
+    second = _rule("proxy")
+    obsolete = _rule("block")
+    first_entry = registry.register_rule(
+        first, "global_policy", rule_id="stable-direct"
+    )
+    registry.register_rule(second, "global_policy", rule_id="stable-proxy")
+    registry.register_rule(obsolete, "global_policy", rule_id="obsolete")
+    foreign = registry.register_rule(
+        _rule("foreign"), "manual", rule_id="foreign-rule"
+    )
+
+    synced = registry.sync_owner_rules(
+        [first, _rule("new")],
+        "global_policy",
+        priority_start=20,
+    )
+
+    assert [entry["id"] for entry in synced][0] == first_entry["id"]
+    assert [entry["priority"] for entry in synced] == [20, 21]
+    assert all(entry["id"] != "obsolete" for entry in synced)
+    all_entries = registry.load_rule_registry()["rules"]
+    assert foreign in all_entries
+    assert {entry["id"] for entry in all_entries} == {
+        "stable-direct",
+        "foreign-rule",
+        synced[1]["id"],
+    }
+
+
+def test_sync_owner_rules_rejects_rule_owned_by_another_component(registry_env):
+    rule = _rule("direct")
+    registry.register_rule(rule, "manual", rule_id="manual-rule")
+
+    with pytest.raises(ValueError, match="принадлежит другому компоненту"):
+        registry.sync_owner_rules([rule], "global_policy")
+
+    assert registry.load_rule_registry()["rules"][0]["owner"] == "manual"
+
+
+def test_sync_owner_rules_rejects_duplicate_rules_and_invalid_priority(
+    registry_env,
+):
+    rule = _rule("direct")
+
+    with pytest.raises(ValueError, match="повторяющиеся"):
+        registry.sync_owner_rules([rule, copy.deepcopy(rule)], "global_policy")
+
+    with pytest.raises(ValueError, match="целым числом"):
+        registry.sync_owner_rules([rule], "global_policy", priority_start=True)
