@@ -104,9 +104,14 @@ def update_inbound(tag, replacement):
 
 
 @client_operation_lock
-def remove_inbound(tag):
+def remove_inbound(tag, expected_config=None):
     """Remove one inbound and prune only its own inboundTag references."""
     original = config_manager.load_xray_config()
+    if expected_config is not None and original != expected_config:
+        raise ValueError(
+            "Конфигурация Xray изменилась после предпросмотра; "
+            "повторите проверку зависимостей"
+        )
     candidate, report = build_inbound_removal_candidate(original, tag)
     return _apply_candidate(
         candidate, original, "remove", "inbounds", tag, report
@@ -132,9 +137,14 @@ def update_outbound(tag, replacement):
 
 
 @client_operation_lock
-def remove_outbound(tag):
+def remove_outbound(tag, expected_config=None):
     """Remove one outbound and safely clean its supported Xray dependencies."""
     original = config_manager.load_xray_config()
+    if expected_config is not None and original != expected_config:
+        raise ValueError(
+            "Конфигурация Xray изменилась после предпросмотра; "
+            "повторите проверку зависимостей"
+        )
     candidate, report = build_outbound_removal_candidate(original, tag)
     return _apply_candidate(
         candidate, original, "remove", "outbounds", tag, report
