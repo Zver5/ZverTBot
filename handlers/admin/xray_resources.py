@@ -96,8 +96,7 @@ def show_xray_resources(bot, cid, call, data, notice=None):
         types.InlineKeyboardButton("↩️ Назад", callback_data="nav:home")
     )
     bot.edit_message_text(
-        "
-".join(lines),
+        "\n".join(lines),
         cid,
         call.message.message_id,
         parse_mode="HTML",
@@ -182,8 +181,7 @@ def show_xray_resource(bot, cid, call, data):
         )
     )
     bot.edit_message_text(
-        "
-".join(lines),
+        "\n".join(lines),
         cid,
         call.message.message_id,
         parse_mode="HTML",
