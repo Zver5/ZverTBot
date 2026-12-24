@@ -257,17 +257,18 @@ def build_outbound_removal_candidate(config, outbound_tag):
         selectors = observatory.get("subjectSelector", [])
         if not isinstance(selectors, list):
             raise ValueError(f"{section}.subjectSelector должен быть списком")
-        observatory["subjectSelector"] = [
-            item
-            for item in selectors
-            if not (
-                isinstance(item, str)
-                and _selector_matches(item, outbound_tag)
-                and not any(
-                    tag.startswith(item) for tag in remaining_tags
+        if "subjectSelector" in observatory:
+            observatory["subjectSelector"] = [
+                item
+                for item in selectors
+                if not (
+                    isinstance(item, str)
+                    and _selector_matches(item, outbound_tag)
+                    and not any(
+                        tag.startswith(item) for tag in remaining_tags
+                    )
                 )
-            )
-        ]
+            ]
 
     return candidate, report
 
