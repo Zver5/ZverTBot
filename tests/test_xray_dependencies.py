@@ -334,4 +334,4 @@ def test_build_outbound_removal_preserves_absent_optional_keys():
 
     assert candidate["routing"] == {"domainStrategy": "IPIfNonMatch"}
     assert candidate["observatory"] == {"probeInterval": "1m"}
-\n
+
