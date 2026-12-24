@@ -138,3 +138,19 @@ def test_add_user_rejects_name_used_by_another_protocol(monkeypatch):
     assert not ok
     assert "занято в VLESS" in message
     assert "bob" not in state["config"]["auth"]["userpass"]
+
+
+
+def test_delete_user_rolls_back_when_metadata_commit_fails(monkeypatch):
+    state = setup_manager(monkeypatch)
+    original = deepcopy(state["config"])
+
+    ok, message = manager.hysteria_delete_user(
+        "alice",
+        on_commit=lambda: (_ for _ in ()).throw(RuntimeError("metadata failed")),
+    )
+
+    assert ok is False
+    assert "metadata failed" in message
+    assert state["config"] == original
+    assert state["restarts"] == 2
