@@ -29,7 +29,13 @@ def _service_is_active() -> bool:
         check=False,
         timeout=10,
     )
-    return result.returncode == 0
+    if result.returncode == 0:
+        return True
+    if result.returncode in {3, 4}:
+        return False
+    raise RuntimeError(
+        result.stderr.strip() or "Не удалось определить состояние Hysteria 2"
+    )
 
 
 def _start_service() -> None:
