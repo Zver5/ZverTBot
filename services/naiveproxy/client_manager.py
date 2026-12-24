@@ -139,6 +139,8 @@ def _apply(config: dict, previous: dict, *, on_commit=None) -> None:
             _reload_service()
         else:
             _start_service()
+        if not _service_is_active():
+            raise RuntimeError("NaiveProxy не активен после применения конфигурации")
         if on_commit is not None:
             on_commit()
     except Exception as original_error:
