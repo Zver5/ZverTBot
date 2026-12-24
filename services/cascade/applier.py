@@ -23,7 +23,7 @@ def build_cascade_candidate(
     if not isinstance(config, dict):
         raise ValueError("Некорректная конфигурация Xray")
 
-    if not re.fullmatch(r"[a-fA-F0-9]{32}", str(chain_id)):
+    if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,47}", str(chain_id)):
         raise ValueError("Некорректный ID каскада")
 
     tag = f"zvertbot-cascade-{chain_id}"
@@ -213,7 +213,10 @@ def _is_managed_cascade_outbound(outbound: dict, expected_tag: str) -> bool:
     reality = stream.get("realitySettings")
     if not isinstance(reality, dict):
         return False
-    if set(reality) != {"serverName", "fingerprint", "publicKey", "shortId"}:
+    if set(reality) not in (
+        {"serverName", "fingerprint", "publicKey", "shortId"},
+        {"serverName", "fingerprint", "publicKey", "shortId", "spiderX"},
+    ):
         return False
 
     server_name = reality.get("serverName")
@@ -240,6 +243,13 @@ def _is_managed_cascade_outbound(outbound: dict, expected_tag: str) -> bool:
         or not re.fullmatch(r"[0-9a-fA-F]+", short_id)
     ):
         return False
+    if "spiderX" in reality and (
+        not isinstance(reality["spiderX"], str)
+        or not reality["spiderX"].startswith("/")
+        or len(reality["spiderX"]) > 256
+        or any(ord(char) < 32 or char.isspace() for char in reality["spiderX"])
+    ):
+        return False
 
     return True
 
@@ -248,7 +258,7 @@ def build_cascade_replacement_candidate(config: dict, connection: dict, chain_id
     """Replace exactly one ZverTBot-managed outbound, preserving its routing tag."""
     if not isinstance(config, dict):
         raise ValueError("Некорректная конфигурация Xray")
-    if not re.fullmatch(r"[a-fA-F0-9]{32}", str(chain_id)):
+    if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,47}", str(chain_id)):
         raise ValueError("Некорректный ID каскада")
     tag = f"zvertbot-cascade-{chain_id}"
     outbounds = config.get("outbounds")
@@ -277,6 +287,7 @@ def build_cascade_replacement_candidate(config: dict, connection: dict, chain_id
         server_name=connection["server_name"],
         public_key=connection["public_key"],
         short_id=connection["short_id"],
+        spider_x=connection.get("spider_x", ""),
     )
     candidate = deepcopy(config)
     candidate["outbounds"][matches[0]] = replacement
@@ -287,7 +298,7 @@ def build_cascade_removal_candidate(config: dict, chain_id: str):
     """Remove a managed outbound only when no routing rule references its tag."""
     if not isinstance(config, dict):
         raise ValueError("Некорректная конфигурация Xray")
-    if not re.fullmatch(r"[a-fA-F0-9]{32}", str(chain_id)):
+    if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,47}", str(chain_id)):
         raise ValueError("Некорректный ID каскада")
     tag = f"zvertbot-cascade-{chain_id}"
     outbounds = config.get("outbounds")
@@ -300,10 +311,11 @@ def build_cascade_removal_candidate(config: dict, chain_id: str):
     ]
     if len(matches) != 1:
         raise ValueError("Исходящее подключение цепочки не найдено или неоднозначно")
-    if not _is_managed_cascade_outbound(config["outbounds"][matches[0]], tag):
-        raise ValueError(
-            "Исходящее подключение цепочки не соответствует управляемому VLESS Reality"
-        )
+    # The exact namespaced tag is the ownership marker. Removal must also
+    # recover orphaned/legacy outbounds whose VLESS schema has evolved.
+    outbound = config["outbounds"][matches[0]]
+    if not isinstance(outbound, dict) or outbound.get("protocol") != "vless":
+        raise ValueError("Управляемый outbound не является VLESS-подключением")
     routing = config.get("routing", {})
     if not isinstance(routing, dict):
         raise ValueError("Секция routing должна быть объектом")
@@ -367,7 +379,7 @@ def build_cascade_removal_candidate(config: dict, chain_id: str):
 def _validate_managed_outbound_delta(candidate, original, operation, chain_id):
     if not isinstance(candidate, dict) or not isinstance(original, dict):
         raise ValueError("Некорректная конфигурация candidate")
-    if not re.fullmatch(r"[a-fA-F0-9]{32}", str(chain_id)):
+    if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,47}", str(chain_id)):
         raise ValueError("Некорректный ID каскада")
     tag = f"zvertbot-cascade-{chain_id}"
     expected = deepcopy(original)
