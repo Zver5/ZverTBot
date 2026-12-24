@@ -304,6 +304,30 @@ def test_build_route_rejects_unknown_client():
         build_client_route_candidate(sample_config(), CHAIN_ID, "missing", enabled=True)
 
 
+def test_build_enable_repairs_existing_cascade_rule_shadowed_by_broad_rule():
+    config = sample_config()
+    broad = {
+        "type": "field",
+        "inboundTag": ["vless-reality-50837"],
+        "outboundTag": "direct",
+    }
+    exact = {
+        "type": "field",
+        "inboundTag": ["vless-reality-50837", "vless-reality-50838"],
+        "user": ["xray"],
+        "outboundTag": TAG,
+    }
+    config["routing"]["rules"] = [broad, exact]
+
+    candidate, _, changed = build_client_route_candidate(
+        config, CHAIN_ID, "xray", enabled=True
+    )
+
+    assert changed is True
+    assert candidate["routing"]["rules"] == [exact, broad]
+    assert inspect_client_route(candidate, CHAIN_ID, "xray")["effective"] is True
+
+
 def test_inspect_route_detects_earlier_broad_rule():
     config = sample_config()
     cascade_rule = {
