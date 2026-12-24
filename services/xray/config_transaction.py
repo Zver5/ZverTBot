@@ -1,7 +1,7 @@
 """Single transaction boundary for applying Xray configuration changes."""
 
-from pathlib import Path
 from collections.abc import Callable
+from pathlib import Path
 
 from services.xray import config_manager
 from services.xray.config_backup import create_config_backup
