@@ -47,13 +47,32 @@ def cascade_apply_env(tmp_path, monkeypatch):
     )
     monkeypatch.setattr(wizard, "get_service_state", lambda service: "active")
     monkeypatch.setattr(wizard, "restart_service", lambda service: None)
-    return config_path, original
+    stored_credentials = {}
+    monkeypatch.setattr(
+        wizard,
+        "get_cascade_credentials",
+        lambda chain_id: stored_credentials.get(chain_id),
+    )
+    monkeypatch.setattr(
+        wizard,
+        "save_cascade_credentials",
+        lambda chain_id, connection: stored_credentials.__setitem__(
+            chain_id, dict(connection)
+        ),
+    )
+    monkeypatch.setattr(
+        wizard,
+        "delete_cascade_credentials",
+        lambda chain_id: stored_credentials.pop(chain_id, None),
+    )
+    monkeypatch.setattr(wizard, "delete_connection_check", lambda chain_id: None)
+    return config_path, original, stored_credentials
 
 
 def test_apply_cascade_setup_adds_outbound_and_selected_client_routes(
     cascade_apply_env,
 ):
-    config_path, original = cascade_apply_env
+    config_path, original, stored_credentials = cascade_apply_env
 
     result = wizard.apply_cascade_setup(
         "a" * 32,
@@ -81,6 +100,7 @@ def test_apply_cascade_setup_adds_outbound_and_selected_client_routes(
     assert not any(rule.get("user") == ["bob"] for rule in rules)
     assert Path(result["backup"]).is_file()
     assert result["clients"] == ["alice"]
+    assert stored_credentials["a" * 32]["address"] == "exit.example.net"
     assert original["outbounds"] == [{"tag": "direct", "protocol": "freedom"}]
 
 
@@ -92,7 +112,7 @@ def test_apply_cascade_setup_rejects_empty_client_selection(cascade_apply_env):
 def test_apply_cascade_setup_rolls_back_when_restart_fails(
     cascade_apply_env, monkeypatch
 ):
-    config_path, original = cascade_apply_env
+    config_path, original, stored_credentials = cascade_apply_env
     attempts = {"count": 0}
 
     def restart(service):
@@ -118,11 +138,12 @@ def test_apply_cascade_setup_rolls_back_when_restart_fails(
         )
 
     assert json.loads(config_path.read_text(encoding="utf-8")) == original
+    assert stored_credentials == {}
     assert attempts["count"] == 2
 
 
 def test_apply_cascade_setup_reuses_existing_managed_outbound(cascade_apply_env):
-    config_path, original = cascade_apply_env
+    config_path, original, _ = cascade_apply_env
     chain_id = "c" * 32
     tag = f"zvertbot-cascade-{chain_id}"
     original["outbounds"].append(
@@ -189,7 +210,7 @@ def test_apply_cascade_setup_rejects_foreign_outbound_with_managed_tag(
 ):
     import pytest
 
-    config_path, original = cascade_apply_env
+    config_path, original, _ = cascade_apply_env
     chain_id = "c" * 32
     tag = f"zvertbot-cascade-{chain_id}"
     original["outbounds"].append({"tag": tag, "protocol": "blackhole"})
@@ -212,3 +233,207 @@ def test_apply_cascade_setup_rejects_foreign_outbound_with_managed_tag(
         )
 
     assert json.loads(config_path.read_text(encoding="utf-8")) == before
+
+def test_apply_cascade_connection_update_replaces_xray_and_credentials(
+    cascade_apply_env,
+):
+    config_path, _original, stored_credentials = cascade_apply_env
+    from services.cascade.config_builder import build_cascade_outbound
+
+    chain_id = "d" * 32
+    original = {
+        "inbounds": [{"tag": "in", "protocol": "vless", "settings": {"clients": []}}],
+        "outbounds": [
+            {"tag": "direct", "protocol": "freedom"},
+            build_cascade_outbound(
+                tag=f"zvertbot-cascade-{chain_id}",
+                address="old.example.net",
+                port=443,
+                uuid="44444444-4444-4444-8444-444444444444",
+                flow="xtls-rprx-vision",
+                server_name="old.example.net",
+                public_key="old-public-key",
+                short_id="abcd1234",
+            ),
+        ],
+        "routing": {"rules": []},
+    }
+    config_path.write_text(json.dumps(original), encoding="utf-8")
+    connection = {
+        "address": "new.example.net",
+        "port": 8443,
+        "uuid": "55555555-5555-4555-8555-555555555555",
+        "flow": "xtls-rprx-vision",
+        "server_name": "new.example.net",
+        "public_key": "new-public-key",
+        "short_id": "1234abcd",
+    }
+
+    result = wizard.apply_cascade_connection_update(chain_id, connection)
+
+    saved = json.loads(config_path.read_text(encoding="utf-8"))
+    outbound = next(
+        item
+        for item in saved["outbounds"]
+        if item.get("tag") == result["outbound_tag"]
+    )
+    assert outbound["settings"]["vnext"][0]["address"] == connection["address"]
+    assert outbound["settings"]["vnext"][0]["users"][0]["id"] == connection["uuid"]
+    assert stored_credentials[chain_id] == connection
+    assert saved["routing"] == original["routing"]
+    assert Path(result["backup"]).is_file()
+
+
+def test_apply_cascade_connection_update_rolls_back_on_restart_failure(
+    cascade_apply_env, monkeypatch
+):
+    config_path, _original, stored_credentials = cascade_apply_env
+    from services.cascade.config_builder import build_cascade_outbound
+
+    chain_id = "e" * 32
+    original = {
+        "inbounds": [{"tag": "in", "protocol": "vless", "settings": {"clients": []}}],
+        "outbounds": [
+            {"tag": "direct", "protocol": "freedom"},
+            build_cascade_outbound(
+                tag=f"zvertbot-cascade-{chain_id}",
+                address="old.example.net",
+                port=443,
+                uuid="44444444-4444-4444-8444-444444444444",
+                flow="xtls-rprx-vision",
+                server_name="old.example.net",
+                public_key="old-public-key",
+                short_id="abcd1234",
+            ),
+        ],
+        "routing": {"rules": []},
+    }
+    config_path.write_text(json.dumps(original), encoding="utf-8")
+    old_credentials = {
+        "address": "old.example.net",
+        "port": 443,
+        "uuid": "44444444-4444-4444-8444-444444444444",
+        "flow": "xtls-rprx-vision",
+        "server_name": "old.example.net",
+        "public_key": "old-public-key",
+        "short_id": "abcd1234",
+    }
+    stored_credentials[chain_id] = dict(old_credentials)
+    calls = {"count": 0}
+
+    def restart(_service):
+        calls["count"] += 1
+        if calls["count"] == 1:
+            raise RuntimeError("restart failed")
+
+    monkeypatch.setattr(wizard, "restart_service", restart)
+    connection = {
+        "address": "new.example.net",
+        "port": 8443,
+        "uuid": "55555555-5555-4555-8555-555555555555",
+        "flow": "xtls-rprx-vision",
+        "server_name": "new.example.net",
+        "public_key": "new-public-key",
+        "short_id": "1234abcd",
+    }
+
+    with pytest.raises(RuntimeError, match="исходная конфигурация восстановлена"):
+        wizard.apply_cascade_connection_update(chain_id, connection)
+
+    assert json.loads(config_path.read_text(encoding="utf-8")) == original
+    assert stored_credentials[chain_id] == old_credentials
+    assert calls["count"] == 2
+
+def test_apply_cascade_connection_update_rolls_back_when_credentials_save_fails(
+    cascade_apply_env, monkeypatch
+):
+    config_path, _original, stored_credentials = cascade_apply_env
+    from services.cascade.config_builder import build_cascade_outbound
+
+    chain_id = "f" * 32
+    original = {
+        "inbounds": [{"tag": "in", "protocol": "vless", "settings": {"clients": []}}],
+        "outbounds": [
+            {"tag": "direct", "protocol": "freedom"},
+            build_cascade_outbound(
+                tag=f"zvertbot-cascade-{chain_id}",
+                address="old.example.net",
+                port=443,
+                uuid="44444444-4444-4444-8444-444444444444",
+                flow="xtls-rprx-vision",
+                server_name="old.example.net",
+                public_key="old-public-key",
+                short_id="abcd1234",
+            ),
+        ],
+        "routing": {"rules": []},
+    }
+    config_path.write_text(json.dumps(original), encoding="utf-8")
+    old_credentials = {
+        "address": "old.example.net",
+        "port": 443,
+        "uuid": "44444444-4444-4444-8444-444444444444",
+        "flow": "xtls-rprx-vision",
+        "server_name": "old.example.net",
+        "public_key": "old-public-key",
+        "short_id": "abcd1234",
+    }
+    stored_credentials[chain_id] = dict(old_credentials)
+    original_save = wizard.save_cascade_credentials
+
+    def fail_new_credentials(saved_chain_id, connection):
+        if connection["uuid"] == "55555555-5555-4555-8555-555555555555":
+            raise OSError("credentials storage unavailable")
+        original_save(saved_chain_id, connection)
+
+    monkeypatch.setattr(wizard, "save_cascade_credentials", fail_new_credentials)
+    connection = {
+        "address": "new.example.net",
+        "port": 8443,
+        "uuid": "55555555-5555-4555-8555-555555555555",
+        "flow": "xtls-rprx-vision",
+        "server_name": "new.example.net",
+        "public_key": "new-public-key",
+        "short_id": "1234abcd",
+    }
+
+    with pytest.raises(RuntimeError, match="исходная конфигурация восстановлена"):
+        wizard.apply_cascade_connection_update(chain_id, connection)
+
+    assert json.loads(config_path.read_text(encoding="utf-8")) == original
+    assert stored_credentials[chain_id] == old_credentials
+
+def test_apply_cascade_setup_rolls_back_when_chain_activation_fails(
+    cascade_apply_env, monkeypatch
+):
+    config_path, original, stored_credentials = cascade_apply_env
+    attempts = {"count": 0}
+
+    def restart(service):
+        attempts["count"] += 1
+
+    def fail_activation(chain_id, expected_node_ids):
+        raise OSError("registry is read-only")
+
+    monkeypatch.setattr(wizard, "restart_service", restart)
+    monkeypatch.setattr(wizard, "update_chain_status", fail_activation)
+
+    with pytest.raises(RuntimeError, match="исходная конфигурация восстановлена"):
+        wizard.apply_cascade_setup(
+            "d" * 32,
+            {
+                "address": "exit.example.net",
+                "port": 443,
+                "uuid": "33333333-3333-4333-8333-333333333333",
+                "flow": "xtls-rprx-vision",
+                "server_name": "www.example.net",
+                "public_key": "public-key",
+                "short_id": "abcd1234",
+            },
+            ["alice"],
+            expected_node_ids=["entry-node", "exit-node"],
+        )
+
+    assert json.loads(config_path.read_text(encoding="utf-8")) == original
+    assert stored_credentials == {}
+    assert attempts["count"] == 2

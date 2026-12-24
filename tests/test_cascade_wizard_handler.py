@@ -200,11 +200,6 @@ def test_validated_vless_link_keeps_resources_in_memory_until_confirm(monkeypatc
     monkeypatch.setattr(wizard, "create_chain", lambda chain: saved.append("chain"))
     monkeypatch.setattr(
         wizard,
-        "save_cascade_credentials",
-        lambda *args: saved.append("credentials"),
-    )
-    monkeypatch.setattr(
-        wizard,
         "save_connection_check",
         lambda *args: saved.append("check"),
     )

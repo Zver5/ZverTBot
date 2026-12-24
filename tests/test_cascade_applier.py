@@ -388,7 +388,35 @@ def test_remove_outbound_saves_validated_candidate_and_backup(tmp_path, monkeypa
     monkeypatch.setattr(applier.config_manager, "XRAY_CONF", config_file)
     monkeypatch.setattr(applier.config_manager, "load_xray_config", lambda: original)
     monkeypatch.setattr(applier.config_manager, "validate_xray_config", lambda _c: True)
+    monkeypatch.setattr(applier, "get_service_state", lambda _s: "active")
+    monkeypatch.setattr(applier, "restart_service", lambda _s: None)
+    monkeypatch.setattr(applier, "delete_connection_check", lambda _chain_id: None)
     backup = applier.remove_cascade_outbound(CHAIN_ID)
     saved = json.loads(config_file.read_text(encoding="utf-8"))
     assert all(item.get("tag") != tag for item in saved["outbounds"])
     assert json.loads(open(backup, encoding="utf-8").read()) == original
+
+def test_remove_outbound_rolls_back_when_xray_restart_fails(tmp_path, monkeypatch):
+    config_file = tmp_path / "config.json"
+    original = sample_config()
+    tag = f"zvertbot-cascade-{CHAIN_ID}"
+    original["outbounds"].append(applier.build_cascade_outbound(tag=tag, **CONNECTION))
+    config_file.write_text(json.dumps(original), encoding="utf-8")
+    monkeypatch.setattr(applier.config_manager, "XRAY_CONF", config_file)
+    monkeypatch.setattr(applier.config_manager, "load_xray_config", lambda: original)
+    monkeypatch.setattr(applier.config_manager, "validate_xray_config", lambda _c: True)
+    monkeypatch.setattr(applier, "get_service_state", lambda _s: "active")
+    attempts = {"count": 0}
+
+    def restart(_service):
+        attempts["count"] += 1
+        if attempts["count"] == 1:
+            raise RuntimeError("restart failed")
+
+    monkeypatch.setattr(applier, "restart_service", restart)
+    monkeypatch.setattr(applier, "delete_connection_check", lambda _chain_id: None)
+    with pytest.raises(RuntimeError, match="исходная конфигурация восстановлена"):
+        applier.remove_cascade_outbound(CHAIN_ID)
+
+    assert json.loads(config_file.read_text(encoding="utf-8")) == original
+    assert attempts["count"] == 2

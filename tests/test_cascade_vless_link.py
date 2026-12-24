@@ -87,3 +87,48 @@ def test_parse_supports_optional_spx_root():
     result = parse_vless_reality_link(link)
 
     assert result["address"] == "exit.example.net"
+
+THREEX_UI_LINK = (
+    "vless://9c168d8c-0d26-44a1-8e84-a39ee0cf4f9d"
+    "@48.102.6.124:39755?encryption=none&flow=xtls-rprx-vision"
+    "&fp=chrome&pbk=oG8D61PaycV2QSxASPq6Fxi49tKhs8bptedVi3xP-iw"
+    "&security=reality&sid=6f6213&sni=www.cloudflare.com"
+    "&spx=%2F604954327a96c6b&type=tcp"
+    "&support-x25519mlkem768=true#Finland-Fi-RU"
+)
+
+
+def test_parse_3xui_reality_link_with_spiderx_and_mlkem_hint():
+    result = parse_vless_reality_link(THREEX_UI_LINK)
+
+    assert result["address"] == "48.102.6.124"
+    assert result["port"] == 39755
+    assert result["spider_x"] == "/604954327a96c6b"
+
+    outbound = build_cascade_outbound(
+        tag="zvertbot-cascade-3xui",
+        **result,
+    )
+
+    reality = outbound["streamSettings"]["realitySettings"]
+    assert reality["spiderX"] == "/604954327a96c6b"
+    assert "supportX25519MLKEM768" not in reality
+
+
+@pytest.mark.parametrize("value", ["true", "false"])
+def test_parse_accepts_boolean_mlkem_hint(value):
+    link = VALID_LINK.replace(
+        "#Test",
+        f"&support-x25519mlkem768={value}#Test",
+    )
+
+    assert parse_vless_reality_link(link)["uuid"] == (
+        "11111111-1111-4111-8111-111111111111"
+    )
+
+
+def test_parse_rejects_invalid_mlkem_hint():
+    link = VALID_LINK.replace("#Test", "&support-x25519mlkem768=yes#Test")
+
+    with pytest.raises(ValueError, match="support-x25519mlkem768"):
+        parse_vless_reality_link(link)

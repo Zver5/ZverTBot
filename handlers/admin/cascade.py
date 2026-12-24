@@ -75,6 +75,7 @@ from services.cascade.routing_policy import (
     set_desired_rule,
 )
 from services.cascade.routing_policy_applier import apply_routing_policy
+from services.cascade.wizard import apply_cascade_connection_update
 from services.xray import config_manager
 from utils.helpers import safe_delete
 
@@ -1255,6 +1256,34 @@ def _cascade_chain_delete_block_reason(chain_id):
         return "Правила маршрутизации Xray некорректны. Удаление запрещено."
     if any(isinstance(rule, dict) and rule.get("outboundTag") == tag for rule in rules):
         return "Правила маршрутизации ссылаются на эту цепочку. Удаление запрещено."
+
+    balancers = routing.get("balancers", [])
+    if not isinstance(balancers, list):
+        return "Балансировщики Xray некорректны. Удаление запрещено."
+    matching_balancers = set()
+    for balancer in balancers:
+        if not isinstance(balancer, dict):
+            continue
+        selector = balancer.get("selector", [])
+        if not isinstance(selector, list):
+            return "Селекторы балансировщиков Xray некорректны. Удаление запрещено."
+        if any(
+            isinstance(item, str) and (item == tag or tag.startswith(item))
+            for item in selector
+        ):
+            balancer_tag = balancer.get("tag")
+            if not isinstance(balancer_tag, str) or not balancer_tag:
+                return "Тег балансировщика Xray некорректен. Удаление запрещено."
+            matching_balancers.add(balancer_tag)
+
+    if any(
+        isinstance(rule, dict) and rule.get("balancerTag") in matching_balancers
+        for rule in rules
+    ):
+        return (
+            "Правила маршрутизации используют балансировщик этой цепочки. "
+            "Удаление запрещено."
+        )
     return None
 
 
@@ -1771,12 +1800,28 @@ def process_cascade_vless_link(message):
             raise ValueError(
                 "Адрес в ссылке не совпадает с адресом выходного узла цепочки"
             )
-        delete_connection_check(chain_id)
-        save_cascade_credentials(chain_id, connection)
     except ValueError as error:
         sent_message = telegram_bot.send_message(
             cid,
             f"❌ {error}\n\nОтправьте корректную ссылку подключения.",
+            reply_markup=cascade_connection_cancel_kb(),
+        )
+        INPUT_REQUEST_MSGS[cid] = sent_message.message_id
+        telegram_bot.register_next_step_handler_by_chat_id(
+            cid, process_cascade_vless_link
+        )
+        return
+
+    try:
+        apply_result = apply_cascade_connection_update(chain_id, connection)
+    except Exception as error:
+        sent_message = telegram_bot.send_message(
+            cid,
+            "❌ Не удалось применить новое подключение.\n\n"
+            f"{html.escape(str(error))}\n\n"
+            "Исходные данные восстановлены, если откат завершился успешно. "
+            "Отправьте другую ссылку или отмените операцию.",
+            parse_mode="HTML",
             reply_markup=cascade_connection_cancel_kb(),
         )
         INPUT_REQUEST_MSGS[cid] = sent_message.message_id
@@ -1799,7 +1844,8 @@ def process_cascade_vless_link(message):
         "✅ <b>Исходящее подключение сохранено</b>\n\n"
         f"Сервер: <code>{html.escape(str(connection['address']))}:"
         f"{connection['port']}</code>\n"
-        "Проверка реальной связи ещё не выполнялась.",
+        "Xray обновлён и перезапущен. Проверьте связь кнопкой проверки.\n"
+        f"Резервная копия: <code>{html.escape(str(apply_result['backup']))}</code>",
         parse_mode="HTML",
         reply_markup=kb,
     )

@@ -18,16 +18,21 @@ _FIELDS = (
     "public_key",
     "short_id",
 )
+_OPTIONAL_FIELDS = ("spider_x",)
 
 
 def _validate_connection(connection: dict) -> dict:
     if not isinstance(connection, dict):
         raise ValueError("Некорректные параметры подключения")
 
-    if set(connection) != set(_FIELDS):
-        raise ValueError("Неполный набор параметров подключения")
+    if not set(_FIELDS).issubset(connection) or set(connection) - set(
+        _FIELDS + _OPTIONAL_FIELDS
+    ):
+        raise ValueError("Неполный или неподдерживаемый набор параметров подключения")
 
     result = {key: connection[key] for key in _FIELDS}
+    if "spider_x" in connection:
+        result["spider_x"] = connection["spider_x"]
 
     if not all(
         isinstance(value, str) for key, value in result.items() if key != "port"
@@ -39,6 +44,13 @@ def _validate_connection(connection: dict) -> dict:
 
     if not result["address"] or not result["uuid"]:
         raise ValueError("Не указан адрес или UUID подключения")
+    if "spider_x" in result and (
+        not isinstance(result["spider_x"], str)
+        or not result["spider_x"].startswith("/")
+        or len(result["spider_x"]) > 256
+        or any(ord(char) < 32 or char.isspace() for char in result["spider_x"])
+    ):
+        raise ValueError("Некорректный Reality SpiderX")
 
     return result
 

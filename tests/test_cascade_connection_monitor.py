@@ -205,3 +205,58 @@ def test_missing_credentials_delete_old_result(monkeypatch):
 
     assert saved == []
     assert deleted == [CHAIN_ID]
+
+def test_invalidation_failure_for_one_chain_does_not_stop_other_checks(monkeypatch):
+    first_id = CHAIN_ID
+    second_id = "22222222222222222222222222222222"
+    second_tag = f"zvertbot-cascade-{second_id}"
+    saved = []
+    deleted = []
+
+    monkeypatch.setattr(
+        monitor,
+        "load_registry",
+        lambda: {
+            "chains": {
+                first_id: {"enabled": True, "status": "active"},
+                second_id: {"enabled": True, "status": "active"},
+            }
+        },
+    )
+    monkeypatch.setattr(
+        monitor.config_manager,
+        "load_xray_config",
+        lambda: {"outbounds": [{"tag": second_tag, "protocol": "vless"}]},
+    )
+    monkeypatch.setattr(
+        monitor,
+        "get_cascade_credentials",
+        lambda _: CREDENTIALS,
+    )
+    monkeypatch.setattr(
+        monitor,
+        "build_cascade_outbound",
+        lambda **kwargs: {"tag": kwargs["tag"], "protocol": "vless"},
+    )
+
+    def invalidate(chain_id):
+        deleted.append(chain_id)
+        if chain_id == first_id:
+            raise OSError("status storage unavailable")
+
+    monkeypatch.setattr(monitor, "delete_connection_check", invalidate)
+    monkeypatch.setattr(
+        monitor,
+        "check_cascade_outbound",
+        lambda outbound: {"success": True, "message": "OK"},
+    )
+    monkeypatch.setattr(
+        monitor,
+        "save_connection_check",
+        lambda chain_id, result: saved.append((chain_id, result)),
+    )
+
+    monitor.run_connection_checks()
+
+    assert deleted == [first_id]
+    assert [chain_id for chain_id, _ in saved] == [second_id]
