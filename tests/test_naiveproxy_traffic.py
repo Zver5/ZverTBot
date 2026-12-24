@@ -1,5 +1,7 @@
 import json
 
+import pytest
+
 from services.naiveproxy.traffic import collect_access_log_traffic
 
 
@@ -110,8 +112,6 @@ def test_sync_and_archive_keeps_naiveproxy_clients_active(monkeypatch, tmp_path)
 def test_collect_access_log_traffic_rejects_corrupt_state_without_overwriting(
     tmp_path,
 ):
-    import pytest
-
     log = tmp_path / "access.log"
     state = tmp_path / "traffic-state.json"
     log.write_text(_event("alice", 100, 200) + "\n", encoding="utf-8")
