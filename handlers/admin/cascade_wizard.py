@@ -696,7 +696,9 @@ def process_wizard_exit_name(message):
         reply_markup=_cancel_keyboard(),
     )
     INPUT_REQUEST_MSGS[cid] = sent.message_id
-    telegram_bot.register_next_step_handler_by_chat_id(cid, process_wizard_exit_location)
+    telegram_bot.register_next_step_handler_by_chat_id(
+        cid, process_wizard_exit_location
+    )
 
 
 def process_wizard_exit_location(message):
