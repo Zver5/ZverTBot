@@ -565,3 +565,89 @@ def test_awg_add_user_duplicate_in_vless(monkeypatch):
 
     assert ok is False
     assert "Уже существует" in result
+
+
+
+def test_awg_del_user_registry_save_failure_restores_runtime(monkeypatch):
+    from services.awg import client_manager as cm
+
+    registry = {"user1": {"pubkey": "PUB123", "ip": "10.66.66.10"}}
+    save_calls = []
+    commands = []
+
+    monkeypatch.setattr(cm, "load_awg_registry", lambda: registry.copy())
+
+    def save_registry(data):
+        save_calls.append(data.copy())
+        if len(save_calls) == 1:
+            raise OSError("registry disk full")
+        registry.clear()
+        registry.update(data)
+
+    monkeypatch.setattr(cm, "save_awg_registry", save_registry)
+    monkeypatch.setattr(cm, "load_awg_config", lambda: "[Interface]\nPrivateKey = key\n")
+    monkeypatch.setattr(cm, "save_awg_config", lambda content: None)
+    monkeypatch.setattr(cm, "remove_peer_from_config", lambda pub: True)
+
+    class Result:
+        returncode = 0
+        stderr = ""
+
+    monkeypatch.setattr(
+        cm.subprocess,
+        "run",
+        lambda command, **kwargs: (commands.append(command) or Result()),
+    )
+
+    ok, message = cm.awg_del_user("user1")
+
+    assert ok is False
+    assert "registry disk full" in message
+    assert registry == {"user1": {"pubkey": "PUB123", "ip": "10.66.66.10"}}
+    assert commands == [
+        ["awg", "set", "awg0", "peer", "PUB123", "remove"],
+        [
+            "awg", "set", "awg0", "peer", "PUB123",
+            "allowed-ips", "10.66.66.10/32",
+        ],
+    ]
+
+
+def test_awg_del_user_metadata_failure_restores_registry_and_runtime(monkeypatch):
+    from services.awg import client_manager as cm
+
+    registry = {"user1": {"pubkey": "PUB123", "ip": "10.66.66.10"}}
+    commands = []
+
+    monkeypatch.setattr(cm, "load_awg_registry", lambda: registry.copy())
+    monkeypatch.setattr(
+        cm,
+        "save_awg_registry",
+        lambda data: (registry.clear(), registry.update(data)),
+    )
+    monkeypatch.setattr(cm, "load_awg_config", lambda: "[Interface]\n")
+    monkeypatch.setattr(cm, "save_awg_config", lambda content: None)
+    monkeypatch.setattr(cm, "remove_peer_from_config", lambda pub: True)
+
+    class Result:
+        returncode = 0
+        stderr = ""
+
+    monkeypatch.setattr(
+        cm.subprocess,
+        "run",
+        lambda command, **kwargs: (commands.append(command) or Result()),
+    )
+
+    ok, message = cm.awg_del_user(
+        "user1",
+        on_commit=lambda: (_ for _ in ()).throw(RuntimeError("metadata failed")),
+    )
+
+    assert ok is False
+    assert "metadata failed" in message
+    assert registry == {"user1": {"pubkey": "PUB123", "ip": "10.66.66.10"}}
+    assert commands[-1] == [
+        "awg", "set", "awg0", "peer", "PUB123",
+        "allowed-ips", "10.66.66.10/32",
+    ]
