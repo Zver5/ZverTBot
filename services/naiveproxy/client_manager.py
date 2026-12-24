@@ -207,7 +207,10 @@ def naiveproxy_delete_user(
         del config["users"][actual]
         if not config["users"]:
             return False, "Нельзя удалить последнего пользователя NaiveProxy"
-        _apply(config, previous, on_commit=on_commit)
+        if on_commit is None:
+            _apply(config, previous)
+        else:
+            _apply(config, previous, on_commit=on_commit)
         return True, "Клиент удалён"
     except Exception as exc:
         return False, str(exc)
