@@ -105,8 +105,9 @@ def _rules(config: dict) -> list:
 
 def _matches_client_scope(rule: dict, inbound_tags: set, client_name: str) -> bool:
     rule_tags = rule.get("inboundTag")
-    if not isinstance(rule_tags, list) or not inbound_tags.intersection(rule_tags):
-        return False
+    if rule_tags is not None:
+        if not isinstance(rule_tags, list) or not inbound_tags.intersection(rule_tags):
+            return False
 
     rule_users = rule.get("user")
     if rule_users is None:
