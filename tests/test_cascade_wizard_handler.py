@@ -564,7 +564,9 @@ def test_cancel_callback_returns_to_cascade_main_menu(monkeypatch):
     )
     assert "cascade:wizard:start" in callbacks
     assert "cascade:chains" in callbacks
-    assert "cascade:advanced" in callbacks
+    assert "cascade:nodes" in callbacks
+    assert "cascade:policy" in callbacks
+    assert "cascade:advanced" not in callbacks
     assert "nav:back" in callbacks
     bot.clear_step_handler_by_chat_id.assert_called_once_with(cid)
 
