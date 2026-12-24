@@ -1039,7 +1039,7 @@ def show_cascade_chains(bot, cid, call, data, notice=None):
 
         last_two = active_count % 100
         last_digit = active_count % 10
-        if last_two == 1:
+        if last_digit == 1 and not 11 <= last_two <= 14:
             active_label = f"{active_count} активен"
         elif 2 <= last_digit <= 4 and not 12 <= last_two <= 14:
             active_label = f"{active_count} активны"
