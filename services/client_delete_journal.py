@@ -296,6 +296,7 @@ def _recover_protocol(record: dict) -> None:
 
     if protocol == "vless":
         from services.xray.config_manager import (
+            _sync_vless_client_routes,
             load_xray_config,
             remove_client_from_all_inbounds,
         )
@@ -303,7 +304,9 @@ def _recover_protocol(record: dict) -> None:
 
         original = load_xray_config()
         candidate = json.loads(json.dumps(original))
-        if remove_client_from_all_inbounds(candidate, username):
+        remove_client_from_all_inbounds(candidate, username)
+        _sync_vless_client_routes(candidate, username)
+        if candidate != original:
             apply_xray_config(candidate, expected_config=original)
         return
 
