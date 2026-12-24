@@ -50,7 +50,7 @@ def test_inspect_outbound_dependencies_finds_proxy_settings_reference():
     report = inspect_outbound_dependencies(config, "proxy-main")
 
     assert report["proxy_settings"] == [
-        {"index": 1, "outbound_tag": "proxy-hop"}
+        {"index": 1, "proxy_tag": "proxy-main"}
     ]
 
 
