@@ -227,7 +227,7 @@ def start_cascade_wizard(bot, cid, call, data):
             cid,
             call,
             "⚠️ <b>Xray не установлен</b>\n\n"
-            "Для создания VPN-каскада необходимо, чтобы на сервере был "
+            "Для настройки VPN-каскада необходимо, чтобы на сервере был "
             "установлен и настроен Xray.\n\n"
             "Сначала установите Xray и создайте серверную конфигурацию, "
             "затем возвращайтесь к настройке VPN-каскада.",
@@ -1044,9 +1044,9 @@ def _show_wizard_preview(bot, cid, call):
         "🔐 VLESS Reality: <b>проверено</b>\n"
         "📡 HTTPS-трафик: <b>проверен</b>\n\n"
         f"👥 <b>Через каскад пойдут {len(names)} клиентов:</b>\n{clients_text}\n\n"
-        "После подтверждения бот добавит подключение и направит трафик выбранных клиентов, "
-        "проверит конфигурацию, перезапустит Xray и проверит его состояние. "
-        "При ошибке будет выполнен откат.",
+        "После подтверждения бот добавит подключение и настроит маршруты "
+        "выбранных клиентов, проверит конфигурацию и перезапустит Xray. "
+        "При ошибке бот попытается восстановить исходную конфигурацию.",
         keyboard,
     )
     return CallbackResponse()
@@ -1169,7 +1169,7 @@ def handle_wizard_confirm(bot, cid, call, data):
                 or registered_chain.get("node_ids") != expected_node_ids
             ):
                 raise ValueError(
-                    "Состав существующей каскада изменился. Применение остановлено."
+                    "Состав существующего каскада изменился. Применение остановлено."
                 )
         else:
             if registered_chain:
@@ -1318,25 +1318,26 @@ def handle_wizard_confirm(bot, cid, call, data):
 
     warning_text = "\n\n" + "\n".join(metadata_warnings) if metadata_warnings else ""
 
+    success_action = "обновлён" if draft.get("existing_chain") else "создан"
     _edit(
         bot,
         cid,
         call,
-        "✅ <b>VPN-каскад создан и включён</b>\n\n"
+        f"✅ <b>VPN-каскад {success_action} и включён</b>\n\n"
         f"📥 {entry_name} → 📤 {exit_name}\n"
         f"👥 Клиенты: {names}\n"
-\n        f"💾 Резервная копия: <code>{backup}</code>\n\n"
+        f"💾 Резервная копия: <code>{backup}</code>\n\n"
         "Xray работает, выбранные клиенты подключены к каскаду." + warning_text,
         _success_keyboard(),
     )
-    return CallbackResponse("Каскад создан и включён")
+    return CallbackResponse(f"Каскад {success_action} и включён")
 
 
 def _success_keyboard():
     keyboard = types.InlineKeyboardMarkup(row_width=2)
     keyboard.add(
         types.InlineKeyboardButton(
-            "📊 Состояние каскада", callback_data="cascade:status"
+            "📊 Статус", callback_data="cascade:status"
         ),
         types.InlineKeyboardButton("⬅️ Назад", callback_data="nav:cascade"),
     )
@@ -1402,7 +1403,7 @@ def show_cascade_status(bot, cid, call, data):
     keyboard = types.InlineKeyboardMarkup(row_width=2)
     keyboard.add(
         types.InlineKeyboardButton(
-            "➕ Создать каскад", callback_data="cascade:wizard:start"
+            "🧭 Настроить каскад", callback_data="cascade:wizard:start"
         ),
         types.InlineKeyboardButton("⬅️ Назад", callback_data="nav:cascade"),
     )
