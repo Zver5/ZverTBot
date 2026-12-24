@@ -142,13 +142,11 @@ def cascade_menu_kb():
             "📋 Список каскадов", callback_data=CASCADE_CHAINS_CALLBACK
         ),
     )
-    kb.add(
+    kb.row(
         types.InlineKeyboardButton(
             "⚙️ Настройки", callback_data=CASCADE_ADVANCED_CALLBACK
-        )
-    )
-    kb.add(
-        types.InlineKeyboardButton("⬅️ Назад", callback_data=NAV_BACK_CALLBACK)
+        ),
+        types.InlineKeyboardButton("⬅️ Назад", callback_data=NAV_BACK_CALLBACK),
     )
     return kb
 
