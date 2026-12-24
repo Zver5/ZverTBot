@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 
 import pytest
 
@@ -51,13 +52,18 @@ def setup_apply(tmp_path, monkeypatch):
         "validate_xray_config",
         lambda config: True,
     )
+    def save_config(config):
+        if not routing_applier.config_manager.validate_xray_config(config):
+            raise ValueError("Новая конфигурация не прошла проверку Xray")
+        config_path.write_text(
+            json.dumps(config, ensure_ascii=False),
+            encoding="utf-8",
+        )
+
     monkeypatch.setattr(
         routing_applier.config_manager,
         "save_xray_config",
-        lambda config: config_path.write_text(
-            json.dumps(config, ensure_ascii=False),
-            encoding="utf-8",
-        ),
+        save_config,
     )
     monkeypatch.setattr(
         config_transaction,
@@ -321,4 +327,4 @@ def test_backup_has_restricted_permissions(setup_apply):
 
     backup = result["backup"]
     assert backup
-    assert (routing_applier.Path(backup).stat().st_mode & 0o777) == 0o600
+    assert (Path(backup).stat().st_mode & 0o777) == 0o600
