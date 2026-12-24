@@ -374,6 +374,23 @@ def test_build_removal_keeps_unrelated_routing_rules_unchanged():
     assert candidate["routing"]["rules"] == [unrelated]
 
 
+def test_build_removal_refuses_multi_user_rule_even_with_managed_shape():
+    original = sample_config()
+    tag = f"zvertbot-cascade-{CHAIN_ID}"
+    original["outbounds"].append(applier.build_cascade_outbound(tag=tag, **CONNECTION))
+    original["routing"]["rules"].append(
+        {
+            "type": "field",
+            "inboundTag": ["vless-in"],
+            "user": ["client-a", "client-b"],
+            "outboundTag": tag,
+        }
+    )
+
+    with pytest.raises(ValueError, match="сторонним или нестандартным"):
+        applier.build_cascade_removal_candidate(original, CHAIN_ID)
+
+
 def test_build_removal_refuses_unknown_balancer_dependency():
     original = sample_config()
     tag = f"zvertbot-cascade-{CHAIN_ID}"
