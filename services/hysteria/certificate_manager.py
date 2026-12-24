@@ -30,9 +30,6 @@ def check_http_challenge_port(ip: str) -> None:
             "Let's Encrypt используется HTTP-01 standalone; освободите TCP/80 "
             "и повторите настройку."
         ) from exc
-    finally:
-        for sock in sockets:
-            sock.close()
 
 
 def certbot_binary() -> str:
