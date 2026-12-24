@@ -97,7 +97,10 @@ def main_menu_kb():
         types.InlineKeyboardButton("💾 Бэкапы", callback_data=NAV_BACKUPS_CALLBACK),
     )
 
-    if get_configurable_protocols():
+    configurable_protocols = get_configurable_protocols()
+    xray_installed = "xray" in set(get_installed_protocols())
+
+    if configurable_protocols and xray_installed:
         kb.add(
             types.InlineKeyboardButton(
                 "⚙️ Настройка VPN",
@@ -108,7 +111,14 @@ def main_menu_kb():
                 callback_data=XRAY_ROUTING_CALLBACK,
             ),
         )
-    else:
+    elif configurable_protocols:
+        kb.add(
+            types.InlineKeyboardButton(
+                "⚙️ Настройка VPN",
+                callback_data=NAV_VPN_CONFIG_CALLBACK,
+            )
+        )
+    elif xray_installed:
         kb.add(
             types.InlineKeyboardButton(
                 "🧭 Маршрутизация Xray",
