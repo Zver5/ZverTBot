@@ -43,9 +43,12 @@ def choose_udp_port(start: int = 20000, end: int = 60000) -> int:
         raise ValueError("Invalid UDP port range")
     for _ in range(500):
         port = secrets.randbelow(end - start + 1) + start
+        address = ipaddress.ip_address(SERVER_IP)
+        if address.version != 4:
+            raise ValueError("Для Hysteria 2 требуется IPv4")
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
             try:
-                sock.bind(("0.0.0.0", port))
+                sock.bind((str(address), port))
             except OSError:
                 continue
         return port
@@ -143,7 +146,7 @@ def setup_hysteria_server() -> HysteriaSetupResult:
         users=previous_users,
     )
 
-    check_http_challenge_port()
+    check_http_challenge_port(str(address))
     _ensure_service_file()
     firewall_transaction = prepare_hysteria_port(old_port, port)
     try:
