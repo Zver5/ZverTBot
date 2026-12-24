@@ -87,7 +87,7 @@ def test_role_callback_saves_node(setup_cascade, role, expected_roles):
         "exit": "Исходящий",
         "both": "Входящий · Исходящий",
     }[role]
-    assert f"Узел: {expected_label}" in screen
+    assert f"Роль: {expected_label}" in screen
 
 
 def test_role_callback_rejects_duplicate_host(setup_cascade):
@@ -253,7 +253,7 @@ def test_show_cascade_chains_empty(setup_cascade):
     assert result is not None
     bot.edit_message_text.assert_called_once()
     args, kwargs = bot.edit_message_text.call_args
-    assert "Цепочек пока нет" in args[0]
+    assert "Каскадов пока нет" in args[0]
     assert kwargs["parse_mode"] == "HTML"
     assert kwargs["reply_markup"] is not None
 
@@ -326,8 +326,8 @@ def test_show_cascade_nodes_displays_newest_first_and_russian_roles(setup_cascad
 
     screen = bot.edit_message_text.call_args.args[0]
     assert screen.index("New node") < screen.index("Old node")
-    assert "Узел: Входящий · Исходящий" in screen
-    assert "Узел: Входящий" in screen
+    assert "Роль: Входящий · Исходящий" in screen
+    assert "Роль: Входящий" in screen
     assert "Роли:" not in screen
 
 
@@ -422,7 +422,7 @@ def test_cascade_chain_entry_callback_rejects_missing_draft(setup_cascade):
     )
 
     assert result is not None
-    assert "Черновик цепочки не найден" in result.text
+    assert "Черновик каскада не найден" in result.text
 
 
 def test_cascade_chain_entry_callback_rejects_node_without_entry_role(
@@ -498,7 +498,7 @@ def test_cascade_chain_exit_callback_rejects_missing_draft(setup_cascade):
     )
 
     assert result is not None
-    assert "Черновик цепочки не найден" in result.text
+    assert "Черновик каскада не найден" in result.text
 
 
 def test_cascade_chain_exit_callback_rejects_node_without_exit_role(
@@ -601,7 +601,7 @@ def test_show_cascade_outbounds_lists_orphan_and_offers_delete(
     screen = bot.edit_message_text.call_args.args[0]
     keyboard = bot.edit_message_text.call_args.kwargs["reply_markup"]
     callbacks = [button.callback_data for row in keyboard.keyboard for button in row]
-    assert "не привязан к существующей цепочке" in screen
+    assert "не привязан к существующему каскаду" in screen
     assert "192.0.2.10:2097" in screen
     assert f"cascade:outbound:delete:{chain_id}" in callbacks
 
@@ -674,7 +674,7 @@ def test_show_cascade_outbounds_formats_used_node_for_admin(setup_cascade, monke
     assert "🇷🇺 Fornex → 🇩🇪 F3" in screen
     assert "ZverXF3" in screen
     assert "Удаление недоступно" in screen
-    assert "Изменить маршрут" in screen
+    assert "перейдите в раздел «Клиенты»" in screen
     assert tag not in screen
     assert f"cascade:outbound:delete:{chain_id}" not in callbacks
 
