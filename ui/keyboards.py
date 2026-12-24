@@ -159,7 +159,7 @@ def cascade_advanced_kb():
             "🖥 Серверы", callback_data=CASCADE_NODES_CALLBACK
         ),
         types.InlineKeyboardButton(
-            "⚙️ Маршрутизация", callback_data=CASCADE_POLICY_CALLBACK
+            "🚦 Маршрутизация", callback_data=CASCADE_POLICY_CALLBACK
         ),
     )
     kb.add(
