@@ -561,7 +561,6 @@ def delete_client(username: str, proto: str) -> None:
     record = prepare_delete(proto, username, **awg_identity)
 
     def cleanup_metadata() -> None:
-        set_delete_phase(record["operation_id"], "protocol_applied")
         _remove_client_metadata(username, proto=proto)
         set_delete_phase(record["operation_id"], "metadata_applied")
 
