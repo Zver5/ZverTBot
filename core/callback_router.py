@@ -187,16 +187,16 @@ from handlers.admin.tickets import (
 )
 from handlers.admin.update import handle_update_confirm_callback
 from handlers.admin.vpn_config import handle_vpn_config_callback
-from handlers.admin.xray_routing import (
-    handle_routing_policy_apply,
-    handle_routing_policy_toggle,
-    show_routing_policy,
-)
 from handlers.admin.xray_resources import (
     confirm_xray_resource_delete,
     request_xray_resource_delete,
     show_xray_resource,
     show_xray_resources,
+)
+from handlers.admin.xray_routing import (
+    handle_routing_policy_apply,
+    handle_routing_policy_toggle,
+    show_routing_policy,
 )
 from handlers.client.menu import handle_request_bind
 from handlers.client.navigation import handle_client_navigation_callback
