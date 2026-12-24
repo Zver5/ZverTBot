@@ -727,3 +727,44 @@ def test_new_exit_name_skips_manual_host_input(monkeypatch):
     finally:
         wizard.CASCADE_WIZARD_DRAFTS.pop(cid, None)
         wizard.INPUT_REQUEST_MSGS.pop(cid, None)
+
+
+def test_new_exit_host_is_taken_from_vless_link(monkeypatch):
+    cid = 461
+    bot = Mock()
+    monkeypatch.setattr(wizard, "is_admin", lambda chat_id: True)
+    monkeypatch.setattr(wizard, "telegram_bot", bot)
+    monkeypatch.setattr(wizard, "safe_delete", lambda *args: None)
+    monkeypatch.setattr(wizard, "parse_vless_reality_link", lambda _: {
+        "address": "198.51.100.20",
+        "port": 443,
+        "uuid": "00000000-0000-0000-0000-000000000000",
+        "flow": "xtls-rprx-vision",
+        "server_name": "example.com",
+        "public_key": "public",
+        "short_id": "abcd",
+    })
+    monkeypatch.setattr(wizard, "load_registry", lambda: {"nodes": {}, "chains": {}})
+    monkeypatch.setattr(
+        wizard,
+        "check_cascade_connection",
+        lambda *args: {"success": True, "message": "OK"},
+    )
+    wizard.CASCADE_WIZARD_DRAFTS[cid] = {
+        "exit_node": {"id": "new-exit", "name": "Finland", "location": "FI-Finland"},
+        "new_exit": {"name": "Finland", "location": "FI-Finland"},
+    }
+    message = Mock()
+    message.chat.id = cid
+    message.message_id = 780
+    message.text = "vless://test-link"
+
+    try:
+        wizard.process_wizard_vless_link(message)
+        draft = wizard.CASCADE_WIZARD_DRAFTS[cid]
+        assert draft["exit_node"]["host"] == "198.51.100.20"
+        assert draft["new_exit"]["host"] == "198.51.100.20"
+        assert draft["stage"] == "client_select"
+    finally:
+        wizard.CASCADE_WIZARD_DRAFTS.pop(cid, None)
+        wizard.INPUT_REQUEST_MSGS.pop(cid, None)
