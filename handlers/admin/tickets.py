@@ -60,7 +60,7 @@ def cmd_admin_tickets(message):
             f"📌 Статус: {status}\n"
         )
 
-        kb = types.InlineKeyboardMarkup()
+        kb = types.InlineKeyboardMarkup(row_width=2)
         kb.add(
             types.InlineKeyboardButton(
                 "✏️ Ответить",
@@ -182,7 +182,7 @@ def show_new_tickets(bot, cid, call=None, data=None):
     for tid, ticket in new_tickets.items():
         text = _admin_ticket_card(tid, ticket)
 
-        kb = types.InlineKeyboardMarkup()
+        kb = types.InlineKeyboardMarkup(row_width=2)
         kb.add(
             types.InlineKeyboardButton(
                 "✏️ Ответить",
@@ -258,7 +258,7 @@ def show_working_tickets(bot, cid, call=None, data=None):
 
                 text += f"\n\n{author} [{message_time}]:\n{message_text}"
 
-        kb = types.InlineKeyboardMarkup()
+        kb = types.InlineKeyboardMarkup(row_width=2)
         kb.add(
             types.InlineKeyboardButton(
                 "✏️ Ответить ещё раз",
@@ -375,7 +375,7 @@ def show_closed_tickets(bot, cid, call=None, data=None):
 
     text = "\n\n━━━━━━━━━━━━━━\n\n".join(sections)
 
-    kb = types.InlineKeyboardMarkup()
+    kb = types.InlineKeyboardMarkup(row_width=2)
 
     navigation_buttons = []
     if page > 0:
@@ -458,7 +458,7 @@ def show_closed_ticket(bot, cid, call=None, data=None):
 
     text = _closed_ticket_history_text(ticket_id, ticket)
 
-    kb = types.InlineKeyboardMarkup()
+    kb = types.InlineKeyboardMarkup(row_width=2)
     kb.add(
         types.InlineKeyboardButton(
             "↩️ Назад",
@@ -577,7 +577,7 @@ def process_admin_reply(message):
 
     # Отправляем сообщение клиенту
     try:
-        kb = types.InlineKeyboardMarkup()
+        kb = types.InlineKeyboardMarkup(row_width=2)
         kb.add(
             types.InlineKeyboardButton(
                 "📝 Ответить в тикет",
