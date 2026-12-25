@@ -390,6 +390,10 @@ def inspect_inbound_dependencies(config, inbound_tag):
             continue
         if not isinstance(tag, str) or not tag.strip():
             raise ValueError(f"Некорректный тег inbounds[{index}]")
+        if tag != tag.strip():
+            raise ValueError(
+                f"Тег inbounds[{index}] не должен содержать пробелы по краям"
+            )
         if tag in found_tags:
             raise ValueError(f"Дублирующийся тег inbound {tag!r}")
         found_tags.add(tag)
