@@ -2,6 +2,7 @@ from copy import deepcopy
 
 import pytest
 
+from services.xray import client_routing
 from services.xray.client_routing import (
     build_client_outbound_route_candidate,
     discover_vless_clients,

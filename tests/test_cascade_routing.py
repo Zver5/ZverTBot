@@ -2,6 +2,7 @@ from copy import deepcopy
 
 import pytest
 
+from services.cascade import routing
 from services.cascade.routing import (
     build_client_route_candidate,
     discover_cascade_clients,
