@@ -210,7 +210,8 @@ def _begin(bot, cid, call, operation, tag=None):
                 )
             ):
                 raise ValueError(
-                    "У балансировщика повреждён selector. Сначала исправьте конфигурацию."
+                    "У балансировщика повреждён selector. "
+                    "Сначала исправьте конфигурацию."
                 )
     except Exception as error:
         return CallbackResponse(
