@@ -15,7 +15,6 @@ from core.navigation import (
     CASCADE_POLICY_APPLY_CALLBACK,
     CASCADE_POLICY_CALLBACK,
     CASCADE_POLICY_TOGGLE_CALLBACK_PREFIX,
-    NAV_HOME_CALLBACK,
     XRAY_ROUTING_APPLY_CALLBACK,
     XRAY_ROUTING_CALLBACK,
     XRAY_ROUTING_TOGGLE_CALLBACK_PREFIX,
@@ -136,23 +135,11 @@ def show_routing_policy(bot, cid, call, data, notice=None):
     back_button = types.InlineKeyboardButton(
         "⬅️ Назад",
         callback_data=(
-            CASCADE_ADVANCED_CALLBACK if legacy else NAV_HOME_CALLBACK
+            CASCADE_ADVANCED_CALLBACK if legacy else "xray:routing:rules"
         ),
     )
     if apply_button is not None:
         keyboard.row(apply_button)
-    keyboard.row(
-        types.InlineKeyboardButton(
-            "🔎 Подробности правил",
-            callback_data="xray:routing:rules",
-        )
-    )
-    keyboard.row(
-        types.InlineKeyboardButton(
-            "👥 Маршруты пользователей",
-            callback_data="xray:routes:clients",
-        )
-    )
     keyboard.row(back_button)
 
     bot.edit_message_text(
