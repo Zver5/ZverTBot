@@ -1961,12 +1961,19 @@ def request_cascade_node_delete(bot, cid, call, data):
     return CallbackResponse()
 
 
+@client_operation_lock
 def confirm_cascade_node_delete(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
 
     node_id = data.removeprefix(CASCADE_NODE_DELETE_CONFIRM_CALLBACK_PREFIX)
-    registry = load_registry()
+    try:
+        registry = load_registry()
+    except Exception:
+        return CallbackResponse(
+            "Реестр каскадов недоступен. Удаление запрещено.",
+            show_alert=True,
+        )
     if node_id not in registry["nodes"]:
         return CallbackResponse("Сервер уже отсутствует", show_alert=True)
 

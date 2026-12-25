@@ -2034,3 +2034,20 @@ def test_show_cascade_outbounds_rejects_non_object_config(setup_cascade, monkeyp
 
     assert result.show_alert is True
     assert "некорректный формат" in result.text
+
+
+def test_confirm_delete_node_fails_closed_on_unreadable_registry(
+    setup_cascade, monkeypatch
+):
+    monkeypatch.setattr(
+        cascade_module,
+        "load_registry",
+        lambda: (_ for _ in ()).throw(ValueError("corrupt registry")),
+    )
+
+    result = cascade_module.confirm_cascade_node_delete(
+        Mock(), 123, Mock(), "cascade:node:delete_confirm:entry-1"
+    )
+
+    assert result.show_alert is True
+    assert "Реестр каскадов недоступен" in result.text
