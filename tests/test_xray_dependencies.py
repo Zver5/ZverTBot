@@ -819,3 +819,29 @@ def test_removal_candidate_rejects_whitespace_padded_resource_tags(
             "proxy-main",
             "proxy-hop",
         ]
+
+
+@pytest.mark.parametrize(
+    ("section", "tag", "target"),
+    [
+        ("portals", " proxy-main ", "proxy-main"),
+        ("bridges", " vless-main ", "vless-main"),
+    ],
+)
+def test_removal_fails_closed_on_whitespace_padded_reverse_tags(
+    section, tag, target
+):
+    config = _config()
+    config["inbounds"] = _inbound_config()["inbounds"]
+    config["reverse"] = {
+        section: [{"tag": tag, "domain": "reverse.example"}]
+    }
+    original = {
+        "portals": build_outbound_removal_candidate,
+        "bridges": build_inbound_removal_candidate,
+    }[section]
+
+    with pytest.raises(ValueError, match="Некорректный тег reverse"):
+        original(config, target)
+
+    assert config["reverse"][section][0]["tag"] == tag
