@@ -183,9 +183,8 @@ def handle_add_outbound_type(bot, cid, call, data):
 def _receive_tag(bot, message):
     cid = message.chat.id
     if not is_admin(cid):
-        _DRAFTS.pop(cid, None)
         return
-    draft = get_owned_draft(_DRAFTS, cid, call)
+    draft = get_owned_draft(_DRAFTS, cid, message)
     if not draft or "protocol" not in draft:
         return
 
