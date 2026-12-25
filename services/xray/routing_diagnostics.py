@@ -208,6 +208,64 @@ def diagnose_xray_routing(config):
                     ),
                 })
 
+    # proxySettings forms a directed chain between outbounds. Missing targets
+    # are reported above; cycles are invalid because Xray cannot resolve a
+    # stable egress path through a loop.
+    outbound_entries = snapshot.get("outbounds", [])
+    outbound_by_tag = {}
+    if isinstance(outbound_entries, list):
+        for index, outbound in enumerate(outbound_entries):
+            if not isinstance(outbound, dict):
+                continue
+            tag = outbound.get("tag")
+            if isinstance(tag, str) and tag.strip():
+                outbound_by_tag.setdefault(tag, []).append((index, outbound))
+
+    unique_outbounds = {
+        tag: entries[0]
+        for tag, entries in outbound_by_tag.items()
+        if len(entries) == 1
+    }
+    proxy_edges = {}
+    for tag, (_index, outbound) in unique_outbounds.items():
+        proxy_settings = outbound.get("proxySettings")
+        if not isinstance(proxy_settings, dict):
+            continue
+        target = proxy_settings.get("tag")
+        if isinstance(target, str) and target in unique_outbounds:
+            proxy_edges[tag] = target
+
+    completed = set()
+    for start_tag in unique_outbounds:
+        if start_tag in completed:
+            continue
+        chain = []
+        positions = {}
+        current = start_tag
+        while current in proxy_edges and current not in completed:
+            if current in positions:
+                cycle = chain[positions[current]:] + [current]
+                source_tag = chain[-1]
+                source_index = unique_outbounds[source_tag][0]
+                issues.append({
+                    "severity": "error",
+                    "code": "proxy_settings_cycle",
+                    "path": (
+                        f"outbounds[{source_index}].proxySettings.tag"
+                    ),
+                    "tag": current,
+                    "cycle": cycle,
+                    "message": (
+                        "Циклическая зависимость proxySettings: "
+                        + " → ".join(cycle)
+                    ),
+                })
+                break
+            positions[current] = len(chain)
+            chain.append(current)
+            current = proxy_edges[current]
+        completed.update(chain)
+
     # Observatory selectors use prefix matching against actual outbound tags.
     for section in ("observatory", "burstObservatory"):
         if section not in snapshot:
@@ -370,6 +428,7 @@ def diagnose_xray_routing(config):
             "message": "routing.balancers должен быть списком",
         })
     else:
+        seen_balancer_tags = {}
         for index, balancer in enumerate(balancers):
             path = f"routing.balancers[{index}]"
             if not isinstance(balancer, dict):
@@ -380,6 +439,26 @@ def diagnose_xray_routing(config):
                     "message": "Балансировщик должен быть объектом",
                 })
                 continue
+            balancer_tag = balancer.get("tag")
+            if not isinstance(balancer_tag, str) or not balancer_tag.strip():
+                issues.append({
+                    "severity": "error",
+                    "code": "invalid_balancer_tag",
+                    "path": f"{path}.tag",
+                    "message": "У балансировщика отсутствует непустой tag",
+                })
+            elif balancer_tag in seen_balancer_tags:
+                issues.append({
+                    "severity": "error",
+                    "code": "duplicate_balancer_tag",
+                    "path": f"{path}.tag",
+                    "tag": balancer_tag,
+                    "related_path": seen_balancer_tags[balancer_tag],
+                    "message": f"Тег балансировщика {balancer_tag!r} используется повторно",
+                })
+            else:
+                seen_balancer_tags[balancer_tag] = f"{path}.tag"
+
             fallback_tag = balancer.get("fallbackTag")
             if fallback_tag is not None:
                 if not isinstance(fallback_tag, str) or not fallback_tag.strip():

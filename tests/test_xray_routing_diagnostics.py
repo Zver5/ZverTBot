@@ -232,6 +232,50 @@ def test_observatory_prefix_selector_matches_outbound_tags():
 
 
 
+def test_reports_self_referencing_proxy_settings_cycle():
+    config = sample_config()
+    config["outbounds"][1]["proxySettings"] = {"tag": "proxy"}
+
+    issues = diagnose_xray_routing(config)
+
+    assert any(
+        issue["code"] == "proxy_settings_cycle"
+        and issue["cycle"] == ["proxy", "proxy"]
+        for issue in issues
+    )
+
+
+def test_reports_multi_hop_proxy_settings_cycle_but_allows_acyclic_chains():
+    config = sample_config()
+    config["outbounds"].append(
+        {"tag": "hop", "protocol": "socks", "proxySettings": {"tag": "proxy"}}
+    )
+    config["outbounds"][1]["proxySettings"] = {"tag": "hop"}
+
+    issues = diagnose_xray_routing(config)
+
+    cycles = [issue for issue in issues if issue["code"] == "proxy_settings_cycle"]
+    assert len(cycles) == 1
+    assert cycles[0]["cycle"] == ["proxy", "hop", "proxy"]
+
+
+def test_reports_duplicate_balancer_tags():
+    config = sample_config()
+    config["routing"]["balancers"] = [
+        {"tag": "pool", "selector": ["proxy"]},
+        {"tag": "pool", "selector": ["direct"]},
+    ]
+
+    issues = diagnose_xray_routing(config)
+
+    assert any(
+        issue["code"] == "duplicate_balancer_tag"
+        and issue["path"] == "routing.balancers[1].tag"
+        and issue["related_path"] == "routing.balancers[0].tag"
+        for issue in issues
+    )
+
+
 @pytest.mark.parametrize(
     ("section", "expected_code"),
     [
