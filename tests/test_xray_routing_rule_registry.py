@@ -301,7 +301,7 @@ def test_owner_identifiers_reject_surrounding_whitespace(
                 "stable", _rule("proxy"), owner=" manual "
             )
 
-    if operation != "register":
+    if operation == "update":
         assert registry.load_rule_registry()["rules"][0]["owner"] == "manual"
     else:
         assert registry.load_rule_registry()["rules"] == []
