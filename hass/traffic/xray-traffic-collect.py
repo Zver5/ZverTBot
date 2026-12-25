@@ -328,7 +328,23 @@ def query_xray_stat(name: str) -> int | None:
             response_deserializer=_deserialize_get_stats_response,
         )
         return call({"name": name, "reset": False}, timeout=3)
-    except (grpc.RpcError, OSError, ValueError) as exc:
+    except grpc.RpcError as exc:
+        # Xray creates per-user counters lazily, after the first traffic.
+        # A missing counter is therefore a normal zero baseline (also after
+        # an Xray restart), not a failed StatsService request.
+        if exc.code() == grpc.StatusCode.NOT_FOUND:
+            logger.debug(
+                "xray_traffic.stats.counter_not_initialized | name=%s",
+                name,
+            )
+            return 0
+        logger.warning(
+            "xray_traffic.stats.query_failed | name=%s | error=%s",
+            name,
+            exc,
+        )
+        return None
+    except (OSError, ValueError) as exc:
         logger.warning(
             "xray_traffic.stats.query_failed | name=%s | error=%s",
             name,
