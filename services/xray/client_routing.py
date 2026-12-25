@@ -207,6 +207,7 @@ def build_client_outbound_route_candidate(
     client_name: str,
     *,
     enabled: bool,
+    allow_cascade: bool = False,
 ) -> tuple[dict, str, bool]:
     """Build an idempotent route change for a VLESS client and any Xray outbound."""
     if not isinstance(config, dict):
