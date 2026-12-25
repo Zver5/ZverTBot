@@ -44,26 +44,6 @@ def _resolve_resource_token(cid, payload):
         return None, None
     return stored
 
-from telebot import types
-
-from core.access import is_admin
-from core.callback_response import CallbackResponse
-from core.navigation import (
-    XRAY_RESOURCE_DELETE_CALLBACK_PREFIX,
-    XRAY_RESOURCE_ADD_OUTBOUND_CALLBACK,
-    XRAY_RESOURCE_ADD_INBOUND_CALLBACK,
-    XRAY_RESOURCE_DELETE_CONFIRM_CALLBACK_PREFIX,
-    XRAY_RESOURCE_VIEW_CALLBACK_PREFIX,
-    XRAY_RESOURCES_CALLBACK,
-)
-from services.xray import config_manager
-from services.xray.dependencies import (
-    build_inbound_removal_candidate,
-    build_outbound_removal_candidate,
-    inspect_inbound_dependencies,
-    inspect_outbound_dependencies,
-)
-from services.xray.resource_manager import remove_inbound, remove_outbound
 
 
 def _short_tag(tag, limit=24):
