@@ -372,6 +372,16 @@ def test_inspect_inbound_dependencies_rejects_malformed_inbound_tag():
         inspect_inbound_dependencies(config, "vless-main")
 
 
+def test_inspect_inbound_dependencies_rejects_explicit_null_inbound_tag():
+    from services.xray.dependencies import inspect_inbound_dependencies
+
+    config = _inbound_config()
+    config["routing"]["rules"][0]["inboundTag"] = None
+
+    with pytest.raises(ValueError, match="inboundTag"):
+        inspect_inbound_dependencies(config, "vless-main")
+
+
 def test_build_inbound_removal_candidate_requires_unique_existing_tag():
     from services.xray.dependencies import build_inbound_removal_candidate
 
