@@ -214,10 +214,10 @@ from handlers.admin.xray_balancers import request_delete as request_balancer_del
 from handlers.admin.xray_balancers import show_balancer, show_balancers
 from handlers.admin.xray_balancers import start_add as start_add_balancer
 from handlers.admin.xray_balancers import start_edit as start_edit_balancer
+from handlers.admin.xray_client_routes import LIST as XRAY_CLIENT_ROUTES_LIST
+from handlers.admin.xray_client_routes import SET_PREFIX as XRAY_CLIENT_ROUTE_SET
+from handlers.admin.xray_client_routes import VIEW_PREFIX as XRAY_CLIENT_ROUTE_VIEW
 from handlers.admin.xray_client_routes import (
-    LIST as XRAY_CLIENT_ROUTES_LIST,
-    VIEW_PREFIX as XRAY_CLIENT_ROUTE_VIEW,
-    SET_PREFIX as XRAY_CLIENT_ROUTE_SET,
     set_client_route,
     show_client_route,
     show_client_routes,
