@@ -843,8 +843,8 @@ def vpn_config_menu_kb(protocols=None):
 
 
 def vpn_config_params_kb(protocol, existing=False):
-    """Клавиатура экрана параметров VPN."""
-    kb = types.InlineKeyboardMarkup(row_width=1)
+    """Клавиатура экрана параметров VPN: действие и возврат в одной строке."""
+    kb = types.InlineKeyboardMarkup(row_width=2)
     button_text = (
         "⚙️ Перенастроить Hysteria 2"
         if protocol == "hysteria" and existing
@@ -866,8 +866,8 @@ def vpn_config_params_kb(protocol, existing=False):
 
 
 def vpn_config_confirm_kb(protocol, replacing=False):
-    """Подтверждение создания или перенастройки VPN-конфигурации."""
-    kb = types.InlineKeyboardMarkup(row_width=1)
+    """Подтверждение VPN-конфигурации: действие и возврат в одной строке."""
+    kb = types.InlineKeyboardMarkup(row_width=2)
     kb.add(
         types.InlineKeyboardButton(
             "⚠️ Подтвердить перенастройку" if replacing else "✅ Создать конфиг",
@@ -884,8 +884,8 @@ def vpn_config_confirm_kb(protocol, replacing=False):
 
 
 def vpn_config_result_kb():
-    """Клавиатура экрана результата."""
-    kb = types.InlineKeyboardMarkup(row_width=1)
+    """Клавиатура результата VPN-настройки (одна доступная команда)."""
+    kb = types.InlineKeyboardMarkup(row_width=2)
     kb.add(
         types.InlineKeyboardButton(
             "↩️ Назад",
