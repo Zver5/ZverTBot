@@ -252,3 +252,56 @@ def test_inspect_client_route_fails_closed_on_malformed_rules(malformed_rule):
 
     with pytest.raises(ValueError, match="routing.rules|inboundTag|user"):
         inspect_client_outbound_route(config, OUTBOUND, "alice")
+
+
+def test_generic_route_switch_replaces_previous_individual_route():
+    config = sample_config()
+    first, _, _ = build_client_outbound_route_candidate(
+        config, OUTBOUND, "alice", enabled=True
+    )
+
+    switched, _, changed = build_client_outbound_route_candidate(
+        first, "direct", "alice", enabled=True
+    )
+
+    client_rules = [
+        rule for rule in switched["routing"]["rules"]
+        if rule.get("user") == ["alice"]
+    ]
+    assert changed is True
+    assert len(client_rules) == 1
+    assert client_rules[0]["outboundTag"] == "direct"
+
+
+def test_generic_route_reset_removes_individual_route():
+    config = sample_config()
+    assigned, _, _ = build_client_outbound_route_candidate(
+        config, OUTBOUND, "alice", enabled=True
+    )
+
+    reset, _, changed = build_client_outbound_route_candidate(
+        assigned, "direct", "alice", enabled=False
+    )
+
+    assert changed is True
+    assert not any(
+        rule.get("user") == ["alice"]
+        for rule in reset["routing"]["rules"]
+    )
+
+
+def test_generic_route_does_not_override_cascade_managed_route():
+    config = sample_config()
+    cascade_tag = "zvertbot-cascade-chain1"
+    config["outbounds"].append({"tag": cascade_tag, "protocol": "vless"})
+    config["routing"]["rules"].append({
+        "type": "field",
+        "inboundTag": ["vless-in"],
+        "user": ["alice"],
+        "outboundTag": cascade_tag,
+    })
+
+    with pytest.raises(ValueError, match="управляется VPN-каскадом"):
+        build_client_outbound_route_candidate(
+            config, OUTBOUND, "alice", enabled=True
+        )

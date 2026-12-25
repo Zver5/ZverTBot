@@ -60,6 +60,15 @@ def test_add_outbound_wizard_previews_and_uses_transaction(monkeypatch):
     assert wizard.start_add_outbound(
         bot, 7, _call(), "xray:resource:add_outbound"
     ).text is None
+    visible_labels = [
+        button.text
+        for row in bot.edits[-1][1]["reply_markup"].keyboard
+        for button in row
+    ]
+    assert visible_labels == [
+        "📋 Создать копию внешнего подключения",
+        "❌ Отмена",
+    ]
     assert wizard.handle_add_outbound_type(
         bot, 7, _call(), "xray:resource:add_outbound:type:freedom"
     ).text is None

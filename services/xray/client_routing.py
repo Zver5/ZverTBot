@@ -236,19 +236,52 @@ def build_client_outbound_route_candidate(
         "outboundTag": outbound_tag,
     }
     rules = _rules(candidate)
-    exact = [rule for rule in rules if rule == expected]
+    cascade_routes = [
+        rule for rule in rules
+        if rule.get("type") == "field"
+        and rule.get("inboundTag") == client["inbound_tags"]
+        and rule.get("user") == [client_name]
+        and isinstance(rule.get("outboundTag"), str)
+        and rule["outboundTag"].startswith("zvertbot-cascade-")
+    ]
+    if cascade_routes:
+        raise ValueError(
+            "Индивидуальный маршрут управляется VPN-каскадом. "
+            "Изменяйте его через мастер каскадов."
+        )
+    outbound_tags = {
+        item.get("tag")
+        for item in outbounds
+        if isinstance(item, dict)
+        and isinstance(item.get("tag"), str)
+        and item.get("tag")
+    }
+    managed_client_rules = [
+        rule for rule in rules
+        if rule.get("type") == "field"
+        and rule.get("inboundTag") == client["inbound_tags"]
+        and rule.get("user") == [client_name]
+        and rule.get("outboundTag") in outbound_tags
+        and set(rule).issubset(
+            {"type", "inboundTag", "user", "outboundTag"}
+        )
+    ]
+    exact = [rule for rule in managed_client_rules
+             if rule.get("outboundTag") == outbound_tag]
 
-    if enabled and len(exact) == 1:
+    if enabled and len(exact) == 1 and len(managed_client_rules) == 1:
         state = inspect_client_outbound_route(
             candidate, outbound_tag, client_name, client
         )
         if state["effective"]:
             return candidate, outbound_tag, candidate != config
-    if not enabled and not exact:
+    if not enabled and not managed_client_rules:
         return deepcopy(config), outbound_tag, False
 
     candidate_rules = candidate.setdefault("routing", {}).setdefault("rules", [])
-    candidate_rules[:] = [rule for rule in candidate_rules if rule != expected]
+    candidate_rules[:] = [
+        rule for rule in candidate_rules if rule not in managed_client_rules
+    ]
     if enabled:
         all_enabled = {key: True for key in RULE_DEFAULTS}
         policy_rules = [
