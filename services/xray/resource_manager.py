@@ -12,6 +12,8 @@ from services.xray.config_transaction import apply_xray_config
 from services.xray.dependencies import (
     build_inbound_removal_candidate,
     build_outbound_removal_candidate,
+    inspect_inbound_dependencies,
+    inspect_outbound_dependencies,
 )
 from utils.client_operation_lock import client_operation_lock
 
@@ -34,8 +36,24 @@ def _validate_resource(config, section, resource):
     return tag, entries
 
 
+def _ensure_reverse_tag_available(config, section, tag):
+    if section == "inbounds":
+        report = inspect_inbound_dependencies(config, tag)
+        if report["reverse_bridges"]:
+            raise ValueError(
+                "Тег inbound уже используется reverse bridge"
+            )
+    else:
+        report = inspect_outbound_dependencies(config, tag)
+        if report["reverse_portals"]:
+            raise ValueError(
+                "Тег outbound уже используется reverse portal"
+            )
+
+
 def _build_add_candidate(config, section, resource):
     tag, entries = _validate_resource(config, section, resource)
+    _ensure_reverse_tag_available(config, section, tag)
     if any(isinstance(item, dict) and item.get("tag") == tag for item in entries):
         raise ValueError(f"Ресурс {section} с тегом {tag!r} уже существует")
 
@@ -48,6 +66,7 @@ def _build_update_candidate(config, section, tag, replacement):
     if not isinstance(tag, str) or not tag.strip():
         raise ValueError("Тег ресурса должен быть непустой строкой")
     replacement_tag, entries = _validate_resource(config, section, replacement)
+    _ensure_reverse_tag_available(config, section, tag)
     if replacement_tag != tag:
         raise ValueError(
             "Изменение tag через update запрещено: сначала перенесите зависимости"
