@@ -2387,3 +2387,42 @@ def test_cascade_assignment_keeps_unsafe_broad_rule_read_only(
         button.text.startswith(("🔁 Заменить:", "➕ Назначить:"))
         for button in buttons
     )
+
+
+def test_cascade_assignment_offers_replace_for_legacy_partial_inbound_route(
+    setup_cascade, monkeypatch
+):
+    route = {
+        "type": "field",
+        "inboundTag": ["vless-reality-50837"],
+        "user": ["xray"],
+        "outboundTag": "direct",
+    }
+    chain_id, config = _prepare_route_ui_test(monkeypatch, route)
+    config["inbounds"].append(
+        {
+            "tag": "vless-reality-50838",
+            "port": 50838,
+            "protocol": "vless",
+            "settings": {"clients": [{"id": "uuid-xray", "email": "xray"}]},
+        }
+    )
+    monkeypatch.setattr(
+        cascade_module, "get_connection_check", lambda _id: {"success": True}
+    )
+
+    bot = Mock()
+    call = Mock()
+    call.message.message_id = 789
+
+    cascade_module.show_cascade_chain_clients(
+        bot, 123, call, f"cascade:chain:clients:{chain_id}"
+    )
+
+    screen = bot.edit_message_text.call_args.args[0]
+    keyboard = bot.edit_message_text.call_args.kwargs["reply_markup"]
+    buttons = [button for row in keyboard.keyboard for button in row]
+
+    assert "xray" in screen
+    assert "назначен другой выход" in screen
+    assert any(button.text.startswith("🔁 Заменить: xray") for button in buttons)
