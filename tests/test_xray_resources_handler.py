@@ -432,6 +432,13 @@ def test_resource_inventory_shows_balancer_navigation_once(monkeypatch):
     ]
     assert callbacks.count("xray:balancers") == 0
     assert callbacks.count("xray:routing:rules") == 1
+    routing_button = next(
+        button
+        for row in bot.edits[-1][1]["reply_markup"].keyboard
+        for button in row
+        if button.callback_data == "xray:routing:rules"
+    )
+    assert routing_button.text == "🚦 Правила"
 
 
 def test_outbound_button_uses_server_endpoint_instead_of_tag(monkeypatch):
