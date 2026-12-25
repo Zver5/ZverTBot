@@ -31,12 +31,14 @@ def create_config_backup(path: Path) -> Path:
             os.O_RDONLY | getattr(os, "O_DIRECTORY", 0),
         )
         backup_fd = None
+        created = False
         completed = False
         try:
             flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
             flags |= getattr(os, "O_CLOEXEC", 0)
             flags |= getattr(os, "O_NOFOLLOW", 0)
             backup_fd = os.open(backup, flags, 0o600)
+            created = True
             with os.fdopen(source_fd, "rb") as source:
                 source_fd = -1
                 with os.fdopen(backup_fd, "wb") as target:
@@ -51,7 +53,7 @@ def create_config_backup(path: Path) -> Path:
             if backup_fd is not None:
                 os.close(backup_fd)
             os.close(directory_fd)
-            if not completed:
+            if created and not completed:
                 backup.unlink(missing_ok=True)
     finally:
         if source_fd >= 0:
