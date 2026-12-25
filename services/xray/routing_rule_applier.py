@@ -311,13 +311,28 @@ def move_owned_routing_rule(rule_id, new_index, *, requester, expected_config=No
     if type(new_index) is not int or not 0 <= new_index < len(rules):
         raise ValueError("Новая позиция должна быть индексом существующего правила")
 
+    registry_entry = next(
+        (
+            entry
+            for entry in load_rule_registry()["rules"]
+            if entry["id"] == rule_id
+        ),
+        None,
+    )
+    if (
+        registry_entry is not None
+        and registry_entry["owner"] == requester == "global_policy"
+    ):
+        raise ValueError("Правила глобальной политики нельзя перемещать")
+
     plan = plan_rule_removal(rules, rule_id, requester=requester)
     moved_rule = deepcopy(rules[plan["index"]])
-    policy_rules = {
-        rule for _key, rule in build_policy_rules(
+    policy_rules = [
+        rule
+        for _key, rule in build_policy_rules(
             {key: True for key in RULE_DEFAULTS}
         )
-    }
+    ]
     if is_api_route(moved_rule) or moved_rule in policy_rules:
         raise ValueError(
             "Служебные правила API и глобальной политики нельзя перемещать"
