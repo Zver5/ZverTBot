@@ -65,8 +65,8 @@ jobs:
           cat > "$RUNNER_TEMP/zvertbot-ci/bin/awg" <<'EOF'
           #!/usr/bin/env bash
           case "$1" in
-            genkey) printf '%s\\n' 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=' ;;
-            pubkey) printf '%s\\n' 'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=' ;;
+            genkey) printf '%s\n' 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=' ;;
+            pubkey) printf '%s\n' 'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=' ;;
             show) exit 0 ;;
             *) exit 0 ;;
           esac
@@ -76,11 +76,11 @@ jobs:
           cat > "$RUNNER_TEMP/zvertbot-ci/bin/systemctl" <<'EOF'
           #!/usr/bin/env bash
           case "$1" in
-            list-unit-files) printf '%s\\n' 'awg-quick@.service enabled' ;;
-            list-units) printf '%s\\n' 'awg-quick@awg0.service loaded active running AmneziaWG' ;;
-            is-active) printf '%s\\n' 'active' ;;
-            is-enabled) printf '%s\\n' 'enabled' ;;
-            show) printf '%s\\n' '1' ;;
+            list-unit-files) printf '%s\n' 'awg-quick@.service enabled' ;;
+            list-units) printf '%s\n' 'awg-quick@awg0.service loaded active running AmneziaWG' ;;
+            is-active) printf '%s\n' 'active' ;;
+            is-enabled) printf '%s\n' 'enabled' ;;
+            show) printf '%s\n' '1' ;;
             *) exit 0 ;;
           esac
           EOF
@@ -128,10 +128,10 @@ jobs:
         run: |
           sudo install -d -o root -g root -m 0755 /etc/hysteria/certs/current
           sudo install -d -o root -g root -m 0755 /var/www/naiveproxy
-          sudo openssl req -x509 -newkey rsa:2048 -nodes \\
-            -keyout /etc/hysteria/certs/current/privkey.pem \\
-            -out /etc/hysteria/certs/current/fullchain.pem \\
-            -days 1 -subj "/CN=127.0.0.1" \\
+          sudo openssl req -x509 -newkey rsa:2048 -nodes \
+            -keyout /etc/hysteria/certs/current/privkey.pem \
+            -out /etc/hysteria/certs/current/fullchain.pem \
+            -days 1 -subj "/CN=127.0.0.1" \
             -addext "subjectAltName=IP:127.0.0.1"
           python - <<'PY'
           from pathlib import Path
@@ -150,8 +150,8 @@ jobs:
               build_caddyfile(config), encoding="utf-8"
           )
           PY
-          sudo /usr/local/bin/caddy-naive validate \\
-            --config /tmp/naiveproxy.Caddyfile \\
+          sudo /usr/local/bin/caddy-naive validate \
+            --config /tmp/naiveproxy.Caddyfile \
             --adapter caddyfile
           sudo /usr/local/bin/caddy-naive list-modules | grep -Fx "http.handlers.forward_proxy"
 
@@ -188,15 +188,15 @@ jobs:
 
           awk -v version="$VERSION" '
             !found && index($0, "## [" version "]") == 1 { found=1; next }
-            found && /^## \\[/ { exit }
+            found && /^## \[/ { exit }
             found { print }
             END { if (!found) exit 1 }
           ' CHANGELOG.md > release-notes.md
 
           test -s release-notes.md
 
-          gh release create "$GITHUB_REF_NAME" \\
-            deploy/output/install.sh \\
-            deploy/output/*.tar.gz \\
-            --notes-file release-notes.md \\
+          gh release create "$GITHUB_REF_NAME" \
+            deploy/output/install.sh \
+            deploy/output/*.tar.gz \
+            --notes-file release-notes.md \
             --title "$GITHUB_REF_NAME"
