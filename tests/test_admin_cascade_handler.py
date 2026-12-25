@@ -1507,7 +1507,7 @@ def test_show_cascade_chain_offers_enable_for_client_without_route(
     assert any(button.text.startswith("➕ Назначить:") for button in buttons)
 
 
-def test_show_cascade_chain_does_not_offer_toggle_for_conflicting_route(
+def test_show_cascade_chain_offers_safe_replacement_for_individual_route(
     setup_cascade, monkeypatch
 ):
     route = {
@@ -1516,7 +1516,10 @@ def test_show_cascade_chain_does_not_offer_toggle_for_conflicting_route(
         "user": ["xray"],
         "outboundTag": "direct",
     }
-    chain_id, _ = _prepare_route_ui_test(monkeypatch, route)
+    chain_id, _config = _prepare_route_ui_test(monkeypatch, route)
+    monkeypatch.setattr(
+        cascade_module, "get_connection_check", lambda _id: {"success": True}
+    )
 
     bot = Mock()
     call = Mock()
@@ -1530,8 +1533,8 @@ def test_show_cascade_chain_does_not_offer_toggle_for_conflicting_route(
     keyboard = bot.edit_message_text.call_args.kwargs["reply_markup"]
     buttons = [button for row in keyboard.keyboard for button in row]
 
-    assert "другое правило Xray" in screen
-    assert not any("xray" in button.text for button in buttons)
+    assert "назначен другой выход" in screen
+    assert any(button.text.startswith("🔁 Заменить:") for button in buttons)
 
 
 def test_cascade_route_callback_enables_de(setup_cascade, monkeypatch):
@@ -2243,3 +2246,35 @@ def test_cascade_assignment_screen_links_to_missing_outbound_setup(
         button for button in buttons if button.text == "🔌 Добавить подключение"
     )
     assert setup_button.callback_data == f"cascade:chain:configure:{chain_id}"
+
+
+def test_cascade_assignment_keeps_unsafe_broad_rule_read_only(
+    setup_cascade, monkeypatch
+):
+    route = {
+        "type": "field",
+        "inboundTag": ["vless-reality-50837"],
+        "outboundTag": "direct",
+    }
+    chain_id, _config = _prepare_route_ui_test(monkeypatch, route)
+    monkeypatch.setattr(
+        cascade_module, "get_connection_check", lambda _id: {"success": True}
+    )
+
+    bot = Mock()
+    call = Mock()
+    call.message.message_id = 789
+
+    cascade_module.show_cascade_chain_clients(
+        bot, 123, call, f"cascade:chain:clients:{chain_id}"
+    )
+
+    screen = bot.edit_message_text.call_args.args[0]
+    keyboard = bot.edit_message_text.call_args.kwargs["reply_markup"]
+    buttons = [button for row in keyboard.keyboard for button in row]
+
+    assert "Автоматическая замена небезопасна" in screen
+    assert not any(
+        button.text.startswith(("🔁 Заменить:", "➕ Назначить:"))
+        for button in buttons
+    )
