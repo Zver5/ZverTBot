@@ -166,7 +166,9 @@ def test_add_inbound_rejects_activation_of_dormant_inbound_route(manager_env):
     assert applied == []
 
 
-@pytest.mark.parametrize("dependency", ["direct_rule", "balancer_selector", "observatory"])
+@pytest.mark.parametrize(
+    "dependency", ["direct_rule", "balancer_selector", "observatory"]
+)
 def test_add_outbound_rejects_activation_of_dormant_dependency(
     manager_env, dependency
 ):
