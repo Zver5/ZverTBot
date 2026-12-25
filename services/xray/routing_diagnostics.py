@@ -454,7 +454,10 @@ def diagnose_xray_routing(config):
                     "path": f"{path}.tag",
                     "tag": balancer_tag,
                     "related_path": seen_balancer_tags[balancer_tag],
-                    "message": f"Тег балансировщика {balancer_tag!r} используется повторно",
+                    "message": (
+                        f"Тег балансировщика {balancer_tag!r} "
+                        "используется повторно"
+                    ),
                 })
             else:
                 seen_balancer_tags[balancer_tag] = f"{path}.tag"
