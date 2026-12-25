@@ -85,6 +85,25 @@ def test_add_inbound_is_server_wide_and_preserves_existing_resources(manager_env
     assert applied[0]["require_active"] is True
 
 
+def test_outbound_add_fails_closed_when_existing_tags_are_ambiguous(
+    manager_env,
+):
+    original, applied = manager_env
+    original["outbounds"].append(
+        {"tag": "proxy-backup", "protocol": "freedom"}
+    )
+    original["outbounds"].append(
+        {"tag": "proxy-backup", "protocol": "freedom"}
+    )
+
+    with pytest.raises(ValueError, match="Дублирующийся тег outbound"):
+        resource_manager.add_outbound(
+            {"tag": "proxy-extra", "protocol": "freedom"}
+        )
+
+    assert applied == []
+
+
 def test_add_rejects_duplicate_tag_without_applying(manager_env):
     _original, applied = manager_env
 
