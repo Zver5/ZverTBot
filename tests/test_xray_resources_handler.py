@@ -95,7 +95,7 @@ def test_resource_inventory_lists_server_inbounds_and_outbounds(monkeypatch):
     assert "xray:inbounds" in callbacks
 
 
-def test_primary_vpn_inbound_is_visible_but_protected(monkeypatch):
+def test_primary_vpn_inbound_is_visible_and_not_editable(monkeypatch):
     bot, config = _setup(monkeypatch)
     config["inbounds"][0].update(
         {"tag": "zvertbot-vless-in-2097", "port": 2097}
@@ -563,7 +563,7 @@ def test_inbound_delete_menu_includes_primary_but_excludes_api(monkeypatch):
     assert result.text is None
     assert "Основной VPN-вход защищён" not in rendered
     assert not any("api" in callback for callback in callbacks)
-    assert any("inbound:" in callback for callback in callbacks)
+    assert len([callback for callback in callbacks if "inbound:" in callback]) == 2
 
 
 def test_inbound_delete_menu_uses_existing_safe_delete_preview(monkeypatch):
