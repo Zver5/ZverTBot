@@ -67,7 +67,7 @@ def _api_inbound(config, resource):
 
 
 def _primary_vpn_inbound(resource):
-    """Protect the bot's main VLESS client entry point from resource deletion."""
+    """Identify the bot's main VLESS client entry point."""
     return (
         isinstance(resource, dict)
         and resource.get("protocol") == "vless"
