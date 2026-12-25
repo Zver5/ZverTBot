@@ -92,7 +92,7 @@ def test_resource_inventory_lists_server_inbounds_and_outbounds(monkeypatch):
     assert not any("xray:resource:view:inbound:" in callback for callback in callbacks)
     assert not any("outbound" in callback for callback in callbacks)
     assert all(len(callback.encode()) <= 64 for callback in callbacks)
-    assert "xray:resource:add_inbound" in callbacks
+    assert "xray:inbounds" in callbacks
 
 
 def test_primary_vpn_inbound_is_visible_but_protected(monkeypatch):
@@ -513,3 +513,72 @@ def test_cascade_summary_shows_entry_and_exit_server_names(monkeypatch):
     rendered = bot.edits[-1][0][0]
     assert "F3DE → TR" in rendered
     assert "Old internal label" not in rendered
+
+
+def test_inbound_menu_has_separate_add_and_delete_actions(monkeypatch):
+    bot, _config_data = _setup(monkeypatch)
+    result = xray_resources.show_xray_inbounds(
+        bot, 100, _call(), "xray:inbounds"
+    )
+    rendered, kwargs = bot.edits[-1][0][0], bot.edits[-1][1]
+    callbacks = [
+        button.callback_data
+        for row in kwargs["reply_markup"].keyboard
+        for button in row
+    ]
+    labels = [
+        button.text
+        for row in kwargs["reply_markup"].keyboard
+        for button in row
+    ]
+    assert result.text is None
+    assert "Входящие подключения (2)" in rendered
+    assert "vless-main" in rendered
+    assert "➕ Добавить" in labels
+    assert "🗑 Удалить" in labels
+    assert "xray:resource:add_inbound" in callbacks
+    assert "xray:inbounds:delete" in callbacks
+
+
+def test_inbound_delete_menu_excludes_primary_and_api_inbounds(monkeypatch):
+    bot, config = _setup(monkeypatch)
+    config["inbounds"].append({
+        "tag": "api", "protocol": "dokodemo-door", "listen": "127.0.0.1",
+        "port": 10085, "settings": {"address": "127.0.0.1"},
+    })
+    config["api"] = {"tag": "api", "services": ["HandlerService"]}
+    config["inbounds"][0].update({"tag": "zvertbot-vless-in-2097", "port": 2097})
+    result = xray_resources.show_xray_inbound_delete_list(
+        bot, 100, _call(), "xray:inbounds:delete"
+    )
+    rendered, kwargs = bot.edits[-1][0][0], bot.edits[-1][1]
+    callbacks = [
+        button.callback_data
+        for row in kwargs["reply_markup"].keyboard
+        for button in row
+    ]
+    assert result.text is None
+    assert "Основной VPN-вход защищён" in rendered
+    assert not any("api" in callback for callback in callbacks)
+    assert any("inbound:" in callback for callback in callbacks)
+
+
+def test_inbound_delete_menu_uses_existing_safe_delete_preview(monkeypatch):
+    bot, _config_data = _setup(monkeypatch)
+    xray_resources.show_xray_inbound_delete_list(
+        bot, 100, _call(), "xray:inbounds:delete"
+    )
+    callbacks = [
+        button.callback_data
+        for row in bot.edits[-1][1]["reply_markup"].keyboard
+        for button in row
+    ]
+    delete_callback = next(
+        value for value in callbacks if value.startswith("xray:resource:delete:inbound:")
+    )
+    result = xray_resources.request_xray_resource_delete(
+        bot, 100, _call(), delete_callback
+    )
+    assert result.text is None
+    assert "Подтверждение удаления ресурса Xray" in bot.edits[-1][0][0]
+    assert "routing rules" in bot.edits[-1][0][0]
