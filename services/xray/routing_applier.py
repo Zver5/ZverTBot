@@ -60,7 +60,21 @@ def recover_pending_policy_metadata():
     if journal is None:
         return False
 
-    if journal["decision"] == "commit":
+    # A commit intent is written from the Xray transaction callback, after
+    # config.json has been installed and Xray has passed its health checks.
+    # If that callback then fails, config_transaction restores the old config.
+    # Comparing the live config with the desired candidate lets recovery
+    # distinguish a completed config transaction from a rolled-back one.
+    decision = journal["decision"]
+    if decision == "commit":
+        current_config = config_manager.load_xray_config()
+        expected_config = build_routing_policy_candidate(
+            current_config,
+            journal["desired"],
+        )
+        decision = "commit" if expected_config == current_config else "rollback"
+
+    if decision == "commit":
         active_rules = [
             rule for _key, rule in build_policy_rules(journal["desired"])
         ]
@@ -107,7 +121,16 @@ def _commit_policy_metadata(desired, registry_snapshot):
             journal["decision"] = "rollback"
             _save_json(str(_POLICY_COMMIT_JOURNAL), journal)
         except Exception as journal_error:
-            rollback_errors.append(f"запись решения rollback: {journal_error}")
+            # Keep the durable commit intent and both metadata stores intact.
+            # Once config_transaction restores config.json, recovery will
+            # detect that the desired candidate is no longer active and roll
+            # the metadata back. Never roll metadata back without a durable
+            # rollback decision: a crash could otherwise replay "commit".
+            raise RuntimeError(
+                "Не удалось сохранить решение rollback; "
+                "метаданные оставлены для восстановления: "
+                f"{journal_error}"
+            ) from error
         try:
             restore_rule_registry(registry_snapshot)
         except Exception as rollback_error:
