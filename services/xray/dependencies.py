@@ -86,6 +86,22 @@ def inspect_outbound_dependencies(config, outbound_tag):
     for index, rule in enumerate(rules):
         if not isinstance(rule, dict):
             raise ValueError(f"Некорректное routing.rules[{index}]")
+        if "outboundTag" in rule:
+            target = rule["outboundTag"]
+            if not isinstance(target, str) or not target.strip():
+                raise ValueError(
+                    f"Некорректный outboundTag в routing.rules[{index}]"
+                )
+        if "balancerTag" in rule:
+            target = rule["balancerTag"]
+            if not isinstance(target, str) or not target.strip():
+                raise ValueError(
+                    f"Некорректный balancerTag в routing.rules[{index}]"
+                )
+        if "outboundTag" in rule and "balancerTag" in rule:
+            raise ValueError(
+                f"routing.rules[{index}] одновременно задаёт outboundTag и balancerTag"
+            )
         if rule.get("outboundTag") == outbound_tag:
             report["direct_rules"].append({"index": index, "rule": rule})
 
