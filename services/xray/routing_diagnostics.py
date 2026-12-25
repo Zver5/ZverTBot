@@ -521,7 +521,7 @@ def diagnose_xray_routing(config):
                 })
                 continue
             for prefix in selector:
-                if not isinstance(prefix, str) or not prefix:
+                if not isinstance(prefix, str) or not prefix.strip():
                     issues.append({
                         "severity": "error",
                         "code": "invalid_selector",

@@ -359,3 +359,24 @@ def test_reports_whitespace_only_inbound_tag():
         and issue["path"] == "routing.rules[0].inboundTag"
         for issue in issues
     )
+
+
+
+def test_reports_whitespace_only_balancer_selector():
+    config = sample_config()
+    config["routing"]["balancers"] = [
+        {"tag": "pool", "selector": ["   "]}
+    ]
+
+    issues = diagnose_xray_routing(config)
+
+    assert any(
+        issue["code"] == "invalid_selector"
+        and issue["path"] == "routing.balancers[0].selector"
+        for issue in issues
+    )
+    assert not any(
+        issue["code"] == "unmatched_selector"
+        and issue["path"] == "routing.balancers[0].selector"
+        for issue in issues
+    )
