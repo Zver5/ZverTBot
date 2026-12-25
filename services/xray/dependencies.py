@@ -66,7 +66,11 @@ def inspect_outbound_dependencies(config, outbound_tag):
             if not isinstance(portal, dict):
                 raise ValueError(f"Некорректный reverse.portals[{index}]")
             tag = portal.get("tag")
-            if not isinstance(tag, str) or not tag.strip():
+            if (
+                not isinstance(tag, str)
+                or not tag.strip()
+                or tag != tag.strip()
+            ):
                 raise ValueError(
                     f"Некорректный тег reverse.portals[{index}]"
                 )
@@ -423,7 +427,11 @@ def inspect_inbound_dependencies(config, inbound_tag):
             if not isinstance(bridge, dict):
                 raise ValueError(f"Некорректный reverse.bridges[{index}]")
             tag = bridge.get("tag")
-            if not isinstance(tag, str) or not tag.strip():
+            if (
+                not isinstance(tag, str)
+                or not tag.strip()
+                or tag != tag.strip()
+            ):
                 raise ValueError(
                     f"Некорректный тег reverse.bridges[{index}]"
                 )
