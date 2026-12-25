@@ -413,7 +413,7 @@ def request_move_rule(bot, cid, call, data):
     new_index = int(index_text)
     _DRAFTS[cid] = {
         "owner_id": draft_owner_id(call, cid),
-        "requester": _requester(cid),
+        "requester": _requester(call.from_user.id),
         "operation": "move",
         "rule_id": entry["id"],
         "new_index": new_index,
