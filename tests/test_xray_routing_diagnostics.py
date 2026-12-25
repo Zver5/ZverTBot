@@ -230,3 +230,24 @@ def test_observatory_prefix_selector_matches_outbound_tags():
         for issue in issues
     )
 
+
+
+@pytest.mark.parametrize(
+    ("section", "expected_code"),
+    [
+        ("reverse", "invalid_reverse"),
+        ("api", "invalid_api"),
+        ("observatory", "invalid_observatory"),
+        ("burstObservatory", "invalid_observatory"),
+    ],
+)
+def test_reports_explicit_null_optional_sections(section, expected_code):
+    config = sample_config()
+    config[section] = None
+
+    issues = diagnose_xray_routing(config)
+
+    assert any(
+        issue["code"] == expected_code and issue["path"] == section
+        for issue in issues
+    )
