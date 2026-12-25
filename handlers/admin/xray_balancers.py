@@ -82,7 +82,11 @@ def show_balancers(bot, cid, call, data=None, notice=None):
         )
         keyboard.add(button)
 
-    keyboard.add(\n        types.InlineKeyboardButton(\n            "➕ Добавить", callback_data="xray:balancer:add"\n        )\n    )
+    keyboard.add(
+        types.InlineKeyboardButton(
+            "➕ Добавить", callback_data="xray:balancer:add"
+        )
+    )
     keyboard.add(
         types.InlineKeyboardButton(
             "⬅️ К ресурсам Xray", callback_data="xray:resources"
@@ -239,7 +243,9 @@ def _receive(bot, message):
         )
         keyboard.add(
             confirm_button,
-            types.InlineKeyboardButton(\n                "❌ Отмена", callback_data="xray:balancer:cancel"\n            ),
+            types.InlineKeyboardButton(
+                "❌ Отмена", callback_data="xray:balancer:cancel"
+            ),
         )
         selector_text = html.escape(", ".join(selectors))
         fallback_text = html.escape(item.get("fallbackTag") or "не задан")
