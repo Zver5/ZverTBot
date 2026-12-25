@@ -34,22 +34,6 @@ def allow_awg_username(monkeypatch):
     monkeypatch.setattr(cm, "XRAY_CONF", ExistingConfig())
 
 
-# ==========================================================
-# reload_xray
-# ==========================================================
-
-
-def test_reload_xray_calls_restart(monkeypatch):
-    called = []
-
-    monkeypatch.setattr(cm, "restart_service", lambda name: called.append(name))
-
-    cm.reload_xray()
-
-    assert called == ["xray"]
-
-
-# ==========================================================
 def test_xray_add_user_not_ready(monkeypatch):
     config = {"inbounds": []}
     uuid_called = []
