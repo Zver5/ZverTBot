@@ -97,7 +97,9 @@ def test_inspect_outbound_dependencies_finds_proxy_settings_reference():
     ]
 
 
-@pytest.mark.parametrize("proxy_settings", [{}, {"tag": ""}, {"tag": None}, {"tag": []}])
+@pytest.mark.parametrize(
+    "proxy_settings", [{}, {"tag": ""}, {"tag": None}, {"tag": []}]
+)
 def test_inspect_outbound_dependencies_rejects_malformed_proxy_settings_tag(
     proxy_settings,
 ):
