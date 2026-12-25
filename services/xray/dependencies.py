@@ -33,6 +33,7 @@ def inspect_outbound_dependencies(config, outbound_tag):
         "direct_rules": [],
         "balancers": [],
         "balancer_rules": [],
+        "balancer_fallbacks": [],
         "proxy_settings": [],
         "observatories": [],
         "reverse_portals": [],
@@ -95,6 +96,16 @@ def inspect_outbound_dependencies(config, outbound_tag):
     for index, balancer in enumerate(balancers):
         if not isinstance(balancer, dict):
             raise ValueError(f"Некорректный routing.balancers[{index}]")
+        fallback_tag = balancer.get("fallbackTag")
+        if fallback_tag is not None:
+            if not isinstance(fallback_tag, str) or not fallback_tag.strip():
+                raise ValueError(
+                    f"Некорректный fallbackTag у балансировщика #{index + 1}"
+                )
+            if fallback_tag == outbound_tag:
+                report["balancer_fallbacks"].append(
+                    {"index": index, "tag": balancer.get("tag")}
+                )
         balancer_tag = balancer.get("tag")
         if not isinstance(balancer_tag, str) or not balancer_tag.strip():
             raise ValueError(
@@ -178,6 +189,7 @@ def outbound_has_dependencies(report):
             "direct_rules",
             "balancers",
             "balancer_rules",
+            "balancer_fallbacks",
             "proxy_settings",
             "observatories",
             "reverse_portals",
@@ -199,6 +211,10 @@ def build_outbound_removal_candidate(config, outbound_tag):
     from copy import deepcopy
 
     report = inspect_outbound_dependencies(config, outbound_tag)
+    if report["balancer_fallbacks"]:
+        raise ValueError(
+            "Нельзя удалить outbound: он используется как fallbackTag балансировщика"
+        )
     if report["proxy_settings"]:
         raise ValueError(
             "Нельзя удалить outbound: от него зависит другое подключение "
