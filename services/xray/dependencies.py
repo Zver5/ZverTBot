@@ -35,7 +35,32 @@ def inspect_outbound_dependencies(config, outbound_tag):
         "balancer_rules": [],
         "proxy_settings": [],
         "observatories": [],
+        "reverse_portals": [],
     }
+
+    reverse = config.get("reverse")
+    if reverse is not None:
+        if not isinstance(reverse, dict):
+            raise ValueError("Секция reverse должна быть объектом")
+        portals = reverse.get("portals", [])
+        if not isinstance(portals, list):
+            raise ValueError("reverse.portals должен быть списком")
+        portal_tags = set()
+        for index, portal in enumerate(portals):
+            if not isinstance(portal, dict):
+                raise ValueError(f"Некорректный reverse.portals[{index}]")
+            tag = portal.get("tag")
+            if not isinstance(tag, str) or not tag.strip():
+                raise ValueError(
+                    f"Некорректный тег reverse.portals[{index}]"
+                )
+            if tag in portal_tags:
+                raise ValueError(f"Дублирующийся reverse portal tag {tag!r}")
+            portal_tags.add(tag)
+            if tag == outbound_tag:
+                report["reverse_portals"].append(
+                    {"index": index, "tag": tag}
+                )
 
     routing = config.get("routing", {})
     if not isinstance(routing, dict):
@@ -142,6 +167,7 @@ def outbound_has_dependencies(report):
             "balancer_rules",
             "proxy_settings",
             "observatories",
+            "reverse_portals",
         )
     )
 
@@ -163,6 +189,10 @@ def build_outbound_removal_candidate(config, outbound_tag):
         raise ValueError(
             "Нельзя удалить outbound: от него зависит другое подключение "
             "через proxySettings"
+        )
+    if report["reverse_portals"]:
+        raise ValueError(
+            "Нельзя удалить outbound: этот tag используется reverse portal"
         )
 
     outbounds = config.get("outbounds", [])
@@ -305,7 +335,37 @@ def inspect_inbound_dependencies(config, inbound_tag):
     if not isinstance(rules, list):
         raise ValueError("routing.rules должен быть списком")
 
-    report = {"inbound_tag": inbound_tag, "routing_rules": [], "api": []}
+    report = {
+        "inbound_tag": inbound_tag,
+        "routing_rules": [],
+        "api": [],
+        "reverse_bridges": [],
+    }
+
+    reverse = config.get("reverse")
+    if reverse is not None:
+        if not isinstance(reverse, dict):
+            raise ValueError("Секция reverse должна быть объектом")
+        bridges = reverse.get("bridges", [])
+        if not isinstance(bridges, list):
+            raise ValueError("reverse.bridges должен быть списком")
+        bridge_tags = set()
+        for index, bridge in enumerate(bridges):
+            if not isinstance(bridge, dict):
+                raise ValueError(f"Некорректный reverse.bridges[{index}]")
+            tag = bridge.get("tag")
+            if not isinstance(tag, str) or not tag.strip():
+                raise ValueError(
+                    f"Некорректный тег reverse.bridges[{index}]"
+                )
+            if tag in bridge_tags:
+                raise ValueError(f"Дублирующийся reverse bridge tag {tag!r}")
+            bridge_tags.add(tag)
+            if tag == inbound_tag:
+                report["reverse_bridges"].append(
+                    {"index": index, "tag": tag}
+                )
+
     for index, rule in enumerate(rules):
         if not isinstance(rule, dict):
             raise ValueError(f"Некорректное routing.rules[{index}]")
@@ -348,6 +408,10 @@ def build_inbound_removal_candidate(config, inbound_tag):
     if report["api"]:
         raise ValueError(
             "Нельзя удалить inbound: он используется служебной секцией api"
+        )
+    if report["reverse_bridges"]:
+        raise ValueError(
+            "Нельзя удалить inbound: этот tag используется reverse bridge"
         )
 
     inbounds = config.get("inbounds", [])
