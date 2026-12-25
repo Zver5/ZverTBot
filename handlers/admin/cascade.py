@@ -46,16 +46,11 @@ from services.cascade.applier import (
 from services.cascade.config_builder import parse_vless_reality_link
 from services.cascade.connection_check import check_cascade_connection
 from services.cascade.connection_status import (
-    delete_connection_check,
     get_connection_check,
     save_connection_check,
     save_connection_check_if_current,
 )
-from services.cascade.credentials import (
-    delete_cascade_credentials,
-    get_cascade_credentials,
-    save_cascade_credentials,
-)
+from services.cascade.credentials import get_cascade_credentials
 from services.cascade.models import validate_cascade_host
 from services.cascade.repository import (
     delete_node,
