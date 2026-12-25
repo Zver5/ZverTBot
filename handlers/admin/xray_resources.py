@@ -300,7 +300,7 @@ def show_xray_resources(bot, cid, call, data, notice=None):
     keyboard = types.InlineKeyboardMarkup(row_width=2)
     add_buttons_two_per_row(keyboard, [
         types.InlineKeyboardButton(
-            "📥 Входящие подключения", callback_data=XRAY_INBOUNDS_CALLBACK
+            "📥 Входящие подключения", callback_data="xray:inbounds"
         ),
         types.InlineKeyboardButton(
             "👥 Маршруты пользователей", callback_data="xray:routes:clients"
@@ -360,7 +360,7 @@ def show_xray_inbounds(bot, cid, call, data, notice=None):
             "➕ Добавить", callback_data=XRAY_RESOURCE_ADD_INBOUND_CALLBACK
         ),
         types.InlineKeyboardButton(
-            "🗑 Удалить", callback_data=XRAY_INBOUNDS_DELETE_CALLBACK
+            "🗑 Удалить", callback_data="xray:inbounds:delete"
         ),
     )
     keyboard.add(
@@ -661,7 +661,7 @@ def request_xray_resource_delete(bot, cid, call, data):
         types.InlineKeyboardButton(
             "❌ Отмена",
             callback_data=(
-                XRAY_INBOUNDS_CALLBACK
+                "xray:inbounds"
                 if resource_type == "inbound"
                 else f"{XRAY_RESOURCE_VIEW_CALLBACK_PREFIX}{resource_type}:{token}"
             ),
