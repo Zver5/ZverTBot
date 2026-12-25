@@ -139,8 +139,9 @@ def show_routing_policy(bot, cid, call, data, notice=None):
         ),
     )
     if apply_button is not None:
-        keyboard.row(apply_button)
-    keyboard.row(back_button)
+        keyboard.row(apply_button, back_button)
+    else:
+        keyboard.row(back_button)
 
     bot.edit_message_text(
         "\n".join(lines),

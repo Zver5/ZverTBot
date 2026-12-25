@@ -119,7 +119,7 @@ def _cascade_display_names(resources):
 
 
 def _resource_button_label(
-    resource, resource_type, *, config=None, cascade_names=None
+    resource, resource_type, *, config=None, cascade_names=None, inbound_names=None
 ):
     protocol = str(resource.get("protocol", "unknown")).upper()
     tag = str(resource.get("tag", "no-tag"))
@@ -127,9 +127,10 @@ def _resource_button_label(
         if config is not None and _api_inbound(config, resource):
             return "🛠 Служебный API"
         port = resource.get("port")
+        display_name = (inbound_names or {}).get(tag, tag)
         if port:
-            return f"📥 {protocol} · порт {port}"
-        return f"📥 {protocol} · {_short_tag(tag)}"
+            return f"➜ {str(display_name)[:22]} · {protocol} · {port}"
+        return f"➜ {str(display_name)[:28]}"
     if tag == "direct":
         return "🌐 Прямое подключение"
     if tag == "block":
@@ -282,18 +283,17 @@ def show_xray_resources(bot, cid, call, data, notice=None):
         "Здесь настраивается, как пользователи подключаются к серверу "
         "и куда направляется их трафик.",
         "",
-        f"📥 <b>Входящие подключения ({len(user_inbounds)})</b>",
+        f"➜ <b>Входящие подключения ({len(user_inbounds)})</b>",
     ]
-    for item in user_inbounds:
+    for index, item in enumerate(user_inbounds, start=1):
         protocol = str(item.get("protocol", "VPN")).upper()
-        port = item.get("port")
-        listen = item.get("listen", "0.0.0.0")
+        port = item.get("port", "—")
         tag = item.get("tag")
-        endpoint = f"{listen}:{port}" if port else str(listen)
         name = inbound_names.get(str(tag), str(tag or "Без названия"))
         lines.append(
-            f"➜ <b>{html.escape(name)}</b> · {html.escape(protocol)} · "
-            f"{html.escape(endpoint)} · Tag: <code>{html.escape(str(tag))}</code>"
+            f"{index}. <b>{html.escape(name)}</b> · {html.escape(protocol)} · "
+            f"порт: <code>{html.escape(str(port))}</code> · "
+            f"Tag: <code>{html.escape(str(tag))}</code>"
         )
     if not user_inbounds:
         lines.append("Пока нет входящих подключений.")
@@ -366,7 +366,7 @@ def show_xray_inbounds(bot, cid, call, data, notice=None):
         inbound_names = {}
         names_unavailable = True
     lines = [
-        f"📥 <b>Входящие подключения ({len(inbounds)})</b>",
+        f"➜ <b>Входящие подключения ({len(inbounds)})</b>",
         "",
         "Входы, на которых сервер принимает подключения VPN-клиентов.",
         "",
@@ -391,17 +391,15 @@ def show_xray_inbounds(bot, cid, call, data, notice=None):
     if notice:
         lines.extend(["", f"ℹ️ {html.escape(notice)}"])
     keyboard = types.InlineKeyboardMarkup(row_width=2)
-    keyboard.add(
+    add_buttons_two_per_row(keyboard, [
         types.InlineKeyboardButton(
             "➕ Добавить", callback_data=XRAY_RESOURCE_ADD_INBOUND_CALLBACK
         ),
         types.InlineKeyboardButton(
             "🗑 Удалить", callback_data="xray:inbounds:delete"
         ),
-    )
-    keyboard.add(
-        types.InlineKeyboardButton("⬅️ Назад", callback_data=XRAY_RESOURCES_CALLBACK)
-    )
+        types.InlineKeyboardButton("⬅️ Назад", callback_data=XRAY_RESOURCES_CALLBACK),
+    ])
     bot.edit_message_text(
         "\n".join(lines), cid, call.message.message_id,
         parse_mode="HTML", reply_markup=keyboard,
@@ -427,7 +425,12 @@ def show_xray_inbound_delete_list(bot, cid, call, data):
         "Выберите подключение. Перед удалением бот проверит зависимости "
         "и покажет, какие правила маршрутизации будут затронуты.",
     ]
-    keyboard = types.InlineKeyboardMarkup(row_width=1)
+    try:
+        inbound_names = load_inbound_registry()["names"]
+    except Exception:
+        inbound_names = {}
+    keyboard = types.InlineKeyboardMarkup(row_width=2)
+    resource_buttons = []
     deletable = []
     for item in inbounds:
         tag = item.get("tag")
@@ -435,15 +438,18 @@ def show_xray_inbound_delete_list(bot, cid, call, data):
             continue
         token = _register_resource_token(cid, "inbound", tag)
         deletable.append(item)
-        keyboard.add(types.InlineKeyboardButton(
-            _resource_button_label(item, "inbound", config=config),
+        resource_buttons.append(types.InlineKeyboardButton(
+            _resource_button_label(
+                item, "inbound", config=config, inbound_names=inbound_names
+            ),
             callback_data=f"{XRAY_RESOURCE_DELETE_CALLBACK_PREFIX}inbound:{token}",
         ))
     if not deletable:
         lines.extend(["", "Нет входящих подключений, доступных для удаления."])
-    keyboard.add(
-        types.InlineKeyboardButton("⬅️ Назад", callback_data="xray:inbounds")
-    )
+    add_buttons_two_per_row(keyboard, [
+        *resource_buttons,
+        types.InlineKeyboardButton("⬅️ Назад", callback_data="xray:inbounds"),
+    ])
     bot.edit_message_text(
         "\n".join(lines), cid, call.message.message_id,
         parse_mode="HTML", reply_markup=keyboard,

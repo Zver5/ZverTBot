@@ -617,3 +617,71 @@ def test_inbound_menu_prefers_saved_names_and_keeps_technical_tag(monkeypatch):
     assert "Протокол: VLESS" in rendered
     assert "Порт: <code>443</code>" in rendered
     assert "Tag: <code>vless-main</code>" in rendered
+
+
+
+def test_routing_overview_uses_requested_inbound_format_and_two_columns(monkeypatch):
+    bot, config = _setup(monkeypatch)
+    config["inbounds"][0].update({"tag": "zvertbot-vless-in-2097", "port": 2097})
+    config["inbounds"][1].update({"tag": "in-24167-tcp", "port": 53243})
+    monkeypatch.setattr(
+        xray_resources,
+        "load_inbound_registry",
+        lambda: {
+            "schema_version": 1,
+            "names": {"in-24167-tcp": "ZverRU"},
+        },
+    )
+
+    xray_resources.show_xray_resources(bot, 100, _call(), "xray:resources")
+
+    rendered, kwargs = bot.edits[-1][0][0], bot.edits[-1][1]
+    assert "➜ <b>Входящие подключения (2)</b>" in rendered
+    assert (
+        "1. <b>zvertbot-vless-in-2097</b> · VLESS · порт: <code>2097</code>"
+        in rendered
+    )
+    assert (
+        "2. <b>ZverRU</b> · VLESS · порт: <code>53243</code> · "
+        "Tag: <code>in-24167-tcp</code>"
+    ) in rendered
+    assert all(len(row) <= 2 for row in kwargs["reply_markup"].keyboard)
+
+
+def test_inbound_management_and_delete_lists_use_two_columns(monkeypatch):
+    bot, _config_data = _setup(monkeypatch)
+
+    xray_resources.show_xray_inbounds(bot, 100, _call(), "xray:inbounds")
+    inbound_rows = bot.edits[-1][1]["reply_markup"].keyboard
+    assert [len(row) for row in inbound_rows] == [2, 1]
+
+    xray_resources.show_xray_inbound_delete_list(
+        bot, 100, _call(), "xray:inbounds:delete"
+    )
+    delete_rows = bot.edits[-1][1]["reply_markup"].keyboard
+    assert all(len(row) <= 2 for row in delete_rows)
+    assert [len(row) for row in delete_rows] == [2, 1]
+
+
+
+def test_inbound_delete_menu_uses_saved_display_names(monkeypatch):
+    bot, _config_data = _setup(monkeypatch)
+    monkeypatch.setattr(
+        xray_resources,
+        "load_inbound_registry",
+        lambda: {
+            "schema_version": 1,
+            "names": {"vless-main": "Основной VPN"},
+        },
+    )
+
+    xray_resources.show_xray_inbound_delete_list(
+        bot, 100, _call(), "xray:inbounds:delete"
+    )
+
+    labels = [
+        button.text
+        for row in bot.edits[-1][1]["reply_markup"].keyboard
+        for button in row
+    ]
+    assert "➜ Основной VPN · VLESS · 443" in labels

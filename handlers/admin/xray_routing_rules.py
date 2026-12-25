@@ -97,7 +97,7 @@ def _owned_entry(cid, token, actor_id):
 
 
 def _cancel_keyboard():
-    keyboard = types.InlineKeyboardMarkup(row_width=1)
+    keyboard = types.InlineKeyboardMarkup(row_width=2)
     keyboard.add(
         types.InlineKeyboardButton(
             "❌ Отмена", callback_data="xray:routing:rule:cancel"

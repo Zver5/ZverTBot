@@ -84,7 +84,7 @@ def _set_path(value, path, new_value):
 
 
 def _keyboard_cancel():
-    keyboard = types.InlineKeyboardMarkup(row_width=1)
+    keyboard = types.InlineKeyboardMarkup(row_width=2)
     keyboard.add(
         types.InlineKeyboardButton(
             "❌ Отмена", callback_data=XRAY_RESOURCE_EDIT_CANCEL_CALLBACK
