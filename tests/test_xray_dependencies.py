@@ -641,3 +641,32 @@ def test_inspect_inbound_dependencies_rejects_explicit_null_reverse_section():
 
     with pytest.raises(ValueError, match="reverse"):
         inspect_inbound_dependencies(config, "vless-main")
+
+
+@pytest.mark.parametrize("inbound_tags", [[], ["vless-main", "vless-main"]])
+def test_inspect_inbound_dependencies_rejects_empty_or_duplicate_tag_lists(
+    inbound_tags,
+):
+    from services.xray.dependencies import inspect_inbound_dependencies
+
+    config = _inbound_config()
+    config["routing"]["rules"][0]["inboundTag"] = inbound_tags
+
+    with pytest.raises(ValueError, match="inboundTag|Повторяющиеся"):
+        inspect_inbound_dependencies(config, "vless-main")
+
+
+def test_build_inbound_removal_candidate_fails_closed_on_empty_inbound_tag_list():
+    from services.xray.dependencies import build_inbound_removal_candidate
+
+    config = _inbound_config()
+    config["routing"]["rules"][0]["inboundTag"] = []
+
+    with pytest.raises(ValueError, match="inboundTag"):
+        build_inbound_removal_candidate(config, "vless-main")
+
+    assert [item["tag"] for item in config["inbounds"]] == [
+        "vless-main",
+        "vless-backup",
+    ]
+
