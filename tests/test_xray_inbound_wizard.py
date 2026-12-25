@@ -68,7 +68,9 @@ def _start_wizard(bot, config, monkeypatch, *, chat_id=7):
     monkeypatch.setattr(wizard.config_manager, "load_xray_config", lambda: config)
     wizard.start_add_inbound(bot, chat_id, _call(), "xray:resource:add_inbound")
     template_button = bot.edits[-1][1]["reply_markup"].keyboard[0][0]
-    wizard.handle_add_inbound_template(bot, chat_id, _call(), template_button.callback_data)
+    wizard.handle_add_inbound_template(
+        bot, chat_id, _call(), template_button.callback_data
+    )
 
 
 def test_add_inbound_clones_template_and_automatically_assigns_free_port(monkeypatch):
@@ -171,7 +173,11 @@ def test_find_available_port_skips_ports_already_in_xray(monkeypatch):
 
 def test_find_available_port_fails_when_no_candidate_is_free(monkeypatch):
     config = _config()
-    monkeypatch.setattr(wizard, "find_inbound_port_conflict", lambda *_args: {"tag": "occupied"})
+    monkeypatch.setattr(
+        wizard,
+        "find_inbound_port_conflict",
+        lambda *_args: {"tag": "occupied"},
+    )
     class FakeSocket:
         def __enter__(self):
             return self
@@ -187,11 +193,13 @@ def test_find_available_port_fails_when_no_candidate_is_free(monkeypatch):
         wizard._find_available_inbound_port(config, "0.0.0.0", attempts=2)
 
 
-def test_server_inbound_inventory_shows_information_without_per_inbound_buttons(monkeypatch):
+def test_server_inbound_inventory_is_informational_without_buttons(monkeypatch):
     bot = FakeBot()
     config = _config()
     monkeypatch.setattr(xray_resources, "is_admin", lambda _cid: True)
-    monkeypatch.setattr(xray_resources.config_manager, "load_xray_config", lambda: config)
+    monkeypatch.setattr(
+        xray_resources.config_manager, "load_xray_config", lambda: config
+    )
     xray_resources.show_xray_resources(bot, 7, _call(), "xray:resources")
     text = bot.edits[-1][0][0]
     keyboard = bot.edits[-1][1]["reply_markup"]
