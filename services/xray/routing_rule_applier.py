@@ -4,6 +4,12 @@ from copy import deepcopy
 
 from services.xray import config_manager
 from services.xray.config_transaction import apply_xray_config
+from services.xray.routing_manager import (
+    RULE_DEFAULTS,
+    build_policy_rules,
+    client_route_insert_index,
+    is_api_route,
+)
 from services.xray.routing_rule_registry import (
     load_rule_registry,
     plan_rule_removal,
@@ -307,8 +313,24 @@ def move_owned_routing_rule(rule_id, new_index, *, requester, expected_config=No
 
     plan = plan_rule_removal(rules, rule_id, requester=requester)
     moved_rule = deepcopy(rules[plan["index"]])
+    policy_rules = {
+        rule for _key, rule in build_policy_rules(
+            {key: True for key in RULE_DEFAULTS}
+        )
+    }
+    if is_api_route(moved_rule) or moved_rule in policy_rules:
+        raise ValueError(
+            "Служебные правила API и глобальной политики нельзя перемещать"
+        )
+
     planned_rules = deepcopy(plan["rules"])
     planned_rules.insert(new_index, moved_rule)
+    minimum_index = client_route_insert_index(planned_rules)
+    if new_index < minimum_index:
+        raise ValueError(
+            "Нельзя переместить правило выше служебного API "
+            "или глобальных правил политики"
+        )
     if planned_rules == rules:
         return {
             "operation": "move",
