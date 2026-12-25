@@ -40,6 +40,8 @@ def _validate_resource(config, section, resource):
 
 def _assert_resource_is_user_managed(config, section, tag):
     """Keep system and cascade-owned resources out of the generic CRUD API."""
+    if not isinstance(tag, str) or not tag.strip():
+        raise ValueError("Тег ресурса должен быть непустой строкой")
     if section == "inbounds":
         api = config.get("api")
         if "api" in config and not isinstance(api, dict):
