@@ -17,6 +17,46 @@ def _config():
     }
 
 
+@pytest.mark.parametrize(
+    "invalid_tag",
+    [None, "", " proxy-hop ", 7],
+)
+def test_inspect_outbound_dependencies_rejects_noncanonical_resource_tags(
+    invalid_tag,
+):
+    config = _config()
+    config["outbounds"][1]["tag"] = invalid_tag
+
+    with pytest.raises(ValueError, match="тег outbounds"):
+        inspect_outbound_dependencies(config, "proxy-main")
+
+
+def test_inspect_outbound_dependencies_rejects_duplicate_resource_tags():
+    config = _config()
+    config["outbounds"].append(
+        {"tag": "proxy-hop", "protocol": "freedom"}
+    )
+
+    with pytest.raises(ValueError, match="Дублирующийся тег outbound"):
+        inspect_outbound_dependencies(config, "proxy-main")
+
+
+def test_build_outbound_removal_candidate_fails_closed_on_unrelated_duplicate_tag():
+    config = _config()
+    config["outbounds"].append(
+        {"tag": "proxy-hop", "protocol": "freedom"}
+    )
+
+    with pytest.raises(ValueError, match="Дублирующийся тег outbound"):
+        build_outbound_removal_candidate(config, "proxy-main")
+
+    assert [item["tag"] for item in config["outbounds"]] == [
+        "proxy-main",
+        "proxy-hop",
+        "proxy-hop",
+    ]
+
+
 def test_inspect_outbound_dependencies_finds_direct_routing_rule():
     config = _config()
     rule = {"type": "field", "outboundTag": "proxy-main"}
