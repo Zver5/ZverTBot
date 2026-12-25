@@ -161,17 +161,25 @@ def _apply_candidate(candidate, original, operation, section, tag, report=None):
 
 
 @client_operation_lock
-def add_inbound(inbound):
+def add_inbound(inbound, expected_config=None):
     """Add one tagged inbound without changing existing server resources."""
     original = config_manager.load_xray_config()
+    if expected_config is not None and original != expected_config:
+        raise ValueError(
+            "Конфигурация Xray изменилась после предпросмотра; повторите операцию"
+        )
     candidate, tag = _build_add_candidate(original, "inbounds", inbound)
     return _apply_candidate(candidate, original, "add", "inbounds", tag)
 
 
 @client_operation_lock
-def update_inbound(tag, replacement):
+def update_inbound(tag, replacement, expected_config=None):
     """Replace one inbound while preserving its stable routing tag."""
     original = config_manager.load_xray_config()
+    if expected_config is not None and original != expected_config:
+        raise ValueError(
+            "Конфигурация Xray изменилась после предпросмотра; повторите операцию"
+        )
     candidate, tag = _build_update_candidate(
         original, "inbounds", tag, replacement
     )
@@ -204,9 +212,13 @@ def add_outbound(outbound, expected_config=None):
 
 
 @client_operation_lock
-def update_outbound(tag, replacement):
+def update_outbound(tag, replacement, expected_config=None):
     """Replace one outbound while preserving its stable routing tag."""
     original = config_manager.load_xray_config()
+    if expected_config is not None and original != expected_config:
+        raise ValueError(
+            "Конфигурация Xray изменилась после предпросмотра; повторите операцию"
+        )
     candidate, tag = _build_update_candidate(
         original, "outbounds", tag, replacement
     )

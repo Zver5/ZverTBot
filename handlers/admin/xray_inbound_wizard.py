@@ -1,0 +1,273 @@
+"""Guided creation of a VLESS Reality inbound from an existing valid template."""
+
+import copy
+import html
+import re
+
+from telebot import types
+
+from core.access import is_admin
+from core.callback_response import CallbackResponse
+from core.navigation import (
+    XRAY_RESOURCE_ADD_INBOUND_CANCEL_CALLBACK,
+    XRAY_RESOURCE_ADD_INBOUND_CONFIRM_CALLBACK,
+    XRAY_RESOURCE_ADD_INBOUND_TEMPLATE_PREFIX,
+    XRAY_RESOURCES_CALLBACK,
+)
+from core.state import INPUT_REQUEST_MSGS
+from services.xray import config_manager
+from services.xray.resource_manager import add_inbound
+
+_DRAFTS = {}
+
+
+def _cancel_keyboard():
+    keyboard = types.InlineKeyboardMarkup(row_width=1)
+    keyboard.add(
+        types.InlineKeyboardButton(
+            "❌ Отмена", callback_data=XRAY_RESOURCE_ADD_INBOUND_CANCEL_CALLBACK
+        )
+    )
+    return keyboard
+
+
+def _send_tag_prompt(bot, cid):
+    sent = bot.send_message(
+        cid,
+        "Введите уникальный tag inbound (1–64 символа: латиница, цифры, точка, _ или -).",
+        reply_markup=_cancel_keyboard(),
+    )
+    INPUT_REQUEST_MSGS[cid] = sent.message_id
+    bot.register_next_step_handler_by_chat_id(
+        cid, lambda message: _receive_tag(bot, message)
+    )
+
+
+def start_add_inbound(bot, cid, call, data):
+    if not is_admin(cid):
+        return CallbackResponse("Недостаточно прав", show_alert=True)
+    try:
+        config = config_manager.load_xray_config()
+        inbounds = config.get("inbounds")
+        if not isinstance(inbounds, list):
+            raise ValueError("Секция inbounds должна быть списком")
+        templates = [
+            (index, item)
+            for index, item in enumerate(inbounds)
+            if isinstance(item, dict)
+            and item.get("protocol") == "vless"
+            and isinstance(item.get("settings"), dict)
+            and isinstance(item["settings"].get("clients"), list)
+            and isinstance(item.get("streamSettings"), dict)
+            and item["streamSettings"].get("security") == "reality"
+        ]
+        if not templates:
+            raise ValueError(
+                "Не найден VLESS Reality inbound, который можно использовать как шаблон"
+            )
+    except Exception as error:
+        return CallbackResponse(
+            f"Не удалось подготовить inbound: {html.escape(str(error))}",
+            show_alert=True,
+        )
+
+    _DRAFTS[cid] = {"config": copy.deepcopy(config), "templates": templates}
+    keyboard = types.InlineKeyboardMarkup(row_width=1)
+    for index, item in templates:
+        tag = html.escape(str(item.get("tag", f"#{index + 1}")))
+        port = item.get("port", "—")
+        keyboard.add(
+            types.InlineKeyboardButton(
+                f"VLESS Reality · {tag} · :{port}",
+                callback_data=f"{XRAY_RESOURCE_ADD_INBOUND_TEMPLATE_PREFIX}{index}",
+            )
+        )
+    keyboard.add(
+        types.InlineKeyboardButton(
+            "❌ Отмена", callback_data=XRAY_RESOURCE_ADD_INBOUND_CANCEL_CALLBACK
+        )
+    )
+    bot.edit_message_text(
+        "➕ <b>Новый inbound</b>\n\n"
+        "Выберите существующий VLESS Reality inbound как шаблон. "
+        "Параметры Reality и транспорт сохраняются, список клиентов будет пустым. "
+        "Маршруты автоматически не меняются.",
+        cid,
+        call.message.message_id,
+        parse_mode="HTML",
+        reply_markup=keyboard,
+    )
+    return CallbackResponse()
+
+
+def handle_add_inbound_template(bot, cid, call, data):
+    if not is_admin(cid):
+        return CallbackResponse("Недостаточно прав", show_alert=True)
+    draft = _DRAFTS.get(cid)
+    if not draft:
+        return CallbackResponse("Сессия мастера устарела. Начните заново.", show_alert=True)
+    raw_index = data.removeprefix(XRAY_RESOURCE_ADD_INBOUND_TEMPLATE_PREFIX)
+    if not raw_index.isdigit():
+        return CallbackResponse("Некорректный шаблон inbound", show_alert=True)
+    index = int(raw_index)
+    template = next(
+        (item for item_index, item in draft["templates"] if item_index == index),
+        None,
+    )
+    if template is None:
+        return CallbackResponse("Шаблон inbound не найден", show_alert=True)
+    draft["template"] = copy.deepcopy(template)
+    _send_tag_prompt(bot, cid)
+    return CallbackResponse()
+
+
+def _receive_tag(bot, message):
+    cid = message.chat.id
+    if not is_admin(cid):
+        _DRAFTS.pop(cid, None)
+        return
+    draft = _DRAFTS.get(cid)
+    if not draft or "template" not in draft:
+        return
+    tag = (message.text or "").strip()
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", tag):
+        bot.send_message(cid, "❌ Некорректный tag.")
+        _send_tag_prompt(bot, cid)
+        return
+    draft["tag"] = tag
+    sent = bot.send_message(
+        cid,
+        "Введите новый TCP-порт (1–65535).",
+        reply_markup=_cancel_keyboard(),
+    )
+    INPUT_REQUEST_MSGS[cid] = sent.message_id
+    bot.register_next_step_handler_by_chat_id(
+        cid, lambda next_message: _receive_port(bot, next_message)
+    )
+
+
+def _receive_port(bot, message):
+    cid = message.chat.id
+    if not is_admin(cid):
+        _DRAFTS.pop(cid, None)
+        return
+    draft = _DRAFTS.get(cid)
+    if not draft or "tag" not in draft:
+        return
+    raw_port = (message.text or "").strip()
+    if not raw_port.isdigit() or not 1 <= int(raw_port) <= 65535:
+        bot.send_message(cid, "❌ Порт должен быть числом от 1 до 65535.")
+        sent = bot.send_message(
+            cid, "Введите новый TCP-порт (1–65535).", reply_markup=_cancel_keyboard()
+        )
+        INPUT_REQUEST_MSGS[cid] = sent.message_id
+        bot.register_next_step_handler_by_chat_id(
+            cid, lambda next_message: _receive_port(bot, next_message)
+        )
+        return
+
+    config = draft["config"]
+    template = draft["template"]
+    port = int(raw_port)
+    listen = template.get("listen", "0.0.0.0")
+    for item in config.get("inbounds", []):
+        if not isinstance(item, dict):
+            continue
+        if item.get("port") == port and item.get("listen", "0.0.0.0") == listen:
+            bot.send_message(
+                cid,
+                "❌ Этот порт уже используется на выбранном listen-адресе. "
+                "Введите другой порт.",
+            )
+            sent = bot.send_message(
+                cid, "Введите новый TCP-порт (1–65535).", reply_markup=_cancel_keyboard()
+            )
+            INPUT_REQUEST_MSGS[cid] = sent.message_id
+            bot.register_next_step_handler_by_chat_id(
+                cid, lambda next_message: _receive_port(bot, next_message)
+            )
+            return
+
+    resource = copy.deepcopy(template)
+    resource["tag"] = draft["tag"]
+    resource["port"] = port
+    resource_settings = resource.get("settings")
+    if not isinstance(resource_settings, dict):
+        bot.send_message(cid, "❌ Шаблон содержит некорректные settings.")
+        _DRAFTS.pop(cid, None)
+        return
+    resource_settings["clients"] = []
+    draft["resource"] = resource
+    keyboard = types.InlineKeyboardMarkup(row_width=2)
+    keyboard.add(
+        types.InlineKeyboardButton(
+            "✅ Создать inbound", callback_data=XRAY_RESOURCE_ADD_INBOUND_CONFIRM_CALLBACK
+        ),
+        types.InlineKeyboardButton(
+            "❌ Отмена", callback_data=XRAY_RESOURCE_ADD_INBOUND_CANCEL_CALLBACK
+        ),
+    )
+    bot.send_message(
+        cid,
+        "🔎 <b>Предпросмотр inbound</b>\n\n"
+        f"Tag: <code>{html.escape(draft['tag'])}</code>\n"
+        f"Protocol: <code>vless</code> · Security: <code>reality</code>\n"
+        f"Listen: <code>{html.escape(str(listen))}</code> · Port: <code>{port}</code>\n"
+        "Клиентов: <b>0</b>\n\n"
+        "Reality/transport будут скопированы из выбранного шаблона. "
+        "Существующие правила маршрутизации не изменяются.",
+        parse_mode="HTML",
+        reply_markup=keyboard,
+    )
+    INPUT_REQUEST_MSGS.pop(cid, None)
+
+
+def confirm_add_inbound(bot, cid, call, data):
+    if not is_admin(cid):
+        return CallbackResponse("Недостаточно прав", show_alert=True)
+    draft = _DRAFTS.pop(cid, None)
+    if not draft or "resource" not in draft:
+        return CallbackResponse(
+            "Предпросмотр устарел. Начните создание заново.", show_alert=True
+        )
+    try:
+        result = add_inbound(
+            draft["resource"], expected_config=draft["config"]
+        )
+    except Exception as error:
+        _DRAFTS[cid] = draft
+        return CallbackResponse(
+            f"Inbound не создан: {html.escape(type(error).__name__)}: "
+            f"{html.escape(str(error))}",
+            show_alert=True,
+        )
+    INPUT_REQUEST_MSGS.pop(cid, None)
+    from handlers.admin.xray_resources import show_xray_resources
+
+    return show_xray_resources(
+        bot,
+        cid,
+        call,
+        XRAY_RESOURCES_CALLBACK,
+        notice=(
+            f"Inbound {draft['tag']} создан. "
+            f"Резервная копия: {result['backup'] or 'не потребовалась'}"
+        ),
+    )
+
+
+def cancel_add_inbound(bot, cid, call, data):
+    if not is_admin(cid):
+        return CallbackResponse("Недостаточно прав", show_alert=True)
+    _DRAFTS.pop(cid, None)
+    bot.clear_step_handler_by_chat_id(cid)
+    INPUT_REQUEST_MSGS.pop(cid, None)
+    from handlers.admin.xray_resources import show_xray_resources
+
+    return show_xray_resources(
+        bot,
+        cid,
+        call,
+        XRAY_RESOURCES_CALLBACK,
+        notice="Создание inbound отменено. Конфигурация не изменена.",
+    )
