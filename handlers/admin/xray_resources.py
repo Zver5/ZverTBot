@@ -272,9 +272,12 @@ def show_xray_resources(bot, cid, call, data, notice=None):
     for item in user_inbounds:
         protocol = str(item.get("protocol", "VPN")).upper()
         port = item.get("port")
+        listen = item.get("listen", "0.0.0.0")
+        tag = item.get("tag")
+        endpoint = f"{listen}:{port}" if port else str(listen)
+        details = f" · <code>{html.escape(str(tag))}</code>" if tag else ""
         lines.append(
-            f"• {html.escape(protocol)}"
-            + (f" · порт {html.escape(str(port))}" if port else "")
+            f"• {html.escape(protocol)} · {html.escape(endpoint)}{details}"
         )
     if not user_inbounds:
         lines.append("Пока нет входящих подключений.")
@@ -293,20 +296,7 @@ def show_xray_resources(bot, cid, call, data, notice=None):
         lines.extend(["", f"ℹ️ {html.escape(notice)}"])
 
     keyboard = types.InlineKeyboardMarkup(row_width=2)
-    inbound_buttons = []
-    for item in user_inbounds:
-        tag = item.get("tag")
-        if not isinstance(tag, str) or not tag:
-            continue
-        token = _register_resource_token(cid, "inbound", tag)
-        inbound_buttons.append(
-            types.InlineKeyboardButton(
-                _resource_button_label(item, "inbound", config=config),
-                callback_data=f"{XRAY_RESOURCE_VIEW_CALLBACK_PREFIX}inbound:{token}",
-            )
-        )
     add_buttons_two_per_row(keyboard, [
-        *inbound_buttons,
         types.InlineKeyboardButton(
             "👥 Маршруты пользователей", callback_data="xray:routes:clients"
         ),
@@ -458,7 +448,7 @@ def show_xray_resource(bot, cid, call, data):
     keyboard = types.InlineKeyboardMarkup(row_width=2)
     token = payload.partition(":")[2]
     action_buttons = []
-    if not is_cascade and not is_api and not is_system and not blocked:
+    if resource_type == "outbound" and not is_cascade and not is_api and not is_system and not blocked:
         action_buttons.extend([
             types.InlineKeyboardButton(
                 "✏️ Изменить",
@@ -474,10 +464,10 @@ def show_xray_resource(bot, cid, call, data):
             ),
         ])
     elif (
-        not is_cascade
+        resource_type == "outbound"
+        and not is_cascade
         and not is_api
         and not is_system
-        and resource_type == "outbound"
     ):
         action_buttons.append(types.InlineKeyboardButton(
             "✏️ Изменить",
