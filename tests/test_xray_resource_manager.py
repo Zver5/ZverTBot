@@ -297,10 +297,7 @@ def test_remove_inbound_preserves_shared_route_for_other_inbound(manager_env):
     assert result["dependencies"]["routing_rules"][0]["index"] == 0
 
 
-@pytest.mark.parametrize("operation", ["update_inbound", "remove_inbound"])
-def test_primary_vpn_inbound_is_protected_in_service_layer(
-    manager_env, operation
-):
+def test_primary_vpn_inbound_update_remains_protected(manager_env):
     original, applied = manager_env
     primary = original["inbounds"][0]
     primary.update(
@@ -312,18 +309,35 @@ def test_primary_vpn_inbound_is_protected_in_service_layer(
     )
 
     with pytest.raises(ValueError, match="Основной VPN-вход на порту 2097"):
-        if operation == "update_inbound":
-            resource_manager.update_inbound(
-                primary["tag"],
-                {
-                    **primary,
-                    "settings": {"clients": [{"id": "replacement"}]},
-                },
-            )
-        else:
-            resource_manager.remove_inbound(primary["tag"])
+        resource_manager.update_inbound(
+            primary["tag"],
+            {
+                **primary,
+                "settings": {"clients": [{"id": "replacement"}]},
+            },
+        )
 
     assert applied == []
+
+
+def test_primary_vpn_inbound_can_be_removed_transactionally(manager_env):
+    original, applied = manager_env
+    primary = original["inbounds"][0]
+    primary.update(
+        {
+            "tag": "zvertbot-vless-in-2097",
+            "protocol": "vless",
+            "port": 2097,
+        }
+    )
+
+    result = resource_manager.remove_inbound(primary["tag"])
+
+    candidate = applied[0]["candidate"]
+    assert [item["tag"] for item in candidate["inbounds"]] == ["vless-backup"]
+    assert candidate["routing"]["rules"][0]["inboundTag"] == ["vless-backup"]
+    assert result["operation"] == "remove"
+    assert result["tag"] == "zvertbot-vless-in-2097"
 
 
 def test_remove_inbound_refuses_api_inbound(manager_env):
