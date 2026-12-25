@@ -182,6 +182,11 @@ def show_xray_resources(bot, cid, call, data, notice=None):
 
     keyboard.add(
         types.InlineKeyboardButton(
+            "⚖️ Балансировщики", callback_data="xray:balancers"
+        )
+    )
+    keyboard.add(
+        types.InlineKeyboardButton(
             "➕ Добавить inbound", callback_data=XRAY_RESOURCE_ADD_INBOUND_CALLBACK
         ),
         types.InlineKeyboardButton(

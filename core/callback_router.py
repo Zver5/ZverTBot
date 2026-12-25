@@ -223,6 +223,15 @@ from handlers.admin.xray_resources import (
     show_xray_resource,
     show_xray_resources,
 )
+from handlers.admin.xray_balancers import (
+    ADD as BALANCER_ADD, ADD_OK as BALANCER_ADD_OK, CANCEL as BALANCER_CANCEL,
+    DELETE as BALANCER_DELETE, DELETE_OK as BALANCER_DELETE_OK,
+    EDIT as BALANCER_EDIT, EDIT_OK as BALANCER_EDIT_OK, LIST as BALANCERS_LIST,
+    cancel as cancel_balancer, confirm_change as confirm_balancer_change,
+    confirm_delete as confirm_balancer_delete, request_delete as request_balancer_delete,
+    show_balancer, show_balancers, start_add as start_add_balancer,
+    start_edit as start_edit_balancer,
+)
 from handlers.admin.xray_routing import (
     handle_routing_policy_apply,
     handle_routing_policy_toggle,
@@ -550,6 +559,15 @@ CALLBACK_ROUTES = (
         handle_routing_policy_apply,
         CallbackAccess.ADMIN,
     ),
+    CallbackRoute(BALANCERS_LIST, show_balancers, CallbackAccess.ADMIN),
+    CallbackRoute(BALANCER_ADD, start_add_balancer, CallbackAccess.ADMIN),
+    CallbackRoute(BALANCER_ADD_OK, confirm_balancer_change, CallbackAccess.ADMIN),
+    CallbackRoute(BALANCER_EDIT_OK, confirm_balancer_change, CallbackAccess.ADMIN),
+    CallbackRoute(BALANCER_CANCEL, cancel_balancer, CallbackAccess.ADMIN),
+    CallbackRoute("xray:balancer:view:", show_balancer, CallbackAccess.ADMIN, prefix=True),
+    CallbackRoute(BALANCER_EDIT, start_edit_balancer, CallbackAccess.ADMIN, prefix=True),
+    CallbackRoute(BALANCER_DELETE, request_balancer_delete, CallbackAccess.ADMIN, prefix=True),
+    CallbackRoute(BALANCER_DELETE_OK, confirm_balancer_delete, CallbackAccess.ADMIN, prefix=True),
     CallbackRoute(
         XRAY_RESOURCE_EDIT_CALLBACK_PREFIX,
         start_edit_resource,
