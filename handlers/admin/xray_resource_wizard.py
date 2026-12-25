@@ -35,6 +35,24 @@ def _keyboard():
     return keyboard
 
 
+def _outbound_templates(config):
+    api = config.get("api")
+    api_tag = api.get("tag") if isinstance(api, dict) else None
+    outbounds = config.get("outbounds", [])
+    return [
+        (index, item)
+        for index, item in enumerate(outbounds)
+        if isinstance(item, dict)
+        and isinstance(item.get("tag"), str)
+        and item["tag"].strip()
+        and item["tag"] == item["tag"].strip()
+        and item["tag"] != api_tag
+        and item["tag"] not in {"direct", "block"}
+        and not item["tag"].startswith("zvertbot-cascade-")
+        and isinstance(item.get("protocol"), str)
+    ]
+
+
 def start_add_outbound(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
@@ -42,6 +60,10 @@ def start_add_outbound(bot, cid, call, data):
         config = config_manager.load_xray_config()
         if not isinstance(config.get("outbounds"), list):
             raise ValueError("Секция outbounds должна быть списком")
+        if not _outbound_templates(config):
+            raise ValueError(
+                "Нет внешних исходящих подключений, которые можно использовать как шаблон"
+            )
     except Exception as error:
         message = f"Не удалось прочитать Xray: {type(error).__name__}"
         return CallbackResponse(message, show_alert=True)
@@ -101,15 +123,7 @@ def handle_add_outbound_type(bot, cid, call, data):
     protocol = data.removeprefix(XRAY_RESOURCE_ADD_OUTBOUND_TYPE_PREFIX)
     if protocol == "clone":
         config = draft["config"]
-        api_tag = (config.get("api") or {}).get("tag")
-        templates = [
-            (index, item)
-            for index, item in enumerate(config.get("outbounds", []))
-            if isinstance(item, dict)
-            and isinstance(item.get("tag"), str)
-            and item.get("tag") != api_tag
-            and isinstance(item.get("protocol"), str)
-        ]
+        templates = _outbound_templates(config)
         if not templates:
             return CallbackResponse(
                 "Нет outbound, которые можно использовать как шаблон.",
