@@ -76,3 +76,11 @@ def test_merge_refuses_to_overwrite_unmanaged_tag():
     )
     with pytest.raises(ValueError, match="already exists"):
         merge_cascade_config(config, {"tag": "zvertbot-cascade-de"}, rule)
+
+
+def test_build_cascade_outbound_rejects_whitespace_around_host():
+    with pytest.raises(ValueError, match="пробелы по краям"):
+        applier.build_cascade_outbound(
+            tag=f"zvertbot-cascade-{CHAIN_ID}",
+            **{**CONNECTION, "address": " 192.0.2.10 "},
+        )

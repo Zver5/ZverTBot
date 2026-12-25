@@ -15,6 +15,8 @@ def _validate_host(value: str) -> str:
     if not isinstance(value, str) or not value.strip():
         raise ValueError("Адрес выходного сервера не задан")
     host = value.strip()
+    if host != value:
+        raise ValueError("Адрес выходного сервера не должен содержать пробелы по краям")
     try:
         ipaddress.ip_address(host)
         return host
