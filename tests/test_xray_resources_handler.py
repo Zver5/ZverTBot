@@ -166,6 +166,25 @@ def test_confirm_removal_calls_server_wide_manager(monkeypatch):
     assert "удалён" in bot.edits[-1][0][0]
 
 
+def test_stale_resource_callback_fails_after_inventory_refresh(monkeypatch):
+    bot, config = _setup(monkeypatch)
+    xray_resources.show_xray_resources(bot, 100, _call(), "xray:resources")
+    stale_token = _token(100, "inbound", "vless-main")
+
+    config["inbounds"].reverse()
+    xray_resources.show_xray_resources(bot, 100, _call(), "xray:resources")
+
+    result = xray_resources.show_xray_resource(
+        bot,
+        100,
+        _call(),
+        f"xray:resource:view:inbound:{stale_token}",
+    )
+
+    assert result.show_alert is True
+    assert result.text == "Некорректный ресурс Xray"
+
+
 def test_long_resource_tags_use_telegram_safe_callback_data(monkeypatch):
     bot, config = _setup(monkeypatch)
     long_tag = "inbound-" + "x" * 120
