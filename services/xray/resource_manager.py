@@ -29,6 +29,8 @@ def _validate_resource(config, section, resource):
     tag = resource.get("tag")
     if not isinstance(tag, str) or not tag.strip():
         raise ValueError("Для управления ресурс должен иметь непустой tag")
+    if tag != tag.strip():
+        raise ValueError("Тег ресурса не должен содержать пробелы по краям")
 
     entries = config.get(section, [])
     if not isinstance(entries, list):
@@ -69,6 +71,8 @@ def _build_add_candidate(config, section, resource):
 def _build_update_candidate(config, section, tag, replacement):
     if not isinstance(tag, str) or not tag.strip():
         raise ValueError("Тег ресурса должен быть непустой строкой")
+    if tag != tag.strip():
+        raise ValueError("Тег ресурса не должен содержать пробелы по краям")
     replacement_tag, entries = _validate_resource(config, section, replacement)
     _ensure_reverse_tag_available(config, section, tag)
     if replacement_tag != tag:
