@@ -129,7 +129,8 @@ def test_inbound_with_same_api_tag_can_be_deleted(monkeypatch):
 
     text, kwargs = bot.edits[-1]
     assert result.text is None
-    assert "Зависимости не обнаружены" in text[0]
+    assert "Найдено зависимостей: 1" in text[0]
+    assert "будут обработаны вместе с ресурсом" in text[0]
     callbacks = [
         button.callback_data
         for row in kwargs["reply_markup"].keyboard
