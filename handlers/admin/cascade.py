@@ -8,8 +8,6 @@ from uuid import uuid4
 
 from telebot import types
 
-from ui.keyboards import add_buttons_two_per_row
-
 from core.access import is_admin
 from core.bot import bot as telegram_bot
 from core.callback_response import CallbackResponse
@@ -76,6 +74,7 @@ from services.xray.dependencies import (
     inspect_outbound_dependencies,
     outbound_has_dependencies,
 )
+from ui.keyboards import add_buttons_two_per_row
 from utils.client_operation_lock import client_operation_lock
 from utils.helpers import safe_delete
 
