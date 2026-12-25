@@ -405,16 +405,16 @@ def _hysteria_current_summary() -> str:
 def _format_summary(protocol: str, params: dict) -> str:
     if protocol == "naiveproxy":
         port_line = (
-            f"TCP-порт: <code>{params['port']} (сохраняется при перенастройке)</code>\\n"
+            f"TCP-порт: <code>{params['port']} (сохраняется при перенастройке)</code>\n"
             if params.get("port") is not None
-            else "TCP-порт: <code>8443, если свободен; иначе свободный 20000–60000</code>\\n"
+            else "TCP-порт: <code>8443, если свободен; иначе свободный 20000–60000</code>\n"
         )
         return (
-            "🕶 <b>NaiveProxy — параметры настройки</b>\\n\\n"
+            "🕶 <b>NaiveProxy — параметры настройки</b>\n\n"
             + port_line
-            + "TLS: <code>Let's Encrypt, IP-сертификат</code>\\n"
-            "Транспорт: <code>HTTP/2 + Naive padding</code>\\n"
-            "Авторизация: <code>индивидуальные логин и пароль</code>\\n"
+            + "TLS: <code>Let's Encrypt, IP-сертификат</code>\n"
+            "Транспорт: <code>HTTP/2 + Naive padding</code>\n"
+            "Авторизация: <code>индивидуальные логин и пароль</code>\n"
             "Probe resistance: <code>включена</code>"
         )
     elif protocol in ("hysteria", "naiveproxy"):
@@ -514,12 +514,12 @@ def _parameter_text(protocol, params, error=None):
     elif protocol == "naiveproxy":
         values = (
             (
-                f"TCP-порт={params['port']} (сохраняется при перенастройке)\\n"
+                f"TCP-порт={params['port']} (сохраняется при перенастройке)\n"
                 if params.get("port") is not None
-                else "TCP-порт=8443, если свободен; иначе свободный 20000–60000\\n"
+                else "TCP-порт=8443, если свободен; иначе свободный 20000–60000\n"
             )
-            + "TLS=Let's Encrypt IP certificate\\n"
-            "Транспорт=HTTP/2 + Naive padding\\n"
+            + "TLS=Let's Encrypt IP certificate\n"
+            "Транспорт=HTTP/2 + Naive padding\n"
             "Авторизация=индивидуальные логин и пароль"
         )
         explanation = (
