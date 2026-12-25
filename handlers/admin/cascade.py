@@ -8,6 +8,8 @@ from uuid import uuid4
 
 from telebot import types
 
+from ui.keyboards import add_buttons_two_per_row
+
 from core.access import is_admin
 from core.bot import bot as telegram_bot
 from core.callback_response import CallbackResponse
@@ -343,18 +345,15 @@ def cascade_nodes_kb(nodes=None):
         )
         for node in reversed(list(nodes or []))
     ]
-    for index in range(0, len(delete_buttons), 2):
-        kb.row(*delete_buttons[index : index + 2])
-
-    add_button = types.InlineKeyboardButton(
-        "➕ Добавить сервер",
-        callback_data=CASCADE_ADD_CALLBACK,
-    )
-    back_button = types.InlineKeyboardButton(
-        "⬅️ Назад",
-        callback_data=CASCADE_ADVANCED_CALLBACK,
-    )
-    kb.row(add_button, back_button)
+    add_buttons_two_per_row(kb, [
+        *delete_buttons,
+        types.InlineKeyboardButton(
+            "➕ Добавить сервер", callback_data=CASCADE_ADD_CALLBACK
+        ),
+        types.InlineKeyboardButton(
+            "⬅️ Назад", callback_data=CASCADE_ADVANCED_CALLBACK
+        ),
+    ])
     return kb
 
 
@@ -555,14 +554,11 @@ def cascade_chains_kb(chains=None):
         )
         for chain in reversed(chain_items)
     ]
-    for index in range(0, len(chain_buttons), 2):
-        kb.row(*chain_buttons[index : index + 2])
-
-    back_button = types.InlineKeyboardButton(
-        "⬅️ Назад",
-        callback_data=NAV_CASCADE_CALLBACK,
-    )
-    kb.row(back_button)
+    add_buttons_two_per_row(kb, [
+        *chain_buttons,
+        types.InlineKeyboardButton("➕ Создать каскад", callback_data="cascade:wizard:start"),
+        types.InlineKeyboardButton("⬅️ Назад", callback_data=NAV_CASCADE_CALLBACK),
+    ])
     return kb
 
 

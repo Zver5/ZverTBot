@@ -19,6 +19,7 @@ from services.xray import config_manager
 from services.xray.resource_manager import add_inbound, find_inbound_port_conflict
 from utils.admin_drafts import draft_owner_id, get_owned_draft
 from utils.ttl_dict import TTLDict
+from ui.keyboards import add_buttons_two_per_row
 
 _DRAFTS = TTLDict(ttl=900)
 
@@ -90,22 +91,22 @@ def start_add_inbound(bot, cid, call, data):
         "config": copy.deepcopy(config),
         "templates": templates,
     }
-    keyboard = types.InlineKeyboardMarkup(row_width=1)
+    keyboard = types.InlineKeyboardMarkup(row_width=2)
+    template_buttons = []
     for index, item in templates:
         protocol = str(item.get("protocol", "VPN")).upper()
         listen = item.get("listen", "0.0.0.0")
         port = item.get("port", "—")
-        keyboard.add(
-            types.InlineKeyboardButton(
-                f"{protocol} · {listen}:{port}",
-                callback_data=f"{XRAY_RESOURCE_ADD_INBOUND_TEMPLATE_PREFIX}{index}",
-            )
-        )
-    keyboard.add(
+        template_buttons.append(types.InlineKeyboardButton(
+            f"{protocol} · {listen}:{port}",
+            callback_data=f"{XRAY_RESOURCE_ADD_INBOUND_TEMPLATE_PREFIX}{index}",
+        ))
+    add_buttons_two_per_row(keyboard, [
+        *template_buttons,
         types.InlineKeyboardButton(
             "❌ Отмена", callback_data=XRAY_RESOURCE_ADD_INBOUND_CANCEL_CALLBACK
-        )
-    )
+        ),
+    ])
     bot.edit_message_text(
         "➕ <b>Новое входящее подключение</b>\n\n"
         "Выберите существующее входящее подключение как шаблон. "

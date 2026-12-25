@@ -16,6 +16,7 @@ from services.xray.balancer_manager import (
 )
 from utils.admin_drafts import draft_owner_id, get_owned_draft
 from utils.ttl_dict import TTLDict
+from ui.keyboards import add_buttons_two_per_row
 
 LIST = "xray:balancers"
 ADD = "xray:balancer:add"
@@ -110,18 +111,15 @@ def show_balancers(bot, cid, call, data=None, notice=None):
         )
         item_buttons.append(button)
 
-    if item_buttons:
-        keyboard.add(*item_buttons)
-    keyboard.add(
+    add_buttons_two_per_row(keyboard, [
+        *item_buttons,
         types.InlineKeyboardButton(
             "➕ Добавить", callback_data="xray:balancer:add"
-        )
-    )
-    keyboard.add(
+        ),
         types.InlineKeyboardButton(
             "⬅️ Назад", callback_data="xray:resources"
-        )
-    )
+        ),
+    ])
     bot.edit_message_text(
         "\n".join(lines),
         cid,
@@ -185,17 +183,15 @@ def show_balancer(bot, cid, call, data):
     )
 
     keyboard = types.InlineKeyboardMarkup(row_width=2)
-    keyboard.add(
+    add_buttons_two_per_row(keyboard, [
         types.InlineKeyboardButton(
             "✏️ Изменить", callback_data=f"xray:balancer:edit:{_token(cid, tag)}"
         ),
         types.InlineKeyboardButton(
             "🗑 Удалить", callback_data=f"xray:balancer:delete:{_token(cid, tag)}"
         ),
-    )
-    keyboard.add(
-        types.InlineKeyboardButton("⬅️ Назад", callback_data="xray:balancers")
-    )
+        types.InlineKeyboardButton("⬅️ Назад", callback_data="xray:balancers"),
+    ])
     bot.edit_message_text(
         message, cid, call.message.message_id,
         parse_mode="HTML", reply_markup=keyboard,

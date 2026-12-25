@@ -5,6 +5,8 @@ import secrets
 
 from telebot import types
 
+from ui.keyboards import add_buttons_two_per_row
+
 from core.access import is_admin
 from core.callback_response import CallbackResponse
 from services.cascade.repository import load_registry as load_cascade_registry
@@ -136,7 +138,8 @@ def show_client_routes(bot, cid, call, data=None, notice=None):
     ]
     if notice:
         lines.extend(["", html.escape(notice)])
-    keyboard = types.InlineKeyboardMarkup(row_width=1)
+    keyboard = types.InlineKeyboardMarkup(row_width=2)
+    summaries_buttons = []
 
     if not summaries:
         lines.extend(["", "Пользователей VLESS пока нет."])
@@ -147,21 +150,18 @@ def show_client_routes(bot, cid, call, data=None, notice=None):
             f"Маршрут: {html.escape(route)}",
         ])
         token = _new_token(cid, ("view", client["name"]))
-        keyboard.add(
-            types.InlineKeyboardButton(
-                f"⚙️ {client['name'][:28]}",
-                callback_data="xray:routes:client:" + token,
-            )
-        )
+        summaries_buttons.append(types.InlineKeyboardButton(
+            f"⚙️ {client['name'][:28]}",
+            callback_data="xray:routes:client:" + token,
+        ))
 
-    keyboard.add(
+    add_buttons_two_per_row(keyboard, [
+        *summaries_buttons,
         types.InlineKeyboardButton(
             "📜 Общие правила трафика", callback_data="xray:routing"
-        )
-    )
-    keyboard.add(
-        types.InlineKeyboardButton("⬅️ Назад", callback_data="xray:resources")
-    )
+        ),
+        types.InlineKeyboardButton("⬅️ Назад", callback_data="xray:resources"),
+    ])
     bot.edit_message_text(
         "\n".join(lines), cid, call.message.message_id,
         parse_mode="HTML", reply_markup=keyboard,
@@ -223,16 +223,13 @@ def show_client_route(bot, cid, call, data):
                     callback_data="xray:routes:set:" + token,
                 )
             )
-        if output_buttons:
-            keyboard.add(*output_buttons, row_width=2)
         if assigned is not None:
             token = _new_token(cid, ("set", client_name, assigned["tag"], False))
-            keyboard.add(
-                types.InlineKeyboardButton(
-                    "↩️ Вернуть общий маршрут",
-                    callback_data="xray:routes:set:" + token,
-                )
-            )
+            output_buttons.append(types.InlineKeyboardButton(
+                "↩️ Вернуть общий маршрут",
+                callback_data="xray:routes:set:" + token,
+            ))
+        add_buttons_two_per_row(keyboard, output_buttons)
     else:
         lines.extend([
             "",

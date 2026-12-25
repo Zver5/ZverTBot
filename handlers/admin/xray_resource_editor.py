@@ -21,6 +21,7 @@ from services.xray import config_manager
 from services.xray.resource_manager import update_inbound, update_outbound
 from utils.admin_drafts import draft_owner_id, get_owned_draft
 from utils.ttl_dict import TTLDict
+from ui.keyboards import add_buttons_two_per_row
 
 _DRAFTS = TTLDict(ttl=900)
 _EXCLUDED_KEYS = {
@@ -161,21 +162,21 @@ def start_edit_resource(bot, cid, call, data):
         "fields": {},
     }
     _DRAFTS[cid] = draft
-    keyboard = types.InlineKeyboardMarkup(row_width=1)
+    keyboard = types.InlineKeyboardMarkup(row_width=2)
+    field_buttons = []
     for path, value in fields:
         field_token = secrets.token_hex(3)
         draft["fields"][field_token] = path
-        keyboard.add(
-            types.InlineKeyboardButton(
-                _field_title(path, value),
-                callback_data=XRAY_RESOURCE_EDIT_FIELD_PREFIX + field_token,
-            )
-        )
-    keyboard.add(
+        field_buttons.append(types.InlineKeyboardButton(
+            _field_title(path, value),
+            callback_data=XRAY_RESOURCE_EDIT_FIELD_PREFIX + field_token,
+        ))
+    add_buttons_two_per_row(keyboard, [
+        *field_buttons,
         types.InlineKeyboardButton(
             "❌ Отмена", callback_data=XRAY_RESOURCE_EDIT_CANCEL_CALLBACK
-        )
-    )
+        ),
+    ])
     bot.edit_message_text(
         f"✏️ <b>Редактирование {resource_type}</b>\n\n"
         f"Ресурс: <code>{html.escape(tag)}</code>\n"

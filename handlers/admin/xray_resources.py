@@ -26,6 +26,7 @@ from services.xray.dependencies import (
     inspect_outbound_dependencies,
 )
 from services.xray.resource_manager import remove_inbound, remove_outbound
+from ui.keyboards import add_buttons_two_per_row
 
 _RESOURCE_TOKENS = {}
 _DELETE_DRAFTS = {}
@@ -291,29 +292,23 @@ def show_xray_resources(bot, cid, call, data, notice=None):
                 callback_data=f"{XRAY_RESOURCE_VIEW_CALLBACK_PREFIX}inbound:{token}",
             )
         )
-    if inbound_buttons:
-        keyboard.add(*inbound_buttons, row_width=2)
-
-    keyboard.row(
+    add_buttons_two_per_row(keyboard, inbound_buttons)
+    add_buttons_two_per_row(keyboard, [
         types.InlineKeyboardButton(
             "👥 Маршруты пользователей", callback_data="xray:routes:clients"
         ),
         types.InlineKeyboardButton(
             "📜 Правила обработки трафика", callback_data="xray:routing:rules"
         ),
-    )
-    keyboard.row(
         types.InlineKeyboardButton(
             "🔗 Управление каскадами", callback_data=CASCADE_CHAINS_CALLBACK
-        )
-    )
-    keyboard.row(
+        ),
         types.InlineKeyboardButton(
             "➕ Добавить входящее подключение",
             callback_data=XRAY_RESOURCE_ADD_INBOUND_CALLBACK,
-        )
-    )
-    keyboard.row(types.InlineKeyboardButton("⬅️ Назад", callback_data="nav:home"))
+        ),
+        types.InlineKeyboardButton("⬅️ Назад", callback_data="nav:home"),
+    ])
     bot.edit_message_text(
         "\n".join(lines),
         cid,
@@ -445,12 +440,13 @@ def show_xray_resource(bot, cid, call, data):
 
     keyboard = types.InlineKeyboardMarkup(row_width=2)
     token = payload.partition(":")[2]
+    action_buttons = []
     if is_cascade:
-        keyboard.add(types.InlineKeyboardButton(
+        action_buttons.append(types.InlineKeyboardButton(
             "🔗 Управление каскадами", callback_data=CASCADE_CHAINS_CALLBACK
         ))
     elif not is_api and not is_system and not blocked:
-        keyboard.add(
+        action_buttons.extend([
             types.InlineKeyboardButton(
                 "✏️ Изменить",
                 callback_data=(
@@ -463,19 +459,18 @@ def show_xray_resource(bot, cid, call, data):
                     f"{XRAY_RESOURCE_DELETE_CALLBACK_PREFIX}{resource_type}:{token}"
                 ),
             ),
-        )
+        ])
     elif not is_api and not is_system and resource_type == "outbound":
-        keyboard.add(types.InlineKeyboardButton(
+        action_buttons.append(types.InlineKeyboardButton(
             "✏️ Изменить",
             callback_data=(
                 f"{XRAY_RESOURCE_EDIT_CALLBACK_PREFIX}{resource_type}:{token}"
             ),
         ))
-    keyboard.add(
-        types.InlineKeyboardButton(
-            "⬅️ Назад", callback_data=XRAY_RESOURCES_CALLBACK
-        )
-    )
+    action_buttons.append(types.InlineKeyboardButton(
+        "⬅️ Назад", callback_data=XRAY_RESOURCES_CALLBACK
+    ))
+    add_buttons_two_per_row(keyboard, action_buttons)
     bot.edit_message_text(
         "\n".join(lines), cid, call.message.message_id,
         parse_mode="HTML", reply_markup=keyboard,

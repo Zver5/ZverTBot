@@ -19,6 +19,7 @@ from services.xray import config_manager
 from services.xray.resource_manager import add_outbound
 from utils.admin_drafts import draft_owner_id, get_owned_draft
 from utils.ttl_dict import TTLDict
+from ui.keyboards import add_buttons_two_per_row
 
 _DRAFTS = TTLDict(ttl=900)
 
@@ -47,18 +48,16 @@ def start_add_outbound(bot, cid, call, data):
 
     _DRAFTS[cid] = {"owner_id": draft_owner_id(call, cid), "config": deepcopy(config)}
     keyboard = types.InlineKeyboardMarkup(row_width=2)
-    keyboard.add(
+    add_buttons_two_per_row(keyboard, [
         types.InlineKeyboardButton(
             "📋 Создать копию внешнего подключения",
             callback_data=XRAY_RESOURCE_ADD_OUTBOUND_TYPE_PREFIX + "clone",
-        )
-    )
-    keyboard.add(
+        ),
         types.InlineKeyboardButton(
             "❌ Отмена",
             callback_data=XRAY_RESOURCE_ADD_OUTBOUND_CANCEL_CALLBACK,
-        )
-    )
+        ),
+    ])
     bot.edit_message_text(
         "➕ <b>Новое внешнее подключение</b>\n\n"
         "Выберите существующий внешний выход как шаблон. Его параметры "
@@ -117,24 +116,23 @@ def handle_add_outbound_type(bot, cid, call, data):
                 show_alert=True,
             )
         draft["templates"] = templates
-        keyboard = types.InlineKeyboardMarkup(row_width=1)
+        keyboard = types.InlineKeyboardMarkup(row_width=2)
+        template_buttons = []
         for index, item in templates:
             label = f"{item['protocol']} · {item['tag']}"
-            keyboard.add(
-                types.InlineKeyboardButton(
-                    label[:60],
-                    callback_data=(
-                        XRAY_RESOURCE_ADD_OUTBOUND_TYPE_PREFIX
-                        + f"clone:{index}"
-                    ),
-                )
-            )
-        keyboard.add(
+            template_buttons.append(types.InlineKeyboardButton(
+                label[:60],
+                callback_data=(
+                    XRAY_RESOURCE_ADD_OUTBOUND_TYPE_PREFIX + f"clone:{index}"
+                ),
+            ))
+        add_buttons_two_per_row(keyboard, [
+            *template_buttons,
             types.InlineKeyboardButton(
                 "❌ Отмена",
                 callback_data=XRAY_RESOURCE_ADD_OUTBOUND_CANCEL_CALLBACK,
-            )
-        )
+            ),
+        ])
         bot.edit_message_text(
             "📋 <b>Копирование исходящего подключения</b>\n\n"
             "Выберите исходящее подключение. Его настройки сохранятся, "
