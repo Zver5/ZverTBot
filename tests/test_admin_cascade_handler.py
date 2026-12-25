@@ -1442,7 +1442,7 @@ def test_show_cascade_chain_displays_existing_client_route(setup_cascade, monkey
     assert "Выходное подключение настроено" not in screen
     assert "Правило #" not in screen
     assert "Правило #" not in screen
-    assert any("WAWA" in button.text for button in buttons)
+    assert any(button.text.startswith("↩️ Снять:") for button in buttons)
     assert any(
         button.callback_data.startswith("cascade:route:off:") for button in buttons
     )
@@ -1504,7 +1504,7 @@ def test_show_cascade_chain_offers_enable_for_client_without_route(
     buttons = [button for row in keyboard.keyboard for button in row]
 
     assert "xray</code> · без каскада" in screen
-    assert any(button.text.startswith("➕ Подключить:") for button in buttons)
+    assert any(button.text.startswith("➕ Назначить:") for button in buttons)
 
 
 def test_show_cascade_chain_does_not_offer_toggle_for_conflicting_route(
@@ -2156,3 +2156,63 @@ def test_outbound_delete_confirmation_explains_dependency_cleanup(
     assert "selector балансировщиков" in text
     assert "пустой балансировщик" in text
     assert "fallbackTag, proxySettings, reverse и api" in text
+
+
+def test_cascade_clients_screen_explains_assignment_and_offers_connection_check(
+    setup_cascade, monkeypatch
+):
+    chain_id, _config = _prepare_route_ui_test(monkeypatch)
+    monkeypatch.setattr(cascade_module, "get_connection_check", lambda _id: None)
+
+    bot = Mock()
+    call = Mock()
+    call.message.message_id = 789
+
+    cascade_module.show_cascade_chain_clients(
+        bot, 123, call, f"cascade:chain:clients:{chain_id}"
+    )
+
+    screen = bot.edit_message_text.call_args.args[0]
+    keyboard = bot.edit_message_text.call_args.kwargs["reply_markup"]
+    buttons = [button for row in keyboard.keyboard for button in row]
+
+    assert "Назначение пользователей" in screen
+    assert "назначить этот каскад" in screen
+    check_button = next(
+        button for button in buttons if button.text == "🔎 Проверить подключение"
+    )
+    assert check_button.callback_data == f"cascade:chain:check:{chain_id}:clients"
+    assert not any(button.text.startswith("➕ Назначить:") for button in buttons)
+
+
+def test_cascade_connection_check_returns_to_user_assignment_screen(
+    setup_cascade, monkeypatch
+):
+    chain_id, _config = _prepare_route_ui_test(monkeypatch)
+    connection = {"address": "exit.example.net", "port": 443}
+    monkeypatch.setattr(
+        cascade_module, "get_cascade_credentials", lambda _id: connection
+    )
+    monkeypatch.setattr(
+        cascade_module,
+        "check_cascade_connection",
+        lambda _connection, _chain_id: {"success": True, "message": "OK"},
+    )
+    monkeypatch.setattr(
+        cascade_module, "save_connection_check_if_current", lambda *_args: True
+    )
+    clients_view = Mock()
+    monkeypatch.setattr(
+        cascade_module, "show_cascade_chain_clients", clients_view
+    )
+    bot = Mock()
+    call = Mock()
+    call.message.message_id = 789
+
+    cascade_module.check_cascade_chain_connection(
+        bot, 123, call, f"cascade:chain:check:{chain_id}:clients"
+    )
+
+    clients_view.assert_called_once_with(
+        bot, 123, call, f"cascade:chain:clients:{chain_id}"
+    )
