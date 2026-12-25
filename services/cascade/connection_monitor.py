@@ -149,7 +149,7 @@ def run_connection_checks():
                 spider_x=credentials.get("spider_x", ""),
             )
         except (KeyError, TypeError, ValueError):
-            _invalidate_connection_check(chain_id)
+            _invalidate_connection_check(chain_id, chain, credentials)
             logger.warning(
                 "cascade_monitor.invalid_credentials | chain=%s",
                 chain_id,
@@ -163,7 +163,9 @@ def run_connection_checks():
 
         if len(matching) != 1 or matching[0] != expected_outbound:
             # Старый результат не может подтверждать другую конфигурацию.
-            _invalidate_connection_check(chain_id)
+            _invalidate_connection_check(
+                chain_id, chain, credentials, expected_outbound
+            )
             logger.warning(
                 "cascade_monitor.outbound_mismatch | chain=%s",
                 chain_id,
