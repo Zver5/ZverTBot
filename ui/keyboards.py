@@ -110,10 +110,6 @@ def main_menu_kb():
                 "⚙️ Xray · управление",
                 callback_data=XRAY_RESOURCES_CALLBACK,
             ),
-            types.InlineKeyboardButton(
-                "⚙️ Xray · управление",
-                callback_data=XRAY_RESOURCES_CALLBACK,
-            ),
         )
     elif configurable_protocols:
         kb.add(
@@ -125,13 +121,9 @@ def main_menu_kb():
     elif xray_installed:
         kb.add(
             types.InlineKeyboardButton(
-                "🚦 Маршрутизация",
-                callback_data=XRAY_ROUTING_CALLBACK,
-            ),
-            types.InlineKeyboardButton(
-                "🧩 Ресурсы Xray",
+                "⚙️ Xray · управление",
                 callback_data=XRAY_RESOURCES_CALLBACK,
-            ),
+            )
         )
 
     update_info = get_update_info()
