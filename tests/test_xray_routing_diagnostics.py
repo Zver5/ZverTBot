@@ -372,12 +372,12 @@ def test_reports_whitespace_only_balancer_selector():
 
     assert any(
         issue["code"] == "invalid_selector"
-        and issue["path"] == "routing.balancers[0].selector"
+        and issue["path"] == "routing.balancers[0].selector[0]"
         for issue in issues
     )
     assert not any(
         issue["code"] == "unmatched_selector"
-        and issue["path"] == "routing.balancers[0].selector"
+        and issue["path"] == "routing.balancers[0].selector[0]"
         for issue in issues
     )
 
