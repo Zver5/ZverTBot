@@ -450,6 +450,13 @@ def test_cascade_menu_copy_matches_setup_button_and_uses_short_labels():
     assert by_callback["cascade:wizard:start"] == "➕ Создать каскад"
     assert by_callback["cascade:chains"] == "📋 Список каскадов"
     assert by_callback["cascade:nodes"] == "🖥 Серверы"
+    assert [
+        [button.callback_data for button in row]
+        for row in cascade_menu_kb().keyboard
+    ] == [
+        ["cascade:wizard:start", "cascade:chains"],
+        ["cascade:nodes", keyboards.NAV_BACK_CALLBACK],
+    ]
     assert "cascade:policy" not in by_callback
     assert "xray:routing" not in by_callback
     assert "cascade:advanced" not in by_callback
@@ -548,3 +555,27 @@ def test_vpn_config_protocol_menu_keeps_all_actions_in_two_column_rows():
         ["vpn_config:protocol:hysteria", "vpn_config:protocol:naiveproxy"],
         ["nav:cascade", keyboards.NAV_BACK_CALLBACK],
     ]
+
+
+
+def test_vpn_config_next_button_is_short_for_all_protocols():
+    for protocol in ("xray", "awg", "hysteria", "naiveproxy"):
+        menu = keyboards.vpn_config_params_kb(protocol)
+        action = next(
+            button
+            for row in menu.keyboard
+            for button in row
+            if button.callback_data == f"vpn_config:review:{protocol}"
+        )
+        assert action.text == "➡️ Далее"
+
+
+def test_hysteria_existing_configuration_keeps_reconfigure_label():
+    menu = keyboards.vpn_config_params_kb("hysteria", existing=True)
+    action = next(
+        button
+        for row in menu.keyboard
+        for button in row
+        if button.callback_data == "vpn_config:review:hysteria"
+    )
+    assert action.text == "⚙️ Перенастроить Hysteria 2"
