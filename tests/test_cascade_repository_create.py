@@ -264,3 +264,18 @@ def test_save_methods_reject_non_object_payload(tmp_path, monkeypatch, save_meth
 
     with pytest.raises(ValueError, match="объектом"):
         save_method(None)
+
+
+def test_save_chain_rejects_string_node_ids(tmp_path, monkeypatch):
+    _setup_registry(tmp_path, monkeypatch)
+
+    with pytest.raises(ValueError, match="списком или кортежем"):
+        repository.save_chain(
+            {
+                "id": "chain-b",
+                "name": "Bad",
+                "node_ids": "ab",
+            }
+        )
+
+    assert "chain-b" not in repository.load_registry()["chains"]

@@ -59,8 +59,16 @@ class CascadeServer:
     def __post_init__(self):
         if not isinstance(self.id, str) or not _ID_RE.fullmatch(self.id):
             raise ValueError("Некорректный ID узла")
-        if not isinstance(self.name, str) or not self.name.strip():
-            raise ValueError("Название узла не может быть пустым")
+        if (
+            not isinstance(self.name, str)
+            or not self.name.strip()
+            or any(ord(char) < 32 for char in self.name)
+        ):
+            raise ValueError("Название узла не может быть пустым или содержать управляющие символы")
+        if not isinstance(self.location, str) or any(
+            ord(char) < 32 for char in self.location
+        ):
+            raise ValueError("Местоположение узла должно быть корректной строкой")
         if not isinstance(self.host, str) or self.host != self.host.strip():
             raise ValueError("Некорректный адрес узла")
         try:
@@ -105,12 +113,17 @@ class Cascade:
     def __post_init__(self):
         if not isinstance(self.id, str) or not _ID_RE.fullmatch(self.id):
             raise ValueError("Некорректный ID цепочки")
-        if not isinstance(self.name, str) or not self.name.strip():
-            raise ValueError("Название цепочки не может быть пустым")
+        if (
+            not isinstance(self.name, str)
+            or not self.name.strip()
+            or any(ord(char) < 32 for char in self.name)
+        ):
+            raise ValueError("Название цепочки не может быть пустым или содержать управляющие символы")
         if not isinstance(self.node_ids, (list, tuple)):
             raise ValueError("Состав цепочки должен быть списком или кортежем")
         if len(self.node_ids) != 2 or not all(
-            isinstance(item, str) and item.strip() for item in self.node_ids
+            isinstance(item, str) and _ID_RE.fullmatch(item)
+            for item in self.node_ids
         ):
             raise ValueError("Первая версия поддерживает ровно два узла: вход → выход")
         if self.node_ids[0] == self.node_ids[1]:

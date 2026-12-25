@@ -117,10 +117,14 @@ def save_chain(chain: dict) -> dict:
     if not isinstance(enabled, bool):
         raise ValueError("enabled должен иметь логический тип")
 
+    node_ids = chain.get("node_ids")
+    if not isinstance(node_ids, (list, tuple)):
+        raise ValueError("Состав цепочки должен быть списком или кортежем")
+
     validated = Cascade(
         id=chain["id"],
         name=chain["name"],
-        node_ids=tuple(chain["node_ids"]),
+        node_ids=tuple(node_ids),
         enabled=enabled,
         status=chain.get("status", "draft"),
     ).to_dict()

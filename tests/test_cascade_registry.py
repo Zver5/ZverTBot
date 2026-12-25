@@ -139,3 +139,23 @@ def test_registry_rejects_mismatched_record_keys(tmp_path, monkeypatch):
     )
     with pytest.raises(ValueError, match="запись узла"):
         repository.load_registry()
+
+
+@pytest.mark.parametrize("node_ids", [("bad id", "exit-a"), ("entry-a", "exit!a")])
+def test_cascade_model_rejects_invalid_node_ids(node_ids):
+    import pytest
+
+    with pytest.raises(ValueError, match="ровно два узла"):
+        Cascade(id="chain-a", name="Chain", node_ids=node_ids)
+
+
+def test_cascade_server_rejects_invalid_location_type():
+    import pytest
+
+    with pytest.raises(ValueError, match="Местоположение"):
+        CascadeServer(
+            id="node-a",
+            name="Node",
+            host="node.example.net",
+            location=None,
+        )
