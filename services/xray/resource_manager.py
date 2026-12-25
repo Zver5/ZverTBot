@@ -38,6 +38,34 @@ def _validate_resource(config, section, resource):
     return tag, entries
 
 
+def _assert_resource_is_user_managed(config, section, tag):
+    """Keep system and cascade-owned resources out of the generic CRUD API."""
+    if section == "inbounds":
+        api = config.get("api")
+        api_tag = api.get("tag") if isinstance(api, dict) else None
+        matches = [
+            item for item in config.get("inbounds", [])
+            if isinstance(item, dict) and item.get("tag") == tag
+        ]
+        if tag == api_tag or any(
+            item.get("tag") == "api" and item.get("protocol") == "dokodemo-door"
+            for item in matches
+        ):
+            raise ValueError(
+                "Служебный API нельзя изменять или удалять через общий менеджер ресурсов"
+            )
+        return
+
+    if tag in {"direct", "block"}:
+        raise ValueError(
+            "Системный выход нельзя изменять или удалять через общий менеджер ресурсов"
+        )
+    if tag.startswith("zvertbot-cascade-"):
+        raise ValueError(
+            "Каскадным подключением нужно управлять в разделе каскадов"
+        )
+
+
 def _ensure_reverse_tag_available(config, section, tag):
     if section == "inbounds":
         report = inspect_inbound_dependencies(config, tag)
@@ -179,6 +207,7 @@ def _build_update_candidate(config, section, tag, replacement):
         raise ValueError("Тег ресурса должен быть непустой строкой")
     if tag != tag.strip():
         raise ValueError("Тег ресурса не должен содержать пробелы по краям")
+    _assert_resource_is_user_managed(config, section, tag)
     replacement_tag, entries = _validate_resource(config, section, replacement)
     # Updates must not silently operate on an already ambiguous server inventory.
     seen_tags = set()
@@ -284,6 +313,7 @@ def remove_inbound(tag, expected_config=None):
             "Конфигурация Xray изменилась после предпросмотра; "
             "повторите проверку зависимостей"
         )
+    _assert_resource_is_user_managed(original, "inbounds", tag)
     candidate, report = build_inbound_removal_candidate(original, tag)
     return _apply_candidate(
         candidate, original, "remove", "inbounds", tag, report
@@ -325,6 +355,7 @@ def remove_outbound(tag, expected_config=None):
             "Конфигурация Xray изменилась после предпросмотра; "
             "повторите проверку зависимостей"
         )
+    _assert_resource_is_user_managed(original, "outbounds", tag)
     candidate, report = build_outbound_removal_candidate(original, tag)
     return _apply_candidate(
         candidate, original, "remove", "outbounds", tag, report

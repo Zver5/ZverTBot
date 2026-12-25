@@ -270,19 +270,18 @@ def test_remove_inbound_preserves_shared_route_for_other_inbound(manager_env):
     assert result["dependencies"]["routing_rules"][0]["index"] == 0
 
 
-def test_remove_inbound_keeps_api_config_and_removes_only_matching_inbound_route(
-    manager_env,
-):
+def test_remove_inbound_refuses_api_inbound(manager_env):
     original, applied = manager_env
-    original["api"] = {"tag": "vless-main", "services": ["HandlerService"]}
+    original["inbounds"].append({
+        "tag": "api", "protocol": "dokodemo-door", "listen": "127.0.0.1",
+        "port": 10085, "settings": {"address": "127.0.0.1"},
+    })
+    original["api"] = {"tag": "api", "services": ["HandlerService"]}
 
-    resource_manager.remove_inbound("vless-main")
+    with pytest.raises(ValueError, match="Служебный API"):
+        resource_manager.remove_inbound("api")
 
-    candidate = applied[0]["candidate"]
-    assert [item["tag"] for item in candidate["inbounds"]] == ["vless-backup"]
-    assert candidate["api"] == original["api"]
-    assert candidate["outbounds"] == original["outbounds"]
-    assert candidate["routing"]["rules"][0]["inboundTag"] == ["vless-backup"]
+    assert applied == []
 
 
 def test_add_outbound_rejects_generated_api_tag(manager_env):
@@ -309,6 +308,33 @@ def test_update_outbound_rejects_generated_api_tag(manager_env):
 
     assert applied == []
 
+
+
+
+@pytest.mark.parametrize("tag", ["direct", "block", "zvertbot-cascade-chain123"])
+def test_remove_system_or_cascade_outbound_is_refused(manager_env, tag):
+    original, applied = manager_env
+    original["outbounds"].append({"tag": "block", "protocol": "blackhole"}) if tag == "block" else None
+    original["outbounds"].append({"tag": "zvertbot-cascade-chain123", "protocol": "vless"}) if tag.startswith("zvertbot-cascade-") else None
+
+    with pytest.raises(ValueError, match="Системный выход|Каскадным подключением"):
+        resource_manager.remove_outbound(tag)
+
+    assert applied == []
+
+
+def test_update_api_inbound_is_refused(manager_env):
+    original, applied = manager_env
+    original["inbounds"].append({
+        "tag": "api", "protocol": "dokodemo-door", "listen": "127.0.0.1",
+        "port": 10085, "settings": {"address": "127.0.0.1"},
+    })
+    original["api"] = {"tag": "api", "services": ["HandlerService"]}
+
+    with pytest.raises(ValueError, match="Служебный API"):
+        resource_manager.update_inbound("api", original["inbounds"][-1])
+
+    assert applied == []
 
 def test_remove_outbound_cleans_references_and_preserves_other_outbound(manager_env):
     original, applied = manager_env
