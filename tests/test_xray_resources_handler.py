@@ -537,9 +537,11 @@ def test_inbound_menu_has_separate_add_and_delete_actions(monkeypatch):
     assert result.text is None
     assert "Входящие подключения (2)" in rendered
     assert "vless-main" in rendered
-    assert "•" in rendered
+    assert "➜" in rendered
+    assert "Протокол:" in rendered
+    assert "Порт:" in rendered
+    assert "Tag:" in rendered
     assert "\\n" not in rendered
-    assert "\n• " in rendered
     assert "➕ Добавить" in labels
     assert "🗑 Удалить" in labels
     assert "xray:resource:add_inbound" in callbacks
@@ -590,3 +592,23 @@ def test_inbound_delete_menu_uses_existing_safe_delete_preview(monkeypatch):
     assert result.text is None
     assert "Подтверждение удаления ресурса Xray" in bot.edits[-1][0][0]
     assert "правил маршрутизации" in bot.edits[-1][0][0]
+
+
+def test_inbound_menu_prefers_saved_names_and_keeps_technical_tag(monkeypatch):
+    bot, _config_data = _setup(monkeypatch)
+    monkeypatch.setattr(
+        xray_resources,
+        "load_inbound_registry",
+        lambda: {"schema_version": 1, "names": {"vless-main": "Основной VPN"}},
+    )
+
+    result = xray_resources.show_xray_inbounds(
+        bot, 100, _call(), "xray:inbounds"
+    )
+
+    rendered = bot.edits[-1][0][0]
+    assert result.text is None
+    assert "➜ <b>Основной VPN</b>" in rendered
+    assert "Протокол: VLESS" in rendered
+    assert "Порт: <code>443</code>" in rendered
+    assert "Tag: <code>vless-main</code>" in rendered
