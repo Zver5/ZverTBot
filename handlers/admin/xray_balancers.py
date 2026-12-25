@@ -112,7 +112,7 @@ def show_balancers(bot, cid, call, data=None, notice=None):
     )
     keyboard.add(
         types.InlineKeyboardButton(
-            "⬅️ К ресурсам Xray", callback_data="xray:resources"
+            "⬅️ Назад", callback_data="xray:resources"
         )
     )
     bot.edit_message_text(

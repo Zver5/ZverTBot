@@ -209,7 +209,7 @@ def show_routing_rules(bot, cid, call, data=None, notice=None):
     )
     keyboard.add(
         types.InlineKeyboardButton(
-            "⬅️ К политике маршрутизации", callback_data="xray:routing"
+            "⬅️ Назад", callback_data="xray:routing"
         )
     )
     bot.edit_message_text(
