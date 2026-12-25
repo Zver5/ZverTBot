@@ -174,7 +174,7 @@ def test_rule_description_explains_conditions_and_destination():
 
     assert "VLESS :443" in description
     assert "geosite:category-ads-all" in description
-    assert "заблокировать" in description
+    assert "BLOCK" in description
 
 
 def test_rule_description_uses_cascade_name(monkeypatch):
@@ -189,3 +189,80 @@ def test_rule_description_uses_cascade_name(monkeypatch):
     )
 
     assert "Finland → WAWA" in description
+
+
+def test_rule_list_uses_short_human_readable_descriptions(monkeypatch):
+    from types import SimpleNamespace
+
+    class FakeBot:
+        def __init__(self):
+            self.edits = []
+
+        def edit_message_text(self, *args, **kwargs):
+            self.edits.append((args, kwargs))
+
+    config = {
+        "inbounds": [
+            {"tag": "api", "protocol": "dokodemo-door", "port": 10085},
+            {"tag": "vless-in", "protocol": "vless", "port": 2097},
+        ],
+        "outbounds": [
+            {"tag": "api", "protocol": "freedom"},
+            {"tag": "block", "protocol": "blackhole"},
+            {"tag": "direct", "protocol": "freedom"},
+        ],
+        "routing": {
+            "rules": [
+                {"type": "field", "inboundTag": ["api"], "outboundTag": "api"},
+                {
+                    "type": "field",
+                    "domain": ["geosite:category-ads-all"],
+                    "outboundTag": "block",
+                },
+                {
+                    "type": "field",
+                    "protocol": ["bittorrent"],
+                    "outboundTag": "block",
+                },
+                {
+                    "type": "field",
+                    "ip": ["geoip:ru"],
+                    "outboundTag": "direct",
+                },
+                {
+                    "type": "field",
+                    "inboundTag": ["vless-in"],
+                    "outboundTag": "direct",
+                },
+            ]
+        },
+    }
+    monkeypatch.setattr(handler, "is_admin", lambda _cid: True)
+    monkeypatch.setattr(handler.config_manager, "load_xray_config", lambda: config)
+    monkeypatch.setattr(
+        handler,
+        "is_api_route",
+        lambda rule: rule.get("outboundTag") == "api",
+    )
+    monkeypatch.setattr(
+        handler,
+        "reconcile_rule_registry",
+        lambda _rules: {"matched": [], "ambiguous": [], "missing": []},
+    )
+    bot = FakeBot()
+    call = SimpleNamespace(
+        message=SimpleNamespace(message_id=42),
+        from_user=SimpleNamespace(id=7),
+    )
+
+    handler.show_routing_rules(bot, 100, call)
+
+    rendered = bot.edits[-1][0][0]
+    assert "🔒 #1 · Служебный API" in rendered
+    assert "🔐 #2 · домены: geosite:category-ads-all → BLOCK" in rendered
+    assert "🔐 #3 · протоколы: bittorrent → BLOCK" in rendered
+    assert "🔐 #4 · IP-адреса: geoip:ru → DIRECT" in rendered
+    assert "🔐 #5 · вход: VLESS :2097 → DIRECT" in rendered
+    assert "global_policy" not in rendered
+    assert "владелец:" not in rendered
+    assert "только просмотр" not in rendered
