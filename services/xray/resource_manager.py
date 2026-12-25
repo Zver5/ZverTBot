@@ -62,6 +62,14 @@ def _assert_resource_is_user_managed(config, section, tag):
                 "Служебный API нельзя изменять или удалять "
                 "через общий менеджер ресурсов"
             )
+        if any(
+            item.get("protocol") == "vless" and item.get("port") == 2097
+            for item in matches
+        ):
+            raise ValueError(
+                "Основной VPN-вход на порту 2097 нельзя изменять или удалять "
+                "через общий менеджер ресурсов"
+            )
         return
 
     if tag in {"direct", "block"}:
