@@ -39,6 +39,7 @@ def rule_fingerprint(rule):
 def _validate_registry(registry):
     if (
         not isinstance(registry, dict)
+        or type(registry.get("schema_version")) is not int
         or registry.get("schema_version") != _REGISTRY_SCHEMA_VERSION
         or not isinstance(registry.get("rules"), list)
     ):

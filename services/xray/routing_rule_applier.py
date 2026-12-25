@@ -5,8 +5,10 @@ from copy import deepcopy
 from services.xray import config_manager
 from services.xray.config_transaction import apply_xray_config
 from services.xray.routing_rule_registry import (
+    load_rule_registry,
     plan_rule_removal,
     plan_rule_update,
+    restore_rule_registry,
     rule_fingerprint,
     unregister_rule,
     update_rule_metadata,
@@ -24,14 +26,36 @@ def _build_candidate(original, planned_rules):
     return candidate
 
 
-def _apply_owned_plan(original, candidate, *, commit_metadata):
+def _apply_with_registry_rollback(original, candidate, *, commit_metadata):
+    """Keep sidecar ownership metadata consistent if its commit partially fails."""
+    registry_snapshot = load_rule_registry()
+
+    def commit():
+        try:
+            commit_metadata()
+        except Exception as error:
+            try:
+                restore_rule_registry(registry_snapshot)
+            except Exception as rollback_error:
+                raise RuntimeError(
+                    "Не удалось восстановить реестр routing rules после ошибки "
+                    f"фиксации метаданных: {rollback_error}"
+                ) from error
+            raise
+
     if not config_manager.validate_xray_config(candidate):
         raise ValueError("Изменение не прошло проверку конфигурации Xray")
     return apply_xray_config(
         candidate,
         expected_config=original,
         require_active=True,
-        on_commit=commit_metadata,
+        on_commit=commit,
+    )
+
+
+def _apply_owned_plan(original, candidate, *, commit_metadata):
+    return _apply_with_registry_rollback(
+        original, candidate, commit_metadata=commit_metadata
     )
 
 
@@ -153,13 +177,14 @@ def add_owned_routing_rule(
         raise ValueError("Правило не прошло проверку конфигурации Xray")
 
     registered = {}
-    result = apply_xray_config(
+
+    def commit_metadata():
+        registered.update(register_rule(rule, requester, priority=priority))
+
+    result = _apply_with_registry_rollback(
+        original,
         candidate,
-        expected_config=original,
-        require_active=True,
-        on_commit=lambda: registered.update(
-            register_rule(rule, requester, priority=priority)
-        ),
+        commit_metadata=commit_metadata,
     )
     return {
         "operation": "add",

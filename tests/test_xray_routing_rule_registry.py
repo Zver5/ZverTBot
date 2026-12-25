@@ -372,3 +372,14 @@ def test_register_rule_rejects_noncanonical_explicit_id(registry_env):
         registry.register_rule(_rule(), "manual", rule_id=" stable ")
 
     assert registry.load_rule_registry()["rules"] == []
+
+
+
+def test_registry_rejects_boolean_schema_version(registry_env):
+    registry.ROUTING_RULE_REGISTRY_PATH.write_text(
+        '{"schema_version": true, "rules": []}',
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ValueError, match="Повреждён реестр"):
+        registry.load_rule_registry()

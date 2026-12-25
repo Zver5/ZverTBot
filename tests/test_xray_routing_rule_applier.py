@@ -364,3 +364,52 @@ def test_owned_rule_operations_reject_stale_preview(applier_env):
             _rule("new"), requester="manual", expected_config={},
         )
     assert calls == []
+
+
+@pytest.mark.parametrize("operation", ["add", "update", "remove"])
+def test_partial_registry_commit_failure_restores_metadata_snapshot(
+    applier_env, monkeypatch, operation
+):
+    _original, _calls = applier_env
+    old_rule = _rule("direct")
+    registry.register_rule(old_rule, "manual", rule_id="stable-rule")
+    before = registry.load_rule_registry()
+
+    if operation == "add":
+        real_commit = registry.register_rule
+
+        def partially_commit(*args, **kwargs):
+            real_commit(*args, **kwargs)
+            raise OSError("simulated post-write failure")
+
+        monkeypatch.setattr(registry, "register_rule", partially_commit)
+        action = lambda: applier.add_owned_routing_rule(
+            _rule("new"), requester="manual"
+        )
+    elif operation == "update":
+        real_commit = applier.update_rule_metadata
+
+        def partially_commit(*args, **kwargs):
+            real_commit(*args, **kwargs)
+            raise OSError("simulated post-write failure")
+
+        monkeypatch.setattr(applier, "update_rule_metadata", partially_commit)
+        action = lambda: applier.update_owned_routing_rule(
+            "stable-rule", _rule("new"), requester="manual"
+        )
+    else:
+        real_commit = applier.unregister_rule
+
+        def partially_commit(*args, **kwargs):
+            real_commit(*args, **kwargs)
+            raise OSError("simulated post-write failure")
+
+        monkeypatch.setattr(applier, "unregister_rule", partially_commit)
+        action = lambda: applier.remove_owned_routing_rule(
+            "stable-rule", requester="manual"
+        )
+
+    with pytest.raises(OSError, match="post-write failure"):
+        action()
+
+    assert registry.load_rule_registry() == before
