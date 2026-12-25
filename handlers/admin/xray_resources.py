@@ -247,7 +247,9 @@ def show_xray_resources(bot, cid, call, data, notice=None):
         for item in inbounds
     )
     invalid_outbounds = sum(
-        not isinstance(item, dict) or not isinstance(item.get("tag"), str) or not item.get("tag")
+        not isinstance(item, dict)
+        or not isinstance(item.get("tag"), str)
+        or not item.get("tag")
         for item in outbounds
     )
     if invalid_inbounds or invalid_outbounds:
@@ -355,7 +357,11 @@ def show_xray_resource(bot, cid, call, data):
 
     lines = [
         "🧩 <b>"
-        f"{'Входящее подключение' if resource_type == 'inbound' else 'Исходящее подключение'}"
+        (
+            "Входящее подключение"
+            if resource_type == "inbound"
+            else "Исходящее подключение"
+        )
         "</b>",
         "",
         _resource_label(resource, resource_type),
@@ -427,7 +433,9 @@ def show_xray_resource(bot, cid, call, data):
     elif not is_api and not is_system and resource_type == "outbound":
         keyboard.add(types.InlineKeyboardButton(
             "✏️ Изменить",
-            callback_data=f"{XRAY_RESOURCE_EDIT_CALLBACK_PREFIX}{resource_type}:{token}",
+            callback_data=(
+                f"{XRAY_RESOURCE_EDIT_CALLBACK_PREFIX}{resource_type}:{token}"
+            ),
         ))
     keyboard.add(
         types.InlineKeyboardButton(

@@ -190,7 +190,11 @@ def test_cascade_outbound_is_routed_to_cascade_management(monkeypatch):
         bot, 100, _call(), f"xray:resource:view:outbound:{token}"
     )
     rendered, kwargs = bot.edits[-1][0][0], bot.edits[-1][1]
-    callbacks = [button.callback_data for row in kwargs["reply_markup"].keyboard for button in row]
+    callbacks = [
+        button.callback_data
+        for row in kwargs["reply_markup"].keyboard
+        for button in row
+    ]
     assert result.text is None
     assert "управляет VPN-каскад" in rendered
     assert "cascade:chains" in callbacks
