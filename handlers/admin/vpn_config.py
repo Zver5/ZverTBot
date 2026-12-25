@@ -520,7 +520,8 @@ def _parameter_text(protocol, params, error=None):
             )
             + "TLS=Let's Encrypt IP certificate\n"
             "Транспорт=HTTP/2 + Naive padding\n"
-            "Авторизация=индивидуальные логин и пароль"
+            "Авторизация=индивидуальные логин и пароль\n"
+            "Probe resistance=включена"
         )
         explanation = (
             "NaiveProxy будет настроен автоматически через Caddy "
