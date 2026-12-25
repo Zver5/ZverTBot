@@ -9,7 +9,7 @@ from telebot import types
 
 from core.access import is_admin
 from core.callback_response import CallbackResponse
-from services.xray import config_manager
+from services.cascade.repository import load_registry as load_cascade_registry\nfrom services.xray import config_manager
 from services.xray.routing_manager import is_api_route
 from services.xray.routing_rule_applier import (
     add_owned_routing_rule,
@@ -115,7 +115,13 @@ def _rule_target(rule, config):
         if tag == "api":
             return "служебное управление Xray"
         if str(tag).startswith("zvertbot-cascade-"):
-            return f"через каскад {tag.removeprefix('zvertbot-cascade-')[:16]}"
+            chain_id = tag.removeprefix("zvertbot-cascade-")
+            try:
+                chain = load_cascade_registry().get("chains", {}).get(chain_id)
+                name = chain.get("name") if isinstance(chain, dict) else None
+            except Exception:
+                name = None
+            return f"через каскад «{name}»" if name else "через каскад"
         return f"через выход «{tag}»"
     balancer = rule.get("balancerTag")
     return f"через группу «{balancer}»" if balancer else "назначение не указано"

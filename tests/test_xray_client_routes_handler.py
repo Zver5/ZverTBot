@@ -150,3 +150,23 @@ def test_cascade_assigned_client_cannot_be_changed_from_generic_route_menu(
     ]
     assert "мастер каскадов" in bot.edits[-1][0][0]
     assert not any("SOCKS" in label or "Напрямую" in label for label in labels)
+
+
+def test_cascade_route_uses_registered_human_name(monkeypatch):
+    config = _config()
+    cascade_tag = "zvertbot-cascade-chain123"
+    config["outbounds"].append({"tag": cascade_tag, "protocol": "vless"})
+    config["routing"]["rules"].append({
+        "type": "field",
+        "inboundTag": ["vless-in"],
+        "user": ["alice"],
+        "outboundTag": cascade_tag,
+    })
+    monkeypatch.setattr(
+        handler, "load_cascade_registry",
+        lambda: {"chains": {"chain123": {"name": "Finland → WAWA"}}},
+    )
+
+    item = next(item for item in config["outbounds"] if item["tag"] == cascade_tag)
+
+    assert handler._outbound_label(item) == "🔗 Каскад · Finland → WAWA"

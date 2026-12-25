@@ -115,7 +115,12 @@ def _resource_button_label(
         return f"🔗 Каскад · {_short_tag(tag.removeprefix('zvertbot-cascade-'), 18)}"
     settings = resource.get("settings", {})
     servers = settings.get("servers", []) if isinstance(settings, dict) else []
-    server = servers[0] if isinstance(servers, list) and servers else None
+    vnext = settings.get("vnext", []) if isinstance(settings, dict) else []
+    server = (
+        servers[0] if isinstance(servers, list) and servers
+        else vnext[0] if isinstance(vnext, list) and vnext
+        else None
+    )
     if isinstance(server, dict) and isinstance(server.get("address"), str):
         address = server["address"]
         port = server.get("port")
@@ -219,11 +224,11 @@ def show_xray_resources(bot, cid, call, data, notice=None):
     _DELETE_DRAFTS[cid] = {}
     keyboard = types.InlineKeyboardMarkup(row_width=2)
     lines = [
-        "⚙️ <b>Xray · управление</b>",
+        "🌐 <b>VPN-сеть сервера</b>",
         "",
-        "Входящие подключения принимают трафик. Исходящие определяют, "
-        "куда он направляется. Маршруты связывают входы с выходами, "
-        "а балансировщики распределяют трафик между выходами.",
+        "Здесь настраивается, как пользователи подключаются к серверу и "
+        "куда направляется их трафик. Индивидуальные маршруты задаются "
+        "для пользователей, общие правила действуют для всех.",
     ]
     if notice:
         lines.extend(["", f"ℹ️ {html.escape(notice)}"])
@@ -344,11 +349,11 @@ def show_xray_resources(bot, cid, call, data, notice=None):
     )
     keyboard.add(
         types.InlineKeyboardButton(
-            "➕ Добавить вход",
+            "➕ Создать точку подключения",
             callback_data=XRAY_RESOURCE_ADD_INBOUND_CALLBACK,
         ),
         types.InlineKeyboardButton(
-            "➕ Добавить внешний выход",
+            "➕ Добавить внешний сервер",
             callback_data=XRAY_RESOURCE_ADD_OUTBOUND_CALLBACK,
         ),
     )

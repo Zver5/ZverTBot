@@ -7,7 +7,7 @@ from telebot import types
 
 from core.access import is_admin
 from core.callback_response import CallbackResponse
-from services.xray import config_manager
+from services.cascade.repository import load_registry as load_cascade_registry\nfrom services.xray import config_manager
 from services.xray.client_routing import (
     discover_vless_clients,
     inspect_client_outbound_route,
@@ -39,8 +39,27 @@ def _outbound_label(item):
     if tag == "block":
         return "🚫 Блокировка трафика"
     if str(tag).startswith("zvertbot-cascade-"):
-        return "🔗 Каскад (управляется в разделе каскадов)"
+        chain_id = tag.removeprefix("zvertbot-cascade-")
+        try:
+            chain = load_cascade_registry().get("chains", {}).get(chain_id)
+            name = chain.get("name") if isinstance(chain, dict) else None
+        except Exception:
+            name = None
+        return f"🔗 Каскад · {name}" if name else "🔗 Каскад"
     protocol = str(item.get("protocol", "выход")).upper()
+    settings = item.get("settings", {})
+    servers = settings.get("servers", []) if isinstance(settings, dict) else []
+    vnext = settings.get("vnext", []) if isinstance(settings, dict) else []
+    server = (
+        servers[0] if isinstance(servers, list) and servers
+        else vnext[0] if isinstance(vnext, list) and vnext
+        else None
+    )
+    if isinstance(server, dict) and isinstance(server.get("address"), str):
+        address = server["address"]
+        port = server.get("port")
+        endpoint = f"{address}:{port}" if port else address
+        return f"🌍 {protocol} · {endpoint}"
     return f"🌍 {protocol} · {tag}"
 
 
@@ -110,8 +129,9 @@ def show_client_routes(bot, cid, call, data=None, notice=None):
         "👥 <b>Маршруты пользователей</b>",
         "",
         "Показан индивидуальный выход каждого VLESS-пользователя. "
-        "Если он не назначен, действуют общие правила трафика, "
-        "а при отсутствии совпадений — выход по умолчанию.",
+        "Общие правила (например, блокировка рекламы и торрентов) "
+        "проверяются раньше индивидуального маршрута. Если он не "
+        "назначен, при отсутствии совпадений используется выход по умолчанию.",
     ]
     if notice:
         lines.extend(["", html.escape(notice)])

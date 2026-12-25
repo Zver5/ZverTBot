@@ -82,7 +82,7 @@ def test_resource_inventory_lists_server_inbounds_and_outbounds(monkeypatch):
     assert "Входящие подключения (2)" in text[0]
     assert "Исходящие подключения (2)" in text[0]
     assert "Встроенные функции Xray" in text[0]
-    assert "Xray · управление" in text[0]
+    assert "VPN-сеть сервера" in text[0]
     assert "Маршруты связывают входы с выходами" in text[0]
     callbacks = [
         button.callback_data
@@ -353,3 +353,22 @@ def test_resource_inventory_shows_balancer_navigation_once(monkeypatch):
     ]
     assert callbacks.count("xray:balancers") == 1
     assert callbacks.count("xray:routing") == 1
+
+
+def test_outbound_button_uses_server_endpoint_instead_of_tag(monkeypatch):
+    bot, config = _setup(monkeypatch)
+    config["outbounds"].append({
+        "tag": "proxy-secret-tag",
+        "protocol": "socks",
+        "settings": {"servers": [{"address": "edge.example.net", "port": 1080}]},
+    })
+
+    xray_resources.show_xray_resources(bot, 100, _call(), "xray:resources")
+
+    labels = [
+        button.text
+        for row in bot.edits[-1][1]["reply_markup"].keyboard
+        for button in row
+    ]
+    assert "🌍 SOCKS · edge.example.net:1080" in labels
+    assert not any("proxy-secret-tag" in label for label in labels)

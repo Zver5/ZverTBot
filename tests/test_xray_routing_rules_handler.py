@@ -175,3 +175,17 @@ def test_rule_description_explains_conditions_and_destination():
     assert "VLESS :443" in description
     assert "geosite:category-ads-all" in description
     assert "заблокировать" in description
+
+
+def test_rule_description_uses_cascade_name(monkeypatch):
+    monkeypatch.setattr(
+        handler, "load_cascade_registry",
+        lambda: {"chains": {"chain123": {"name": "Finland → WAWA"}}},
+    )
+    description = handler._describe_rule(
+        0,
+        {"type": "field", "outboundTag": "zvertbot-cascade-chain123"},
+        {"inbounds": [], "outbounds": []},
+    )
+
+    assert "Finland → WAWA" in description
