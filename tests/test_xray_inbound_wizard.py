@@ -86,7 +86,11 @@ def test_add_inbound_clones_template_and_automatically_assigns_free_port(monkeyp
     monkeypatch.setattr(wizard, "_find_available_inbound_port", lambda *_args: 18443)
     monkeypatch.setattr(wizard.secrets, "randbelow", lambda _limit: 48419)
     saved_names = []
-    monkeypatch.setattr(wizard, "save_inbound_name", lambda tag, name: saved_names.append((tag, name)))
+    monkeypatch.setattr(
+        wizard,
+        "save_inbound_name",
+        lambda tag, name: saved_names.append((tag, name)),
+    )
     monkeypatch.setattr(
         wizard,
         "add_inbound",
