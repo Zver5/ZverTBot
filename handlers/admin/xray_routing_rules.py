@@ -225,7 +225,10 @@ def show_routing_rules(bot, cid, call, data=None, notice=None):
             continue
         owner = entry["owner"]
         if owner != _requester(call.from_user.id):
-            lines.append(\n                f"🔐 #{index + 1} · {description} · владелец: {html.escape(owner)}"\n            )
+            lines.append(
+                f"🔐 #{index + 1} · {description} · владелец: "
+                + html.escape(owner)
+            )
             continue
 
         token = _token(cid, entry["id"])

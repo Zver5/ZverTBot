@@ -82,7 +82,10 @@ def test_add_inbound_clones_reality_template_and_clears_clients(monkeypatch):
         bot, 7, _call(), "xray:resource:add_inbound"
     ).text is None
     template_button = bot.edits[-1][1]["reply_markup"].keyboard[0][0]
-    assert "VLESS" in template_button.text\n    assert "vless-main" not in template_button.text\n    callback = template_button.callback_data\n    assert wizard.handle_add_inbound_template(
+    assert "VLESS" in template_button.text
+    assert "vless-main" not in template_button.text
+    callback = template_button.callback_data
+    assert wizard.handle_add_inbound_template(
         bot, 7, _call(), callback
     ).text is None
 
@@ -154,7 +157,8 @@ def test_add_inbound_can_clone_socks_template_and_clear_accounts(monkeypatch):
 
     wizard.start_add_inbound(bot, 10, _call(), "xray:resource:add_inbound")
     template_button = bot.edits[-1][1]["reply_markup"].keyboard[0][0]
-    assert "SOCKS" in template_button.text\n    assert "socks-main" not in template_button.text
+    assert "SOCKS" in template_button.text
+    assert "socks-main" not in template_button.text
     wizard.handle_add_inbound_template(
         bot, 10, _call(), template_button.callback_data
     )

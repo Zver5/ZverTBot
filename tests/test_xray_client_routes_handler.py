@@ -79,7 +79,8 @@ def test_client_route_screen_offers_only_real_external_destinations(monkeypatch)
     ]
     assert result.text is None
     assert any("Напрямую" in label for label in labels)
-    assert any("proxy-eu" in label for label in labels)\n    assert any("Напрямую" in label for label in labels)
+    assert any("proxy-eu" in label for label in labels)
+    assert any("Напрямую" in label for label in labels)
     assert not any("Блокировка" in label for label in labels)
 
 
