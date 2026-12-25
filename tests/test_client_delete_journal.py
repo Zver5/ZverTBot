@@ -489,3 +489,49 @@ def test_journal_rejects_backward_phase_and_uncommitted_clear(
     journal.set_delete_phase(record["operation_id"], "committed")
     journal.clear_pending_delete(record["operation_id"])
     assert journal.load_pending_delete() is None
+
+
+@pytest.mark.parametrize(
+    "protocol,username,kwargs",
+    [
+        ([], "alice", {}),
+        ("vless", "", {}),
+        ("vless", "bad\\nname", {}),
+        ("awg", "alice", {"public_key": [], "ip": "10.66.66.10"}),
+        ("awg", "alice", {"public_key": "PUBLIC_KEY", "ip": "not-an-ip"}),
+        ("vless", "alice", {"public_key": "PUBLIC_KEY"}),
+    ],
+)
+def test_prepare_delete_rejects_invalid_identity_before_writing(
+    tmp_path, monkeypatch, protocol, username, kwargs
+):
+    path = tmp_path / "client_delete_journal.json"
+    monkeypatch.setattr(journal, "JOURNAL_PATH", path)
+
+    with pytest.raises(ValueError):
+        journal.prepare_delete(protocol, username, **kwargs)
+
+    assert not path.exists()
+
+
+@pytest.mark.parametrize(
+    "mutation",
+    [
+        {"operation_id": "not-a-uuid"},
+        {"created_at": "not-a-date"},
+        {"created_at": "2026-12-25T12:00:00"},
+        {"username": "bad\\nname"},
+    ],
+)
+def test_load_pending_delete_rejects_malformed_record_fields(
+    tmp_path, monkeypatch, mutation
+):
+    path = tmp_path / "client_delete_journal.json"
+    monkeypatch.setattr(journal, "JOURNAL_PATH", path)
+    record = journal.prepare_delete("vless", "alice")
+    record.update(mutation)
+    path.write_text(json.dumps(record), encoding="utf-8")
+    path.chmod(0o600)
+
+    with pytest.raises(RuntimeError):
+        journal.load_pending_delete()

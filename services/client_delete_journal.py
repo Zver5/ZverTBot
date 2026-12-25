@@ -34,8 +34,14 @@ def _validate_record(record: object) -> dict:
         raise RuntimeError("Неизвестная версия журнала удаления")
     if record.get("action") != "delete_client":
         raise RuntimeError("Неизвестная операция в журнале удаления")
-    if not isinstance(record.get("operation_id"), str) or not record["operation_id"]:
-        raise RuntimeError("В журнале отсутствует идентификатор операции")
+    operation_id = record.get("operation_id")
+    if not isinstance(operation_id, str) or len(operation_id) != 32:
+        raise RuntimeError("В журнале отсутствует корректный идентификатор операции")
+    try:
+        if uuid.UUID(hex=operation_id).hex != operation_id:
+            raise ValueError("Неканонический UUID")
+    except (ValueError, AttributeError) as exc:
+        raise RuntimeError("В журнале указан некорректный идентификатор операции") from exc
     protocol = record.get("protocol")
     if not isinstance(protocol, str) or protocol not in _PROTOCOLS:
         raise RuntimeError("В журнале указан неизвестный протокол")
@@ -44,8 +50,15 @@ def _validate_record(record: object) -> dict:
     phase = record.get("phase")
     if not isinstance(phase, str) or phase not in _PHASES:
         raise RuntimeError("В журнале указана неизвестная фаза операции")
-    if not isinstance(record.get("created_at"), str):
+    created_at = record.get("created_at")
+    if not isinstance(created_at, str):
         raise RuntimeError("В журнале отсутствует время создания операции")
+    try:
+        timestamp = datetime.fromisoformat(created_at)
+    except ValueError as exc:
+        raise RuntimeError("В журнале указано некорректное время создания операции") from exc
+    if timestamp.tzinfo is None or timestamp.utcoffset() is None:
+        raise RuntimeError("Время создания операции должно содержать часовой пояс")
     allowed_fields = {
         "schema_version",
         "operation_id",
@@ -60,8 +73,14 @@ def _validate_record(record: object) -> dict:
     if set(record) - allowed_fields:
         raise RuntimeError("В журнале удаления присутствуют неизвестные поля")
     if protocol == "awg":
-        if not isinstance(record.get("public_key"), str) or not record["public_key"]:
-            raise RuntimeError("В журнале AWG отсутствует PublicKey")
+        public_key = record.get("public_key")
+        if (
+            not isinstance(public_key, str)
+            or not public_key
+            or len(public_key) > 256
+            or any(ord(char) < 33 or char.isspace() for char in public_key)
+        ):
+            raise RuntimeError("В журнале AWG отсутствует корректный PublicKey")
         if not isinstance(record.get("ip"), str) or not record["ip"]:
             raise RuntimeError("В журнале AWG отсутствует IP клиента")
         try:
@@ -141,12 +160,31 @@ def prepare_delete(
     ip: str | None = None,
 ) -> dict:
     """Durably record administrator intent before changing protocol state."""
-    if protocol not in _PROTOCOLS:
+    if not isinstance(protocol, str) or protocol not in _PROTOCOLS:
         raise ValueError(f"Неизвестный протокол: {protocol}")
-    if not isinstance(username, str) or not username:
+    if (
+        not isinstance(username, str)
+        or not username
+        or len(username) > 256
+        or any(ord(char) < 32 for char in username)
+    ):
         raise ValueError("Некорректное имя клиента")
-    if protocol == "awg" and (not public_key or not ip):
-        raise ValueError("Для журналирования AWG нужны PublicKey и IP")
+    if protocol == "awg":
+        if (
+            not isinstance(public_key, str)
+            or not public_key
+            or len(public_key) > 256
+            or any(ord(char) < 33 or char.isspace() for char in public_key)
+            or not isinstance(ip, str)
+            or not ip
+        ):
+            raise ValueError("Для журналирования AWG нужны корректные PublicKey и IP")
+        try:
+            ipaddress.ip_address(ip)
+        except ValueError as exc:
+            raise ValueError("Для журналирования AWG указан некорректный IP") from exc
+    elif public_key is not None or ip is not None:
+        raise ValueError("Поля PublicKey и IP допустимы только для AWG")
 
     pending = load_pending_delete()
     if pending is not None:
@@ -169,6 +207,7 @@ def prepare_delete(
         record["public_key"] = public_key
         record["ip"] = ip
 
+    _validate_record(record)
     _write_record(record)
     return record
 
