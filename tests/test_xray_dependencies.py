@@ -481,6 +481,20 @@ def test_build_inbound_removal_candidate_blocks_reverse_bridge_tag_collision():
 
 
 @pytest.mark.parametrize(
+    "proxy_settings",
+    [None, [], "", {"tag": ""}, {"tag": None}, {"tag": []}],
+)
+def test_inspect_outbound_dependencies_rejects_malformed_proxy_settings(
+    proxy_settings,
+):
+    config = _config()
+    config["outbounds"][1]["proxySettings"] = proxy_settings
+
+    with pytest.raises(ValueError, match="proxySettings"):
+        inspect_outbound_dependencies(config, "proxy-main")
+
+
+@pytest.mark.parametrize(
     ("section", "payload"),
     [
         ("portals", [{"tag": "same"}, {"tag": "same"}]),
