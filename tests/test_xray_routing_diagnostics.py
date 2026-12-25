@@ -380,3 +380,70 @@ def test_reports_whitespace_only_balancer_selector():
         and issue["path"] == "routing.balancers[0].selector"
         for issue in issues
     )
+
+
+
+def test_reports_duplicate_balancer_selectors_without_rejecting_valid_target():
+    config = sample_config()
+    config["routing"]["balancers"] = [
+        {"tag": "pool", "selector": ["proxy", "proxy"]}
+    ]
+
+    issues = diagnose_xray_routing(config)
+
+    assert any(
+        issue["code"] == "duplicate_selector"
+        and issue["path"] == "routing.balancers[0].selector[1]"
+        and issue["related_path"] == "routing.balancers[0].selector[0]"
+        for issue in issues
+    )
+    assert not any(issue["code"] == "unmatched_selector" for issue in issues)
+
+
+def test_reports_whitespace_only_balancer_selector():
+    config = sample_config()
+    config["routing"]["balancers"] = [
+        {"tag": "pool", "selector": ["   "]}
+    ]
+
+    issues = diagnose_xray_routing(config)
+
+    assert any(
+        issue["code"] == "invalid_selector"
+        and issue["path"] == "routing.balancers[0].selector[0]"
+        for issue in issues
+    )
+    assert not any(issue["code"] == "unmatched_selector" for issue in issues)
+
+
+@pytest.mark.parametrize("section", ["observatory", "burstObservatory"])
+def test_reports_duplicate_observatory_selectors(section):
+    config = sample_config()
+    config[section] = {"subjectSelector": ["pro", "pro"]}
+
+    issues = diagnose_xray_routing(config)
+
+    assert any(
+        issue["code"] == "duplicate_observatory_selector"
+        and issue["path"] == f"{section}.subjectSelector[1]"
+        and issue["related_path"] == f"{section}.subjectSelector[0]"
+        for issue in issues
+    )
+
+
+def test_reports_duplicate_inbound_tag_references():
+    config = sample_config()
+    config["routing"]["rules"][0]["inboundTag"] = [
+        "vless-in",
+        "vless-in",
+    ]
+
+    issues = diagnose_xray_routing(config)
+
+    assert any(
+        issue["code"] == "duplicate_tag_reference"
+        and issue["path"] == "routing.rules[0].inboundTag"
+        and issue["tags"] == ["vless-in"]
+        for issue in issues
+    )
+    assert not any(issue["code"] == "missing_inbound" for issue in issues)

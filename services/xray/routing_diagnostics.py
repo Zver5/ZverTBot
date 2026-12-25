@@ -77,6 +77,20 @@ def _as_tags(value, path, issues):
             "message": "Ссылка содержит пустой или некорректный тег",
         })
         return []
+    seen = set()
+    duplicates = []
+    for item in values:
+        if item in seen and item not in duplicates:
+            duplicates.append(item)
+        seen.add(item)
+    if duplicates:
+        issues.append({
+            "severity": "warning",
+            "code": "duplicate_tag_reference",
+            "path": path,
+            "tags": duplicates,
+            "message": "Список ссылок содержит повторяющиеся теги",
+        })
     return values
 
 
@@ -296,6 +310,7 @@ def diagnose_xray_routing(config):
                 "message": f"{section}.subjectSelector должен быть списком",
             })
             continue
+        seen_selectors = {}
         for index, prefix in enumerate(selectors):
             path = f"{section}.subjectSelector[{index}]"
             if not isinstance(prefix, str) or not prefix.strip():
@@ -305,18 +320,33 @@ def diagnose_xray_routing(config):
                     "path": path,
                     "message": "Selector должен быть непустой строкой",
                 })
-            elif not any(
-                tag.startswith(prefix) for tag in explicit_outbound_tags
-            ):
-                issues.append({
-                    "severity": "error",
-                    "code": "unmatched_observatory_selector",
-                    "path": path,
-                    "tag": prefix,
-                    "message": (
-                        f"Selector {prefix!r} не выбирает ни одного outbound"
-                    ),
-                })
+            else:
+                if prefix in seen_selectors:
+                    issues.append({
+                        "severity": "warning",
+                        "code": "duplicate_observatory_selector",
+                        "path": path,
+                        "related_path": seen_selectors[prefix],
+                        "tag": prefix,
+                        "message": (
+                            f"Selector {prefix!r} повторяется и не добавляет "
+                            "нового поведения"
+                        ),
+                    })
+                else:
+                    seen_selectors[prefix] = path
+                if not any(
+                    tag.startswith(prefix) for tag in explicit_outbound_tags
+                ):
+                    issues.append({
+                        "severity": "error",
+                        "code": "unmatched_observatory_selector",
+                        "path": path,
+                        "tag": prefix,
+                        "message": (
+                            f"Selector {prefix!r} не выбирает ни одного outbound"
+                        ),
+                    })
 
     routing = snapshot.get("routing", {})
     if not isinstance(routing, dict):
@@ -520,19 +550,36 @@ def diagnose_xray_routing(config):
                     "message": "У балансировщика отсутствует непустой selector",
                 })
                 continue
-            for prefix in selector:
+            seen_selectors = {}
+            for selector_index, prefix in enumerate(selector):
+                selector_path = f"{path}.selector[{selector_index}]"
                 if not isinstance(prefix, str) or not prefix.strip():
                     issues.append({
                         "severity": "error",
                         "code": "invalid_selector",
-                        "path": f"{path}.selector",
-                        "message": "Selector содержит некорректный префикс",
+                        "path": selector_path,
+                        "message": "Selector содержит пустой или некорректный префикс",
                     })
-                elif not any(tag.startswith(prefix) for tag in outbound_tags):
+                    continue
+                if prefix in seen_selectors:
+                    issues.append({
+                        "severity": "warning",
+                        "code": "duplicate_selector",
+                        "path": selector_path,
+                        "related_path": seen_selectors[prefix],
+                        "tag": prefix,
+                        "message": (
+                            f"Selector {prefix!r} повторяется и не добавляет "
+                            "нового поведения"
+                        ),
+                    })
+                else:
+                    seen_selectors[prefix] = selector_path
+                if not any(tag.startswith(prefix) for tag in outbound_tags):
                     issues.append({
                         "severity": "error",
                         "code": "unmatched_selector",
-                        "path": f"{path}.selector",
+                        "path": selector_path,
                         "tag": prefix,
                         "message": (
                             f"Selector {prefix!r} не выбирает ни одного outbound"
