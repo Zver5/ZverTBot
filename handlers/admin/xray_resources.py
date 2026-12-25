@@ -25,10 +25,8 @@ from services.xray.dependencies import (
     inspect_inbound_dependencies,
     inspect_outbound_dependencies,
 )
-from services.xray.inbound_registry import (
-    delete_inbound_name,
-    load_registry as load_inbound_registry,
-)
+from services.xray.inbound_registry import delete_inbound_name
+from services.xray.inbound_registry import load_registry as load_inbound_registry
 from services.xray.resource_manager import remove_inbound, remove_outbound
 from ui.keyboards import add_buttons_two_per_row
 
