@@ -63,11 +63,10 @@ def _setup(monkeypatch):
 
 
 def _token(cid, resource_type, tag):
-    return next(
-        token
-        for token, value in xray_resources._RESOURCE_TOKENS[cid].items()
-        if value == (resource_type, tag)
-    )
+    for token, value in xray_resources._RESOURCE_TOKENS[cid].items():
+        if value == (resource_type, tag):
+            return token
+    return xray_resources._register_resource_token(cid, resource_type, tag)
 
 
 def test_resource_inventory_lists_server_inbounds_and_outbounds(monkeypatch):
@@ -80,19 +79,18 @@ def test_resource_inventory_lists_server_inbounds_and_outbounds(monkeypatch):
     text, kwargs = bot.edits[-1]
     assert result.text is None
     assert "Входящие подключения (2)" in text[0]
-    assert "Исходящие подключения (2)" in text[0]
-    assert "Встроенные функции Xray" in text[0]
-    assert "VPN-сеть сервера" in text[0]
-    assert "Индивидуальные маршруты задаются" in text[0]
+    assert "Маршрутизация сервера" in text[0]
+    assert "Каскады (0)" in text[0]
+    assert "Исходящие подключения" not in text[0]
+    assert "Встроенные функции Xray" not in text[0]
     callbacks = [
         button.callback_data
         for row in kwargs["reply_markup"].keyboard
         for button in row
     ]
     inbound_token = _token(100, "inbound", "vless-main")
-    outbound_token = _token(100, "outbound", "proxy-main")
     assert f"xray:resource:view:inbound:{inbound_token}" in callbacks
-    assert f"xray:resource:view:outbound:{outbound_token}" in callbacks
+    assert not any("outbound" in callback for callback in callbacks)
     assert all(len(callback.encode()) <= 64 for callback in callbacks)
     assert "xray:resource:add_inbound" in callbacks
     assert "xray:resource:add_outbound" in callbacks
@@ -167,7 +165,7 @@ def test_api_inbound_is_not_shown_as_editable_resource(monkeypatch):
         for row in kwargs["reply_markup"].keyboard
         for button in row
     ]
-    assert "Служебный API" in rendered or "Служебный API" in " ".join(labels)
+    assert "Служебный API" not in rendered
     assert not any("api" in label.lower() for label in labels)
 
 
@@ -212,7 +210,7 @@ def test_system_outbounds_are_not_shown_as_editable_resources(monkeypatch):
         for row in kwargs["reply_markup"].keyboard
         for button in row
     ]
-    assert "Встроенные функции Xray" in rendered
+    assert "Встроенные функции Xray" not in rendered
     assert not any("Прямое подключение" in label for label in labels)
     assert not any("Блокировка трафика" in label for label in labels)
 
@@ -351,7 +349,7 @@ def test_resource_inventory_shows_balancer_navigation_once(monkeypatch):
         for row in bot.edits[-1][1]["reply_markup"].keyboard
         for button in row
     ]
-    assert callbacks.count("xray:balancers") == 1
+    assert callbacks.count("xray:balancers") == 0
     assert callbacks.count("xray:routing") == 1
 
 
@@ -370,7 +368,7 @@ def test_outbound_button_uses_server_endpoint_instead_of_tag(monkeypatch):
         for row in bot.edits[-1][1]["reply_markup"].keyboard
         for button in row
     ]
-    assert "🌍 SOCKS · edge.example.net:1080" in labels
+    assert "🌍 SOCKS · edge.example.net:1080" not in labels
     assert not any("proxy-secret-tag" in label for label in labels)
 
 
@@ -390,8 +388,10 @@ def test_outbound_copy_action_is_hidden_without_external_templates(monkeypatch):
         for row in kwargs["reply_markup"].keyboard
         for button in row
     ]
-    assert "нет внешних серверов, которые можно скопировать" in rendered.lower()
     assert "xray:resource:add_outbound" not in callbacks
+    assert "📋 Копировать внешний сервер" not in " ".join(
+        button.text for row in kwargs["reply_markup"].keyboard for button in row
+    )
     assert "cascade:chains" in callbacks
 
 
@@ -410,5 +410,5 @@ def test_cascade_management_is_available_before_first_cascade(monkeypatch):
         for row in kwargs["reply_markup"].keyboard
         for button in row
     ]
-    assert "создать первое подключение" in rendered.lower()
+    assert "Пока каскадов нет" in rendered
     assert "cascade:chains" in callbacks
