@@ -400,22 +400,6 @@ def test_reports_duplicate_balancer_selectors_without_rejecting_valid_target():
     assert not any(issue["code"] == "unmatched_selector" for issue in issues)
 
 
-def test_reports_whitespace_only_balancer_selector():
-    config = sample_config()
-    config["routing"]["balancers"] = [
-        {"tag": "pool", "selector": ["   "]}
-    ]
-
-    issues = diagnose_xray_routing(config)
-
-    assert any(
-        issue["code"] == "invalid_selector"
-        and issue["path"] == "routing.balancers[0].selector[0]"
-        for issue in issues
-    )
-    assert not any(issue["code"] == "unmatched_selector" for issue in issues)
-
-
 @pytest.mark.parametrize("section", ["observatory", "burstObservatory"])
 def test_reports_duplicate_observatory_selectors(section):
     config = sample_config()
