@@ -1,5 +1,5 @@
-from utils.ttl_dict import TTLDict
 from handlers.admin import xray_routing_rules as handler
+from utils.ttl_dict import TTLDict
 
 
 def test_rule_tokens_expire_and_are_scoped_per_chat(monkeypatch):
