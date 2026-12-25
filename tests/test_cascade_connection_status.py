@@ -89,3 +89,35 @@ def test_load_rejects_corrupted_storage(tmp_path, monkeypatch):
 
     with pytest.raises(ValueError, match="Повреждено хранилище"):
         connection_status.load_connection_checks()
+
+
+@pytest.mark.parametrize("schema_version", [True, 1.0, "1"])
+def test_load_rejects_non_integer_schema_version(tmp_path, monkeypatch, schema_version):
+    path = tmp_path / "connection_status.json"
+    path.write_text(json.dumps({"schema_version": schema_version, "checks": {}}))
+    monkeypatch.setattr(connection_status, "CASCADE_CONNECTION_STATUS", path)
+
+    with pytest.raises(ValueError, match="Повреждено хранилище"):
+        connection_status.load_connection_checks()
+
+
+def test_load_rejects_malformed_nested_check(tmp_path, monkeypatch):
+    path = tmp_path / "connection_status.json"
+    path.write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "checks": {
+                    "chain-1": {
+                        "checked_at": "now",
+                        "success": 1,
+                        "message": "OK",
+                    }
+                },
+            }
+        )
+    )
+    monkeypatch.setattr(connection_status, "CASCADE_CONNECTION_STATUS", path)
+
+    with pytest.raises(ValueError, match="Повреждена запись"):
+        connection_status.load_connection_checks()

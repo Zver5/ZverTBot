@@ -39,7 +39,7 @@ def _validate_connection(connection: dict) -> dict:
     ):
         raise ValueError("Некорректные параметры подключения")
 
-    if not isinstance(result["port"], int) or not 1 <= result["port"] <= 65535:
+    if type(result["port"]) is not int or not 1 <= result["port"] <= 65535:
         raise ValueError("Некорректный порт подключения")
 
     if not result["address"] or not result["uuid"]:
@@ -60,10 +60,23 @@ def load_cascade_credentials() -> dict:
 
     data = _load_json(str(CASCADE_CREDENTIALS), _DEFAULT)
 
-    if data.get("schema_version") != 1 or not isinstance(data.get("connections"), dict):
+    if (
+        not isinstance(data, dict)
+        or type(data.get("schema_version")) is not int
+        or data["schema_version"] != 1
+        or not isinstance(data.get("connections"), dict)
+    ):
         raise ValueError("Повреждено хранилище подключений VPN-каскада")
 
-    return data["connections"]
+    connections = data["connections"]
+    try:
+        for chain_id, connection in connections.items():
+            if not isinstance(chain_id, str) or not chain_id:
+                raise ValueError("Некорректный ID цепочки в хранилище подключений")
+            _validate_connection(connection)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("Повреждено хранилище подключений VPN-каскада") from exc
+    return connections
 
 
 def get_cascade_credentials(chain_id: str) -> dict | None:
@@ -82,7 +95,8 @@ def save_cascade_credentials(chain_id: str, connection: dict) -> None:
     def update(current):
         if (
             not isinstance(current, dict)
-            or current.get("schema_version") != 1
+            or type(current.get("schema_version")) is not int
+            or current["schema_version"] != 1
             or not isinstance(current.get("connections"), dict)
         ):
             raise ValueError("Повреждено хранилище подключений VPN-каскада")

@@ -14,9 +14,27 @@ def load_connection_checks() -> dict:
     from data.storage import _load_json
 
     data = _load_json(str(CASCADE_CONNECTION_STATUS), _DEFAULT)
-    if data.get("schema_version") != 1 or not isinstance(data.get("checks"), dict):
+    if (
+        not isinstance(data, dict)
+        or type(data.get("schema_version")) is not int
+        or data["schema_version"] != 1
+        or not isinstance(data.get("checks"), dict)
+    ):
         raise ValueError("Повреждено хранилище результатов проверки VPN-каскада")
-    return data["checks"]
+
+    checks = data["checks"]
+    for chain_id, record in checks.items():
+        if (
+            not isinstance(chain_id, str)
+            or not chain_id
+            or not isinstance(record, dict)
+            or set(record) != {"checked_at", "success", "message"}
+            or not isinstance(record.get("checked_at"), str)
+            or type(record.get("success")) is not bool
+            or not isinstance(record.get("message"), str)
+        ):
+            raise ValueError("Повреждена запись результата проверки VPN-каскада")
+    return checks
 
 
 def get_connection_check(chain_id: str) -> dict | None:
@@ -51,7 +69,8 @@ def save_connection_check(chain_id: str, result: dict) -> None:
     def update(current):
         if (
             not isinstance(current, dict)
-            or current.get("schema_version") != 1
+            or type(current.get("schema_version")) is not int
+            or current["schema_version"] != 1
             or not isinstance(current.get("checks"), dict)
         ):
             raise ValueError("Повреждено хранилище результатов проверки VPN-каскада")

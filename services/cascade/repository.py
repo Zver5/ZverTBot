@@ -14,12 +14,49 @@ _DEFAULT = {"schema_version": 1, "nodes": {}, "chains": {}}
 
 
 def _validate_registry(data: dict) -> dict:
-    if not isinstance(data, dict) or data.get("schema_version") != 1:
-        raise ValueError("Неподдерживаемый формат реестра VPN-каскада")
-    if not isinstance(data.get("nodes"), dict) or not isinstance(
-        data.get("chains"), dict
+    if (
+        not isinstance(data, dict)
+        or type(data.get("schema_version")) is not int
+        or data["schema_version"] != 1
     ):
+        raise ValueError("Неподдерживаемый формат реестра VPN-каскада")
+    nodes = data.get("nodes")
+    chains = data.get("chains")
+    if not isinstance(nodes, dict) or not isinstance(chains, dict):
         raise ValueError("Повреждена структура реестра VPN-каскада")
+
+    from services.cascade.models import Cascade, CascadeServer
+
+    validated_nodes = {}
+    for node_id, record in nodes.items():
+        if not isinstance(record, dict) or node_id != record.get("id"):
+            raise ValueError("Повреждена запись узла VPN-каскада")
+        try:
+            validated = CascadeServer(**record).to_dict()
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ValueError("Повреждена запись узла VPN-каскада") from exc
+        if validated["id"] != node_id:
+            raise ValueError("ID узла не совпадает с ключом реестра")
+        validated_nodes[node_id] = validated
+
+    for chain_id, record in chains.items():
+        if not isinstance(record, dict) or chain_id != record.get("id"):
+            raise ValueError("Повреждена запись цепочки VPN-каскада")
+        try:
+            chain = Cascade(**record)
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ValueError("Повреждена запись цепочки VPN-каскада") from exc
+        if chain.id != chain_id:
+            raise ValueError("ID цепочки не совпадает с ключом реестра")
+        entry = validated_nodes.get(chain.entry_node_id)
+        exit_node = validated_nodes.get(chain.exit_node_id)
+        if (
+            entry is None
+            or exit_node is None
+            or "entry" not in entry["roles"]
+            or "exit" not in exit_node["roles"]
+        ):
+            raise ValueError("Цепочка ссылается на отсутствующие или неподходящие узлы")
     return data
 
 

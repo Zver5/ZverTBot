@@ -74,3 +74,68 @@ def test_repository_saves_both_roles_and_ssh_defaults(tmp_path, monkeypatch):
     assert node["ssh_port"] == 22
     assert node["ssh_user"] == "root"
     assert node["xray_managed"] is False
+
+
+def test_registry_rejects_boolean_schema_version_and_malformed_nested_records(
+    tmp_path, monkeypatch
+):
+    import json
+    import pytest
+
+    from services.cascade import repository
+
+    path = tmp_path / "registry.json"
+    monkeypatch.setattr(repository, "CASCADE_REGISTRY", path)
+
+    for payload in (
+        {"schema_version": True, "nodes": {}, "chains": {}},
+        {"schema_version": 1, "nodes": {"node": {"id": "node"}}, "chains": {}},
+        {
+            "schema_version": 1,
+            "nodes": {},
+            "chains": {
+                "chain": {
+                    "id": "chain",
+                    "name": "Broken",
+                    "node_ids": ["missing-a", "missing-b"],
+                    "enabled": False,
+                    "status": "draft",
+                }
+            },
+        },
+    ):
+        path.write_text(json.dumps(payload))
+        with pytest.raises(ValueError):
+            repository.load_registry()
+
+
+def test_registry_rejects_mismatched_record_keys(tmp_path, monkeypatch):
+    import json
+    import pytest
+
+    from services.cascade import repository
+
+    path = tmp_path / "registry.json"
+    monkeypatch.setattr(repository, "CASCADE_REGISTRY", path)
+    path.write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "nodes": {
+                    "different-key": {
+                        "id": "node-a",
+                        "name": "Node",
+                        "host": "node.example.net",
+                        "location": "",
+                        "roles": ["entry"],
+                        "ssh_port": 22,
+                        "ssh_user": "root",
+                        "xray_managed": False,
+                    }
+                },
+                "chains": {},
+            }
+        )
+    )
+    with pytest.raises(ValueError, match="запись узла"):
+        repository.load_registry()
