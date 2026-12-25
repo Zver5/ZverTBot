@@ -195,7 +195,8 @@ def _start_input(bot, cid, call, operation, rule_id=None):
     if operation == "add":
         prompt = (
             "Отправьте новое routing rule в формате JSON.\n"
-            "Пример: <code>{\"type\":\"field\",\"domain\":[\"geosite:category-ads-all\"],"
+            "Пример: <code>{\"type\":\"field\",\"domain\":["
+            "\"geosite:category-ads-all\"], "
             "\"outboundTag\":\"block\"}</code>"
         )
     else:
