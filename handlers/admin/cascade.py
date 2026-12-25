@@ -683,11 +683,7 @@ def show_cascade_outbounds(bot, cid, call, data):
                 lines.append("⚪ не привязан к существующему каскаду")
 
             try:
-                dependencies = inspect_outbound_dependencies(config, tag)
-                if dependencies["direct_rules"]:
-                    raise ValueError(
-                        "Подключение используется правилами маршрутизации клиентов"
-                    )
+                affected_clients = inspect_cascade_outbound_removal(config, chain_id)
                 build_cascade_removal_candidate(config, chain_id)
             except ValueError as error:
                 routing = config.get("routing", {})
@@ -769,7 +765,15 @@ def show_cascade_outbounds(bot, cid, call, data):
                         )
             else:
                 lines.append("")
-                lines.append("🟢 <b>Не используется — можно удалить</b>")
+                if affected_clients:
+                    lines.append(
+                        "🟡 <b>Будут сняты индивидуальные маршруты:</b> "
+                        f"{html.escape(', '.join(affected_clients))}. "
+                        "После удаления трафик этих пользователей продолжит "
+                        "обрабатываться общими правилами и выходом по умолчанию."
+                    )
+                else:
+                    lines.append("🟢 <b>Не используется — можно удалить</b>")
                 delete_buttons.append(
                     types.InlineKeyboardButton(
                         f"🗑 Удалить {display_name[:18]}",
