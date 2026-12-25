@@ -220,3 +220,47 @@ def test_models_reject_invalid_boolean_and_collection_types():
             name="Chain",
             node_ids="ab",
         )
+
+
+@pytest.mark.parametrize(
+    "save_method,payload",
+    [
+        (
+            repository.save_node,
+            {
+                "id": "node-b",
+                "name": "Node B",
+                "host": "node-b.example.net",
+                "xray_managed": "false",
+            },
+        ),
+        (
+            repository.save_chain,
+            {
+                "id": "chain-b",
+                "name": "Chain B",
+                "node_ids": ["entry-a", "exit-a"],
+                "enabled": "false",
+            },
+        ),
+    ],
+)
+def test_update_save_methods_reject_string_booleans_without_writing(
+    tmp_path, monkeypatch, save_method, payload
+):
+    _setup_registry(tmp_path, monkeypatch)
+
+    with pytest.raises(ValueError, match="логический тип"):
+        save_method(payload)
+
+    registry = repository.load_registry()
+    assert payload["id"] not in registry["nodes"]
+    assert payload["id"] not in registry["chains"]
+
+
+@pytest.mark.parametrize("save_method", [repository.save_node, repository.save_chain])
+def test_save_methods_reject_non_object_payload(tmp_path, monkeypatch, save_method):
+    _setup_registry(tmp_path, monkeypatch)
+
+    with pytest.raises(ValueError, match="объектом"):
+        save_method(None)

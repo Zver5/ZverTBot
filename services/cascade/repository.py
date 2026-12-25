@@ -69,6 +69,12 @@ def load_registry() -> dict:
 def save_node(node: dict) -> dict:
     from services.cascade.models import CascadeServer
 
+    if not isinstance(node, dict):
+        raise ValueError("Данные узла должны быть объектом")
+    xray_managed = node.get("xray_managed", False)
+    if not isinstance(xray_managed, bool):
+        raise ValueError("xray_managed должен иметь логический тип")
+
     validated = CascadeServer(
         id=node["id"],
         name=node["name"],
@@ -77,7 +83,7 @@ def save_node(node: dict) -> dict:
         roles=tuple(node.get("roles", ("entry", "exit"))),
         ssh_port=node.get("ssh_port", 22),
         ssh_user=node.get("ssh_user", "root"),
-        xray_managed=bool(node.get("xray_managed", False)),
+        xray_managed=xray_managed,
     ).to_dict()
 
     def update(current):
@@ -105,11 +111,17 @@ def delete_node(node_id: str) -> dict:
 def save_chain(chain: dict) -> dict:
     from services.cascade.models import Cascade
 
+    if not isinstance(chain, dict):
+        raise ValueError("Данные цепочки должны быть объектом")
+    enabled = chain.get("enabled", False)
+    if not isinstance(enabled, bool):
+        raise ValueError("enabled должен иметь логический тип")
+
     validated = Cascade(
         id=chain["id"],
         name=chain["name"],
         node_ids=tuple(chain["node_ids"]),
-        enabled=bool(chain.get("enabled", False)),
+        enabled=enabled,
         status=chain.get("status", "draft"),
     ).to_dict()
 
