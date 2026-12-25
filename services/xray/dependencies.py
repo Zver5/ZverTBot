@@ -428,12 +428,16 @@ def inspect_inbound_dependencies(config, inbound_tag):
         tags = rule["inboundTag"]
         if isinstance(tags, str) and tags.strip():
             normalized = [tags]
-        elif isinstance(tags, list) and all(
+        elif isinstance(tags, list) and tags and all(
             isinstance(item, str) and item.strip() for item in tags
         ):
             normalized = tags
         else:
             raise ValueError(f"Некорректный inboundTag в routing.rules[{index}]")
+        if len(normalized) != len(set(normalized)):
+            raise ValueError(
+                f"Повторяющиеся значения inboundTag в routing.rules[{index}]"
+            )
         if inbound_tag in normalized:
             report["routing_rules"].append(
                 {"index": index, "rule": rule, "inbound_tags": normalized}
