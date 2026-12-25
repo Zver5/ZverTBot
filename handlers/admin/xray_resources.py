@@ -299,7 +299,7 @@ def show_xray_resources(bot, cid, call, data, notice=None):
             "👥 Маршруты пользователей", callback_data="xray:routes:clients"
         ),
         types.InlineKeyboardButton(
-            "📜 Правила обработки трафика", callback_data="xray:routing"
+            "📜 Правила обработки трафика", callback_data="xray:routing:rules"
         ),
     )
     keyboard.row(
