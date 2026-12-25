@@ -227,7 +227,8 @@ def diagnose_xray_routing(config):
                         "path": f"{path}.fallbackTag",
                         "tag": fallback_tag,
                         "message": (
-                            "Балансировщик ссылается на отсутствующий fallback outbound "
+                            "Балансировщик ссылается на отсутствующий "
+                            "fallback outbound "
                             f"{fallback_tag!r}"
                         ),
                     })
