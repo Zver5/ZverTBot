@@ -13,6 +13,7 @@ from core.bot import bot as telegram_bot
 from core.callback_response import CallbackResponse
 from core.navigation import (
     CASCADE_ADD_CALLBACK,
+    CASCADE_ADVANCED_CALLBACK,
     CASCADE_CHAIN_CHECK_CALLBACK_PREFIX,
     CASCADE_CHAIN_CLIENTS_CALLBACK_PREFIX,
     CASCADE_CHAIN_CONFIGURE_CALLBACK_PREFIX,
