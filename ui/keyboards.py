@@ -4,13 +4,6 @@
 
 from telebot import types
 
-
-def add_buttons_two_per_row(keyboard, buttons):
-    """Append buttons in stable two-column rows, including a final singleton."""
-    buttons = list(buttons)
-    for index in range(0, len(buttons), 2):
-        keyboard.row(*buttons[index : index + 2])
-
 from core.navigation import (
     CASCADE_CHAINS_CALLBACK,
     CASCADE_NODES_CALLBACK,
@@ -68,6 +61,13 @@ from services.vpn_config_status import (
 )
 from services.vpn_protocols import protocol_label
 from services.xray.link_generator import xray_get_ports
+
+
+def add_buttons_two_per_row(keyboard, buttons):
+    """Append buttons in stable two-column rows, including a final singleton."""
+    buttons = list(buttons)
+    for index in range(0, len(buttons), 2):
+        keyboard.row(*buttons[index : index + 2])
 
 
 def main_menu_kb():
