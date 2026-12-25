@@ -111,6 +111,10 @@ from core.navigation import (
     VPN_CONFIG_CALLBACK_PREFIX,
     XRAY_RESOURCE_DELETE_CALLBACK_PREFIX,
     XRAY_RESOURCE_DELETE_CONFIRM_CALLBACK_PREFIX,
+    XRAY_RESOURCE_ADD_OUTBOUND_CALLBACK,
+    XRAY_RESOURCE_ADD_OUTBOUND_TYPE_PREFIX,
+    XRAY_RESOURCE_ADD_OUTBOUND_CONFIRM_CALLBACK,
+    XRAY_RESOURCE_ADD_OUTBOUND_CANCEL_CALLBACK,
     XRAY_RESOURCE_VIEW_CALLBACK_PREFIX,
     XRAY_RESOURCES_CALLBACK,
     XRAY_ROUTING_APPLY_CALLBACK,
@@ -187,6 +191,12 @@ from handlers.admin.tickets import (
 )
 from handlers.admin.update import handle_update_confirm_callback
 from handlers.admin.vpn_config import handle_vpn_config_callback
+from handlers.admin.xray_resource_wizard import (
+    cancel_add_outbound,
+    confirm_add_outbound,
+    handle_add_outbound_type,
+    start_add_outbound,
+)
 from handlers.admin.xray_resources import (
     confirm_xray_resource_delete,
     request_xray_resource_delete,
@@ -520,6 +530,10 @@ CALLBACK_ROUTES = (
         handle_routing_policy_apply,
         CallbackAccess.ADMIN,
     ),
+    CallbackRoute(XRAY_RESOURCE_ADD_OUTBOUND_CALLBACK, start_add_outbound, CallbackAccess.ADMIN),
+    CallbackRoute(XRAY_RESOURCE_ADD_OUTBOUND_TYPE_PREFIX, handle_add_outbound_type, CallbackAccess.ADMIN, prefix=True),
+    CallbackRoute(XRAY_RESOURCE_ADD_OUTBOUND_CONFIRM_CALLBACK, confirm_add_outbound, CallbackAccess.ADMIN),
+    CallbackRoute(XRAY_RESOURCE_ADD_OUTBOUND_CANCEL_CALLBACK, cancel_add_outbound, CallbackAccess.ADMIN),
     CallbackRoute(
         XRAY_RESOURCES_CALLBACK,
         show_xray_resources,

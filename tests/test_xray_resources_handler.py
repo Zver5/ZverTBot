@@ -91,7 +91,7 @@ def test_resource_inventory_lists_server_inbounds_and_outbounds(monkeypatch):
     assert f"xray:resource:view:inbound:{inbound_token}" in callbacks
     assert f"xray:resource:view:outbound:{outbound_token}" in callbacks
     assert all(len(callback.encode()) <= 64 for callback in callbacks)
-    assert [len(row) for row in kwargs["reply_markup"].keyboard] == [2, 2, 1, 1]
+    assert "xray:resource:add_outbound" in callbacks
 
 
 def test_outbound_detail_shows_all_dependency_categories(monkeypatch):

@@ -29,6 +29,7 @@ from core.access import is_admin
 from core.callback_response import CallbackResponse
 from core.navigation import (
     XRAY_RESOURCE_DELETE_CALLBACK_PREFIX,
+    XRAY_RESOURCE_ADD_OUTBOUND_CALLBACK,
     XRAY_RESOURCE_DELETE_CONFIRM_CALLBACK_PREFIX,
     XRAY_RESOURCE_VIEW_CALLBACK_PREFIX,
     XRAY_RESOURCES_CALLBACK,
@@ -176,6 +177,7 @@ def show_xray_resources(bot, cid, call, data, notice=None):
     if outbound_buttons:
         keyboard.add(*outbound_buttons)
 
+    keyboard.add(types.InlineKeyboardButton("➕ Добавить outbound", callback_data=XRAY_RESOURCE_ADD_OUTBOUND_CALLBACK))
     if notice:
         lines.insert(1, html.escape(notice))
     keyboard.add(

@@ -6,6 +6,9 @@ def test_xray_resource_callbacks_are_registered():
     exact = callback_router.resolve("xray:resources")
     view = callback_router.resolve("xray:resource:view:inbound:vless-main")
     delete = callback_router.resolve("xray:resource:delete:outbound:proxy-main")
+    add = callback_router.resolve("xray:resource:add_outbound")
+    add_type = callback_router.resolve("xray:resource:add_outbound:type:freedom")
+    add_confirm = callback_router.resolve("xray:resource:add_outbound:confirm")
     confirm = callback_router.resolve(
         "xray:resource:delete_confirm:outbound:proxy-main"
     )
@@ -14,9 +17,12 @@ def test_xray_resource_callbacks_are_registered():
     assert view.handler.__name__ == "show_xray_resource"
     assert delete.handler.__name__ == "request_xray_resource_delete"
     assert confirm.handler.__name__ == "confirm_xray_resource_delete"
+    assert add.handler.__name__ == "start_add_outbound"
+    assert add_type.handler.__name__ == "handle_add_outbound_type"
+    assert add_confirm.handler.__name__ == "confirm_add_outbound"
     assert all(
         route.access is callback_router.CallbackAccess.ADMIN
-        for route in (exact, view, delete, confirm)
+        for route in (exact, view, delete, confirm, add, add_type, add_confirm)
     )
 
 
