@@ -96,6 +96,46 @@ def test_resource_inventory_lists_server_inbounds_and_outbounds(monkeypatch):
     assert "xray:resource:add_inbound" in callbacks
 
 
+def test_primary_vpn_inbound_is_visible_but_protected(monkeypatch):
+    bot, config = _setup(monkeypatch)
+    config["inbounds"][0].update(
+        {"tag": "zvertbot-vless-in-2097", "port": 2097}
+    )
+
+    xray_resources.show_xray_resources(bot, 100, _call(), "xray:resources")
+    token = _token(100, "inbound", "zvertbot-vless-in-2097")
+    result = xray_resources.show_xray_resource(
+        bot, 100, _call(), f"xray:resource:view:inbound:{token}"
+    )
+
+    rendered, kwargs = bot.edits[-1][0][0], bot.edits[-1][1]
+    labels = [
+        button.text
+        for row in kwargs["reply_markup"].keyboard
+        for button in row
+    ]
+    assert result.text is None
+    assert "Основной вход VPN-клиентов ZverTBot" in rendered
+    assert "защищён от изменения и удаления" in rendered
+    assert labels == ["⬅️ Назад"]
+
+
+def test_primary_vpn_inbound_delete_is_rejected(monkeypatch):
+    bot, config = _setup(monkeypatch)
+    config["inbounds"][0].update(
+        {"tag": "zvertbot-vless-in-2097", "port": 2097}
+    )
+
+    xray_resources.show_xray_resources(bot, 100, _call(), "xray:resources")
+    token = _token(100, "inbound", "zvertbot-vless-in-2097")
+    result = xray_resources.request_xray_resource_delete(
+        bot, 100, _call(), f"xray:resource:delete:inbound:{token}"
+    )
+
+    assert result.show_alert is True
+    assert "Основной VPN-вход" in result.text
+
+
 def test_outbound_detail_shows_all_dependency_categories(monkeypatch):
     bot, config = _setup(monkeypatch)
     config["routing"]["balancers"] = [
