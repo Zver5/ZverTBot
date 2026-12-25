@@ -504,7 +504,8 @@ def show_xray_resource(bot, cid, call, data):
         )
     elif is_primary_inbound:
         lines.append(
-            "🔒 Основной VPN-вход защищён от изменения и удаления в этом разделе."
+            "✏️ Редактирование основного VPN-входа отключено. "
+            "Удалить его можно в меню «Входящие подключения»."
         )
     elif is_cascade:
         lines.append(
