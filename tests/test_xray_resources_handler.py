@@ -88,7 +88,7 @@ def test_resource_inventory_lists_server_inbounds_and_outbounds(monkeypatch):
         for row in kwargs["reply_markup"].keyboard
         for button in row
     ]
-    inbound_token = _token(100, "inbound", "vless-main")
+    inbound_token = _token(100, "inbound", "api")
     outbound_token = _token(100, "outbound", "proxy-main")
     assert f"xray:resource:view:inbound:{inbound_token}" in callbacks
     assert f"xray:resource:view:outbound:{outbound_token}" in callbacks
@@ -120,10 +120,10 @@ def test_outbound_detail_shows_all_dependency_categories(monkeypatch):
 
     rendered = bot.edits[-1][0][0]
     assert result.text is None
-    assert "Карта зависимостей" in rendered
+    assert "Что будет затронуто" in rendered
     assert "правил напрямую направляют трафик сюда" in rendered
     assert "правил используют балансировщик" in rendered
-    assert "selectors балансировщиков: 1" in rendered
+    assert "совпадений в списках балансировщиков: 1" in rendered
     assert "проверок доступности используют этот выход" in rendered
 
 
@@ -138,7 +138,7 @@ def test_outbound_delete_confirmation_shows_dependency_impact(monkeypatch):
 
     text, kwargs = bot.edits[-1]
     assert result.text is None
-    assert "прямых routing rules: 1" in text[0]
+    assert "правил напрямую направляют трафик сюда" in text[0]
     assert "изменит маршрут" in text[0]
     callbacks = [
         button.callback_data
@@ -152,7 +152,11 @@ def test_outbound_delete_confirmation_shows_dependency_impact(monkeypatch):
 
 def test_api_inbound_is_read_only_and_cannot_be_deleted(monkeypatch):
     bot, config = _setup(monkeypatch)
-    config["api"] = {"tag": "vless-main", "services": ["HandlerService"]}
+    config["inbounds"].append({
+        "tag": "api", "protocol": "dokodemo-door", "listen": "127.0.0.1",
+        "port": 10085, "settings": {"address": "127.0.0.1"},
+    })
+    config["api"] = {"tag": "api", "services": ["HandlerService"]}
     xray_resources.show_xray_resources(bot, 100, _call(), "xray:resources")
     token = _token(100, "inbound", "vless-main")
     result = xray_resources.show_xray_resource(
