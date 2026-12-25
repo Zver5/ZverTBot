@@ -96,12 +96,16 @@ def _ask_outbound_tag(bot, cid):
 
 
 def handle_add_outbound_type(bot, cid, call, data):
-    if not is_admin(cid) or cid not in _DRAFTS:
-        message = "Сессия мастера не найдена. Откройте создание заново."
-        return CallbackResponse(message, show_alert=True)
+    if not is_admin(cid):
+        return CallbackResponse("Недостаточно прав", show_alert=True)
+    draft = get_owned_draft(_DRAFTS, cid, call)
+    if draft is None:
+        return CallbackResponse(
+            "Сессия мастера не найдена или принадлежит другому администратору.",
+            show_alert=True,
+        )
 
     protocol = data.removeprefix(XRAY_RESOURCE_ADD_OUTBOUND_TYPE_PREFIX)
-    draft = _DRAFTS[cid]
     if protocol == "clone":
         config = draft["config"]
         api_tag = (config.get("api") or {}).get("tag")
