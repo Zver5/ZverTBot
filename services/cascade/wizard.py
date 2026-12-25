@@ -67,7 +67,8 @@ def _apply_xray_and_credentials(
                 save_chain(previous_chain)
             except Exception as rollback_error:
                 rollback_errors.append(
-                    f"реестр каскадов: {type(rollback_error).__name__}: {rollback_error}"
+                    "реестр каскадов: "
+                    f"{type(rollback_error).__name__}: {rollback_error}"
                 )
         if check_delete_attempted:
             try:
@@ -75,7 +76,8 @@ def _apply_xray_and_credentials(
                     save_connection_check(chain_id, previous_check)
             except Exception as rollback_error:
                 rollback_errors.append(
-                    f"результат проверки: {type(rollback_error).__name__}: {rollback_error}"
+                    "результат проверки: "
+                    f"{type(rollback_error).__name__}: {rollback_error}"
                 )
         if credentials_write_attempted:
             try:
