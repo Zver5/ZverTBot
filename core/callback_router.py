@@ -199,17 +199,17 @@ from handlers.admin.tickets import (
 )
 from handlers.admin.update import handle_update_confirm_callback
 from handlers.admin.vpn_config import handle_vpn_config_callback
-from handlers.admin.xray_resource_editor import (
-    cancel_edit_resource,
-    confirm_edit_resource,
-    handle_edit_resource_field,
-    start_edit_resource,
-)
 from handlers.admin.xray_inbound_wizard import (
     cancel_add_inbound,
     confirm_add_inbound,
     handle_add_inbound_template,
     start_add_inbound,
+)
+from handlers.admin.xray_resource_editor import (
+    cancel_edit_resource,
+    confirm_edit_resource,
+    handle_edit_resource_field,
+    start_edit_resource,
 )
 from handlers.admin.xray_resource_wizard import (
     cancel_add_outbound,
