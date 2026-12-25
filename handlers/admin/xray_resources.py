@@ -64,6 +64,15 @@ def _api_inbound(config, resource):
     )
 
 
+def _primary_vpn_inbound(resource):
+    """Protect the bot's main VLESS client entry point from resource deletion."""
+    return (
+        isinstance(resource, dict)
+        and resource.get("protocol") == "vless"
+        and resource.get("port") == 2097
+    )
+
+
 def _system_outbound(resource):
     return resource.get("tag") in {"direct", "block"}
 
@@ -199,6 +208,11 @@ def _resource_intro(resource, resource_type, config):
             return (
                 "Служебный вход Xray API. Нужен боту для управления Xray; "
                 "удаление и редактирование через этот раздел запрещены."
+            )
+        if _primary_vpn_inbound(resource):
+            return (
+                "Основной вход VPN-клиентов ZverTBot. Через него подключаются "
+                "клиенты сервера; удаление отключит их от VPN."
             )
         return "Принимает входящие подключения VPN-клиентов на этом сервере."
     if _system_outbound(resource):
@@ -340,8 +354,11 @@ def show_xray_resource(bot, cid, call, data):
             )
         resource = matches[0]
         is_api = resource_type == "inbound" and _api_inbound(config, resource)
+        is_primary_inbound = (
+            resource_type == "inbound" and _primary_vpn_inbound(resource)
+        )
         is_cascade = resource_type == "outbound" and _cascade_outbound(resource)
-        is_system = is_api or (
+        is_system = is_api or is_primary_inbound or (
             resource_type == "outbound" and _system_outbound(resource)
         )
         if resource_type == "inbound":
@@ -397,6 +414,10 @@ def show_xray_resource(bot, cid, call, data):
     if is_api:
         lines.append(
             "🔒 Служебный ресурс. Его нельзя изменять или удалять из общего списка."
+        )
+    elif is_primary_inbound:
+        lines.append(
+            "🔒 Основной VPN-вход защищён от изменения и удаления в этом разделе."
         )
     elif is_cascade:
         lines.append(
@@ -496,6 +517,8 @@ def request_xray_resource_delete(bot, cid, call, data):
         resource = matches[0]
         if resource_type == "inbound" and _api_inbound(config, resource):
             raise ValueError("Служебный API нельзя удалять из общего списка ресурсов")
+        if resource_type == "inbound" and _primary_vpn_inbound(resource):
+            raise ValueError("Основной VPN-вход на порту 2097 нельзя удалять из общего списка ресурсов")
         if resource_type == "outbound" and _system_outbound(resource):
             raise ValueError("Системный выход нельзя удалять из общего списка ресурсов")
         if resource_type == "outbound" and _cascade_outbound(resource):
@@ -602,6 +625,8 @@ def confirm_xray_resource_delete(bot, cid, call, data):
         resource = matches[0]
         if resource_type == "inbound" and _api_inbound(current, resource):
             raise ValueError("Служебный API нельзя удалять из общего списка ресурсов")
+        if resource_type == "inbound" and _primary_vpn_inbound(resource):
+            raise ValueError("Основной VPN-вход на порту 2097 нельзя удалять из общего списка ресурсов")
         if resource_type == "outbound" and (
             _system_outbound(resource) or _cascade_outbound(resource)
         ):
