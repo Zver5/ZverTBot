@@ -25,7 +25,6 @@ from services.xray.routing_rule_registry import (
 )
 from utils.admin_drafts import draft_owner_id, get_owned_draft
 from utils.ttl_dict import TTLDict
-from ui.keyboards import add_buttons_two_per_row
 
 LIST = "xray:routing:rules"
 ADD = "xray:routing:rule:add"

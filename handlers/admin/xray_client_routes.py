@@ -5,8 +5,6 @@ import secrets
 
 from telebot import types
 
-from ui.keyboards import add_buttons_two_per_row
-
 from core.access import is_admin
 from core.callback_response import CallbackResponse
 from services.cascade.repository import load_registry as load_cascade_registry
@@ -16,6 +14,7 @@ from services.xray.client_routing import (
     inspect_client_outbound_route,
 )
 from services.xray.client_routing_applier import apply_client_outbound_route
+from ui.keyboards import add_buttons_two_per_row
 from utils.ttl_dict import TTLDict
 
 LIST = "xray:routes:clients"

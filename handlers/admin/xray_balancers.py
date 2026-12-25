@@ -14,10 +14,9 @@ from services.xray.balancer_manager import (
     remove_balancer,
     update_balancer,
 )
+from ui.keyboards import add_buttons_two_per_row
 from utils.admin_drafts import draft_owner_id, get_owned_draft
 from utils.ttl_dict import TTLDict
-from ui.keyboards import add_buttons_two_per_row
-
 LIST = "xray:balancers"
 ADD = "xray:balancer:add"
 ADD_OK = "xray:balancer:add:confirm"

@@ -27,7 +27,6 @@ from services.xray.dependencies import (
 )
 from services.xray.resource_manager import remove_inbound, remove_outbound
 from ui.keyboards import add_buttons_two_per_row
-
 _RESOURCE_TOKENS = {}
 _DELETE_DRAFTS = {}
 
