@@ -113,3 +113,41 @@ def test_routing_rule_move_rejects_out_of_range_and_malformed_config(monkeypatch
     assert response.show_alert is True
     assert "routing.rules" in response.text
     assert cid not in handler._DRAFTS
+
+
+def test_owned_entry_fails_closed_when_registry_is_unreadable(monkeypatch):
+    monkeypatch.setattr(
+        handler, "load_rule_registry",
+        lambda: (_ for _ in ()).throw(ValueError("corrupted registry")),
+    )
+    handler._TOKENS[765432] = {"valid-token": "rule-id"}
+
+    assert handler._owned_entry(765432, "valid-token", 7) is None
+
+
+def test_rule_edit_reports_unreadable_registry_without_leaving_draft(monkeypatch):
+    from types import SimpleNamespace
+
+    cid = 765433
+    monkeypatch.setattr(handler, "is_admin", lambda _cid: True)
+    monkeypatch.setattr(
+        handler.config_manager, "load_xray_config",
+        lambda: {"routing": {"rules": []}},
+    )
+    monkeypatch.setattr(
+        handler, "load_rule_registry",
+        lambda: (_ for _ in ()).throw(ValueError("corrupted registry")),
+    )
+    handler._DRAFTS.pop(cid, None)
+    call = SimpleNamespace(
+        from_user=SimpleNamespace(id=7),
+        message=SimpleNamespace(message_id=1),
+    )
+
+    response = handler._start_input(
+        SimpleNamespace(), cid, call, "edit", "rule-id"
+    )
+
+    assert response.show_alert is True
+    assert "реестр" in response.text.lower()
+    assert cid not in handler._DRAFTS

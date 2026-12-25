@@ -81,8 +81,12 @@ def _owned_entry(cid, token, actor_id):
     rule_id = _TOKENS.get(cid, {}).get(token)
     if not rule_id:
         return None
+    try:
+        entries = load_rule_registry()["rules"]
+    except Exception:
+        return None
     entry = next(
-        (item for item in load_rule_registry()["rules"] if item["id"] == rule_id),
+        (item for item in entries if item["id"] == rule_id),
         None,
     )
     if entry is None or entry["owner"] != _requester(actor_id):
@@ -252,13 +256,21 @@ def _start_input(bot, cid, call, operation, rule_id=None):
             "\"outboundTag\":\"block\"}</code>"
         )
     else:
-        registry_entry = next(
-            (
-                item for item in load_rule_registry()["rules"]
-                if item["id"] == rule_id
-            ),
-            None,
-        )
+        try:
+            registry_entry = next(
+                (
+                    item for item in load_rule_registry()["rules"]
+                    if item["id"] == rule_id
+                ),
+                None,
+            )
+        except Exception as error:
+            _DRAFTS.pop(cid, None)
+            return CallbackResponse(
+                "Не удалось прочитать реестр routing rules: "
+                f"{html.escape(str(error))}",
+                show_alert=True,
+            )
         if registry_entry is None:
             _DRAFTS.pop(cid, None)
             return CallbackResponse(
