@@ -83,9 +83,8 @@ def show_routing_policy(bot, cid, call, data, notice=None):
         state = "🟢 ВКЛ" if wanted else "⚪️ ВЫКЛ"
         pending = " · ожидает применения" if wanted != active else ""
         lines.append(f"{state} — {html.escape(RULE_LABELS[key])}{pending}")
-        button_label = (
-            f"Выкл: {RULE_BUTTON_LABELS[key]}" if wanted else f"Вкл: {RULE_BUTTON_LABELS[key]}"
-        )
+        action = "Выкл" if wanted else "Вкл"
+        button_label = f"{action}: {RULE_BUTTON_LABELS[key]}"
         toggle_buttons.append(
             types.InlineKeyboardButton(
                 button_label,
