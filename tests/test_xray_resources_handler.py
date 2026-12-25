@@ -382,7 +382,7 @@ def test_outbound_copy_action_is_hidden_without_external_templates(monkeypatch):
 
     xray_resources.show_xray_resources(bot, 100, _call(), "xray:resources")
 
-    rendered, kwargs = bot.edits[-1][0][0], bot.edits[-1][1]
+    _rendered, kwargs = bot.edits[-1][0][0], bot.edits[-1][1]
     callbacks = [
         button.callback_data
         for row in kwargs["reply_markup"].keyboard
