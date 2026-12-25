@@ -9,7 +9,8 @@ from telebot import types
 
 from core.access import is_admin
 from core.callback_response import CallbackResponse
-from services.cascade.repository import load_registry as load_cascade_registry\nfrom services.xray import config_manager
+from services.cascade.repository import load_registry as load_cascade_registry
+from services.xray import config_manager
 from services.xray.routing_manager import is_api_route
 from services.xray.routing_rule_applier import (
     add_owned_routing_rule,
