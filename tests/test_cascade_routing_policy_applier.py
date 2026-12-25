@@ -215,6 +215,14 @@ def test_pending_commit_journal_replays_metadata_on_next_policy_read(
     policy_before = routing_policy.load_routing_policy()
     registry_before = rule_registry.load_rule_registry()
     desired = dict(routing_policy.RULE_DEFAULTS)
+    # A pending commit is recoverable only when the corresponding Xray
+    # candidate is already the live config (the transaction passed health).
+    committed_config = routing_policy.build_routing_policy_candidate(
+        state["config"],
+        desired,
+    )
+    state["config"] = committed_config
+    _config_path.write_text(json.dumps(committed_config), encoding="utf-8")
     _save_json(
         str(journal_path),
         {
@@ -306,6 +314,7 @@ def test_failed_rollback_journal_write_recovers_after_config_rollback(
     assert routing_policy_applier._POLICY_COMMIT_JOURNAL.exists()
 
     # The durable commit intent must not replay against the restored config.
+    monkeypatch.undo()
     recovered = routing_policy.load_routing_policy()
 
     assert recovered == before_policy
