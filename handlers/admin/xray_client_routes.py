@@ -209,7 +209,7 @@ def show_client_route(bot, cid, call, data):
             keyboard.add(
                 types.InlineKeyboardButton(
                     "↩️ Вернуть общий маршрут",
-                    callback_data=SET_PREFIX + token,
+                    callback_data="xray:routes:set:" + token,
                 )
             )
     else:
