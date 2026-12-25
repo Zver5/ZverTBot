@@ -28,6 +28,8 @@ def _build_candidate(original, planned_rules):
 
 def _apply_with_registry_rollback(original, candidate, *, commit_metadata):
     """Keep sidecar ownership metadata consistent if its commit partially fails."""
+    if not config_manager.validate_xray_config(candidate):
+        raise ValueError("Изменение не прошло проверку конфигурации Xray")
     registry_snapshot = load_rule_registry()
 
     def commit():
@@ -43,8 +45,6 @@ def _apply_with_registry_rollback(original, candidate, *, commit_metadata):
                 ) from error
             raise
 
-    if not config_manager.validate_xray_config(candidate):
-        raise ValueError("Изменение не прошло проверку конфигурации Xray")
     return apply_xray_config(
         candidate,
         expected_config=original,
