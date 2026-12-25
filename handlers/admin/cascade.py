@@ -58,7 +58,6 @@ from services.cascade.credentials import (
 )
 from services.cascade.models import validate_cascade_host
 from services.cascade.repository import (
-    delete_chain,
     delete_node,
     load_registry,
     save_chain,
@@ -1155,7 +1154,6 @@ def _cascade_chain_delete_block_reason(chain_id):
         if len(matches) > 1:
             return "Outbound каскада имеет неоднозначный tag. Удаление запрещено."
         if matches:
-            config = config_manager.load_xray_config()
             inspect_cascade_outbound_removal(config, chain_id)
             build_cascade_removal_candidate(config, chain_id)
             return None
