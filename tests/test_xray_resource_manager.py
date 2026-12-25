@@ -215,6 +215,22 @@ def test_remove_outbound_refuses_proxy_settings_dependents(manager_env):
     assert applied == []
 
 
+def test_remove_outbound_refuses_balancer_fallback_dependency(manager_env):
+    original, applied = manager_env
+    original["routing"]["balancers"] = [
+        {
+            "tag": "pool-main",
+            "selector": ["proxy-backup"],
+            "fallbackTag": "proxy-main",
+        }
+    ]
+
+    with pytest.raises(ValueError, match="fallbackTag"):
+        resource_manager.remove_outbound("proxy-main")
+
+    assert applied == []
+
+
 def test_update_outbound_preserves_tag_and_routes(manager_env):
     original, applied = manager_env
     replacement = {
