@@ -17,6 +17,7 @@ from services.xray.config_transaction import apply_xray_config
 from services.xray.dependencies import (
     build_outbound_removal_candidate,
     inspect_outbound_dependencies,
+    outbound_has_dependencies,
 )
 from utils.client_operation_lock import client_operation_lock
 
