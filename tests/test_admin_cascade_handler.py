@@ -2439,7 +2439,13 @@ def test_confirm_delete_chain_removes_xray_outbound_and_metadata_in_one_operatio
     _create_test_cascade()
     tag = "zvertbot-cascade-chain-1"
     original = {
-        "inbounds": [{"tag": "vless-in", "protocol": "vless", "settings": {"clients": []}}],
+        "inbounds": [
+            {
+                "tag": "vless-in",
+                "protocol": "vless",
+                "settings": {"clients": []},
+            }
+        ],
         "outbounds": [
             {"tag": "direct", "protocol": "freedom"},
             build_cascade_outbound(tag=tag, **CASCADE_TEST_CONNECTION),
@@ -2463,10 +2469,7 @@ def test_confirm_delete_chain_removes_xray_outbound_and_metadata_in_one_operatio
         kwargs["on_commit"]()
         return {"backup": "/backup/xray.json", "changed": True}
 
-    monkeypatch.setattr(cascade_module, "delete_cascade", cascade_module.delete_cascade)
-    monkeypatch.setattr(
-        "services.cascade.applier.apply_xray_config", apply
-    )
+    monkeypatch.setattr("services.cascade.applier.apply_xray_config", apply)
 
     bot, call = Mock(), Mock()
     call.message.message_id = 789
@@ -2479,3 +2482,44 @@ def test_confirm_delete_chain_removes_xray_outbound_and_metadata_in_one_operatio
     assert "chain-1" not in repository.load_registry()["chains"]
     assert credentials.get_cascade_credentials("chain-1") is None
     assert connection_status.get_connection_check("chain-1") is None
+
+
+def test_delete_cascade_keeps_metadata_when_xray_apply_fails(
+    setup_cascade, monkeypatch
+):
+    _create_test_cascade()
+    tag = "zvertbot-cascade-chain-1"
+    config = {
+        "inbounds": [],
+        "outbounds": [
+            build_cascade_outbound(tag=tag, **CASCADE_TEST_CONNECTION)
+        ],
+        "routing": {"rules": []},
+    }
+    saved_credentials = cascade_module.parse_vless_reality_link(
+        CASCADE_TEST_VLESS_LINK
+    )
+    saved_check = {
+        "checked_at": "2026-12-14T20:00:00Z",
+        "success": True,
+        "message": "OK",
+    }
+    credentials.save_cascade_credentials("chain-1", saved_credentials)
+    connection_status.save_connection_check("chain-1", saved_check)
+    monkeypatch.setattr(
+        cascade_module.config_manager, "load_xray_config", lambda: config
+    )
+
+    def fail_apply(*_args, **_kwargs):
+        raise RuntimeError("Xray restart failed")
+
+    monkeypatch.setattr("services.cascade.applier.apply_xray_config", fail_apply)
+
+    result = cascade_module.confirm_cascade_chain_delete(
+        Mock(), 123, Mock(), "cascade:chain:delete_confirm:chain-1"
+    )
+
+    assert result.show_alert is True
+    assert repository.load_registry()["chains"]["chain-1"]["name"] == "WAWA-DE"
+    assert credentials.get_cascade_credentials("chain-1") == saved_credentials
+    assert connection_status.get_connection_check("chain-1") == saved_check
