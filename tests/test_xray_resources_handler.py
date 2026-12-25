@@ -583,4 +583,4 @@ def test_inbound_delete_menu_uses_existing_safe_delete_preview(monkeypatch):
     )
     assert result.text is None
     assert "Подтверждение удаления ресурса Xray" in bot.edits[-1][0][0]
-    assert "routing rules" in bot.edits[-1][0][0]
+    assert "правил маршрутизации" in bot.edits[-1][0][0]
