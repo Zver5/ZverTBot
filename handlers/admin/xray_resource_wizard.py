@@ -13,7 +13,6 @@ from core.navigation import (
     XRAY_RESOURCE_ADD_OUTBOUND_CONFIRM_CALLBACK,
     XRAY_RESOURCE_ADD_OUTBOUND_CANCEL_CALLBACK,
 )
-from core.bot import telegram_bot
 from core.state import INPUT_REQUEST_MSGS
 from services.xray import config_manager
 from services.xray.resource_manager import add_outbound
