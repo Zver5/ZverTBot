@@ -95,7 +95,8 @@ def test_resource_inventory_lists_server_inbounds_and_outbounds(monkeypatch):
         for button in row
     ]
     assert not any("xray:resource:view:inbound:" in callback for callback in callbacks)
-    assert not any("outbound" in callback for callback in callbacks)
+    assert "xray:outbounds" in callbacks
+    assert not any(callback.startswith("xray:resource:view:outbound:") for callback in callbacks)
     assert all(len(callback.encode()) <= 64 for callback in callbacks)
     assert "xray:inbounds" in callbacks
 
@@ -481,6 +482,26 @@ def test_outbound_copy_action_is_hidden_without_external_templates(monkeypatch):
         button.text for row in kwargs["reply_markup"].keyboard for button in row
     )
     assert "cascade:chains" not in callbacks
+
+
+def test_outbound_inventory_hides_create_without_external_templates(monkeypatch):
+    bot, config = _setup(monkeypatch)
+    config["outbounds"] = [
+        {"tag": "direct", "protocol": "freedom"},
+        {"tag": "block", "protocol": "blackhole"},
+        {"tag": "zvertbot-cascade-chain123", "protocol": "vless"},
+    ]
+
+    xray_resources.show_xray_outbounds(
+        bot, 100, _call(), "xray:outbounds"
+    )
+
+    callbacks = [
+        button.callback_data
+        for row in bot.edits[-1][1]["reply_markup"].keyboard
+        for button in row
+    ]
+    assert "xray:resource:add_outbound" not in callbacks
 
 
 def test_cascade_management_is_not_exposed_in_xray_resources(monkeypatch):
