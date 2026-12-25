@@ -520,7 +520,7 @@ def test_prepare_delete_rejects_invalid_identity_before_writing(
         {"operation_id": "not-a-uuid"},
         {"created_at": "not-a-date"},
         {"created_at": "2026-12-25T12:00:00"},
-        {"username": "bad\\nname"},
+        {"username": "bad\nname"},
     ],
 )
 def test_load_pending_delete_rejects_malformed_record_fields(
