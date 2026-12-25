@@ -36,7 +36,7 @@ MOVE_CONFIRM = "xray:routing:rule:move_confirm"
 CANCEL = "xray:routing:rule:cancel"
 
 _DRAFTS = TTLDict(ttl=900)
-_TOKENS = {}
+_TOKENS = TTLDict(ttl=900)
 
 
 def _requester(cid):
@@ -44,9 +44,37 @@ def _requester(cid):
 
 
 def _token(cid, rule_id):
-    token = secrets.token_hex(4)
-    _TOKENS.setdefault(cid, {})[token] = rule_id
+    tokens = _TOKENS.get(cid, {})
+    token = secrets.token_hex(8)
+    while token in tokens:
+        token = secrets.token_hex(8)
+    tokens[token] = rule_id
+    _TOKENS[cid] = tokens
     return token
+
+
+def _unique_json_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"Повторяющийся ключ JSON: {key}")
+        result[key] = value
+    return result
+
+
+def _reject_json_constant(value):
+    raise ValueError(f"Недопустимая JSON-константа: {value}")
+
+
+def _parse_rule_json(payload):
+    rule = json.loads(
+        payload,
+        object_pairs_hook=_unique_json_object,
+        parse_constant=_reject_json_constant,
+    )
+    if not isinstance(rule, dict) or not rule:
+        raise ValueError("Routing rule должен быть непустым JSON-объектом")
+    return rule
 
 
 def _owned_entry(cid, token, actor_id):
@@ -183,7 +211,23 @@ def show_routing_rules(bot, cid, call, data=None, notice=None):
 
 
 def _start_input(bot, cid, call, operation, rule_id=None):
-    config = config_manager.load_xray_config()
+    try:
+        config = config_manager.load_xray_config()
+        if not isinstance(config, dict):
+            raise ValueError("Конфигурация Xray должна быть объектом")
+        routing = config.get("routing", {})
+        if not isinstance(routing, dict):
+            raise ValueError("Секция routing должна быть объектом")
+        rules = routing.get("rules", [])
+        if not isinstance(rules, list) or any(
+            not isinstance(rule, dict) for rule in rules
+        ):
+            raise ValueError("routing.rules должен быть списком объектов")
+    except Exception as error:
+        return CallbackResponse(
+            f"Не удалось подготовить операцию: {html.escape(str(error))}",
+            show_alert=True,
+        )
     draft = {
         "owner_id": draft_owner_id(call, cid),
         "requester": _requester(call.from_user.id),
@@ -200,17 +244,25 @@ def _start_input(bot, cid, call, operation, rule_id=None):
             "\"outboundTag\":\"block\"}</code>"
         )
     else:
-        routing = config.get("routing", {})
-        rules = routing.get("rules", []) if isinstance(routing, dict) else []
         registry_entry = next(
-            item for item in load_rule_registry()["rules"]
-            if item["id"] == rule_id
+            (
+                item for item in load_rule_registry()["rules"]
+                if item["id"] == rule_id
+            ),
+            None,
         )
+        if registry_entry is None:
+            _DRAFTS.pop(cid, None)
+            return CallbackResponse(
+                "Запись правила исчезла из реестра. Обновите список.",
+                show_alert=True,
+            )
         active = [
             rule for rule in rules
             if rule_fingerprint(rule) == registry_entry["fingerprint"]
         ]
         if len(active) != 1:
+            _DRAFTS.pop(cid, None)
             return CallbackResponse(
                 "Активное правило отсутствует или неоднозначно.",
                 show_alert=True,
@@ -257,9 +309,7 @@ def _receive_rule(bot, message):
     if not draft:
         return
     try:
-        rule = json.loads(message.text or "")
-        if not isinstance(rule, dict) or not rule:
-            raise ValueError("Routing rule должен быть непустым JSON-объектом")
+        rule = _parse_rule_json(message.text or "")
         draft["replacement"] = rule
         _DRAFTS[cid] = draft
         pretty = html.escape(json.dumps(rule, ensure_ascii=False, indent=2))
