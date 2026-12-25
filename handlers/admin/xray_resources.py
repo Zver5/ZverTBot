@@ -348,7 +348,7 @@ def show_xray_inbounds(bot, cid, call, data, notice=None):
         "Входы, на которых сервер принимает подключения VPN-клиентов.",
         "",
     ]
-    lines.extend(_resource_label(item, "inbound") for item in inbounds)
+    lines.extend("• " + _resource_label(item, "inbound") for item in inbounds)
     if not inbounds:
         lines.append("Пока нет входящих подключений.")
     if notice:
@@ -366,7 +366,7 @@ def show_xray_inbounds(bot, cid, call, data, notice=None):
         types.InlineKeyboardButton("⬅️ Назад", callback_data=XRAY_RESOURCES_CALLBACK)
     )
     bot.edit_message_text(
-        "\\n".join(lines), cid, call.message.message_id,
+        "\n".join(lines), cid, call.message.message_id,
         parse_mode="HTML", reply_markup=keyboard,
     )
     return CallbackResponse()
@@ -408,7 +408,7 @@ def show_xray_inbound_delete_list(bot, cid, call, data):
         types.InlineKeyboardButton("⬅️ Назад", callback_data="xray:inbounds")
     )
     bot.edit_message_text(
-        "\\n".join(lines), cid, call.message.message_id,
+        "\n".join(lines), cid, call.message.message_id,
         parse_mode="HTML", reply_markup=keyboard,
     )
     return CallbackResponse()
