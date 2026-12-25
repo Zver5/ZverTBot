@@ -355,14 +355,13 @@ def show_xray_resource(bot, cid, call, data):
             show_alert=True,
         )
 
+    resource_title = (
+        "Входящее подключение"
+        if resource_type == "inbound"
+        else "Исходящее подключение"
+    )
     lines = [
-        "🧩 <b>"
-        (
-            "Входящее подключение"
-            if resource_type == "inbound"
-            else "Исходящее подключение"
-        )
-        "</b>",
+        f"🧩 <b>{resource_title}</b>",
         "",
         _resource_label(resource, resource_type),
         "",
