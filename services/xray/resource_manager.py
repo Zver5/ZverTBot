@@ -49,6 +49,10 @@ def _ensure_reverse_tag_available(config, section, tag):
             raise ValueError(
                 "Тег outbound уже используется reverse portal"
             )
+        if report["api_outbound"]:
+            raise ValueError(
+                "Тег outbound зарезервирован секцией api"
+            )
 
 
 def _build_add_candidate(config, section, resource):
