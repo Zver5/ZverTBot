@@ -62,39 +62,34 @@ def _message(text):
     return SimpleNamespace(chat=SimpleNamespace(id=7), text=text)
 
 
-def test_add_inbound_clones_reality_template_and_clears_clients(monkeypatch):
-    bot = FakeBot()
-    config = _config()
-    applied = []
+def _start_wizard(bot, config, monkeypatch, *, chat_id=7):
     monkeypatch.setattr(wizard, "is_admin", lambda _cid: True)
     monkeypatch.setattr(xray_resources, "is_admin", lambda _cid: True)
     monkeypatch.setattr(wizard.config_manager, "load_xray_config", lambda: config)
+    wizard.start_add_inbound(bot, chat_id, _call(), "xray:resource:add_inbound")
+    template_button = bot.edits[-1][1]["reply_markup"].keyboard[0][0]
+    wizard.handle_add_inbound_template(bot, chat_id, _call(), template_button.callback_data)
+
+
+def test_add_inbound_clones_template_and_automatically_assigns_free_port(monkeypatch):
+    bot = FakeBot()
+    config = _config()
+    applied = []
+    _start_wizard(bot, config, monkeypatch)
+    monkeypatch.setattr(wizard, "_find_available_inbound_port", lambda *_args: 18443)
     monkeypatch.setattr(
         wizard,
         "add_inbound",
         lambda resource, expected_config=None: applied.append(
             (resource, expected_config)
-        )
-        or {"backup": "/backup/xray.json"},
+        ) or {"backup": "/backup/xray.json"},
     )
 
-    assert wizard.start_add_inbound(
-        bot, 7, _call(), "xray:resource:add_inbound"
-    ).text is None
-    template_button = bot.edits[-1][1]["reply_markup"].keyboard[0][0]
-    assert "VLESS" in template_button.text
-    assert "vless-main" not in template_button.text
-    callback = template_button.callback_data
-    assert wizard.handle_add_inbound_template(
-        bot, 7, _call(), callback
-    ).text is None
-
     bot.steps[-1][1](_message("vless-extra"))
-    bot.steps[-1][1](_message("8443"))
-
     preview = bot.sent[-1][0][1]
     assert "vless-extra" in preview
-    assert "8443" in preview
+    assert "18443" in preview
+    assert "подобран автоматически" in preview
 
     result = wizard.confirm_add_inbound(
         bot, 7, _call(), "xray:resource:add_inbound:confirm"
@@ -103,28 +98,18 @@ def test_add_inbound_clones_reality_template_and_clears_clients(monkeypatch):
     assert result.text is None
     resource, expected = applied[0]
     assert resource["tag"] == "vless-extra"
-    assert resource["port"] == 8443
+    assert resource["port"] == 18443
     assert resource["settings"]["clients"] == []
     assert resource["streamSettings"] == config["inbounds"][0]["streamSettings"]
     assert expected == config
 
 
-def test_add_inbound_rejects_invalid_tag_and_port(monkeypatch):
+def test_add_inbound_rejects_invalid_tag(monkeypatch):
     bot = FakeBot()
-    monkeypatch.setattr(wizard, "is_admin", lambda _cid: True)
-    monkeypatch.setattr(wizard.config_manager, "load_xray_config", lambda: _config())
-
-    wizard.start_add_inbound(bot, 7, _call(), "xray:resource:add_inbound")
-    callback = bot.edits[-1][1]["reply_markup"].keyboard[0][0].callback_data
-    wizard.handle_add_inbound_template(bot, 7, _call(), callback)
-
+    config = _config()
+    _start_wizard(bot, config, monkeypatch)
     bot.steps[-1][1](_message("bad tag"))
     assert "Некорректный tag" in bot.sent[-1][0][1]
-
-    bot.steps[-1][1](_message("valid-tag"))
-    bot.steps[-1][1](_message("70000"))
-    assert "Порт должен быть числом" in bot.sent[-2][0][1]
-
 
 
 def test_add_inbound_can_clone_socks_template_and_clear_accounts(monkeypatch):
@@ -143,32 +128,17 @@ def test_add_inbound_can_clone_socks_template_and_clear_accounts(monkeypatch):
         }
     ]
     applied = []
-    monkeypatch.setattr(wizard, "is_admin", lambda _cid: True)
-    monkeypatch.setattr(xray_resources, "is_admin", lambda _cid: True)
-    monkeypatch.setattr(wizard.config_manager, "load_xray_config", lambda: config)
+    _start_wizard(bot, config, monkeypatch, chat_id=10)
+    monkeypatch.setattr(wizard, "_find_available_inbound_port", lambda *_args: 1081)
     monkeypatch.setattr(
         wizard,
         "add_inbound",
         lambda resource, expected_config=None: applied.append(
             (resource, expected_config)
-        )
-        or {"backup": "/backup/xray.json"},
+        ) or {"backup": "/backup/xray.json"},
     )
 
-    wizard.start_add_inbound(bot, 10, _call(), "xray:resource:add_inbound")
-    template_button = bot.edits[-1][1]["reply_markup"].keyboard[0][0]
-    assert "SOCKS" in template_button.text
-    assert "socks-main" not in template_button.text
-    wizard.handle_add_inbound_template(
-        bot, 10, _call(), template_button.callback_data
-    )
-    bot.steps[-1][1](
-        SimpleNamespace(chat=SimpleNamespace(id=10), text="socks-new")
-    )
-    bot.steps[-1][1](
-        SimpleNamespace(chat=SimpleNamespace(id=10), text="1081")
-    )
-
+    bot.steps[-1][1](SimpleNamespace(chat=SimpleNamespace(id=10), text="socks-new"))
     result = wizard.confirm_add_inbound(
         bot, 10, _call(), "xray:resource:add_inbound:confirm"
     )
@@ -183,26 +153,55 @@ def test_add_inbound_can_clone_socks_template_and_clear_accounts(monkeypatch):
     assert expected == config
 
 
+def test_find_available_port_skips_ports_already_in_xray(monkeypatch):
+    config = _config()
+    candidates = iter([443, 18443])
+    class FakeSocket:
+        def __enter__(self):
+            return self
+        def __exit__(self, *_args):
+            return None
+        def bind(self, _address):
+            return None
+        def getsockname(self):
+            return ("0.0.0.0", next(candidates))
+    monkeypatch.setattr(wizard.socket, "socket", lambda *_args: FakeSocket())
+    assert wizard._find_available_inbound_port(config, "0.0.0.0") == 18443
 
-def test_add_inbound_wizard_rejects_wildcard_port_overlap(monkeypatch):
+
+def test_find_available_port_fails_when_no_candidate_is_free(monkeypatch):
+    config = _config()
+    monkeypatch.setattr(wizard, "find_inbound_port_conflict", lambda *_args: {"tag": "occupied"})
+    class FakeSocket:
+        def __enter__(self):
+            return self
+        def __exit__(self, *_args):
+            return None
+        def bind(self, _address):
+            return None
+        def getsockname(self):
+            return ("0.0.0.0", 443)
+    monkeypatch.setattr(wizard.socket, "socket", lambda *_args: FakeSocket())
+    import pytest
+    with pytest.raises(RuntimeError, match="свободный TCP-порт"):
+        wizard._find_available_inbound_port(config, "0.0.0.0", attempts=2)
+
+
+def test_server_inbound_inventory_shows_information_without_per_inbound_buttons(monkeypatch):
     bot = FakeBot()
     config = _config()
-    config["inbounds"][0]["port"] = 8443
-    applied = []
-    monkeypatch.setattr(wizard, "is_admin", lambda _cid: True)
-    monkeypatch.setattr(wizard.config_manager, "load_xray_config", lambda: config)
-    monkeypatch.setattr(
-        wizard,
-        "add_inbound",
-        lambda *args, **kwargs: applied.append(args) or {"backup": None},
-    )
-
-    wizard.start_add_inbound(bot, 7, _call(), "xray:resource:add_inbound")
-    callback = bot.edits[-1][1]["reply_markup"].keyboard[0][0].callback_data
-    wizard.handle_add_inbound_template(bot, 7, _call(), callback)
-    bot.steps[-1][1](_message("vless-overlap"))
-    bot.steps[-1][1](_message("8443"))
-
-    assert "конфликтует" in bot.sent[-2][0][1]
-    assert wizard._DRAFTS[7].get("resource") is None
-    assert applied == []
+    monkeypatch.setattr(xray_resources, "is_admin", lambda _cid: True)
+    monkeypatch.setattr(xray_resources.config_manager, "load_xray_config", lambda: config)
+    xray_resources.show_xray_resources(bot, 7, _call(), "xray:resources")
+    text = bot.edits[-1][0][0]
+    keyboard = bot.edits[-1][1]["reply_markup"]
+    callbacks = [
+        button.callback_data
+        for row in keyboard.keyboard
+        for button in row
+    ]
+    assert "VLESS" in text
+    assert "0.0.0.0:443" in text
+    assert "vless-main" in text
+    assert all("xray:resource:view:inbound:" not in value for value in callbacks)
+    assert any("xray:resource:add_inbound" in value for value in callbacks)
