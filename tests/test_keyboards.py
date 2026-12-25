@@ -266,7 +266,7 @@ def test_main_menu_has_single_xray_management_entry(monkeypatch):
     ]
 
     assert [(button.text, button.callback_data) for button in xray_buttons] == [
-        ("🌐 Маршрутизация сервера", "xray:resources")
+        ("🚦 Маршрутизация сервера", "xray:resources")
     ]
 
 
