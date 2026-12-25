@@ -10,6 +10,7 @@ from core.access import is_admin
 from core.callback_response import CallbackResponse
 from core.navigation import (
     XRAY_INBOUNDS_CALLBACK,
+    XRAY_OUTBOUNDS_CALLBACK,
     XRAY_RESOURCE_ADD_INBOUND_CALLBACK,
     XRAY_RESOURCE_DELETE_CALLBACK_PREFIX,
     XRAY_RESOURCE_DELETE_CONFIRM_CALLBACK_PREFIX,
@@ -322,6 +323,9 @@ def show_xray_resources(bot, cid, call, data, notice=None):
             "➜ Входящие подключения", callback_data="xray:inbounds"
         ),
         types.InlineKeyboardButton(
+            "🌍 Исходящие подключения", callback_data=XRAY_OUTBOUNDS_CALLBACK
+        ),
+        types.InlineKeyboardButton(
             "👥 Маршруты пользователей", callback_data="xray:routes:clients"
         ),
         types.InlineKeyboardButton(
@@ -335,6 +339,71 @@ def show_xray_resources(bot, cid, call, data, notice=None):
         call.message.message_id,
         parse_mode="HTML",
         reply_markup=keyboard,
+    )
+    return CallbackResponse()
+
+
+def show_xray_outbounds(bot, cid, call, data, notice=None):
+    """Show all outbound resources and expose their safe detail workflows."""
+    if not is_admin(cid):
+        return CallbackResponse("Недостаточно прав", show_alert=True)
+    try:
+        config = config_manager.load_xray_config()
+        if not isinstance(config, dict):
+            raise ValueError("Конфигурация Xray должна быть объектом")
+        outbounds = config.get("outbounds", [])
+        if not isinstance(outbounds, list) or any(
+            not isinstance(item, dict) for item in outbounds
+        ):
+            raise ValueError("Секция outbounds должна быть списком объектов")
+    except Exception as error:
+        return CallbackResponse(
+            f"Не удалось прочитать исходящие подключения: {html.escape(str(error))}",
+            show_alert=True,
+        )
+
+    _RESOURCE_TOKENS[cid] = {}
+    cascade_names = _cascade_display_names(outbounds)
+    lines = [
+        f"🌍 <b>Исходящие подключения ({len(outbounds)})</b>",
+        "",
+        "Выходы, через которые Xray отправляет трафик. Системные и "
+        "каскадные ресурсы доступны для просмотра, но управляются отдельно.",
+    ]
+    if notice:
+        lines.extend(["", html.escape(notice)])
+
+    keyboard = types.InlineKeyboardMarkup(row_width=2)
+    resource_buttons = []
+    for index, item in enumerate(outbounds):
+        tag = item.get("tag")
+        if not isinstance(tag, str) or not tag.strip():
+            lines.extend(["", f"⚠️ Некорректный outbound #{index + 1}: отсутствует tag"])
+            continue
+        label = _resource_button_label(
+            item, "outbound", config=config, cascade_names=cascade_names
+        )
+        lines.extend(["", f"• {html.escape(label)}"])
+        token = _register_resource_token(cid, "outbound", tag)
+        resource_buttons.append(types.InlineKeyboardButton(
+            label[:60],
+            callback_data=f"{XRAY_RESOURCE_VIEW_CALLBACK_PREFIX}outbound:{token}",
+        ))
+
+    if not outbounds:
+        lines.extend(["", "Пока нет исходящих подключений."])
+    add_buttons_two_per_row(keyboard, [
+        *resource_buttons,
+        types.InlineKeyboardButton(
+            "➕ Добавить", callback_data="xray:resource:add_outbound"
+        ),
+        types.InlineKeyboardButton(
+            "⬅️ Назад", callback_data=XRAY_RESOURCES_CALLBACK
+        ),
+    ])
+    bot.edit_message_text(
+        "\n".join(lines), cid, call.message.message_id,
+        parse_mode="HTML", reply_markup=keyboard,
     )
     return CallbackResponse()
 
