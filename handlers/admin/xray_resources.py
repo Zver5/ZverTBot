@@ -10,7 +10,6 @@ from core.access import is_admin
 from core.callback_response import CallbackResponse
 from core.navigation import (
     XRAY_INBOUNDS_CALLBACK,
-    XRAY_INBOUNDS_DELETE_CALLBACK,
     XRAY_RESOURCE_ADD_INBOUND_CALLBACK,
     XRAY_RESOURCE_DELETE_CALLBACK_PREFIX,
     XRAY_RESOURCE_DELETE_CONFIRM_CALLBACK_PREFIX,
