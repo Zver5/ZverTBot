@@ -882,14 +882,12 @@ def cascade_chain_entry_kb(nodes):
         )
         for node in sorted(nodes, key=lambda item: item["name"].lower())
     ]
-    for index in range(0, len(node_buttons), 2):
-        kb.row(*node_buttons[index : index + 2])
-    kb.add(
+    add_buttons_two_per_row(kb, [
+        *node_buttons,
         types.InlineKeyboardButton(
-            "⬅️ Назад",
-            callback_data=CASCADE_CHAINS_CALLBACK,
-        )
-    )
+            "⬅️ Назад", callback_data=CASCADE_CHAINS_CALLBACK
+        ),
+    ])
     return kb
 
 
@@ -902,14 +900,12 @@ def cascade_chain_exit_kb(nodes):
         )
         for node in sorted(nodes, key=lambda item: item["name"].lower())
     ]
-    for index in range(0, len(node_buttons), 2):
-        kb.row(*node_buttons[index : index + 2])
-    kb.add(
+    add_buttons_two_per_row(kb, [
+        *node_buttons,
         types.InlineKeyboardButton(
-            "↩️ К списку каскадов",
-            callback_data=CASCADE_CHAINS_CALLBACK,
-        )
-    )
+            "↩️ К списку каскадов", callback_data=CASCADE_CHAINS_CALLBACK
+        ),
+    ])
     return kb
 
 

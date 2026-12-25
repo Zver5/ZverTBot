@@ -594,7 +594,7 @@ def test_cascade_chain_and_node_choice_buttons_are_two_per_row():
         for row in chain_rows
         if any(button.callback_data.startswith("cascade:chain:view:") for button in row)
     ]
-    assert [len(row) for row in chain_button_rows] == [2, 2, 1]
+    assert [len(row) for row in chain_button_rows] == [2, 2, 2]
 
     nodes = [{"id": f"node-{index}", "name": f"Node {index}"} for index in range(5)]
     for keyboard in (
@@ -611,7 +611,7 @@ def test_cascade_chain_and_node_choice_buttons_are_two_per_row():
                 for button in row
             )
         ]
-        assert [len(row) for row in node_rows] == [2, 2, 1]
+        assert [len(row) for row in node_rows] == [2, 2, 2]
 
 
 def test_show_cascade_outbounds_lists_orphan_and_offers_delete(
