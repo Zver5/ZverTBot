@@ -10,6 +10,7 @@ from telebot import types
 from core.access import is_admin
 from core.callback_response import CallbackResponse
 from services.xray import config_manager
+from services.xray.routing_manager import is_api_route
 from services.xray.routing_rule_applier import (
     add_owned_routing_rule,
     move_owned_routing_rule,
@@ -23,7 +24,6 @@ from services.xray.routing_rule_registry import (
 )
 from utils.admin_drafts import draft_owner_id, get_owned_draft
 from utils.ttl_dict import TTLDict
-from services.xray.routing_manager import is_api_route
 
 LIST = "xray:routing:rules"
 ADD = "xray:routing:rule:add"
