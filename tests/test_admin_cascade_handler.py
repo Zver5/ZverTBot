@@ -2226,6 +2226,60 @@ def test_cascade_connection_check_returns_to_user_assignment_screen(
     )
 
 
+def test_outbound_delete_confirmation_previews_client_route_cleanup(
+    setup_cascade, monkeypatch
+):
+    _create_test_cascade()
+    tag = "zvertbot-cascade-chain-1"
+    config = {
+        "inbounds": [
+            {
+                "tag": "vless-in",
+                "protocol": "vless",
+                "port": 2097,
+                "settings": {
+                    "clients": [
+                        {
+                            "email": "FIN",
+                            "id": "11111111-1111-4111-8111-111111111111",
+                        }
+                    ]
+                },
+            }
+        ],
+        "outbounds": [
+            {"tag": "direct", "protocol": "freedom"},
+            build_cascade_outbound(tag=tag, **CASCADE_TEST_CONNECTION),
+        ],
+        "routing": {
+            "rules": [
+                {
+                    "type": "field",
+                    "inboundTag": ["vless-in"],
+                    "user": ["FIN"],
+                    "outboundTag": tag,
+                }
+            ]
+        },
+    }
+    monkeypatch.setattr(
+        cascade_module.config_manager, "load_xray_config", lambda: config
+    )
+    bot = Mock()
+    call = Mock()
+    call.message.message_id = 789
+
+    result = cascade_module.request_cascade_outbound_delete(
+        bot, 123, call, "cascade:outbound:delete:chain-1"
+    )
+
+    assert result.show_alert is False
+    preview = bot.edit_message_text.call_args.args[0]
+    assert "FIN" in preview
+    assert "Индивидуальные маршруты этих пользователей будут сняты" in preview
+    assert "общими правилами и выходом по умолчанию" in preview
+
+
 def test_cascade_assignment_screen_links_to_missing_outbound_setup(
     setup_cascade, monkeypatch
 ):
