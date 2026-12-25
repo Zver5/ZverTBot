@@ -220,8 +220,6 @@ def show_xray_resources(bot, cid, call, data, notice=None):
     if notice:
         lines.extend(["", f"ℹ️ {html.escape(notice)}"])
 
-    cascade_names = _cascade_display_names(cascade_outbounds)
-
     def add_group(title, resources, resource_type):
         if not resources:
             return
@@ -264,6 +262,7 @@ def show_xray_resources(bot, cid, call, data, notice=None):
         item for item in outbounds
         if isinstance(item, dict) and _cascade_outbound(item)
     ]
+    cascade_names = _cascade_display_names(cascade_outbounds)
     system_outbounds = [
         item for item in outbounds
         if isinstance(item, dict) and _system_outbound(item)
