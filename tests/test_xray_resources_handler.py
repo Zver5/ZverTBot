@@ -412,3 +412,31 @@ def test_cascade_management_is_available_before_first_cascade(monkeypatch):
     ]
     assert "Пока каскадов нет" in rendered
     assert "cascade:chains" in callbacks
+
+
+def test_cascade_summary_shows_entry_and_exit_server_names(monkeypatch):
+    bot, config = _setup(monkeypatch)
+    tag = "zvertbot-cascade-chain123"
+    config["outbounds"].append({"tag": tag, "protocol": "vless"})
+    monkeypatch.setattr(
+        xray_resources,
+        "load_cascade_registry",
+        lambda: {
+            "chains": {
+                "chain123": {
+                    "name": "Old internal label",
+                    "node_ids": ["entry", "exit"],
+                }
+            },
+            "nodes": {
+                "entry": {"name": "F3DE"},
+                "exit": {"name": "TR"},
+            },
+        },
+    )
+
+    xray_resources.show_xray_resources(bot, 100, _call(), "xray:resources")
+
+    rendered = bot.edits[-1][0][0]
+    assert "F3DE → TR" in rendered
+    assert "Old internal label" not in rendered
