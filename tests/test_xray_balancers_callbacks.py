@@ -123,3 +123,51 @@ def test_balancer_edit_rejects_removed_tag_without_creating_draft(monkeypatch):
     )
     assert response.show_alert is True
     assert 654321 not in xray_balancers._DRAFTS
+
+def test_balancer_list_renders_malformed_selector_without_crashing(monkeypatch):
+    from types import SimpleNamespace
+
+    from handlers.admin import xray_balancers
+
+    class Bot:
+        def edit_message_text(self, text, *_args, **_kwargs):
+            self.text = text
+
+    bot = Bot()
+    call = SimpleNamespace(message=SimpleNamespace(message_id=1))
+    monkeypatch.setattr(xray_balancers, "is_admin", lambda _cid: True)
+    monkeypatch.setattr(
+        xray_balancers.config_manager, "load_xray_config",
+        lambda: {"routing": {"balancers": [
+            {"tag": "broken-pool", "selector": "proxy-"}
+        ]}},
+    )
+
+    response = xray_balancers.show_balancers(bot, 123, call)
+
+    assert response.show_alert is False
+    assert "некорректный selector" in bot.text
+
+
+def test_balancer_edit_rejects_malformed_selector_before_draft(monkeypatch):
+    from types import SimpleNamespace
+
+    from handlers.admin import xray_balancers
+
+    monkeypatch.setattr(xray_balancers, "is_admin", lambda _cid: True)
+    monkeypatch.setattr(
+        xray_balancers.config_manager, "load_xray_config",
+        lambda: {"routing": {"balancers": [
+            {"tag": "broken-pool", "selector": "proxy-"}
+        ]}},
+    )
+    xray_balancers._DRAFTS.pop(654322, None)
+    call = SimpleNamespace(from_user=SimpleNamespace(id=777))
+    response = xray_balancers._begin(
+        SimpleNamespace(), 654322, call, "edit", "broken-pool"
+    )
+
+    assert response.show_alert is True
+    assert "selector" in response.text
+    assert 654322 not in xray_balancers._DRAFTS
+

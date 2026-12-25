@@ -40,6 +40,14 @@ def _token(cid, tag):
     return token
 
 
+def _selector_label(value):
+    if not isinstance(value, list) or any(
+        not isinstance(item, str) for item in value
+    ):
+        return "⚠️ некорректный selector"
+    return html.escape(", ".join(value))
+
+
 def _cancel_keyboard():
     keyboard = types.InlineKeyboardMarkup(row_width=1)
     keyboard.add(
@@ -77,7 +85,7 @@ def show_balancers(bot, cid, call, data=None, notice=None):
             lines.append(f"⚠️ Некорректная запись #{index + 1}")
             continue
         tag = item["tag"]
-        selectors = html.escape(", ".join(map(str, item.get("selector", []))))
+        selectors = _selector_label(item.get("selector", []))
         lines.append(f"• <code>{html.escape(tag)}</code> — {selectors}")
         token = _token(cid, tag)
         button = types.InlineKeyboardButton(
@@ -114,13 +122,23 @@ def show_balancer(bot, cid, call, data):
     if not tag:
         return CallbackResponse("Список устарел. Откройте его заново.", show_alert=True)
 
-    config = config_manager.load_xray_config()
-    routing = config.get("routing", {})
-    items = routing.get("balancers", []) if isinstance(routing, dict) else []
-    matches = [
-        item for item in items
-        if isinstance(item, dict) and item.get("tag") == tag
-    ]
+    try:
+        config = config_manager.load_xray_config()
+        if not isinstance(config, dict):
+            raise ValueError("Конфигурация Xray должна быть объектом")
+        routing = config.get("routing", {})
+        if not isinstance(routing, dict):
+            raise ValueError("Секция routing должна быть объектом")
+        items = routing.get("balancers", [])
+        if not isinstance(items, list) or any(
+            not isinstance(item, dict) for item in items
+        ):
+            raise ValueError("routing.balancers должен быть списком объектов")
+    except Exception as error:
+        return CallbackResponse(
+            f"Ошибка чтения: {html.escape(str(error))}", show_alert=True
+        )
+    matches = [item for item in items if item.get("tag") == tag]
     if len(matches) != 1:
         return CallbackResponse(
             "Балансировщик не найден или tag неоднозначен.",
@@ -134,7 +152,7 @@ def show_balancer(bot, cid, call, data):
         for index, rule in enumerate(rules)
         if isinstance(rule, dict) and rule.get("balancerTag") == tag
     ]
-    selector = html.escape(", ".join(item.get("selector", [])))
+    selector = _selector_label(item.get("selector", []))
     fallback = html.escape(str(item.get("fallbackTag") or "не задан"))
     message = (
         "⚖️ <b>Балансировщик</b>\n\n"
@@ -184,6 +202,16 @@ def _begin(bot, cid, call, operation, tag=None):
                     "Балансировщик исчез или его tag неоднозначен. Обновите список."
                 )
             original_balancer = deepcopy(matches[0])
+            if (
+                not isinstance(original_balancer.get("selector"), list)
+                or any(
+                    not isinstance(value, str)
+                    for value in original_balancer["selector"]
+                )
+            ):
+                raise ValueError(
+                    "У балансировщика повреждён selector. Сначала исправьте конфигурацию."
+                )
     except Exception as error:
         return CallbackResponse(
             f"Не удалось подготовить операцию: {html.escape(str(error))}",
@@ -204,7 +232,7 @@ def _begin(bot, cid, call, operation, tag=None):
     else:
         item = original_balancer
         _DRAFTS[cid]["original_balancer"] = item
-        selectors = html.escape(", ".join(item.get("selector", [])))
+        selectors = _selector_label(item.get("selector", []))
         fallback = html.escape(str(item.get("fallbackTag") or "-"))
         prompt = (
             f"Изменение <code>{html.escape(tag)}</code>. Отправьте: "
