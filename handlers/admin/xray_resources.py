@@ -217,7 +217,8 @@ def show_xray_resources(bot, cid, call, data, notice=None):
     add_group("📥 Входящие подключения", user_inbounds, "inbound")
     add_group("📤 Исходящие подключения", ordinary_outbounds, "outbound")
     add_group("🔗 Подключения каскадов", cascade_outbounds, "outbound")
-    add_group("🛠 Системные ресурсы", system_inbounds + system_outbounds, "inbound" if system_inbounds else "outbound")
+    add_group("🛠 Служебные входы", system_inbounds, "inbound")
+    add_group("🛠 Системные выходы", system_outbounds, "outbound")
 
     keyboard.add(
         types.InlineKeyboardButton("⚖️ Балансировщики", callback_data="xray:balancers"),
@@ -377,6 +378,20 @@ def request_xray_resource_delete(bot, cid, call, data):
 
     try:
         config = config_manager.load_xray_config()
+        section = "inbounds" if resource_type == "inbound" else "outbounds"
+        matches = [
+            item for item in config.get(section, [])
+            if isinstance(item, dict) and item.get("tag") == tag
+        ]
+        if len(matches) != 1:
+            raise ValueError("Ресурс не найден или tag неоднозначен")
+        resource = matches[0]
+        if resource_type == "inbound" and _api_inbound(config, resource):
+            raise ValueError("Служебный API нельзя удалять из общего списка ресурсов")
+        if resource_type == "outbound" and _system_outbound(resource):
+            raise ValueError("Системный выход нельзя удалять из общего списка ресурсов")
+        if resource_type == "outbound" and _cascade_outbound(resource):
+            raise ValueError("Каскадным подключением нужно управлять в разделе каскадов")
         builder = (
             build_inbound_removal_candidate
             if resource_type == "inbound"
@@ -466,6 +481,21 @@ def confirm_xray_resource_delete(bot, cid, call, data):
         )
 
     try:
+        current = config_manager.load_xray_config()
+        section = "inbounds" if resource_type == "inbound" else "outbounds"
+        matches = [
+            item for item in current.get(section, [])
+            if isinstance(item, dict) and item.get("tag") == tag
+        ]
+        if len(matches) != 1:
+            raise ValueError("Ресурс не найден или tag неоднозначен")
+        resource = matches[0]
+        if resource_type == "inbound" and _api_inbound(current, resource):
+            raise ValueError("Служебный API нельзя удалять из общего списка ресурсов")
+        if resource_type == "outbound" and (
+            _system_outbound(resource) or _cascade_outbound(resource)
+        ):
+            raise ValueError("Этот исходящий ресурс нельзя удалять из общего списка")
         result = (
             remove_inbound(tag, expected_config=expected_config)
             if resource_type == "inbound"
