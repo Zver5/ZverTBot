@@ -75,6 +75,36 @@ def test_reports_missing_balancer_and_unmatched_selector():
     assert "unmatched_selector" in codes
 
 
+def test_reports_missing_balancer_fallback_outbound():
+    config = sample_config()
+    config["routing"]["balancers"] = [
+        {
+            "tag": "pool",
+            "selector": ["proxy"],
+            "fallbackTag": "missing-fallback",
+        }
+    ]
+
+    issues = diagnose_xray_routing(config)
+
+    assert any(
+        issue["code"] == "missing_fallback_outbound"
+        and issue["path"] == "routing.balancers[0].fallbackTag"
+        for issue in issues
+    )
+
+
+def test_reports_malformed_balancer_fallback_outbound():
+    config = sample_config()
+    config["routing"]["balancers"] = [
+        {"tag": "pool", "selector": ["proxy"], "fallbackTag": []}
+    ]
+
+    issues = diagnose_xray_routing(config)
+
+    assert any(issue["code"] == "invalid_fallback_outbound" for issue in issues)
+
+
 def test_warns_when_ip_rules_use_as_is_domain_strategy():
     config = sample_config()
     config["routing"]["domainStrategy"] = "AsIs"
