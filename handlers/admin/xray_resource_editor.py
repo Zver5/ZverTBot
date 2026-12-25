@@ -9,10 +9,10 @@ from telebot import types
 from core.access import is_admin
 from core.callback_response import CallbackResponse
 from core.navigation import (
+    XRAY_RESOURCE_EDIT_CALLBACK_PREFIX,
     XRAY_RESOURCE_EDIT_CANCEL_CALLBACK,
     XRAY_RESOURCE_EDIT_CONFIRM_CALLBACK,
     XRAY_RESOURCE_EDIT_FIELD_PREFIX,
-    XRAY_RESOURCE_EDIT_CALLBACK_PREFIX,
     XRAY_RESOURCES_CALLBACK,
 )
 from core.state import INPUT_REQUEST_MSGS
@@ -172,7 +172,10 @@ def handle_edit_resource_field(bot, cid, call, data):
     token = data.removeprefix(XRAY_RESOURCE_EDIT_FIELD_PREFIX)
     path = draft["fields"].get(token)
     if path is None:
-        return CallbackResponse("Поле больше недоступно. Откройте редактор заново.", show_alert=True)
+        return CallbackResponse(
+            "Поле больше недоступно. Откройте редактор заново.",
+            show_alert=True,
+        )
 
     old_value = _get_path(draft["resource"], path)
     draft["path"] = path
@@ -276,7 +279,10 @@ def confirm_edit_resource(bot, cid, call, data):
         return CallbackResponse("Недостаточно прав", show_alert=True)
     draft = _DRAFTS.get(cid)
     if not draft or "replacement" not in draft:
-        return CallbackResponse("Предпросмотр устарел. Начните редактирование заново.", show_alert=True)
+        return CallbackResponse(
+            "Предпросмотр устарел. Начните редактирование заново.",
+            show_alert=True,
+        )
     try:
         update = (
             update_inbound

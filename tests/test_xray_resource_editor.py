@@ -91,7 +91,9 @@ def test_structured_editor_updates_inbound_scalar_transactionally(monkeypatch):
     tag, replacement, expected = applied[0]
     assert tag == "vless-main"
     assert replacement["port"] == 8443
-    assert replacement["settings"]["clients"] == config["inbounds"][0]["settings"]["clients"]
+    assert replacement["settings"]["clients"] == config["inbounds"][0][
+        "settings"
+    ]["clients"]
     assert expected == config
 
 
