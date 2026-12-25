@@ -773,7 +773,9 @@ def show_cascade_outbounds(bot, cid, call, data):
                         "обрабатываться общими правилами и выходом по умолчанию."
                     )
                 else:
-                    lines.append("🟢 <b>Можно безопасно удалить — ссылки будут очищены</b>")
+                    lines.append(
+                        "🟢 <b>Можно безопасно удалить — ссылки будут очищены</b>"
+                    )
                 delete_buttons.append(
                     types.InlineKeyboardButton(
                         f"🗑 Удалить {display_name[:18]}",
