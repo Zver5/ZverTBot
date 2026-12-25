@@ -369,7 +369,51 @@ def test_build_candidate_accepts_chain_ids_supported_by_registry_model():
     assert candidate["outbounds"][-1]["tag"] == tag
 
 
-def test_remove_outbound_refuses_to_drop_client_routing_rules(monkeypatch):
+def test_remove_outbound_removes_exact_managed_client_routes(monkeypatch):
+    original = sample_config()
+    tag = f"zvertbot-cascade-{CHAIN_ID}"
+    original["inbounds"][0]["settings"]["clients"] = [
+        {
+            "email": "ZverXF3",
+            "id": "11111111-1111-4111-8111-111111111111",
+        }
+    ]
+    original["outbounds"].append(applier.build_cascade_outbound(tag=tag, **CONNECTION))
+    original["routing"]["rules"].append(
+        {
+            "type": "field",
+            "inboundTag": ["vless-in"],
+            "user": ["ZverXF3"],
+            "outboundTag": tag,
+        }
+    )
+    monkeypatch.setattr(applier.config_manager, "load_xray_config", lambda: original)
+    applied = {}
+
+    def capture(candidate, current, operation, chain_id):
+        applied.update(
+            candidate=candidate,
+            current=current,
+            operation=operation,
+            chain_id=chain_id,
+        )
+        return "/backup/xray.json"
+
+    monkeypatch.setattr(applier, "_apply_managed_outbound_candidate", capture)
+
+    backup = applier.remove_cascade_outbound(CHAIN_ID)
+
+    assert backup == "/backup/xray.json"
+    assert applied["operation"] == "remove"
+    assert applied["chain_id"] == CHAIN_ID
+    assert all(
+        item.get("tag") != tag for item in applied["candidate"]["outbounds"]
+    )
+    assert applied["candidate"]["routing"]["rules"] == []
+    assert original["routing"]["rules"][0]["outboundTag"] == tag
+
+
+def test_remove_outbound_rejects_non_managed_direct_route(monkeypatch):
     original = sample_config()
     tag = f"zvertbot-cascade-{CHAIN_ID}"
     original["outbounds"].append(applier.build_cascade_outbound(tag=tag, **CONNECTION))
@@ -384,13 +428,35 @@ def test_remove_outbound_refuses_to_drop_client_routing_rules(monkeypatch):
     monkeypatch.setattr(
         applier,
         "_apply_managed_outbound_candidate",
-        lambda *args: pytest.fail(
-            "Xray config must not change while clients still use the outbound"
-        ),
+        lambda *args: pytest.fail("Unsafe route must block outbound deletion"),
     )
 
-    with pytest.raises(ValueError, match="перенаправьте клиентов"):
+    with pytest.raises(ValueError, match="сторонние или нестандартные"):
         applier.remove_cascade_outbound(CHAIN_ID)
+
+
+def test_inspect_cascade_outbound_removal_returns_affected_clients():
+    original = sample_config()
+    tag = f"zvertbot-cascade-{CHAIN_ID}"
+    original["inbounds"][0]["settings"]["clients"] = [
+        {
+            "email": "ZverXF3",
+            "id": "11111111-1111-4111-8111-111111111111",
+        }
+    ]
+    original["outbounds"].append(applier.build_cascade_outbound(tag=tag, **CONNECTION))
+    original["routing"]["rules"].append(
+        {
+            "type": "field",
+            "inboundTag": ["vless-in"],
+            "user": ["ZverXF3"],
+            "outboundTag": tag,
+        }
+    )
+
+    assert applier.inspect_cascade_outbound_removal(original, CHAIN_ID) == [
+        "ZverXF3"
+    ]
 
 
 
