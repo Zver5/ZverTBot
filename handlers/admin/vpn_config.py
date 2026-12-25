@@ -459,7 +459,7 @@ def _format_summary(protocol: str, params: dict) -> str:
     lines = [
         "🛡 <b>AmneziaWG — параметры настройки</b>",
         "",
-        f"Порт: <code>{params['port']}</code>",
+        f"UDP-порт: <code>{params['port']}</code>",
         f"Адрес сервера: <code>{AWG_DEFAULT_ADDRESS}</code>",
     ]
     for key in ("jc", "jmin", "jmax", "s1", "s2", "s3", "s4", "h1", "h2", "h3", "h4"):
