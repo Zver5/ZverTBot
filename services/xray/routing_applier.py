@@ -1,6 +1,7 @@
 """Transactional application of server-wide Xray routing policy."""
 
 import os
+
 from config.paths import DATA_DIR
 from data.storage import _load_json, _save_json
 from services.xray import config_manager
