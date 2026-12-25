@@ -201,6 +201,49 @@ def inspect_client_outbound_route(
     }
 
 
+def can_replace_client_outbound_route(config: dict, client: dict) -> bool:
+    """Return whether conflicting rules are safe to replace as a client route."""
+    if not isinstance(config, dict) or not isinstance(client, dict):
+        return False
+    client_name = client.get("name")
+    inbound_tags = client.get("inbound_tags")
+    if (
+        not isinstance(client_name, str)
+        or not client_name
+        or not isinstance(inbound_tags, list)
+        or not inbound_tags
+        or any(not isinstance(tag, str) or not tag for tag in inbound_tags)
+    ):
+        return False
+
+    outbounds = config.get("outbounds", [])
+    if not isinstance(outbounds, list):
+        raise ValueError("Секция outbounds должна быть списком")
+    outbound_tags = {
+        item.get("tag")
+        for item in outbounds
+        if isinstance(item, dict)
+        and isinstance(item.get("tag"), str)
+        and item.get("tag")
+    }
+    allowed_keys = {"type", "inboundTag", "user", "outboundTag"}
+    scoped_rules = []
+    for rule in _rules(config):
+        if _is_precedence_rule(rule):
+            continue
+        if _matches_client_scope(rule, set(inbound_tags), client_name):
+            scoped_rules.append(rule)
+
+    return bool(scoped_rules) and all(
+        rule.get("type") == "field"
+        and rule.get("inboundTag") == inbound_tags
+        and rule.get("user") == [client_name]
+        and rule.get("outboundTag") in outbound_tags
+        and set(rule).issubset(allowed_keys)
+        for rule in scoped_rules
+    )
+
+
 def build_client_outbound_route_candidate(
     config: dict,
     outbound_tag: str,
