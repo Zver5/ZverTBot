@@ -211,6 +211,7 @@ def test_save_check_if_current_skips_deleted_or_changed_cascade(
         {"id": "exit-1", "name": "Exit", "host": "exit.example.net", "roles": ["exit"]}
     )
     repository.create_chain(chain)
+    chain = repository.load_registry()["chains"]["chain-1"]
     credentials = {
         "address": "exit.example.net",
         "port": 443,
