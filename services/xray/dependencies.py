@@ -41,7 +41,7 @@ def inspect_outbound_dependencies(config, outbound_tag):
     }
 
     api = config.get("api")
-    if api is not None:
+    if "api" in config:
         if not isinstance(api, dict):
             raise ValueError("Секция api должна быть объектом")
         api_tag = api.get("tag")
@@ -53,7 +53,7 @@ def inspect_outbound_dependencies(config, outbound_tag):
             report["api_outbound"].append({"tag": api_tag})
 
     reverse = config.get("reverse")
-    if reverse is not None:
+    if "reverse" in config:
         if not isinstance(reverse, dict):
             raise ValueError("Секция reverse должна быть объектом")
         portals = reverse.get("portals", [])
@@ -180,9 +180,9 @@ def inspect_outbound_dependencies(config, outbound_tag):
             )
 
     for section in ("observatory", "burstObservatory"):
-        observatory = config.get(section)
-        if observatory is None:
+        if section not in config:
             continue
+        observatory = config[section]
         if not isinstance(observatory, dict):
             raise ValueError(f"Секция {section} должна быть объектом")
         selectors = observatory.get("subjectSelector", [])
