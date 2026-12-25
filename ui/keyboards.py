@@ -172,10 +172,8 @@ def cascade_menu_kb():
     kb.add(
         types.InlineKeyboardButton(
             "🖥 Серверы", callback_data=CASCADE_NODES_CALLBACK
-        )
-    )
-    kb.add(
-        types.InlineKeyboardButton("⬅️ Назад", callback_data=NAV_BACK_CALLBACK)
+        ),
+        types.InlineKeyboardButton("⬅️ Назад", callback_data=NAV_BACK_CALLBACK),
     )
     return kb
 
@@ -848,7 +846,7 @@ def vpn_config_params_kb(protocol, existing=False):
     button_text = (
         "⚙️ Перенастроить Hysteria 2"
         if protocol == "hysteria" and existing
-        else "➡️ Далее — проверить параметры"
+        else "➡️ Далее"
     )
     kb.add(
         types.InlineKeyboardButton(
