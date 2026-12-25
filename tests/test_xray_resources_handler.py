@@ -350,7 +350,7 @@ def test_resource_inventory_shows_balancer_navigation_once(monkeypatch):
         for button in row
     ]
     assert callbacks.count("xray:balancers") == 0
-    assert callbacks.count("xray:routing") == 1
+    assert callbacks.count("xray:routing:rules") == 1
 
 
 def test_outbound_button_uses_server_endpoint_instead_of_tag(monkeypatch):
