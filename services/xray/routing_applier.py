@@ -68,6 +68,7 @@ def _read_commit_journal():
     return journal
 
 
+@client_operation_lock
 def recover_pending_policy_metadata():
     """Replay or roll back an interrupted metadata commit before new policy work."""
     journal = _read_commit_journal()
