@@ -41,7 +41,9 @@ def _validate_record(record: object) -> dict:
         if uuid.UUID(hex=operation_id).hex != operation_id:
             raise ValueError("Неканонический UUID")
     except (ValueError, AttributeError) as exc:
-        raise RuntimeError("В журнале указан некорректный идентификатор операции") from exc
+        raise RuntimeError(
+            "В журнале указан некорректный идентификатор операции"
+        ) from exc
     protocol = record.get("protocol")
     if not isinstance(protocol, str) or protocol not in _PROTOCOLS:
         raise RuntimeError("В журнале указан неизвестный протокол")
@@ -56,7 +58,9 @@ def _validate_record(record: object) -> dict:
     try:
         timestamp = datetime.fromisoformat(created_at)
     except ValueError as exc:
-        raise RuntimeError("В журнале указано некорректное время создания операции") from exc
+        raise RuntimeError(
+            "В журнале указано некорректное время создания операции"
+        ) from exc
     if timestamp.tzinfo is None or timestamp.utcoffset() is None:
         raise RuntimeError("Время создания операции должно содержать часовой пояс")
     allowed_fields = {

@@ -64,7 +64,9 @@ class CascadeServer:
             or not self.name.strip()
             or any(ord(char) < 32 for char in self.name)
         ):
-            raise ValueError("Название узла не может быть пустым или содержать управляющие символы")
+            raise ValueError(
+                "Название узла не может быть пустым или содержать управляющие символы"
+            )
         if not isinstance(self.location, str) or any(
             ord(char) < 32 for char in self.location
         ):
@@ -118,7 +120,9 @@ class Cascade:
             or not self.name.strip()
             or any(ord(char) < 32 for char in self.name)
         ):
-            raise ValueError("Название цепочки не может быть пустым или содержать управляющие символы")
+            raise ValueError(
+                "Название цепочки не может быть пустым или содержать управляющие символы"
+            )
         if not isinstance(self.node_ids, (list, tuple)):
             raise ValueError("Состав цепочки должен быть списком или кортежем")
         if len(self.node_ids) != 2 or not all(
