@@ -120,7 +120,8 @@ def _outbound_dependency_lines(report):
     )
     if observatory_count:
         lines.append(
-            f"• {observatory_count} проверок доступности используют этот выход"
+            "• Проверок доступности, использующих этот выход: "
+            f"{observatory_count}"
         )
     return lines
 
