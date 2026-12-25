@@ -163,9 +163,16 @@ def inspect_outbound_dependencies(config, outbound_tag):
     outbounds = config.get("outbounds", [])
     if not isinstance(outbounds, list):
         raise ValueError("Секция outbounds должна быть списком")
+    outbound_tags = set()
     for index, outbound in enumerate(outbounds):
         if not isinstance(outbound, dict):
             raise ValueError(f"Некорректный outbounds[{index}]")
+        tag = outbound.get("tag")
+        if not isinstance(tag, str) or not tag.strip() or tag != tag.strip():
+            raise ValueError(f"Некорректный тег outbounds[{index}]")
+        if tag in outbound_tags:
+            raise ValueError(f"Дублирующийся тег outbound {tag!r}")
+        outbound_tags.add(tag)
         if "proxySettings" not in outbound:
             continue
         proxy_settings = outbound["proxySettings"]
