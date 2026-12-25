@@ -29,6 +29,7 @@ def _validate_registry(data):
             or not isinstance(name, str)
             or not name.strip()
             or len(name.strip()) > 48
+            or any(ord(char) < 32 for char in name)
         ):
             raise ValueError("Некорректная запись названия inbound")
     return data
@@ -50,7 +51,7 @@ def save_inbound_name(tag, name):
     if not isinstance(name, str):
         raise ValueError("Название inbound должно быть строкой")
     name = name.strip()
-    if not name or len(name) > 48:
+    if not name or len(name) > 48 or any(ord(char) < 32 for char in name):
         raise ValueError("Название должно содержать от 1 до 48 символов")
 
     def update(current):
