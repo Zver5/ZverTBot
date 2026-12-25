@@ -290,10 +290,13 @@ def show_xray_resources(bot, cid, call, data, notice=None):
         port = item.get("port", "—")
         tag = item.get("tag")
         name = inbound_names.get(str(tag), str(tag or "Без названия"))
+        listen = item.get("listen", "0.0.0.0")
+        endpoint = f"{listen}:{port}" if port else str(listen)
         lines.append(
             f"{index}. <b>{html.escape(name)}</b> · {html.escape(protocol)} · "
             f"порт: <code>{html.escape(str(port))}</code> · "
-            f"Tag: <code>{html.escape(str(tag))}</code>"
+            f"Tag: <code>{html.escape(str(tag))}</code> · "
+            f"адрес: <code>{html.escape(endpoint)}</code>"
         )
     if not user_inbounds:
         lines.append("Пока нет входящих подключений.")
