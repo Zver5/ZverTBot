@@ -1,6 +1,7 @@
 """Storage for cascade connection check results."""
 
 import os
+from datetime import datetime
 
 from config.paths import DATA_DIR
 from data.storage import update_json
@@ -8,6 +9,30 @@ from data.storage import update_json
 CASCADE_CONNECTION_STATUS = DATA_DIR / "vpn_cascade_connection_status.json"
 
 _DEFAULT = {"schema_version": 1, "checks": {}}
+
+
+def _validate_check_record(record: object) -> dict:
+    if (
+        not isinstance(record, dict)
+        or set(record) != {"checked_at", "success", "message"}
+        or not isinstance(record.get("checked_at"), str)
+        or len(record["checked_at"]) > 64
+        or type(record.get("success")) is not bool
+        or not isinstance(record.get("message"), str)
+        or len(record["message"]) > 2048
+    ):
+        raise ValueError("Некорректные данные результата проверки VPN-каскада")
+    try:
+        checked_at = datetime.fromisoformat(record["checked_at"])
+    except ValueError as exc:
+        raise ValueError("Некорректное время проверки VPN-каскада") from exc
+    if checked_at.tzinfo is None or checked_at.utcoffset() is None:
+        raise ValueError("Время проверки должно содержать часовой пояс")
+    return {
+        "checked_at": record["checked_at"],
+        "success": record["success"],
+        "message": record["message"],
+    }
 
 
 def load_connection_checks() -> dict:
@@ -24,16 +49,14 @@ def load_connection_checks() -> dict:
 
     checks = data["checks"]
     for chain_id, record in checks.items():
-        if (
-            not isinstance(chain_id, str)
-            or not chain_id
-            or not isinstance(record, dict)
-            or set(record) != {"checked_at", "success", "message"}
-            or not isinstance(record.get("checked_at"), str)
-            or type(record.get("success")) is not bool
-            or not isinstance(record.get("message"), str)
-        ):
-            raise ValueError("Повреждена запись результата проверки VPN-каскада")
+        if not isinstance(chain_id, str) or not chain_id:
+            raise ValueError("Повреждён ID каскада в результатах проверки")
+        try:
+            _validate_check_record(record)
+        except ValueError as exc:
+            raise ValueError(
+                "Повреждена запись результата проверки VPN-каскада"
+            ) from exc
     return checks
 
 
@@ -46,25 +69,7 @@ def get_connection_check(chain_id: str) -> dict | None:
 def save_connection_check(chain_id: str, result: dict) -> None:
     if not isinstance(chain_id, str) or not chain_id:
         raise ValueError("Не указан ID каскада")
-    if not isinstance(result, dict):
-        raise ValueError("Некорректный результат проверки")
-
-    checked_at = result.get("checked_at")
-    success = result.get("success")
-    message = result.get("message")
-
-    if (
-        not isinstance(checked_at, str)
-        or type(success) is not bool
-        or not isinstance(message, str)
-    ):
-        raise ValueError("Некорректные данные результата проверки")
-
-    record = {
-        "checked_at": checked_at,
-        "success": success,
-        "message": message,
-    }
+    record = _validate_check_record(result)
 
     def update(current):
         if (

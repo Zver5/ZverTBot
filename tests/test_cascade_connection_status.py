@@ -121,3 +121,36 @@ def test_load_rejects_malformed_nested_check(tmp_path, monkeypatch):
 
     with pytest.raises(ValueError, match="Повреждена запись"):
         connection_status.load_connection_checks()
+
+
+@pytest.mark.parametrize(
+    "record",
+    [
+        {
+            "checked_at": "not-a-date",
+            "success": True,
+            "message": "OK",
+        },
+        {
+            "checked_at": "2026-12-25T12:00:00",
+            "success": True,
+            "message": "OK",
+        },
+        {
+            "checked_at": "2026-12-25T12:00:00+00:00",
+            "success": True,
+            "message": "x" * 2049,
+        },
+    ],
+)
+def test_save_rejects_invalid_check_timestamp_or_message(
+    tmp_path, monkeypatch, record
+):
+    monkeypatch.setattr(
+        connection_status,
+        "CASCADE_CONNECTION_STATUS",
+        tmp_path / "connection_status.json",
+    )
+
+    with pytest.raises(ValueError):
+        connection_status.save_connection_check("chain-1", record)
