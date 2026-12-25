@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - refactor/xray-routing-core
   pull_request:
     branches:
       - main
