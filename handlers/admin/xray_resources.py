@@ -215,6 +215,20 @@ def show_xray_resources(bot, cid, call, data, notice=None):
         and not _cascade_outbound(item)
         and not _system_outbound(item)
     ]
+    invalid_inbounds = sum(
+        not isinstance(item, dict) or not isinstance(item.get("tag"), str) or not item.get("tag")
+        for item in inbounds
+    )
+    invalid_outbounds = sum(
+        not isinstance(item, dict) or not isinstance(item.get("tag"), str) or not item.get("tag")
+        for item in outbounds
+    )
+    if invalid_inbounds or invalid_outbounds:
+        lines.extend([
+            "",
+            f"⚠️ Некорректные записи: входящие — {invalid_inbounds}, "
+            f"исходящие — {invalid_outbounds}. Они скрыты из списка.",
+        ])
 
     add_group("📥 Входящие подключения", user_inbounds, "inbound")
     add_group("📤 Исходящие подключения", ordinary_outbounds, "outbound")
