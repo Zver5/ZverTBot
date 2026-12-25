@@ -194,3 +194,41 @@ def test_generic_route_inspection_reports_conflict_without_exact_route():
     assert state["route_present"] is False
     assert state["effective"] is False
     assert state["conflict"] is True
+
+
+def test_discover_vless_clients_skips_non_string_client_ids():
+    config = {
+        "inbounds": [
+            {
+                "tag": "vless-in",
+                "protocol": "vless",
+                "settings": {
+                    "clients": [
+                        {"email": "broken", "id": []},
+                        {"email": "alice", "id": "11111111-1111-4111-8111-111111111111"},
+                    ]
+                },
+            }
+        ],
+        "outbounds": [{"tag": "direct", "protocol": "freedom"}],
+    }
+
+    clients = client_routing.discover_vless_clients(config)
+
+    assert [client["name"] for client in clients] == ["alice"]
+
+
+def test_inspect_client_route_rejects_malformed_client_inbound_tags():
+    config = {
+        "inbounds": [],
+        "outbounds": [{"tag": "proxy", "protocol": "freedom"}],
+        "routing": {"rules": []},
+    }
+
+    with pytest.raises(ValueError, match="данные VLESS-клиента"):
+        client_routing.inspect_client_outbound_route(
+            config,
+            "proxy",
+            "alice",
+            {"name": "alice", "inbound_tags": [["bad"]]},
+        )

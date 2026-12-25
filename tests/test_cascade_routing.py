@@ -423,3 +423,9 @@ def test_build_enable_places_client_route_before_local_fallback():
     assert changed is True
     assert candidate["routing"]["rules"][0]["user"] == ["xray"]
     assert candidate["routing"]["rules"][1]["outboundTag"] == "direct"
+
+
+@pytest.mark.parametrize("chain_id", [None, 123, [], "bad id"])
+def test_cascade_tag_rejects_invalid_chain_id(chain_id):
+    with pytest.raises(ValueError, match="ID каскада"):
+        routing._cascade_tag(chain_id)

@@ -20,7 +20,9 @@ def discover_cascade_clients(config: dict) -> list[dict]:
 
 
 def _cascade_tag(chain_id: str) -> str:
-    if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,47}", str(chain_id)):
+    if not isinstance(chain_id, str) or not re.fullmatch(
+        r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,47}", chain_id
+    ):
         raise ValueError("Некорректный ID каскада")
     return f"zvertbot-cascade-{chain_id}"
 

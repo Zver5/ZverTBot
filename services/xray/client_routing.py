@@ -41,7 +41,12 @@ def discover_vless_clients(config: dict) -> list[dict]:
                 continue
             name = client.get("email")
             client_id = client.get("id")
-            if not isinstance(name, str) or not name or not client_id:
+            if (
+                not isinstance(name, str)
+                or not name
+                or not isinstance(client_id, str)
+                or not client_id
+            ):
                 continue
             item = clients.setdefault(
                 name,
@@ -93,7 +98,11 @@ def _rules(config: dict) -> list:
 def _matches_client_scope(rule: dict, inbound_tags: set, client_name: str) -> bool:
     rule_tags = rule.get("inboundTag")
     if rule_tags is not None:
-        if not isinstance(rule_tags, list) or not inbound_tags.intersection(rule_tags):
+        if (
+            not isinstance(rule_tags, list)
+            or any(not isinstance(tag, str) or not tag for tag in rule_tags)
+            or not inbound_tags.intersection(rule_tags)
+        ):
             return False
     rule_users = rule.get("user")
     if rule_users is None:
@@ -140,6 +149,10 @@ def inspect_client_outbound_route(
         or client.get("name") != client_name
         or not isinstance(client.get("inbound_tags"), list)
         or not client["inbound_tags"]
+        or any(
+            not isinstance(tag, str) or not tag
+            for tag in client["inbound_tags"]
+        )
     ):
         raise ValueError("Некорректные данные VLESS-клиента")
 
