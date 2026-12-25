@@ -121,10 +121,10 @@ def test_outbound_detail_shows_all_dependency_categories(monkeypatch):
     rendered = bot.edits[-1][0][0]
     assert result.text is None
     assert "Что будет затронуто" in rendered
-    assert "правил напрямую направляют трафик сюда" in rendered
-    assert "правил используют балансировщик" in rendered
-    assert "совпадений в списках балансировщиков: 1" in rendered
-    assert "проверок доступности используют этот выход" in rendered
+    assert "Правила, направляющие трафик сюда" in rendered
+    assert "Правила через балансировщик" in rendered
+    assert "Совпадений в списках балансировщиков: 1" in rendered
+    assert "Проверок доступности, использующих этот выход: 2" in rendered
 
 
 def test_outbound_delete_confirmation_shows_dependency_impact(monkeypatch):

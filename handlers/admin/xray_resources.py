@@ -95,23 +95,25 @@ def _resource_button_label(resource, resource_type, *, config=None):
 def _outbound_dependency_lines(report):
     """Describe every outbound reference category in administrator language."""
     labels = (
-        ("direct_rules", "правил напрямую направляют трафик сюда"),
-        ("balancer_rules", "правил используют балансировщик"),
-        ("balancer_fallbacks", "резервных назначений балансировщика"),
-        ("proxy_settings", "других подключений зависят от этого выхода"),
-        ("reverse_portals", "служебных reverse portal"),
-        ("api_outbound", "ссылок системного API"),
+        ("direct_rules", "Правила, направляющие трафик сюда"),
+        ("balancer_rules", "Правила через балансировщик"),
+        ("balancer_fallbacks", "Резервные назначения балансировщика"),
+        ("proxy_settings", "Подключения, зависящие от этого выхода"),
+        ("reverse_portals", "Служебные reverse portal"),
+        ("api_outbound", "Ссылки системного API"),
     )
     lines = []
     for key, label in labels:
         count = len(report.get(key, []))
         if count:
-            lines.append(f"• {count} — {label}")
+            lines.append(f"• {label}: {count}")
     selector_count = sum(
         len(item.get("selectors", [])) for item in report.get("balancers", [])
     )
     if selector_count:
-        lines.append(f"• {selector_count} совпадений в списках балансировщиков")
+        lines.append(
+            f"• Совпадений в списках балансировщиков: {selector_count}"
+        )
     observatory_count = sum(
         len(item.get("selectors", []))
         for item in report.get("observatories", [])
