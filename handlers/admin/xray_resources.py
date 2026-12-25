@@ -262,6 +262,13 @@ def show_xray_resources(bot, cid, call, data, notice=None):
 
     _RESOURCE_TOKENS[cid] = {}
     _DELETE_DRAFTS[cid] = {}
+    try:
+        inbound_names = load_inbound_registry()["names"]
+    except Exception as error:
+        return CallbackResponse(
+            f"Не удалось прочитать названия входов: {html.escape(str(error))}",
+            show_alert=True,
+        )
     user_inbounds = [
         item for item in inbounds
         if isinstance(item, dict) and not _api_inbound(config, item)
@@ -286,7 +293,7 @@ def show_xray_resources(bot, cid, call, data, notice=None):
         listen = item.get("listen", "0.0.0.0")
         tag = item.get("tag")
         endpoint = f"{listen}:{port}" if port else str(listen)
-        name = load_inbound_registry()["names"].get(str(tag), str(tag or "Без названия"))
+        name = inbound_names.get(str(tag), str(tag or "Без названия"))
         lines.append(
             f"➜ <b>{html.escape(name)}</b> · {html.escape(protocol)} · "
             f"{html.escape(endpoint)} · Tag: <code>{html.escape(str(tag))}</code>"
