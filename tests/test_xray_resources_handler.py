@@ -425,10 +425,10 @@ def test_outbound_copy_action_is_hidden_without_external_templates(monkeypatch):
     assert "📋 Копировать внешний сервер" not in " ".join(
         button.text for row in kwargs["reply_markup"].keyboard for button in row
     )
-    assert "cascade:chains" in callbacks
+    assert "cascade:chains" not in callbacks
 
 
-def test_cascade_management_is_available_before_first_cascade(monkeypatch):
+def test_cascade_management_is_not_exposed_in_xray_resources(monkeypatch):
     bot, config = _setup(monkeypatch)
     config["outbounds"] = [
         {"tag": "direct", "protocol": "freedom"},
@@ -444,7 +444,7 @@ def test_cascade_management_is_available_before_first_cascade(monkeypatch):
         for button in row
     ]
     assert "Пока каскадов нет" in rendered
-    assert "cascade:chains" in callbacks
+    assert "cascade:chains" not in callbacks
 
 
 def test_cascade_summary_shows_entry_and_exit_server_names(monkeypatch):
