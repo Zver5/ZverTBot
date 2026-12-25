@@ -518,3 +518,65 @@ def test_build_outbound_removal_candidate_blocks_generated_api_outbound():
         "proxy-main",
         "proxy-hop",
     ]
+
+@pytest.mark.parametrize(
+    ("field", "value", "message"),
+    [
+        ("outboundTag", [], "outboundTag"),
+        ("outboundTag", "", "outboundTag"),
+        ("outboundTag", None, "outboundTag"),
+        ("balancerTag", [], "balancerTag"),
+        ("balancerTag", "", "balancerTag"),
+        ("balancerTag", None, "balancerTag"),
+    ],
+)
+def test_inspect_outbound_dependencies_rejects_malformed_routing_targets(
+    field, value, message
+):
+    config = _config()
+    config["routing"]["rules"] = [{"type": "field", field: value}]
+
+    with pytest.raises(ValueError, match=message):
+        inspect_outbound_dependencies(config, "proxy-main")
+
+
+def test_inspect_outbound_dependencies_rejects_ambiguous_routing_target():
+    config = _config()
+    config["routing"]["rules"] = [
+        {
+            "type": "field",
+            "outboundTag": "proxy-main",
+            "balancerTag": "pool-main",
+        }
+    ]
+
+    with pytest.raises(ValueError, match="одновременно задаёт"):
+        inspect_outbound_dependencies(config, "proxy-main")
+
+
+@pytest.mark.parametrize(
+    "rule",
+    [
+        {"type": "field", "outboundTag": []},
+        {"type": "field", "outboundTag": ""},
+        {"type": "field", "balancerTag": None},
+        {
+            "type": "field",
+            "outboundTag": "proxy-main",
+            "balancerTag": "pool-main",
+        },
+    ],
+)
+def test_build_outbound_removal_candidate_fails_closed_on_bad_routing_target(rule):
+    config = _config()
+    config["routing"]["rules"] = [rule]
+
+    with pytest.raises(ValueError):
+        build_outbound_removal_candidate(config, "proxy-main")
+
+    assert [item["tag"] for item in config["outbounds"]] == [
+        "proxy-main",
+        "proxy-hop",
+    ]
+    assert config["routing"]["rules"] == [rule]
+
