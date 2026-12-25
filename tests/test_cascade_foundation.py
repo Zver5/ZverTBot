@@ -122,3 +122,31 @@ def test_merge_cascade_config_rejects_malformed_inbounds():
     )
     with pytest.raises(ValueError, match="inbounds"):
         merge_cascade_config(config, {"tag": "zvertbot-cascade-test"}, rule)
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("uuid", None),
+        ("server_name", 123),
+        ("public_key", 123),
+        ("flow", []),
+        ("short_id", "a" * 17),
+        ("tag", None),
+    ],
+)
+def test_build_cascade_outbound_rejects_invalid_parameter_types(field, value):
+    values = {
+        "tag": "zvertbot-cascade-test",
+        "address": "192.0.2.10",
+        "port": 2097,
+        "uuid": "11111111-1111-4111-8111-111111111111",
+        "flow": "xtls-rprx-vision",
+        "server_name": "speed.cloudflare.com",
+        "public_key": "A" * 43,
+        "short_id": "e7d2a3e7a69d4cf0",
+    }
+    values[field] = value
+
+    with pytest.raises(ValueError):
+        build_cascade_outbound(**values)

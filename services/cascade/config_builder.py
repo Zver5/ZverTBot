@@ -44,20 +44,32 @@ def build_cascade_outbound(
     spider_x: str = "",
 ) -> dict:
     """Build a VLESS Reality outbound to the cascade exit node."""
-    if not re.fullmatch(r"zvertbot-cascade-[a-zA-Z0-9_-]{1,48}", tag):
+    if not isinstance(tag, str) or not re.fullmatch(
+        r"zvertbot-cascade-[a-zA-Z0-9_-]{1,48}", tag
+    ):
         raise ValueError("Тег outbound должен иметь префикс zvertbot-cascade-")
     _validate_host(address)
     if not isinstance(port, int) or isinstance(port, bool) or not 1 <= port <= 65535:
         raise ValueError("Некорректный порт выходного сервера")
-    if not _UUID_RE.fullmatch(uuid):
+    if not isinstance(uuid, str) or not _UUID_RE.fullmatch(uuid):
         raise ValueError("Некорректный UUID служебного подключения")
-    if not server_name or any(char.isspace() for char in server_name):
+    if (
+        not isinstance(server_name, str)
+        or not server_name
+        or any(char.isspace() for char in server_name)
+    ):
         raise ValueError("Некорректный SNI")
-    if not public_key or any(char.isspace() for char in public_key):
+    if (
+        not isinstance(public_key, str)
+        or not public_key
+        or any(char.isspace() for char in public_key)
+    ):
         raise ValueError("Не задан публичный ключ Reality")
-    if not re.fullmatch(r"[0-9a-fA-F]{1,32}", short_id):
+    if not isinstance(short_id, str) or not re.fullmatch(
+        r"[0-9a-fA-F]{1,16}", short_id
+    ):
         raise ValueError("Некорректный Short ID Reality")
-    if flow not in {"", "xtls-rprx-vision"}:
+    if not isinstance(flow, str) or flow not in {"", "xtls-rprx-vision"}:
         raise ValueError("Неподдерживаемый flow для первой версии")
     if not isinstance(spider_x, str) or (
         spider_x
@@ -253,7 +265,7 @@ def parse_vless_reality_link(link: str) -> dict:
         raise ValueError("Некорректный публичный ключ Reality")
 
     short_id = values["sid"]
-    if not re.fullmatch(r"[0-9a-fA-F]{1,32}", short_id):
+    if not re.fullmatch(r"[0-9a-fA-F]{1,16}", short_id):
         raise ValueError("Некорректный Short ID Reality")
 
     spider_x = values.get("spx", "")
