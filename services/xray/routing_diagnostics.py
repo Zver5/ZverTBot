@@ -369,16 +369,34 @@ def diagnose_xray_routing(config):
                         ),
                     })
 
+        has_outbound_target = "outboundTag" in rule
+        has_balancer_target = "balancerTag" in rule
         outbound_tag = rule.get("outboundTag")
         balancer_tag = rule.get("balancerTag")
-        if outbound_tag is not None and balancer_tag is not None:
+
+        if has_outbound_target and outbound_tag is None:
+            issues.append({
+                "severity": "error",
+                "code": "invalid_outbound_target",
+                "path": f"{path}.outboundTag",
+                "message": "outboundTag не может иметь значение null",
+            })
+        if has_balancer_target and balancer_tag is None:
+            issues.append({
+                "severity": "error",
+                "code": "invalid_balancer_target",
+                "path": f"{path}.balancerTag",
+                "message": "balancerTag не может иметь значение null",
+            })
+
+        if has_outbound_target and has_balancer_target:
             issues.append({
                 "severity": "error",
                 "code": "ambiguous_target",
                 "path": path,
                 "message": "Правило одновременно задаёт outboundTag и balancerTag",
             })
-        elif outbound_tag is not None:
+        elif has_outbound_target and outbound_tag is not None:
             if (
                 not isinstance(outbound_tag, str)
                 or outbound_tag not in outbound_tags
@@ -393,7 +411,7 @@ def diagnose_xray_routing(config):
                         f"{outbound_tag!r}"
                     ),
                 })
-        elif balancer_tag is not None:
+        elif has_balancer_target and balancer_tag is not None:
             balancers = routing.get("balancers", [])
             known = {
                 item.get("tag")
@@ -411,7 +429,7 @@ def diagnose_xray_routing(config):
                         f"{balancer_tag!r}"
                     ),
                 })
-        else:
+        elif not has_outbound_target and not has_balancer_target:
             issues.append({
                 "severity": "warning",
                 "code": "missing_target",

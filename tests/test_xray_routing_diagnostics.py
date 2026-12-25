@@ -295,3 +295,41 @@ def test_reports_explicit_null_optional_sections(section, expected_code):
         issue["code"] == expected_code and issue["path"] == section
         for issue in issues
     )
+
+
+@pytest.mark.parametrize(
+    ("target_field", "expected_code"),
+    [
+        ("outboundTag", "invalid_outbound_target"),
+        ("balancerTag", "invalid_balancer_target"),
+    ],
+)
+def test_reports_explicit_null_routing_targets(target_field, expected_code):
+    config = sample_config()
+    config["routing"]["rules"] = [{ "type": "field", target_field: None }]
+
+    issues = diagnose_xray_routing(config)
+
+    assert any(
+        issue["code"] == expected_code
+        and issue["path"] == f"routing.rules[0].{target_field}"
+        for issue in issues
+    )
+    assert not any(issue["code"] == "missing_target" for issue in issues)
+
+
+def test_reports_both_routing_target_keys_even_when_one_is_null():
+    config = sample_config()
+    config["routing"]["rules"] = [
+        {"type": "field", "outboundTag": None, "balancerTag": "pool"}
+    ]
+    config["routing"]["balancers"] = [
+        {"tag": "pool", "selector": ["proxy"]}
+    ]
+
+    codes = {
+        issue["code"] for issue in diagnose_xray_routing(config)
+    }
+
+    assert "invalid_outbound_target" in codes
+    assert "ambiguous_target" in codes
