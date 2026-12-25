@@ -211,3 +211,95 @@ def test_add_owned_rule_does_not_register_when_config_apply_fails(
         )
 
     assert registry.load_rule_registry()["rules"] == []
+
+
+
+@pytest.mark.parametrize(
+    ("rule", "message"),
+    [
+        (_rule("missing-outbound"), "отсутствующий outbound"),
+        (
+            {"type": "field", "balancerTag": "missing-balancer"},
+            "отсутствующий balancer",
+        ),
+        (
+            {
+                "type": "field",
+                "inboundTag": ["missing-inbound"],
+                "outboundTag": "direct",
+            },
+            "отсутствующие inbound",
+        ),
+        (
+            {"type": "field", "outboundTag": "direct", "balancerTag": "bal"},
+            "ровно один",
+        ),
+    ],
+)
+def test_add_owned_rule_rejects_dangling_or_invalid_references(
+    applier_env, rule, message
+):
+    _original, calls = applier_env
+
+    with pytest.raises(ValueError, match=message):
+        applier.add_owned_routing_rule(rule, requester="manual")
+
+    assert calls == []
+    assert registry.load_rule_registry()["rules"] == []
+
+
+def test_add_owned_rule_accepts_existing_balancer_and_inbound_references(
+    applier_env, monkeypatch
+):
+    original, calls = applier_env
+    original["inbounds"].append({"tag": "second-in"})
+    original["routing"]["balancers"] = [{"tag": "pool", "selector": ["direct"]}]
+    monkeypatch.setattr(
+        applier.config_manager,
+        "load_xray_config",
+        lambda: copy.deepcopy(original),
+    )
+    rule = {
+        "type": "field",
+        "inboundTag": ["in", "second-in"],
+        "balancerTag": "pool",
+    }
+
+    result = applier.add_owned_routing_rule(rule, requester="manual")
+
+    assert result["operation"] == "add"
+    assert calls[0][0]["routing"]["rules"][-1] == rule
+
+
+def test_update_owned_rule_rejects_missing_target_without_applying(applier_env):
+    _original, calls = applier_env
+    existing = _rule("direct")
+    registry.register_rule(existing, "manual", rule_id="manual-rule")
+
+    with pytest.raises(ValueError, match="отсутствующий outbound"):
+        applier.update_owned_routing_rule(
+            "manual-rule",
+            _rule("missing"),
+            requester="manual",
+        )
+
+    assert calls == []
+    assert registry.load_rule_registry()["rules"][0]["fingerprint"] == (
+        registry.rule_fingerprint(existing)
+    )
+
+
+def test_update_owned_rule_rejects_duplicate_active_target(applier_env):
+    _original, calls = applier_env
+    existing = _rule("direct")
+    duplicate_target = _rule("proxy")
+    registry.register_rule(existing, "manual", rule_id="manual-rule")
+
+    with pytest.raises(ValueError, match="уже присутствует"):
+        applier.update_owned_routing_rule(
+            "manual-rule",
+            duplicate_target,
+            requester="manual",
+        )
+
+    assert calls == []

@@ -7,6 +7,7 @@ from services.xray.config_transaction import apply_xray_config
 from services.xray.routing_rule_registry import (
     plan_rule_removal,
     plan_rule_update,
+    rule_fingerprint,
     unregister_rule,
     update_rule_metadata,
 )
@@ -34,6 +35,82 @@ def _apply_owned_plan(original, candidate, *, commit_metadata):
     )
 
 
+def _validate_rule_references(config, rule):
+    """Reject routing rules that point at missing inbounds or egress targets."""
+    if not isinstance(rule, dict) or not rule:
+        raise ValueError("Правило маршрутизации должно быть непустым объектом")
+
+    routing = config.get("routing", {})
+    if not isinstance(routing, dict):
+        raise ValueError("Секция routing должна быть объектом")
+
+    has_outbound = "outboundTag" in rule
+    has_balancer = "balancerTag" in rule
+    if has_outbound == has_balancer:
+        raise ValueError(
+            "Правило должно содержать ровно один из outboundTag или balancerTag"
+        )
+
+    if has_outbound:
+        target = rule["outboundTag"]
+        if not isinstance(target, str) or not target.strip():
+            raise ValueError("outboundTag должен быть непустой строкой")
+        outbounds = config.get("outbounds", [])
+        if not isinstance(outbounds, list):
+            raise ValueError("Секция outbounds должна быть списком")
+        outbound_tags = {
+            item.get("tag")
+            for item in outbounds
+            if isinstance(item, dict) and isinstance(item.get("tag"), str)
+        }
+        api = config.get("api")
+        api_tag = api.get("tag") if isinstance(api, dict) else None
+        if target not in outbound_tags and target != api_tag:
+            raise ValueError(f"Правило ссылается на отсутствующий outbound {target!r}")
+    else:
+        target = rule["balancerTag"]
+        if not isinstance(target, str) or not target.strip():
+            raise ValueError("balancerTag должен быть непустой строкой")
+        balancers = routing.get("balancers", [])
+        if not isinstance(balancers, list):
+            raise ValueError("routing.balancers должен быть списком")
+        balancer_tags = {
+            item.get("tag")
+            for item in balancers
+            if isinstance(item, dict) and isinstance(item.get("tag"), str)
+        }
+        if target not in balancer_tags:
+            raise ValueError(
+                f"Правило ссылается на отсутствующий balancer {target!r}"
+            )
+
+    if "inboundTag" in rule:
+        inbound_tags = rule["inboundTag"]
+        if isinstance(inbound_tags, str):
+            inbound_tags = [inbound_tags]
+        if (
+            not isinstance(inbound_tags, list)
+            or not inbound_tags
+            or any(not isinstance(tag, str) or not tag.strip() for tag in inbound_tags)
+        ):
+            raise ValueError("inboundTag должен быть строкой или непустым списком тегов")
+        inbounds = config.get("inbounds", [])
+        if not isinstance(inbounds, list):
+            raise ValueError("Секция inbounds должна быть списком")
+        configured_tags = {
+            item.get("tag")
+            for item in inbounds
+            if isinstance(item, dict) and isinstance(item.get("tag"), str)
+        }
+        missing = sorted(set(inbound_tags) - configured_tags)
+        if missing:
+            raise ValueError(
+                "Правило ссылается на отсутствующие inbound: "
+                + ", ".join(missing)
+            )
+
+
+@client_operation_lock
 def add_owned_routing_rule(rule, *, requester, priority=100, index=None):
     """Insert a new rule and register its owner only after Xray is healthy."""
     from services.xray.routing_rule_registry import register_rule, rule_fingerprint
@@ -55,6 +132,7 @@ def add_owned_routing_rule(rule, *, requester, priority=100, index=None):
         not isinstance(item, dict) for item in rules
     ):
         raise ValueError("routing.rules должен быть списком объектов")
+    _validate_rule_references(original, rule)
     if any(rule_fingerprint(item) == fingerprint for item in rules):
         raise ValueError("Такое правило уже присутствует в маршрутизации")
 
@@ -99,12 +177,19 @@ def update_owned_routing_rule(rule_id, replacement, *, requester):
     if not isinstance(rules, list):
         raise ValueError("routing.rules должен быть списком")
 
+    _validate_rule_references(original, replacement)
     plan = plan_rule_update(
         rules,
         rule_id,
         replacement,
         requester=requester,
     )
+    replacement_fingerprint = rule_fingerprint(replacement)
+    if any(
+        index != plan["index"] and rule_fingerprint(item) == replacement_fingerprint
+        for index, item in enumerate(rules)
+    ):
+        raise ValueError("Такое правило уже присутствует в маршрутизации")
     candidate = _build_candidate(original, plan["rules"])
     result = _apply_owned_plan(
         original,
