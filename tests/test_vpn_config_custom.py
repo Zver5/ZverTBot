@@ -260,3 +260,25 @@ def test_naiveproxy_summary_distinguishes_first_setup_from_reconfiguration():
     assert "8443 или свободный 20000–60000" in initial
     assert "TCP-порт: <code>8443 (сохраняется)</code>" in existing
     assert "Probe resistance: <code>включена</code>" in existing
+
+
+
+def test_awg_parameter_text_explains_all_parameter_groups():
+    params = {"port": AWG_DEFAULT_PORT, **AWG_DEFAULT_PARAMS}
+    text = _parameter_text("awg", params)
+
+    assert "UDP-порт WireGuard-интерфейса" in text
+    assert "количество маскирующих junk-пакетов" in text
+    assert "минимальный и максимальный размер junk-пакетов" in text
+    assert "размеры специальных handshake-пакетов" in text
+    assert "значения масок (magic) заголовков пакетов" in text
+
+
+def test_hysteria_parameter_text_describes_actual_automatic_setup():
+    text = _parameter_text("hysteria", {})
+
+    assert "публичный IPv4 сервера" in text
+    assert "доступность TCP/80" in text
+    assert "UDP-порт и секреты генерируются автоматически" in text
+    assert "Salamander включена" in text
+    assert "автоматически" in text
