@@ -67,6 +67,7 @@ from services.cascade.routing_applier import apply_client_cascade_route
 from services.cascade.wizard import apply_cascade_connection_update
 from services.xray import config_manager
 from services.xray.client_routing import (
+    can_replace_client_outbound_route,
     discover_vless_clients as discover_cascade_clients,
 )
 from services.xray.dependencies import (
@@ -1219,12 +1220,20 @@ def _cascade_route_controls(chain_id, keyboard):
             continue
 
         enabled = route_state["effective"]
+        replace_existing = False
         if not enabled and route_state["conflict"]:
-            lines.append(
-                f"⚠️ <code>{safe_name}</code>: для этого пользователя "
-                "уже задано другое правило Xray."
-            )
-            continue
+            try:
+                replace_existing = can_replace_client_outbound_route(
+                    config, client
+                )
+            except Exception:
+                replace_existing = False
+            if not replace_existing:
+                lines.append(
+                    f"⚠️ <code>{safe_name}</code>: уже действует другое правило. "
+                    "Автоматическая замена небезопасна."
+                )
+                continue
 
         digest = hashlib.sha256(name.encode("utf-8")).hexdigest()[:12]
         short_name = name[:32] + ("…" if len(name) > 32 else "")
@@ -1244,11 +1253,20 @@ def _cascade_route_controls(chain_id, keyboard):
                 )
             )
         else:
-            lines.append(f"👤 <code>{safe_name}</code> · без каскада")
+            if replace_existing:
+                lines.append(
+                    f"👤 <code>{safe_name}</code> · назначен другой выход"
+                )
+            else:
+                lines.append(f"👤 <code>{safe_name}</code> · без каскада")
             if not cascade_available:
                 has_blocked_clients = True
                 continue
-            label = f"➕ Назначить: {short_name}"
+            label = (
+                f"🔁 Заменить: {short_name}"
+                if replace_existing
+                else f"➕ Назначить: {short_name}"
+            )
             route_buttons.append(
                 types.InlineKeyboardButton(
                     label,
