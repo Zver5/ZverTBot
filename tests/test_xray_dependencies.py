@@ -43,6 +43,48 @@ def test_inspect_outbound_dependencies_matches_balancer_selector_prefix():
     assert report["balancer_rules"] == [{"index": 0, "rule": rule}]
 
 
+def test_inspect_outbound_dependencies_finds_balancer_fallback_tag():
+    config = _config()
+    config["routing"]["balancers"] = [
+        {
+            "tag": "pool-main",
+            "selector": ["proxy-backup"],
+            "fallbackTag": "proxy-main",
+        }
+    ]
+
+    report = inspect_outbound_dependencies(config, "proxy-main")
+
+    assert report["balancer_fallbacks"] == [
+        {"index": 0, "tag": "pool-main"}
+    ]
+    assert outbound_has_dependencies(report)
+
+
+def test_inspect_outbound_dependencies_rejects_malformed_fallback_tag():
+    config = _config()
+    config["routing"]["balancers"] = [
+        {"tag": "pool-main", "selector": ["proxy-"], "fallbackTag": []}
+    ]
+
+    with pytest.raises(ValueError, match="fallbackTag"):
+        inspect_outbound_dependencies(config, "proxy-main")
+
+
+def test_build_outbound_removal_candidate_blocks_fallback_tag_dependency():
+    config = _config()
+    config["routing"]["balancers"] = [
+        {
+            "tag": "pool-main",
+            "selector": ["proxy-backup"],
+            "fallbackTag": "proxy-main",
+        }
+    ]
+
+    with pytest.raises(ValueError, match="fallbackTag"):
+        build_outbound_removal_candidate(config, "proxy-main")
+
+
 def test_inspect_outbound_dependencies_finds_proxy_settings_reference():
     config = _config()
     config["outbounds"][1]["proxySettings"] = {"tag": "proxy-main"}
