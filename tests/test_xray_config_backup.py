@@ -32,7 +32,7 @@ def test_create_config_backup_rejects_symlink(tmp_path):
     target.write_text("{}", encoding="utf-8")
     source.symlink_to(target)
 
-    with pytest.raises(ValueError, match="символьная ссылка"):
+    with pytest.raises(ValueError, match="(?i)символьная ссылка"):
         config_backup.create_config_backup(source)
 
     assert list(tmp_path.glob("config.json.bak-*")) == []
