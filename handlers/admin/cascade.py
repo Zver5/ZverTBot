@@ -66,8 +66,8 @@ from services.cascade.routing import inspect_client_route
 from services.cascade.routing_applier import apply_client_cascade_route
 from services.cascade.wizard import apply_cascade_connection_update
 from services.xray import config_manager
+from services.xray.client_routing import can_replace_client_outbound_route
 from services.xray.client_routing import (
-    can_replace_client_outbound_route,
     discover_vless_clients as discover_cascade_clients,
 )
 from services.xray.dependencies import (
