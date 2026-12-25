@@ -94,6 +94,36 @@ def test_resource_inventory_lists_server_inbounds_and_outbounds(monkeypatch):
     assert [len(row) for row in kwargs["reply_markup"].keyboard] == [2, 2, 1, 1]
 
 
+def test_outbound_detail_shows_all_dependency_categories(monkeypatch):
+    bot, config = _setup(monkeypatch)
+    config["routing"]["balancers"] = [
+        {
+            "tag": "pool-main",
+            "selector": ["proxy-main"],
+            "fallbackTag": "proxy-backup",
+        }
+    ]
+    config["routing"]["rules"].append(
+        {"type": "field", "balancerTag": "pool-main"}
+    )
+    config["observatory"] = {"subjectSelector": ["proxy-main"]}
+    config["burstObservatory"] = {"subjectSelector": ["proxy-main"]}
+
+    xray_resources.show_xray_resources(bot, 100, _call(), "xray:resources")
+    token = _token(100, "outbound", "proxy-main")
+    result = xray_resources.show_xray_resource(
+        bot, 100, _call(), f"xray:resource:view:outbound:{token}"
+    )
+
+    rendered = bot.edits[-1][0][0]
+    assert result.text is None
+    assert "Карта зависимостей" in rendered
+    assert "прямых routing rules: 1" in rendered
+    assert "правил балансировщиков: 1" in rendered
+    assert "selectors балансировщиков: 1" in rendered
+    assert "observatory selectors: 2" in rendered
+
+
 def test_outbound_delete_confirmation_shows_dependency_impact(monkeypatch):
     bot, _config_data = _setup(monkeypatch)
 

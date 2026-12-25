@@ -37,6 +37,8 @@ from services.xray import config_manager
 from services.xray.dependencies import (
     build_inbound_removal_candidate,
     build_outbound_removal_candidate,
+    inspect_inbound_dependencies,
+    inspect_outbound_dependencies,
 )
 from services.xray.resource_manager import remove_inbound, remove_outbound
 
@@ -56,6 +58,35 @@ def _resource_button_label(resource, resource_type):
         endpoint = f":{port}" if port else tag
         return f"📥 {protocol[:10]} · {endpoint}"
     return f"📤 {protocol[:10]} · {tag}"
+
+
+def _outbound_dependency_lines(report):
+    """Describe every outbound reference category without hiding blocked links."""
+    counts = (
+        ("direct_rules", "прямых routing rules"),
+        ("balancer_rules", "правил балансировщиков"),
+        ("balancer_fallbacks", "fallbackTag"),
+        ("proxy_settings", "proxySettings-зависимостей"),
+        ("reverse_portals", "reverse portal"),
+        ("api_outbound", "системных api-ссылок"),
+    )
+    lines = []
+    for key, label in counts:
+        count = len(report.get(key, []))
+        if count:
+            lines.append(f"• {label}: {count}")
+    selector_count = sum(
+        len(item.get("selectors", [])) for item in report.get("balancers", [])
+    )
+    if selector_count:
+        lines.append(f"• selectors балансировщиков: {selector_count}")
+    observatory_count = sum(
+        len(item.get("selectors", []))
+        for item in report.get("observatories", [])
+    )
+    if observatory_count:
+        lines.append(f"• observatory selectors: {observatory_count}")
+    return lines
 
 
 def _resource_label(resource, resource_type):
@@ -183,22 +214,38 @@ def show_xray_resource(bot, cid, call, data):
             )
         resource = matches[0]
         if resource_type == "inbound":
-            _, report = build_inbound_removal_candidate(config, tag)
+            report = inspect_inbound_dependencies(config, tag)
+            build_inbound_removal_candidate(config, tag)
             blocked = bool(report["reverse_bridges"])
             dependencies = len(report["routing_rules"])
         else:
-            _, report = build_outbound_removal_candidate(config, tag)
-            blocked = bool(report["proxy_settings"])
-            dependencies = (
-                len(report["direct_rules"])
-                + len(report["balancers"])
-                + len(report["balancer_rules"])
-                + len(report["observatories"])
+            report = inspect_outbound_dependencies(config, tag)
+            build_outbound_removal_candidate(config, tag)
+            blocked = bool(
+                report["proxy_settings"]
+                or report["balancer_fallbacks"]
+                or report["reverse_portals"]
+                or report["api_outbound"]
+            )
+            dependencies = sum(
+                len(report[key])
+                for key in (
+                    "direct_rules",
+                    "balancers",
+                    "balancer_rules",
+                    "balancer_fallbacks",
+                    "proxy_settings",
+                    "observatories",
+                    "reverse_portals",
+                    "api_outbound",
+                )
             )
     except ValueError as error:
         blocked = True
         dependencies = None
-        report = {"error": str(error)}
+        if "report" not in locals() or not isinstance(report, dict):
+            report = {}
+        report["error"] = str(error)
         resource = matches[0] if "matches" in locals() and matches else {"tag": tag}
     except Exception as error:
         return CallbackResponse(
@@ -225,6 +272,11 @@ def show_xray_resource(bot, cid, call, data):
         )
     else:
         lines.append("✅ Зависимости не обнаружены.")
+
+    if resource_type == "outbound" and isinstance(report, dict):
+        detail_lines = _outbound_dependency_lines(report)
+        if detail_lines:
+            lines.extend(["", "<b>Карта зависимостей</b>", *detail_lines])
 
     keyboard = types.InlineKeyboardMarkup(row_width=2)
     token = payload.partition(":")[2]
@@ -287,11 +339,10 @@ def request_xray_resource_delete(bot, cid, call, data):
                 "routing rules."
             )
         else:
+            impact_lines = _outbound_dependency_lines(report)
             impact = (
-                f"Будут очищены {len(report['direct_rules'])} прямых routing rules, "
-                f"{len(report['balancers'])} selectors балансировщиков, "
-                f"{len(report['balancer_rules'])} balancer rules и "
-                f"{len(report['observatories'])} observatory references."
+                "Будут обработаны следующие зависимости:\\n"
+                + ("\\n".join(impact_lines) if impact_lines else "• Ссылок не найдено.")
             )
     except Exception as error:
         return CallbackResponse(
