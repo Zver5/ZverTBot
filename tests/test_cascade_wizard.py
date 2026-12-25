@@ -441,3 +441,106 @@ def test_apply_cascade_setup_rolls_back_when_chain_activation_fails(
     assert json.loads(config_path.read_text(encoding="utf-8")) == original
     assert stored_credentials == {}
     assert attempts["count"] == 2
+
+
+def test_apply_cascade_setup_restores_connection_check_after_partial_delete(
+    cascade_apply_env, monkeypatch, tmp_path
+):
+    from services.cascade import connection_status
+
+    config_path, original, stored_credentials = cascade_apply_env
+    status_path = tmp_path / "connection_status.json"
+    monkeypatch.setattr(connection_status, "CASCADE_CONNECTION_STATUS", status_path)
+    previous_check = {
+        "checked_at": "2026-12-25T12:00:00+00:00",
+        "success": True,
+        "message": "OK",
+    }
+    connection_status.save_connection_check("a" * 32, previous_check)
+    real_delete = wizard.delete_connection_check
+
+    def delete_then_fail(chain_id):
+        real_delete(chain_id)
+        raise OSError("directory fsync failed")
+
+    monkeypatch.setattr(wizard, "delete_connection_check", delete_then_fail)
+
+    with pytest.raises(RuntimeError, match="исходная конфигурация восстановлена"):
+        wizard.apply_cascade_setup(
+            "a" * 32,
+            {
+                "address": "exit.example.net",
+                "port": 443,
+                "uuid": "33333333-3333-4333-8333-333333333333",
+                "flow": "xtls-rprx-vision",
+                "server_name": "www.example.net",
+                "public_key": "public-key",
+                "short_id": "abcd1234",
+            },
+            ["alice"],
+        )
+
+    assert connection_status.get_connection_check("a" * 32) == previous_check
+    assert json.loads(config_path.read_text(encoding="utf-8")) == original
+    assert stored_credentials == {}
+
+
+def test_apply_cascade_setup_restores_chain_after_post_write_status_failure(
+    cascade_apply_env, monkeypatch, tmp_path
+):
+    from services.cascade import repository
+
+    config_path, original, stored_credentials = cascade_apply_env
+    monkeypatch.setattr(repository, "CASCADE_REGISTRY", tmp_path / "registry.json")
+    repository.create_node(
+        {
+            "id": "entry-node",
+            "name": "Entry",
+            "host": "entry.example.net",
+            "roles": ["entry"],
+        }
+    )
+    repository.create_node(
+        {
+            "id": "exit-node",
+            "name": "Exit",
+            "host": "exit.example.net",
+            "roles": ["exit"],
+        }
+    )
+    repository.create_chain(
+        {
+            "id": "a" * 32,
+            "name": "Path",
+            "node_ids": ["entry-node", "exit-node"],
+        }
+    )
+    real_update = wizard.update_chain_status
+
+    def update_then_fail(chain_id, expected_node_ids):
+        real_update(chain_id, expected_node_ids)
+        raise OSError("directory fsync failed after replace")
+
+    monkeypatch.setattr(wizard, "update_chain_status", update_then_fail)
+
+    with pytest.raises(RuntimeError, match="исходная конфигурация восстановлена"):
+        wizard.apply_cascade_setup(
+            "a" * 32,
+            {
+                "address": "exit.example.net",
+                "port": 443,
+                "uuid": "33333333-3333-4333-8333-333333333333",
+                "flow": "xtls-rprx-vision",
+                "server_name": "www.example.net",
+                "public_key": "public-key",
+                "short_id": "abcd1234",
+            },
+            ["alice"],
+            expected_node_ids=["entry-node", "exit-node"],
+        )
+
+    restored = repository.load_registry()["chains"]["a" * 32]
+    assert restored["enabled"] is False
+    assert restored["status"] == "draft"
+    assert json.loads(config_path.read_text(encoding="utf-8")) == original
+    assert stored_credentials == {}
