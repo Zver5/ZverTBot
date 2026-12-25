@@ -19,7 +19,11 @@ def applier_env(tmp_path, monkeypatch):
     )
     original = {
         "inbounds": [{"tag": "in", "protocol": "vless"}],
-        "outbounds": [{"tag": "direct", "protocol": "freedom"}],
+        "outbounds": [
+            {"tag": "direct", "protocol": "freedom"},
+            {"tag": "proxy", "protocol": "freedom"},
+            {"tag": "new", "protocol": "freedom"},
+        ],
         "routing": {"rules": [_rule("direct"), _rule("proxy")]},
         "dns": {"servers": ["1.1.1.1"]},
     }
