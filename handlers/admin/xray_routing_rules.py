@@ -11,7 +11,10 @@ from core.access import is_admin
 from core.callback_response import CallbackResponse
 from services.cascade.repository import load_registry as load_cascade_registry
 from services.xray import config_manager
-from services.xray.routing_manager import is_api_route
+from services.xray.routing_manager import (
+    client_route_insert_index,
+    is_api_route,
+)
 from services.xray.routing_rule_applier import (
     add_owned_routing_rule,
     move_owned_routing_rule,
@@ -244,12 +247,15 @@ def show_routing_rules(bot, cid, call, data=None, notice=None):
         )
         movement = []
         if index > 0:
-            movement.append(
-                types.InlineKeyboardButton(
-                    "⬆️ Выше",
-                    callback_data=f"xray:routing:rule:move:{token}:{index - 1}",
+            rules_without_current = rules[:index] + rules[index + 1:]
+            minimum_index = client_route_insert_index(rules_without_current)
+            if index - 1 >= minimum_index:
+                movement.append(
+                    types.InlineKeyboardButton(
+                        "⬆️ Выше",
+                        callback_data=f"xray:routing:rule:move:{token}:{index - 1}",
+                    )
                 )
-            )
         if index < len(rules) - 1:
             movement.append(
                 types.InlineKeyboardButton(
