@@ -82,7 +82,8 @@ def test_resource_inventory_lists_server_inbounds_and_outbounds(monkeypatch):
     assert "Входящие подключения (2)" in text[0]
     assert "Исходящие подключения (2)" in text[0]
     assert "Системные выходы (1)" in text[0]
-    assert "Подключения и служебные компоненты" in text[0]
+    assert "Xray · управление" in text[0]
+    assert "Маршруты связывают входы с выходами" in text[0]
     callbacks = [
         button.callback_data
         for row in kwargs["reply_markup"].keyboard
@@ -178,6 +179,27 @@ def test_api_inbound_is_read_only_and_cannot_be_deleted(monkeypatch):
     assert "Служебный API нельзя удалять" in denied.text
 
 
+
+
+def test_cascade_outbound_button_uses_registered_chain_name(monkeypatch):
+    bot, config = _setup(monkeypatch)
+    tag = "zvertbot-cascade-chain123"
+    config["outbounds"].append({"tag": tag, "protocol": "vless"})
+    monkeypatch.setattr(
+        xray_resources,
+        "load_cascade_registry",
+        lambda: {"chains": {"chain123": {"name": "Finland → WAWA"}}},
+    )
+
+    xray_resources.show_xray_resources(bot, 100, _call(), "xray:resources")
+
+    labels = [
+        button.text
+        for row in bot.edits[-1][1]["reply_markup"].keyboard
+        for button in row
+    ]
+    assert "🔗 Каскад · Finland → WAWA" in labels
+    assert not any("zvertbot-cascade" in label for label in labels)
 
 
 def test_cascade_outbound_is_routed_to_cascade_management(monkeypatch):
@@ -345,3 +367,4 @@ def test_resource_inventory_shows_balancer_navigation_once(monkeypatch):
         for button in row
     ]
     assert callbacks.count("xray:balancers") == 1
+    assert callbacks.count("xray:routing") == 1

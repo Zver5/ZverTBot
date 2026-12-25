@@ -249,6 +249,27 @@ def test_client_account_kb_awg():
     ]
 
 
+def test_main_menu_has_single_xray_management_entry(monkeypatch):
+    monkeypatch.setattr(keyboards, "get_users_list", lambda proto: [])
+    monkeypatch.setattr(
+        keyboards, "get_update_info", lambda: {"available_version": None}
+    )
+    monkeypatch.setattr(
+        keyboards, "get_configurable_protocols", lambda: ["xray", "awg"]
+    )
+    monkeypatch.setattr(keyboards, "get_installed_protocols", lambda: ["xray"])
+
+    buttons = get_buttons(keyboards.main_menu_kb())
+    xray_buttons = [
+        button for button in buttons
+        if button.callback_data in {"xray:resources", "xray:routing"}
+    ]
+
+    assert [(button.text, button.callback_data) for button in xray_buttons] == [
+        ("⚙️ Xray · управление", "xray:resources")
+    ]
+
+
 def test_main_menu_shows_total_clients_count(monkeypatch):
     clients = {
         "vless": ["alice", "bob"],

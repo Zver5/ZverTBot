@@ -85,9 +85,11 @@ def show_balancers(bot, cid, call, data=None, notice=None):
     lines = [
         "⚖️ <b>Балансировщики Xray</b>",
         "",
-        "Балансировщик распределяет трафик между исходящими подключениями. "
-        "Список выбора (selector) задаёт префиксы их технических идентификаторов; "
-        "резервный выход (fallback) используется как запасной вариант.",
+        "Балансировщик распределяет трафик между несколькими исходящими "
+        "подключениями. Selector — префиксы тегов выходов, которые входят "
+        "в группу. Например, префикс <code>eu-</code> выбирает "
+        "<code>eu-main</code> и <code>eu-backup</code>. Fallback — "
+        "резервный выход, если основной выбор недоступен.",
     ]
     if notice:
         lines.extend(["", html.escape(notice)])
@@ -103,7 +105,7 @@ def show_balancers(bot, cid, call, data=None, notice=None):
         lines.append(f"• <code>{html.escape(tag)}</code> — {selectors}")
         token = _token(cid, tag)
         button = types.InlineKeyboardButton(
-            f"⚖️ {tag[:32]}",
+            f"⚖️ Пул · {tag[:24]}",
             callback_data=f"xray:balancer:view:{token}",
         )
         item_buttons.append(button)
@@ -177,9 +179,9 @@ def show_balancer(bot, cid, call, data):
     message = (
         "⚖️ <b>Балансировщик</b>\n\n"
         f"Tag: <code>{html.escape(tag)}</code>\n"
-        f"Selector: <code>{selector}</code>\n"
-        f"Fallback: <code>{fallback}</code>\n"
-        f"Используется в routing rules: {len(references)}"
+        f"Выходы по префиксам (selector): <code>{selector}</code>\n"
+        f"Резервный выход (fallback): <code>{fallback}</code>\n"
+        f"Маршрутов, использующих пул: {len(references)}"
     )
 
     keyboard = types.InlineKeyboardMarkup(row_width=2)
@@ -246,9 +248,14 @@ def _begin(bot, cid, call, operation, tag=None):
     }
     if operation == "add":
         prompt = (
-            "Отправьте: <code>tag; selector1, selector2; fallbackTag</code>\n"
+            "⚖️ <b>Новый пул выходов</b>\n\n"
+            "Пул объединяет исходящие подключения. Selector задаёт префиксы "
+            "их tag: например, <code>eu-</code> выберет <code>eu-main</code> "
+            "и <code>eu-backup</code>. Fallback — запасной выход.\n\n"
+            "Отправьте одной строкой:\n"
+            "<code>tag; префиксы selector через запятую; fallbackTag</code>\n"
             "Пример: <code>pool-eu; eu-, finland-; direct</code>. "
-            "Без fallback укажите -."
+            "Если резервный выход не нужен, укажите <code>-</code>."
         )
     else:
         item = original_balancer
@@ -256,13 +263,23 @@ def _begin(bot, cid, call, operation, tag=None):
         selectors = _selector_label(item.get("selector", []))
         fallback = html.escape(str(item.get("fallbackTag") or "-"))
         prompt = (
-            f"Изменение <code>{html.escape(tag)}</code>. Отправьте: "
-            "<code>tag; selector1, selector2; fallbackTag</code>.\n"
+            f"✏️ <b>Изменение пула {html.escape(tag)}</b>\n\n"
+            "Selector — префиксы tag исходящих подключений; например, "
+            "<code>eu-</code> включает <code>eu-main</code>. Fallback — "
+            "резервный выход.\n\n"
+            "Отправьте:\n"
+            "<code>tag; префиксы selector через запятую; fallbackTag</code>\n"
             f"Сейчас selector: <code>{selectors}</code>; fallback: "
-            f"<code>{fallback}</code>. Tag менять нельзя."
+            f"<code>{fallback}</code>. Tag пула менять нельзя."
         )
-    bot.send_message(
-        cid, prompt, parse_mode="HTML", reply_markup=_cancel_keyboard()
+    _DRAFTS[cid]["message_id"] = call.message.message_id
+    _DRAFTS[cid]["prompt"] = prompt
+    bot.edit_message_text(
+        prompt,
+        cid,
+        call.message.message_id,
+        parse_mode="HTML",
+        reply_markup=_cancel_keyboard(),
     )
     bot.register_next_step_handler_by_chat_id(
         cid, lambda message: _receive(bot, message)
@@ -331,21 +348,25 @@ def _receive(bot, message):
         )
         selector_text = html.escape(", ".join(selectors))
         fallback_text = html.escape(item.get("fallbackTag") or "не задан")
-        bot.send_message(
-            cid,
-            "🔎 <b>Предпросмотр</b>\n"
-            f"Операция: {draft['operation']}\n"
+        bot.edit_message_text(
+            "🔎 <b>Предпросмотр пула</b>\n"
+            f"Операция: {'создание' if draft['operation'] == 'add' else 'изменение'}\n"
             f"Tag: <code>{html.escape(tag)}</code>\n"
-            f"Selector: <code>{selector_text}</code>\n"
-            f"Fallback: <code>{fallback_text}</code>\n"
-            "Candidate будет проверен Xray до применения.",
+            f"Выходы по префиксам: <code>{selector_text}</code>\n"
+            f"Резервный выход: <code>{fallback_text}</code>\n\n"
+            "Перед применением конфигурация будет проверена Xray.",
+            cid,
+            draft["message_id"],
             parse_mode="HTML",
             reply_markup=keyboard,
         )
     except Exception as error:
-        bot.send_message(
+        bot.edit_message_text(
+            f"❌ {html.escape(str(error))}. Повторите ввод.\n\n"
+            f"{draft['prompt']}",
             cid,
-            f"❌ {html.escape(str(error))}. Повторите ввод:",
+            draft["message_id"],
+            parse_mode="HTML",
             reply_markup=_cancel_keyboard(),
         )
         bot.register_next_step_handler_by_chat_id(

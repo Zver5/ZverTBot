@@ -18,6 +18,7 @@ from core.navigation import (
     XRAY_RESOURCE_VIEW_CALLBACK_PREFIX,
     XRAY_RESOURCES_CALLBACK,
 )
+from services.cascade.repository import load_registry as load_cascade_registry
 from services.xray import config_manager
 from services.xray.dependencies import (
     build_inbound_removal_candidate,
@@ -73,7 +74,27 @@ def _cascade_outbound(resource):
     return isinstance(tag, str) and tag.startswith("zvertbot-cascade-")
 
 
-def _resource_button_label(resource, resource_type, *, config=None):
+def _cascade_display_names(resources):
+    """Resolve cascade outbound IDs to names without breaking the inventory."""
+    names = {}
+    try:
+        chains = load_cascade_registry().get("chains", {})
+        for resource in resources:
+            tag = resource.get("tag", "")
+            if not _cascade_outbound(resource):
+                continue
+            chain_id = tag.removeprefix("zvertbot-cascade-")
+            chain = chains.get(chain_id)
+            if isinstance(chain, dict) and isinstance(chain.get("name"), str):
+                names[tag] = chain["name"]
+    except Exception:
+        pass
+    return names
+
+
+def _resource_button_label(
+    resource, resource_type, *, config=None, cascade_names=None
+):
     protocol = str(resource.get("protocol", "unknown")).upper()
     tag = str(resource.get("tag", "no-tag"))
     if resource_type == "inbound":
@@ -88,7 +109,10 @@ def _resource_button_label(resource, resource_type, *, config=None):
     if tag == "block":
         return "🚫 Блокировка трафика"
     if _cascade_outbound(resource):
-        return f"🔗 Каскад · {_short_tag(tag, 22)}"
+        name = (cascade_names or {}).get(tag)
+        if name:
+            return f"🔗 Каскад · {name[:24]}"
+        return f"🔗 Каскад · {_short_tag(tag.removeprefix('zvertbot-cascade-'), 18)}"
     return f"📤 {protocol} · {_short_tag(tag, 22)}"
 
 
@@ -187,12 +211,16 @@ def show_xray_resources(bot, cid, call, data, notice=None):
     _DELETE_DRAFTS[cid] = {}
     keyboard = types.InlineKeyboardMarkup(row_width=2)
     lines = [
-        "🧩 <b>Ресурсы Xray</b>",
+        "⚙️ <b>Xray · управление</b>",
         "",
-        "Подключения и служебные компоненты этого сервера.",
+        "Входящие подключения принимают трафик. Исходящие определяют, "
+        "куда он направляется. Маршруты связывают входы с выходами, "
+        "а балансировщики распределяют трафик между выходами.",
     ]
     if notice:
         lines.extend(["", f"ℹ️ {html.escape(notice)}"])
+
+    cascade_names = _cascade_display_names(cascade_outbounds)
 
     def add_group(title, resources, resource_type):
         if not resources:
@@ -210,7 +238,10 @@ def show_xray_resources(bot, cid, call, data, notice=None):
             buttons.append(
                 types.InlineKeyboardButton(
                     _resource_button_label(
-                        resource, resource_type, config=config
+                        resource,
+                        resource_type,
+                        config=config,
+                        cascade_names=cascade_names,
                     ),
                     callback_data=(
                         f"{XRAY_RESOURCE_VIEW_CALLBACK_PREFIX}"
@@ -269,8 +300,12 @@ def show_xray_resources(bot, cid, call, data, notice=None):
     add_group("🛠 Системные выходы", system_outbounds, "outbound")
 
     keyboard.add(
-        types.InlineKeyboardButton("⚖️ Балансировщики", callback_data="xray:balancers"),
-        types.InlineKeyboardButton("🚦 Маршрутизация", callback_data="xray:routing"),
+        types.InlineKeyboardButton(
+            "⚖️ Балансировка", callback_data="xray:balancers"
+        ),
+        types.InlineKeyboardButton(
+            "🚦 Маршрутизация", callback_data="xray:routing"
+        ),
     )
     keyboard.add(
         types.InlineKeyboardButton(

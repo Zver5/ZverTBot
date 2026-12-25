@@ -52,7 +52,6 @@ from core.navigation import (
     SYSTEM_SERVICE_XRAY_CALLBACK,
     SYSTEM_SERVICES_CALLBACK,
     XRAY_RESOURCES_CALLBACK,
-    XRAY_ROUTING_CALLBACK,
 )
 from services.client_service import get_users_list
 from services.update_checker import get_update_info
@@ -108,11 +107,11 @@ def main_menu_kb():
                 callback_data=NAV_VPN_CONFIG_CALLBACK,
             ),
             types.InlineKeyboardButton(
-                "🚦 Маршрутизация",
-                callback_data=XRAY_ROUTING_CALLBACK,
+                "⚙️ Xray · управление",
+                callback_data=XRAY_RESOURCES_CALLBACK,
             ),
             types.InlineKeyboardButton(
-                "🧩 Ресурсы Xray",
+                "⚙️ Xray · управление",
                 callback_data=XRAY_RESOURCES_CALLBACK,
             ),
         )

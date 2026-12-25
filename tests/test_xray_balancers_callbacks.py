@@ -29,9 +29,13 @@ def test_balancer_edit_preserves_advanced_fields(monkeypatch):
     class FakeBot:
         def __init__(self):
             self.sent = []
+            self.edits = []
 
         def send_message(self, *args, **kwargs):
             self.sent.append((args, kwargs))
+
+        def edit_message_text(self, *args, **kwargs):
+            self.edits.append((args, kwargs))
 
         def register_next_step_handler_by_chat_id(self, *_args):
             pass
@@ -76,6 +80,11 @@ def test_balancer_edit_preserves_advanced_fields(monkeypatch):
 
     xray_balancers._begin(bot, cid, call, "edit", "pool")
     xray_balancers._receive(bot, message)
+
+    assert bot.sent == []
+    assert len(bot.edits) == 2
+    assert all(edit[0][2] == 1 for edit in bot.edits)
+    assert "Предпросмотр пула" in bot.edits[-1][0][0]
 
     replacement = xray_balancers._DRAFTS[cid]["replacement"]
     assert replacement["strategy"] == config["routing"]["balancers"][0]["strategy"]
