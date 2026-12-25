@@ -1433,20 +1433,35 @@ def _render_cascade_chain(bot, cid, call, data, manage_clients=False):
     if manage_clients:
         if outbound_state is True:
             clients_text = _cascade_route_controls(chain_id, keyboard)
-            connection_check = get_connection_check(chain_id)
-            if not connection_check or connection_check.get("success") is not True:
+            try:
+                connection = get_cascade_credentials(chain_id)
+            except Exception:
+                connection = None
+            if not connection:
                 keyboard.row(
                     types.InlineKeyboardButton(
-                        "🔎 Проверить подключение",
-                        callback_data=f"{CASCADE_CHAIN_CHECK_CALLBACK_PREFIX}{chain_id}:clients",
+                        "🔌 Настроить подключение",
+                        callback_data=f"{CASCADE_CHAIN_CONFIGURE_CALLBACK_PREFIX}{chain_id}",
                     )
                 )
+            else:
+                connection_check = get_connection_check(chain_id)
+                if not connection_check or connection_check.get("success") is not True:
+                    keyboard.row(
+                        types.InlineKeyboardButton(
+                            "🔎 Проверить подключение",
+                            callback_data=f"{CASCADE_CHAIN_CHECK_CALLBACK_PREFIX}{chain_id}:clients",
+                        )
+                    )
         elif outbound_state is None:
             clients_text = "⚠️ Не удалось прочитать настройки Xray."
         else:
-            clients_text = (
-                "Выходное подключение ещё не добавлено. "
-                "Сначала добавьте его в карточке каскада."
+            clients_text = "Сначала добавьте выходное подключение каскада."
+            keyboard.row(
+                types.InlineKeyboardButton(
+                    "🔌 Добавить подключение",
+                    callback_data=f"{CASCADE_CHAIN_CONFIGURE_CALLBACK_PREFIX}{chain_id}",
+                )
             )
 
         keyboard.row(
