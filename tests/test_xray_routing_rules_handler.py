@@ -45,3 +45,71 @@ def test_rule_json_parser_accepts_regular_rule():
     assert handler._parse_rule_json(
         '{"type":"field","outboundTag":"direct"}'
     ) == {"type": "field", "outboundTag": "direct"}
+
+
+
+def test_routing_rules_list_rejects_malformed_config(monkeypatch):
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(handler, "is_admin", lambda _cid: True)
+    monkeypatch.setattr(
+        handler.config_manager, "load_xray_config",
+        lambda: {"routing": None},
+    )
+
+    response = handler.show_routing_rules(
+        SimpleNamespace(), 100, SimpleNamespace()
+    )
+
+    assert response.show_alert is True
+    assert "routing" in response.text.lower()
+
+
+def test_routing_rule_delete_rejects_malformed_config_before_draft(monkeypatch):
+    from types import SimpleNamespace
+
+    cid = 456789
+    monkeypatch.setattr(handler, "is_admin", lambda _cid: True)
+    monkeypatch.setattr(
+        handler, "_owned_entry",
+        lambda *_args: {"id": "rule-id", "owner": "telegram-admin:7"},
+    )
+    monkeypatch.setattr(
+        handler.config_manager, "load_xray_config",
+        lambda: {"routing": {"rules": None}},
+    )
+    handler._DRAFTS.pop(cid, None)
+    call = SimpleNamespace(from_user=SimpleNamespace(id=7))
+
+    response = handler.request_delete_rule(
+        SimpleNamespace(), cid, call, "xray:routing:rule:delete:token"
+    )
+
+    assert response.show_alert is True
+    assert "routing.rules" in response.text
+    assert cid not in handler._DRAFTS
+
+
+def test_routing_rule_move_rejects_out_of_range_and_malformed_config(monkeypatch):
+    from types import SimpleNamespace
+
+    cid = 456790
+    monkeypatch.setattr(handler, "is_admin", lambda _cid: True)
+    monkeypatch.setattr(
+        handler, "_owned_entry",
+        lambda *_args: {"id": "rule-id", "owner": "telegram-admin:7"},
+    )
+    monkeypatch.setattr(
+        handler.config_manager, "load_xray_config",
+        lambda: {"routing": {"rules": None}},
+    )
+    handler._DRAFTS.pop(cid, None)
+    call = SimpleNamespace(from_user=SimpleNamespace(id=7))
+
+    response = handler.request_move_rule(
+        SimpleNamespace(), cid, call, "xray:routing:rule:move:token:0"
+    )
+
+    assert response.show_alert is True
+    assert "routing.rules" in response.text
+    assert cid not in handler._DRAFTS
