@@ -82,6 +82,22 @@ def _system_outbound(resource):
     return resource.get("tag") in {"direct", "block"}
 
 
+def _has_external_outbound_templates(config):
+    api = config.get("api")
+    api_tag = api.get("tag") if isinstance(api, dict) else None
+    return any(
+        isinstance(item, dict)
+        and isinstance(item.get("tag"), str)
+        and item["tag"].strip()
+        and item["tag"] == item["tag"].strip()
+        and item["tag"] != api_tag
+        and item["tag"] not in {"direct", "block"}
+        and not item["tag"].startswith("zvertbot-cascade-")
+        and isinstance(item.get("protocol"), str)
+        for item in config.get("outbounds", [])
+    )
+
+
 def _cascade_outbound(resource):
     tag = resource.get("tag")
     return isinstance(tag, str) and tag.startswith("zvertbot-cascade-")
@@ -393,15 +409,15 @@ def show_xray_outbounds(bot, cid, call, data, notice=None):
 
     if not outbounds:
         lines.extend(["", "Пока нет исходящих подключений."])
-    add_buttons_two_per_row(keyboard, [
-        *resource_buttons,
-        types.InlineKeyboardButton(
+    actions = list(resource_buttons)
+    if _has_external_outbound_templates(config):
+        actions.append(types.InlineKeyboardButton(
             "➕ Добавить", callback_data=XRAY_RESOURCE_ADD_OUTBOUND_CALLBACK
-        ),
-        types.InlineKeyboardButton(
-            "⬅️ Назад", callback_data=XRAY_RESOURCES_CALLBACK
-        ),
-    ])
+        ))
+    actions.append(types.InlineKeyboardButton(
+        "⬅️ Назад", callback_data=XRAY_RESOURCES_CALLBACK
+    ))
+    add_buttons_two_per_row(keyboard, actions)
     bot.edit_message_text(
         "\n".join(lines), cid, call.message.message_id,
         parse_mode="HTML", reply_markup=keyboard,
