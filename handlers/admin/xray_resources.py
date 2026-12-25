@@ -178,7 +178,9 @@ def show_xray_resources(bot, cid, call, data, notice=None):
     if notice:
         lines.extend(["", f"ℹ️ {html.escape(notice)}"])
 
-    def add_group(title, resources, resource_type, *, system=False):
+    def add_group(title, resources, resource_type):
+        if not resources:
+            return
         lines.extend(["", f"<b>{title} ({len(resources)})</b>"])
         buttons = []
         for resource in resources:

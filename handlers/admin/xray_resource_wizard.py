@@ -70,8 +70,8 @@ def start_add_outbound(bot, cid, call, data):
         )
     )
     bot.edit_message_text(
-        "➕ <b>Новый outbound</b>\n\n"
-        "Выберите тип ресурса. Он будет создан отдельно от существующих маршрутов; "
+        "➕ <b>Новое исходящее подключение</b>\n\n"
+        "Выберите тип исходящего подключения. Оно будет создано отдельно от существующих маршрутов; "
         "правила routing автоматически не добавляются.",
         cid,
         call.message.message_id,
@@ -84,7 +84,7 @@ def start_add_outbound(bot, cid, call, data):
 def _ask_outbound_tag(bot, cid):
     prompt = bot.send_message(
         cid,
-        "Введите уникальный tag (1–64 символа: латиница, цифры, точка, _ или -).\n"
+        "Введите технический идентификатор (tag, 1–64 символа: латиница, цифры, точка, _ или -).\n"
         "Например: <code>proxy-eu</code>",
         parse_mode="HTML",
         reply_markup=_keyboard(),
@@ -142,8 +142,8 @@ def handle_add_outbound_type(bot, cid, call, data):
             )
         )
         bot.edit_message_text(
-            "📋 <b>Копирование outbound</b>\n\n"
-            "Выберите исходящий ресурс. Его настройки сохранятся, "
+            "📋 <b>Копирование исходящего подключения</b>\n\n"
+            "Выберите исходящее подключение. Его настройки сохранятся, "
             "а новый ресурс получит отдельный tag.",
             cid,
             call.message.message_id,
@@ -219,7 +219,7 @@ def _receive_tag(bot, message):
     keyboard = types.InlineKeyboardMarkup(row_width=2)
     keyboard.add(
         types.InlineKeyboardButton(
-            "✅ Создать outbound",
+            "✅ Создать подключение",
             callback_data=XRAY_RESOURCE_ADD_OUTBOUND_CONFIRM_CALLBACK,
         ),
         types.InlineKeyboardButton(
@@ -230,9 +230,9 @@ def _receive_tag(bot, message):
     bot.send_message(
         cid,
         "🔎 <b>Проверьте новый ресурс</b>\n\n"
-        f"Тип: <b>{label}</b>\nTag: <code>{html.escape(tag)}</code>\n"
+        f"Тип: <b>{label}</b>\nИдентификатор:  <code>{html.escape(tag)}</code>\n"
         f"Protocol: <code>{draft['protocol']}</code>\n\n"
-        "Существующие маршруты и ресурсы не изменяются. После подтверждения "
+        "Существующие маршруты и подключения не изменяются. Для направления трафика через новый выход потребуется отдельно настроить правило маршрутизации. После подтверждения "
         "конфигурация пройдёт транзакционную проверку; при ошибке Xray "
         "будет восстановлен.",
         parse_mode="HTML",

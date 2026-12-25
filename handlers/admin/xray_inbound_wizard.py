@@ -36,7 +36,7 @@ def _cancel_keyboard():
 def _send_tag_prompt(bot, cid):
     sent = bot.send_message(
         cid,
-        "Введите уникальный tag inbound (1–64 символа: латиница, цифры, "
+        "Введите технический идентификатор входа (tag, 1–64 символа: латиница, цифры, "
         "точка, _ или -).",
         reply_markup=_cancel_keyboard(),
     )
@@ -106,8 +106,8 @@ def start_add_inbound(bot, cid, call, data):
         )
     )
     bot.edit_message_text(
-        "➕ <b>Новый inbound</b>\n\n"
-        "Выберите inbound как шаблон. Параметры протокола и транспорта "
+        "➕ <b>Новое входящее подключение</b>\n\n"
+        "Выберите существующее входящее подключение как шаблон. Параметры протокола и транспорта "
         "сохраняются; списки clients/accounts очищаются. "
         "Маршруты автоматически не меняются.",
         cid,
@@ -163,7 +163,7 @@ def _receive_tag(bot, message):
     draft["tag"] = tag
     sent = bot.send_message(
         cid,
-        "Введите новый TCP-порт (1–65535).",
+        "Введите TCP-порт для нового подключения (1–65535).",
         reply_markup=_cancel_keyboard(),
     )
     INPUT_REQUEST_MSGS[cid] = sent.message_id
@@ -183,7 +183,7 @@ def _receive_port(bot, message):
     if not raw_port.isdigit() or not 1 <= int(raw_port) <= 65535:
         bot.send_message(cid, "❌ Порт должен быть числом от 1 до 65535.")
         sent = bot.send_message(
-            cid, "Введите новый TCP-порт (1–65535).", reply_markup=_cancel_keyboard()
+            cid, "Введите TCP-порт для нового подключения (1–65535).", reply_markup=_cancel_keyboard()
         )
         INPUT_REQUEST_MSGS[cid] = sent.message_id
         bot.register_next_step_handler_by_chat_id(
@@ -231,7 +231,7 @@ def _receive_port(bot, message):
     keyboard = types.InlineKeyboardMarkup(row_width=2)
     keyboard.add(
         types.InlineKeyboardButton(
-            "✅ Создать inbound",
+            "✅ Создать вход",
             callback_data=XRAY_RESOURCE_ADD_INBOUND_CONFIRM_CALLBACK,
         ),
         types.InlineKeyboardButton(
@@ -240,7 +240,7 @@ def _receive_port(bot, message):
     )
     bot.send_message(
         cid,
-        "🔎 <b>Предпросмотр inbound</b>\n\n"
+        "🔎 <b>Предпросмотр входящего подключения</b>\n\n"
         f"Tag: <code>{html.escape(draft['tag'])}</code>\n"
         f"Protocol: <code>{html.escape(str(resource.get('protocol')))}</code>\n"
         f"Listen: <code>{html.escape(str(listen))}</code> · Port: <code>{port}</code>\n"
