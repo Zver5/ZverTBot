@@ -16,18 +16,11 @@ from services.xray.config_transaction import apply_xray_config
 from utils.client_operation_lock import client_operation_lock
 from utils.logger import logger
 from utils.perf import profile
-from utils.service_control import restart_service
 from utils.validators import (
     is_username_unique_awg,
     is_username_unique_vless,
     validate_username,
 )
-
-
-@profile()
-def reload_xray():
-    """Перезапускает службу Xray после изменения конфигурации."""
-    restart_service("xray")
 
 
 @client_operation_lock
