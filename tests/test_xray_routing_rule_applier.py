@@ -398,6 +398,104 @@ def test_owned_rule_operations_reject_stale_preview(applier_env):
     assert calls == []
 
 
+def test_move_owned_rule_cannot_cross_api_or_global_policy(applier_env, monkeypatch):
+    original, calls = applier_env
+    api_rule = {
+        "type": "field",
+        "inboundTag": ["api"],
+        "outboundTag": "api",
+    }
+    policy_rule = {
+        "type": "field",
+        "domain": ["geosite:category-ads-all"],
+        "outboundTag": "block",
+    }
+    original["inbounds"].append({"tag": "api", "protocol": "dokodemo-door"})
+    original["outbounds"].append({"tag": "api", "protocol": "freedom"})
+    original["outbounds"].append({"tag": "block", "protocol": "blackhole"})
+    original["routing"]["rules"] = [
+        api_rule,
+        policy_rule,
+        _rule("direct"),
+        _rule("proxy"),
+    ]
+    monkeypatch.setattr(
+        applier.config_manager,
+        "load_xray_config",
+        lambda: copy.deepcopy(original),
+    )
+    registry.register_rule(_rule("direct"), "manual", rule_id="manual-rule")
+
+    with pytest.raises(ValueError, match="выше служебного API"):
+        applier.move_owned_routing_rule(
+            "manual-rule", 0, requester="manual", expected_config=original
+        )
+    with pytest.raises(ValueError, match="выше служебного API"):
+        applier.move_owned_routing_rule(
+            "manual-rule", 1, requester="manual", expected_config=original
+        )
+
+    assert calls == []
+
+
+def test_move_owned_rule_keeps_api_and_policy_ahead(applier_env, monkeypatch):
+    original, calls = applier_env
+    api_rule = {
+        "type": "field",
+        "inboundTag": ["api"],
+        "outboundTag": "api",
+    }
+    policy_rule = {
+        "type": "field",
+        "domain": ["geosite:category-ads-all"],
+        "outboundTag": "block",
+    }
+    original["inbounds"].append({"tag": "api", "protocol": "dokodemo-door"})
+    original["outbounds"].append({"tag": "api", "protocol": "freedom"})
+    original["outbounds"].append({"tag": "block", "protocol": "blackhole"})
+    original["routing"]["rules"] = [
+        api_rule,
+        policy_rule,
+        _rule("direct"),
+        _rule("proxy"),
+    ]
+    monkeypatch.setattr(
+        applier.config_manager,
+        "load_xray_config",
+        lambda: copy.deepcopy(original),
+    )
+    registry.register_rule(_rule("direct"), "manual", rule_id="manual-rule")
+
+    result = applier.move_owned_routing_rule(
+        "manual-rule", 3, requester="manual", expected_config=original
+    )
+
+    candidate, _kwargs = calls[0]
+    assert candidate["routing"]["rules"] == [
+        api_rule, policy_rule, _rule("proxy"), _rule("direct")
+    ]
+    assert result["index"] == 3
+
+
+def test_global_policy_rule_cannot_be_moved(applier_env):
+    original, calls = applier_env
+    policy_rule = {
+        "type": "field",
+        "domain": ["geosite:category-ads-all"],
+        "outboundTag": "block",
+    }
+    registry.register_rule(
+        policy_rule, "global_policy", rule_id="policy-rule"
+    )
+
+    with pytest.raises(ValueError, match="глобальной политики нельзя перемещать"):
+        applier.move_owned_routing_rule(
+            "policy-rule", 1, requester="global_policy", expected_config=original
+        )
+
+    assert calls == []
+
+
 @pytest.mark.parametrize("operation", ["add", "update", "remove"])
 def test_partial_registry_commit_failure_restores_metadata_snapshot(
     applier_env, monkeypatch, operation
