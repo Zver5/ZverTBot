@@ -1,4 +1,5 @@
 """Guided creation of safe, standalone Xray outbound resources."""
+
 import html
 import re
 from copy import deepcopy
@@ -8,10 +9,10 @@ from telebot import types
 from core.access import is_admin
 from core.callback_response import CallbackResponse
 from core.navigation import (
-    XRAY_RESOURCES_CALLBACK,
-    XRAY_RESOURCE_ADD_OUTBOUND_TYPE_PREFIX,
-    XRAY_RESOURCE_ADD_OUTBOUND_CONFIRM_CALLBACK,
     XRAY_RESOURCE_ADD_OUTBOUND_CANCEL_CALLBACK,
+    XRAY_RESOURCE_ADD_OUTBOUND_CONFIRM_CALLBACK,
+    XRAY_RESOURCE_ADD_OUTBOUND_TYPE_PREFIX,
+    XRAY_RESOURCES_CALLBACK,
 )
 from core.state import INPUT_REQUEST_MSGS
 from services.xray import config_manager
@@ -22,7 +23,12 @@ _DRAFTS = {}
 
 def _keyboard():
     keyboard = types.InlineKeyboardMarkup(row_width=2)
-    keyboard.add(types.InlineKeyboardButton("❌ Отмена", callback_data=XRAY_RESOURCE_ADD_OUTBOUND_CANCEL_CALLBACK))
+    keyboard.add(
+        types.InlineKeyboardButton(
+            "❌ Отмена",
+            callback_data=XRAY_RESOURCE_ADD_OUTBOUND_CANCEL_CALLBACK,
+        )
+    )
     return keyboard
 
 
@@ -34,39 +40,60 @@ def start_add_outbound(bot, cid, call, data):
         if not isinstance(config.get("outbounds"), list):
             raise ValueError("Секция outbounds должна быть списком")
     except Exception as error:
-        return CallbackResponse(f"Не удалось прочитать Xray: {type(error).__name__}", show_alert=True)
+        message = f"Не удалось прочитать Xray: {type(error).__name__}"
+        return CallbackResponse(message, show_alert=True)
+
     _DRAFTS[cid] = {"config": deepcopy(config)}
     keyboard = types.InlineKeyboardMarkup(row_width=2)
     keyboard.add(
-        types.InlineKeyboardButton("🌐 Direct (freedom)", callback_data=XRAY_RESOURCE_ADD_OUTBOUND_TYPE_PREFIX + "freedom"),
-        types.InlineKeyboardButton("🚫 Block (blackhole)", callback_data=XRAY_RESOURCE_ADD_OUTBOUND_TYPE_PREFIX + "blackhole"),
+        types.InlineKeyboardButton(
+            "🌐 Direct (freedom)",
+            callback_data=XRAY_RESOURCE_ADD_OUTBOUND_TYPE_PREFIX + "freedom",
+        ),
+        types.InlineKeyboardButton(
+            "🚫 Block (blackhole)",
+            callback_data=XRAY_RESOURCE_ADD_OUTBOUND_TYPE_PREFIX + "blackhole",
+        ),
     )
-    keyboard.add(types.InlineKeyboardButton("❌ Отмена", callback_data=XRAY_RESOURCE_ADD_OUTBOUND_CANCEL_CALLBACK))
+    keyboard.add(
+        types.InlineKeyboardButton(
+            "❌ Отмена",
+            callback_data=XRAY_RESOURCE_ADD_OUTBOUND_CANCEL_CALLBACK,
+        )
+    )
     bot.edit_message_text(
         "➕ <b>Новый outbound</b>\n\n"
         "Выберите тип ресурса. Он будет создан отдельно от существующих маршрутов; "
         "правила routing автоматически не добавляются.",
-        cid, call.message.message_id, parse_mode="HTML", reply_markup=keyboard,
+        cid,
+        call.message.message_id,
+        parse_mode="HTML",
+        reply_markup=keyboard,
     )
     return CallbackResponse()
 
 
 def handle_add_outbound_type(bot, cid, call, data):
     if not is_admin(cid) or cid not in _DRAFTS:
-        return CallbackResponse("Сессия мастера не найдена. Откройте создание заново.", show_alert=True)
+        message = "Сессия мастера не найдена. Откройте создание заново."
+        return CallbackResponse(message, show_alert=True)
     protocol = data.removeprefix(XRAY_RESOURCE_ADD_OUTBOUND_TYPE_PREFIX)
     if protocol not in {"freedom", "blackhole"}:
         return CallbackResponse("Неизвестный тип outbound", show_alert=True)
+
     draft = _DRAFTS[cid]
     draft["protocol"] = protocol
     prompt = bot.send_message(
         cid,
         "Введите уникальный tag (1–64 символа: латиница, цифры, точка, _ или -).\n"
         "Например: <code>direct-eu</code>",
-        parse_mode="HTML", reply_markup=_keyboard(),
+        parse_mode="HTML",
+        reply_markup=_keyboard(),
     )
     INPUT_REQUEST_MSGS[cid] = prompt.message_id
-    bot.register_next_step_handler_by_chat_id(cid, lambda message: _receive_tag(bot, message))
+    bot.register_next_step_handler_by_chat_id(
+        cid, lambda message: _receive_tag(bot, message)
+    )
     return CallbackResponse()
 
 
@@ -78,12 +105,20 @@ def _receive_tag(bot, message):
     draft = _DRAFTS.get(cid)
     if not draft or "protocol" not in draft:
         return
+
     tag = (message.text or "").strip()
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", tag):
-        sent = bot.send_message(cid, "❌ Некорректный tag. Введите 1–64 допустимых символа:", reply_markup=_keyboard())
+        sent = bot.send_message(
+            cid,
+            "❌ Некорректный tag. Введите 1–64 допустимых символа:",
+            reply_markup=_keyboard(),
+        )
         INPUT_REQUEST_MSGS[cid] = sent.message_id
-        bot.register_next_step_handler_by_chat_id(cid, lambda msg: _receive_tag(bot, msg))
+        bot.register_next_step_handler_by_chat_id(
+            cid, lambda msg: _receive_tag(bot, msg)
+        )
         return
+
     draft["tag"] = tag
     resource = {"tag": tag, "protocol": draft["protocol"]}
     if draft["protocol"] == "freedom":
@@ -92,10 +127,17 @@ def _receive_tag(bot, message):
         resource["settings"] = {"response": {"type": "none"}}
     draft["resource"] = resource
     label = "Direct" if draft["protocol"] == "freedom" else "Block"
+
     keyboard = types.InlineKeyboardMarkup(row_width=2)
     keyboard.add(
-        types.InlineKeyboardButton("✅ Создать outbound", callback_data=XRAY_RESOURCE_ADD_OUTBOUND_CONFIRM_CALLBACK),
-        types.InlineKeyboardButton("❌ Отмена", callback_data=XRAY_RESOURCE_ADD_OUTBOUND_CANCEL_CALLBACK),
+        types.InlineKeyboardButton(
+            "✅ Создать outbound",
+            callback_data=XRAY_RESOURCE_ADD_OUTBOUND_CONFIRM_CALLBACK,
+        ),
+        types.InlineKeyboardButton(
+            "❌ Отмена",
+            callback_data=XRAY_RESOURCE_ADD_OUTBOUND_CANCEL_CALLBACK,
+        ),
     )
     bot.send_message(
         cid,
@@ -103,8 +145,10 @@ def _receive_tag(bot, message):
         f"Тип: <b>{label}</b>\nTag: <code>{html.escape(tag)}</code>\n"
         f"Protocol: <code>{draft['protocol']}</code>\n\n"
         "Существующие маршруты и ресурсы не изменяются. После подтверждения "
-        "конфигурация пройдёт транзакционную проверку; при ошибке Xray будет восстановлен.",
-        parse_mode="HTML", reply_markup=keyboard,
+        "конфигурация пройдёт транзакционную проверку; при ошибке Xray "
+        "будет восстановлен.",
+        parse_mode="HTML",
+        reply_markup=keyboard,
     )
     INPUT_REQUEST_MSGS.pop(cid, None)
 
@@ -114,14 +158,26 @@ def confirm_add_outbound(bot, cid, call, data):
         return CallbackResponse("Недостаточно прав", show_alert=True)
     draft = _DRAFTS.pop(cid, None)
     if not draft or "resource" not in draft:
-        return CallbackResponse("Предпросмотр устарел. Начните создание заново.", show_alert=True)
+        message = "Предпросмотр устарел. Начните создание заново."
+        return CallbackResponse(message, show_alert=True)
     try:
-        result = add_outbound(draft["resource"], expected_config=draft["config"])
+        result = add_outbound(
+            draft["resource"], expected_config=draft["config"]
+        )
     except Exception as error:
         _DRAFTS[cid] = draft
-        return CallbackResponse(f"Outbound не создан: {html.escape(type(error).__name__)}: {html.escape(str(error))}", show_alert=True)
+        message = (
+            f"Outbound не создан: {html.escape(type(error).__name__)}: "
+            f"{html.escape(str(error))}"
+        )
+        return CallbackResponse(message, show_alert=True)
+
     INPUT_REQUEST_MSGS.pop(cid, None)
-    return _show_inventory(bot, cid, call, f"Outbound {draft['tag']} создан. Резервная копия: {result['backup'] or 'не потребовалась'}")
+    notice = (
+        f"Outbound {draft['tag']} создан. "
+        f"Резервная копия: {result['backup'] or 'не потребовалась'}"
+    )
+    return _show_inventory(bot, cid, call, notice)
 
 
 def cancel_add_outbound(bot, cid, call, data):
@@ -130,9 +186,13 @@ def cancel_add_outbound(bot, cid, call, data):
     _DRAFTS.pop(cid, None)
     bot.clear_step_handler_by_chat_id(cid)
     INPUT_REQUEST_MSGS.pop(cid, None)
-    return _show_inventory(bot, cid, call, "Создание outbound отменено. Конфигурация не изменена.")
+    notice = "Создание outbound отменено. Конфигурация не изменена."
+    return _show_inventory(bot, cid, call, notice)
 
 
 def _show_inventory(bot, cid, call, notice):
     from handlers.admin.xray_resources import show_xray_resources
-    return show_xray_resources(bot, cid, call, XRAY_RESOURCES_CALLBACK, notice=notice)
+
+    return show_xray_resources(
+        bot, cid, call, XRAY_RESOURCES_CALLBACK, notice=notice
+    )

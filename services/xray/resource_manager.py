@@ -206,7 +206,9 @@ def add_outbound(outbound, expected_config=None):
     """Add one tagged outbound without changing existing server resources."""
     original = config_manager.load_xray_config()
     if expected_config is not None and original != expected_config:
-        raise ValueError("Конфигурация Xray изменилась после предпросмотра; повторите операцию")
+        raise ValueError(
+            "Конфигурация Xray изменилась после предпросмотра; повторите операцию"
+        )
     candidate, tag = _build_add_candidate(original, "outbounds", outbound)
     return _apply_candidate(candidate, original, "add", "outbounds", tag)
 

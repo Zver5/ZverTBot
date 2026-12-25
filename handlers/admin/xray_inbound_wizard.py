@@ -34,7 +34,8 @@ def _cancel_keyboard():
 def _send_tag_prompt(bot, cid):
     sent = bot.send_message(
         cid,
-        "Введите уникальный tag inbound (1–64 символа: латиница, цифры, точка, _ или -).",
+        "Введите уникальный tag inbound (1–64 символа: латиница, цифры, "
+        "точка, _ или -).",
         reply_markup=_cancel_keyboard(),
     )
     INPUT_REQUEST_MSGS[cid] = sent.message_id
@@ -105,7 +106,9 @@ def handle_add_inbound_template(bot, cid, call, data):
         return CallbackResponse("Недостаточно прав", show_alert=True)
     draft = _DRAFTS.get(cid)
     if not draft:
-        return CallbackResponse("Сессия мастера устарела. Начните заново.", show_alert=True)
+        return CallbackResponse(
+            "Сессия мастера устарела. Начните заново.", show_alert=True
+        )
     raw_index = data.removeprefix(XRAY_RESOURCE_ADD_INBOUND_TEMPLATE_PREFIX)
     if not raw_index.isdigit():
         return CallbackResponse("Некорректный шаблон inbound", show_alert=True)
@@ -180,7 +183,9 @@ def _receive_port(bot, message):
                 "Введите другой порт.",
             )
             sent = bot.send_message(
-                cid, "Введите новый TCP-порт (1–65535).", reply_markup=_cancel_keyboard()
+                cid,
+                "Введите новый TCP-порт (1–65535).",
+                reply_markup=_cancel_keyboard(),
             )
             INPUT_REQUEST_MSGS[cid] = sent.message_id
             bot.register_next_step_handler_by_chat_id(
@@ -201,7 +206,8 @@ def _receive_port(bot, message):
     keyboard = types.InlineKeyboardMarkup(row_width=2)
     keyboard.add(
         types.InlineKeyboardButton(
-            "✅ Создать inbound", callback_data=XRAY_RESOURCE_ADD_INBOUND_CONFIRM_CALLBACK
+            "✅ Создать inbound",
+            callback_data=XRAY_RESOURCE_ADD_INBOUND_CONFIRM_CALLBACK,
         ),
         types.InlineKeyboardButton(
             "❌ Отмена", callback_data=XRAY_RESOURCE_ADD_INBOUND_CANCEL_CALLBACK

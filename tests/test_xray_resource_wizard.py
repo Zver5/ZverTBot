@@ -8,16 +8,20 @@ class FakeBot:
         self.edits = []
         self.sent = []
         self.steps = []
+
     def edit_message_text(self, *args, **kwargs):
         self.edits.append((args, kwargs))
+
     def send_message(self, *args, **kwargs):
         result = SimpleNamespace(message_id=len(self.sent) + 100)
         self.sent.append((args, kwargs))
         return result
+
     def register_next_step_handler_by_chat_id(self, cid, handler):
         self.steps.append((cid, handler))
+
     def clear_step_handler_by_chat_id(self, cid):
-        pass
+        return None
 
 
 def _call():
@@ -26,7 +30,13 @@ def _call():
 
 def _config():
     return {
-        "inbounds": [{"tag": "vless-main", "protocol": "vless", "settings": {"clients": []}}],
+        "inbounds": [
+            {
+                "tag": "vless-main",
+                "protocol": "vless",
+                "settings": {"clients": []},
+            }
+        ],
         "outbounds": [{"tag": "direct", "protocol": "freedom"}],
         "routing": {"rules": []},
     }
@@ -38,23 +48,48 @@ def test_add_outbound_wizard_previews_and_uses_transaction(monkeypatch):
     applied = []
     monkeypatch.setattr(wizard, "is_admin", lambda _cid: True)
     monkeypatch.setattr(wizard.config_manager, "load_xray_config", lambda: config)
-    monkeypatch.setattr(wizard, "add_outbound", lambda resource, expected_config=None: applied.append((resource, expected_config)) or {"backup": "/backup/xray.json"})
 
-    assert wizard.start_add_outbound(bot, 7, _call(), "xray:resource:add_outbound").text is None
-    assert wizard.handle_add_outbound_type(bot, 7, _call(), "xray:resource:add_outbound:type:freedom").text is None
-    bot.steps[-1][1](SimpleNamespace(chat=SimpleNamespace(id=7), text="direct-eu", message_id=55))
+    def add_resource(resource, expected_config=None):
+        applied.append((resource, expected_config))
+        return {"backup": "/backup/xray.json"}
+
+    monkeypatch.setattr(wizard, "add_outbound", add_resource)
+
+    assert wizard.start_add_outbound(
+        bot, 7, _call(), "xray:resource:add_outbound"
+    ).text is None
+    assert wizard.handle_add_outbound_type(
+        bot, 7, _call(), "xray:resource:add_outbound:type:freedom"
+    ).text is None
+    bot.steps[-1][1](
+        SimpleNamespace(
+            chat=SimpleNamespace(id=7), text="direct-eu", message_id=55
+        )
+    )
     assert "direct-eu" in bot.sent[-1][0][1]
-    result = wizard.confirm_add_outbound(bot, 7, _call(), "xray:resource:add_outbound:confirm")
+
+    result = wizard.confirm_add_outbound(
+        bot, 7, _call(), "xray:resource:add_outbound:confirm"
+    )
     assert result.text is None
-    assert applied == [({"tag": "direct-eu", "protocol": "freedom", "settings": {}}, config)]
+    expected = {"tag": "direct-eu", "protocol": "freedom", "settings": {}}
+    assert applied == [(expected, config)]
 
 
 def test_add_outbound_rejects_invalid_tag_without_creating(monkeypatch):
     bot = FakeBot()
     monkeypatch.setattr(wizard, "is_admin", lambda _cid: True)
-    monkeypatch.setattr(wizard.config_manager, "load_xray_config", lambda: _config())
+    monkeypatch.setattr(
+        wizard.config_manager, "load_xray_config", lambda: _config()
+    )
     wizard.start_add_outbound(bot, 8, _call(), "xray:resource:add_outbound")
-    wizard.handle_add_outbound_type(bot, 8, _call(), "xray:resource:add_outbound:type:freedom")
-    bot.steps[-1][1](SimpleNamespace(chat=SimpleNamespace(id=8), text="bad tag", message_id=56))
+    wizard.handle_add_outbound_type(
+        bot, 8, _call(), "xray:resource:add_outbound:type:freedom"
+    )
+    bot.steps[-1][1](
+        SimpleNamespace(
+            chat=SimpleNamespace(id=8), text="bad tag", message_id=56
+        )
+    )
     assert "Некорректный tag" in bot.sent[-1][0][1]
     assert wizard._DRAFTS[8].get("resource") is None
