@@ -16,7 +16,7 @@ from core.navigation import (
 )
 from core.state import INPUT_REQUEST_MSGS
 from services.xray import config_manager
-from services.xray.resource_manager import add_inbound
+from services.xray.resource_manager import add_inbound, find_inbound_port_conflict
 
 _DRAFTS = {}
 
@@ -191,25 +191,26 @@ def _receive_port(bot, message):
     template = draft["template"]
     port = int(raw_port)
     listen = template.get("listen", "0.0.0.0")
-    for item in config.get("inbounds", []):
-        if not isinstance(item, dict):
-            continue
-        if item.get("port") == port and item.get("listen", "0.0.0.0") == listen:
-            bot.send_message(
-                cid,
-                "❌ Этот порт уже используется на выбранном listen-адресе. "
-                "Введите другой порт.",
-            )
-            sent = bot.send_message(
-                cid,
-                "Введите новый TCP-порт (1–65535).",
-                reply_markup=_cancel_keyboard(),
-            )
-            INPUT_REQUEST_MSGS[cid] = sent.message_id
-            bot.register_next_step_handler_by_chat_id(
-                cid, lambda next_message: _receive_port(bot, next_message)
-            )
-            return
+    candidate_endpoint = {"listen": listen, "port": port}
+    conflict = find_inbound_port_conflict(config, candidate_endpoint)
+    if conflict is not None:
+        bot.send_message(
+            cid,
+            "❌ Этот порт конфликтует с inbound "
+            f"{html.escape(str(conflict.get('tag', '<без tag>')))} "
+            "на пересекающемся listen-адресе. Введите другой порт.",
+            parse_mode="HTML",
+        )
+        sent = bot.send_message(
+            cid,
+            "Введите новый TCP-порт (1–65535).",
+            reply_markup=_cancel_keyboard(),
+        )
+        INPUT_REQUEST_MSGS[cid] = sent.message_id
+        bot.register_next_step_handler_by_chat_id(
+            cid, lambda next_message: _receive_port(bot, next_message)
+        )
+        return
 
     resource = copy.deepcopy(template)
     resource["tag"] = draft["tag"]

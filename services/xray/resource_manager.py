@@ -84,11 +84,80 @@ def _ensure_no_dormant_dependencies(config, section, tag):
         )
 
 
+def _listen_addresses_overlap(left, right):
+    """Return whether two Xray listen addresses may bind the same socket.
+
+    Treat IPv4/IPv6 wildcards conservatively: an IPv6 wildcard may also accept
+    IPv4-mapped traffic depending on the host's IPV6_V6ONLY setting.
+    """
+    import ipaddress
+
+    def normalize(value):
+        if value is None or value == "":
+            return "0.0.0.0"
+        if not isinstance(value, str):
+            raise ValueError("listen inbound должен быть строкой")
+        value = value.strip()
+        if not value:
+            return "0.0.0.0"
+        if value.startswith("[") and value.endswith("]"):
+            value = value[1:-1]
+        try:
+            return ipaddress.ip_address(value)
+        except ValueError:
+            return value.casefold()
+
+    left = normalize(left)
+    right = normalize(right)
+    if left == right:
+        return True
+    if left == "::" or right == "::":
+        return True
+    if left == "0.0.0.0":
+        return not hasattr(right, "version") or right.version == 4
+    if right == "0.0.0.0":
+        return not hasattr(left, "version") or left.version == 4
+    if hasattr(left, "version") and hasattr(right, "version"):
+        return left.version == right.version and left == right
+    return False
+
+
+def find_inbound_port_conflict(config, inbound, *, exclude_tag=None):
+    """Return the first inbound conflicting with the candidate TCP/UDP port."""
+    port = inbound.get("port")
+    if port is None:
+        return None
+    if isinstance(port, bool) or not isinstance(port, int) or not 1 <= port <= 65535:
+        raise ValueError("Порт inbound должен быть целым числом от 1 до 65535")
+    listen = inbound.get("listen", "0.0.0.0")
+    for existing in config.get("inbounds", []):
+        if not isinstance(existing, dict) or existing.get("tag") == exclude_tag:
+            continue
+        existing_port = existing.get("port")
+        if (
+            isinstance(existing_port, bool)
+            or not isinstance(existing_port, int)
+            or existing_port != port
+        ):
+            continue
+        if _listen_addresses_overlap(listen, existing.get("listen", "0.0.0.0")):
+            return existing
+    return None
+
+
 def _build_add_candidate(config, section, resource):
     tag, entries = _validate_resource(config, section, resource)
     _ensure_reverse_tag_available(config, section, tag)
     if any(isinstance(item, dict) and item.get("tag") == tag for item in entries):
         raise ValueError(f"Ресурс {section} с тегом {tag!r} уже существует")
+    if section == "inbounds":
+        conflict = find_inbound_port_conflict(config, resource)
+        if conflict is not None:
+            raise ValueError(
+                f"Порт {resource['port']} уже занят inbound "
+                f"{conflict.get('tag', '<без tag>')} "
+                f"(listen={conflict.get('listen', '0.0.0.0')})"
+            )
     _ensure_no_dormant_dependencies(config, section, tag)
 
     candidate = deepcopy(config)
@@ -135,6 +204,17 @@ def _build_update_candidate(config, section, tag, replacement):
     ]
     if len(matches) != 1:
         raise ValueError("Ресурс не найден или тег используется неоднозначно")
+
+    if section == "inbounds":
+        conflict = find_inbound_port_conflict(
+            config, replacement, exclude_tag=tag
+        )
+        if conflict is not None:
+            raise ValueError(
+                f"Порт {replacement['port']} уже занят inbound "
+                f"{conflict.get('tag', '<без tag>')} "
+                f"(listen={conflict.get('listen', '0.0.0.0')})"
+            )
 
     candidate = deepcopy(config)
     candidate[section][matches[0]] = deepcopy(replacement)

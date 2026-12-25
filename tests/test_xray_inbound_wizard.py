@@ -177,3 +177,28 @@ def test_add_inbound_can_clone_socks_template_and_clear_accounts(monkeypatch):
     assert resource["settings"]["accounts"] == []
     assert resource["settings"]["auth"] == "password"
     assert expected == config
+
+
+
+def test_add_inbound_wizard_rejects_wildcard_port_overlap(monkeypatch):
+    bot = FakeBot()
+    config = _config()
+    config["inbounds"][0]["port"] = 8443
+    applied = []
+    monkeypatch.setattr(wizard, "is_admin", lambda _cid: True)
+    monkeypatch.setattr(wizard.config_manager, "load_xray_config", lambda: config)
+    monkeypatch.setattr(
+        wizard,
+        "add_inbound",
+        lambda *args, **kwargs: applied.append(args) or {"backup": None},
+    )
+
+    wizard.start_add_inbound(bot, 7, _call(), "xray:resource:add_inbound")
+    callback = bot.edits[-1][1]["reply_markup"].keyboard[0][0].callback_data
+    wizard.handle_add_inbound_template(bot, 7, _call(), callback)
+    bot.steps[-1][1](_message("vless-overlap"))
+    bot.steps[-1][1](_message("8443"))
+
+    assert "конфликтует" in bot.sent[-2][0][1]
+    assert wizard._DRAFTS[7].get("resource") is None
+    assert applied == []

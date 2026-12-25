@@ -598,3 +598,90 @@ def test_update_rejects_config_changed_after_preview(
         )
 
     assert applied == []
+
+
+
+@pytest.mark.parametrize(
+    ("existing_listen", "new_listen", "conflicts"),
+    [
+        ("0.0.0.0", "127.0.0.1", True),
+        ("127.0.0.1", "0.0.0.0", True),
+        ("127.0.0.1", "127.0.0.1", True),
+        ("127.0.0.1", "192.0.2.10", False),
+        ("::", "192.0.2.10", True),
+        ("::1", "127.0.0.1", False),
+        ("", "0.0.0.0", True),
+    ],
+)
+def test_inbound_add_detects_overlapping_listen_addresses(
+    manager_env, existing_listen, new_listen, conflicts
+):
+    original, applied = manager_env
+    original["inbounds"][0].update({"listen": existing_listen, "port": 8443})
+    candidate = {
+        "tag": "vless-extra",
+        "protocol": "vless",
+        "listen": new_listen,
+        "port": 8443,
+    }
+
+    if conflicts:
+        with pytest.raises(ValueError, match="Порт 8443 уже занят"):
+            resource_manager.add_inbound(candidate)
+        assert applied == []
+    else:
+        resource_manager.add_inbound(candidate)
+        assert len(applied) == 1
+
+
+def test_inbound_update_rejects_port_collision_with_another_inbound(manager_env):
+    original, applied = manager_env
+    original["inbounds"][0].update({"listen": "0.0.0.0", "port": 8443})
+    original["inbounds"][1].update({"listen": "127.0.0.1", "port": 9443})
+
+    with pytest.raises(ValueError, match="Порт 8443 уже занят"):
+        resource_manager.update_inbound(
+            "vless-backup",
+            {
+                "tag": "vless-backup",
+                "protocol": "vless",
+                "listen": "127.0.0.1",
+                "port": 8443,
+            },
+        )
+
+    assert applied == []
+
+
+def test_inbound_update_can_keep_its_own_port(manager_env):
+    original, applied = manager_env
+    original["inbounds"][0].update({"listen": "0.0.0.0", "port": 8443})
+
+    resource_manager.update_inbound(
+        "vless-main",
+        {
+            "tag": "vless-main",
+            "protocol": "vless",
+            "listen": "127.0.0.1",
+            "port": 8443,
+        },
+    )
+
+    assert len(applied) == 1
+
+
+@pytest.mark.parametrize("port", [True, 0, 65536, "8443"])
+def test_inbound_add_rejects_invalid_explicit_port(manager_env, port):
+    _original, applied = manager_env
+
+    with pytest.raises(ValueError, match="Порт inbound"):
+        resource_manager.add_inbound(
+            {
+                "tag": "vless-extra",
+                "protocol": "vless",
+                "listen": "127.0.0.1",
+                "port": port,
+            }
+        )
+
+    assert applied == []
