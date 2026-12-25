@@ -1,6 +1,7 @@
 import pytest
 
 from handlers.admin.vpn_config import (
+    _format_summary,
     _parameter_text,
     parse_custom_parameters,
 )
@@ -211,3 +212,51 @@ def test_awg_parser_preserves_previous_custom_values():
     assert result["jc"] == 5
     assert result["jmin"] == 30
     assert result["jmax"] == 80
+
+
+
+def test_xray_review_summary_shows_selected_inbound_and_all_reality_values():
+    summary = _format_summary(
+        "xray",
+        {
+            "port": 2097,
+            "inbound_port": 55327,
+            "available_inbound_ports": [2097, 55327],
+            "sni": "speed.cloudflare.com",
+            "dest": "speed.cloudflare.com:443",
+            "flow": "xtls-rprx-vision",
+        },
+    )
+
+    assert "Текущий inbound для перенастройки: <code>55327</code>" in summary
+    assert "Доступные входы: <code>2097, 55327</code>" in summary
+    assert "Порт после настройки: <code>2097</code>" in summary
+    assert "SNI: <code>speed.cloudflare.com</code>" in summary
+    assert "Reality dest: <code>speed.cloudflare.com:443</code>" in summary
+    assert "Flow: <code>xtls-rprx-vision</code>" in summary
+
+
+def test_xray_review_summary_marks_missing_inbound_selection():
+    summary = _format_summary(
+        "xray",
+        {
+            "port": 2097,
+            "inbound_port": None,
+            "available_inbound_ports": [2097, 55327],
+            "sni": "speed.cloudflare.com",
+            "dest": "speed.cloudflare.com:443",
+            "flow": "xtls-rprx-vision",
+        },
+    )
+
+    assert "Текущий inbound для перенастройки: <b>не выбран</b>" in summary
+    assert "Доступные входы: <code>2097, 55327</code>" in summary
+
+
+def test_naiveproxy_summary_distinguishes_first_setup_from_reconfiguration():
+    initial = _format_summary("naiveproxy", {})
+    existing = _format_summary("naiveproxy", {"port": 8443})
+
+    assert "8443 или свободный 20000–60000" in initial
+    assert "TCP-порт: <code>8443 (сохраняется)</code>" in existing
+    assert "Probe resistance: <code>включена</code>" in existing
