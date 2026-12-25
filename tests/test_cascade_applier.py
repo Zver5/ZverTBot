@@ -392,3 +392,56 @@ def test_remove_outbound_refuses_to_drop_client_routing_rules(monkeypatch):
     with pytest.raises(ValueError, match="перенаправьте клиентов"):
         applier.remove_cascade_outbound(CHAIN_ID)
 
+
+
+def test_remove_outbound_restores_connection_check_after_partial_metadata_failure(
+    monkeypatch,
+):
+    check = {
+        "checked_at": "2026-12-25T12:00:00+00:00",
+        "success": True,
+        "message": "OK",
+    }
+    state = {"check": dict(check), "deleted": False}
+
+    monkeypatch.setattr(
+        applier,
+        "get_connection_check",
+        lambda _chain_id: dict(state["check"]) if state["check"] else None,
+    )
+
+    def delete_then_fail(_chain_id):
+        state["check"] = None
+        state["deleted"] = True
+        raise OSError("metadata fsync failed")
+
+    def restore(_chain_id, value):
+        state["check"] = dict(value)
+
+    monkeypatch.setattr(applier, "delete_connection_check", delete_then_fail)
+    monkeypatch.setattr(applier, "save_connection_check", restore)
+
+    with pytest.raises(OSError, match="metadata fsync failed"):
+        applier._delete_connection_check_with_rollback(CHAIN_ID, check)
+
+    assert state["deleted"] is True
+    assert state["check"] == check
+
+
+def test_remove_outbound_reports_failed_connection_check_rollback(monkeypatch):
+    check = {
+        "checked_at": "2026-12-25T12:00:00+00:00",
+        "success": True,
+        "message": "OK",
+    }
+    monkeypatch.setattr(
+        applier, "delete_connection_check",
+        lambda _chain_id: (_ for _ in ()).throw(OSError("delete failed")),
+    )
+    monkeypatch.setattr(
+        applier, "save_connection_check",
+        lambda *_args: (_ for _ in ()).throw(OSError("restore failed")),
+    )
+
+    with pytest.raises(RuntimeError, match="Не удалось восстановить результат"):
+        applier._delete_connection_check_with_rollback(CHAIN_ID, check)

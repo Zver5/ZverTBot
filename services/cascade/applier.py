@@ -5,7 +5,11 @@ from copy import deepcopy
 from pathlib import Path
 
 from services.cascade.config_builder import build_cascade_outbound
-from services.cascade.connection_status import delete_connection_check
+from services.cascade.connection_status import (
+    delete_connection_check,
+    get_connection_check,
+    save_connection_check,
+)
 from services.xray import config_manager
 from services.xray.config_backup import create_config_backup
 from services.xray.config_transaction import apply_xray_config
@@ -281,14 +285,34 @@ def _validate_managed_outbound_delta(candidate, original, operation, chain_id):
         )
 
 
+def _delete_connection_check_with_rollback(chain_id, snapshot):
+    try:
+        delete_connection_check(chain_id)
+    except Exception as original_error:
+        if snapshot is not None:
+            try:
+                save_connection_check(chain_id, snapshot)
+            except Exception as rollback_error:
+                raise RuntimeError(
+                    "Не удалось восстановить результат проверки каскада "
+                    f"после ошибки удаления: {rollback_error}"
+                ) from original_error
+        raise
+
+
 def _apply_managed_outbound_candidate(candidate, original, operation, chain_id):
     _validate_managed_outbound_delta(candidate, original, operation, chain_id)
+    check_snapshot = (
+        get_connection_check(chain_id) if operation == "remove" else None
+    )
     result = apply_xray_config(
         candidate,
         expected_config=original,
         require_active=True,
         after_restart=(
-            (lambda: delete_connection_check(chain_id))
+            lambda: _delete_connection_check_with_rollback(
+                chain_id, check_snapshot
+            )
             if operation == "remove"
             else None
         ),
