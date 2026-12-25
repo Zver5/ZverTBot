@@ -296,3 +296,54 @@ def test_add_outbound_rejects_reverse_portal_tag_collision(manager_env):
         )
 
     assert applied == []
+
+@pytest.mark.parametrize(
+    ("operation", "resource", "expected_error"),
+    [
+        (
+            "add_inbound",
+            {"tag": " vless-extra ", "protocol": "vless"},
+            "пробелы по краям",
+        ),
+        (
+            "add_outbound",
+            {"tag": "proxy-extra ", "protocol": "freedom"},
+            "пробелы по краям",
+        ),
+    ],
+)
+def test_add_rejects_whitespace_padded_resource_tags(
+    manager_env, operation, resource, expected_error
+):
+    _original, applied = manager_env
+
+    with pytest.raises(ValueError, match=expected_error):
+        getattr(resource_manager, operation)(resource)
+
+    assert applied == []
+
+
+@pytest.mark.parametrize(
+    ("operation", "tag", "replacement"),
+    [
+        (
+            "update_inbound",
+            "vless-main",
+            {"tag": " vless-main", "protocol": "vless"},
+        ),
+        (
+            "update_outbound",
+            " proxy-main",
+            {"tag": "proxy-main", "protocol": "freedom"},
+        ),
+    ],
+)
+def test_update_rejects_whitespace_padded_resource_tags(
+    manager_env, operation, tag, replacement
+):
+    _original, applied = manager_env
+
+    with pytest.raises(ValueError, match="пробелы по краям"):
+        getattr(resource_manager, operation)(tag, replacement)
+
+    assert applied == []
