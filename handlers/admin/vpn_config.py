@@ -219,8 +219,15 @@ def _xray_inbound_defaults(inbound: dict) -> dict:
 
 def _initial_protocol_params(protocol: str, config_exists: bool) -> dict:
     """Загружает текущие параметры протокола для нового черновика."""
-    if protocol in ("hysteria", "naiveproxy"):
+    if protocol == "hysteria":
         return {}
+    if protocol == "naiveproxy":
+        if not config_exists:
+            return {}
+        from services.naiveproxy.config_manager import load_naive_config
+
+        config = load_naive_config()
+        return {"port": config["port"]}
     if not config_exists:
         return parse_custom_parameters(protocol, "")
 
@@ -510,8 +517,14 @@ def _parameter_text(protocol, params, error=None):
             "NaiveProxy будет настроен автоматически через Caddy "
             "с Naive forward_proxy module. Для выпуска IP-сертификата "
             "нужен публичный IPv4 VPS и доступность TCP/80. "
-            "Порт выбирается автоматически; пользователи получают "
-            "индивидуальные учётные данные."
+            + (
+                "При перенастройке текущий TCP-порт сохраняется. "
+                if params.get("port") is not None
+                else "При первой настройке порт выбирается автоматически: "
+                "8443, если свободен, иначе свободный порт из диапазона "
+                "20000–60000. "
+            )
+            + "Пользователи получают индивидуальные учётные данные."
         )
     elif protocol == "xray":
         values = (
