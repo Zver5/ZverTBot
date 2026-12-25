@@ -347,3 +347,98 @@ def test_build_outbound_removal_preserves_absent_rules_with_removed_balancer():
     candidate, _ = build_outbound_removal_candidate(config, "proxy-main")
 
     assert candidate["routing"] == {"balancers": []}
+
+
+
+def test_inspect_outbound_dependencies_finds_reverse_portal_tag_collision():
+    config = _config()
+    config["reverse"] = {
+        "portals": [{"tag": "proxy-main", "domain": "reverse.example"}]
+    }
+
+    report = inspect_outbound_dependencies(config, "proxy-main")
+
+    assert report["reverse_portals"] == [
+        {"index": 0, "tag": "proxy-main"}
+    ]
+    assert outbound_has_dependencies(report)
+
+
+def test_build_outbound_removal_candidate_blocks_reverse_portal_tag_collision():
+    from services.xray.dependencies import build_outbound_removal_candidate
+
+    config = _config()
+    config["reverse"] = {
+        "portals": [{"tag": "proxy-main", "domain": "reverse.example"}]
+    }
+    config["routing"]["rules"] = [
+        {"type": "field", "outboundTag": "proxy-main"}
+    ]
+
+    with pytest.raises(ValueError, match="reverse portal"):
+        build_outbound_removal_candidate(config, "proxy-main")
+
+    assert config["routing"]["rules"] == [
+        {"type": "field", "outboundTag": "proxy-main"}
+    ]
+
+
+def test_inspect_inbound_dependencies_finds_reverse_bridge_tag_collision():
+    from services.xray.dependencies import inspect_inbound_dependencies
+
+    config = _inbound_config()
+    config["reverse"] = {
+        "bridges": [{"tag": "vless-main", "domain": "reverse.example"}]
+    }
+
+    report = inspect_inbound_dependencies(config, "vless-main")
+
+    assert report["reverse_bridges"] == [
+        {"index": 0, "tag": "vless-main"}
+    ]
+
+
+def test_build_inbound_removal_candidate_blocks_reverse_bridge_tag_collision():
+    from services.xray.dependencies import build_inbound_removal_candidate
+
+    config = _inbound_config()
+    config["reverse"] = {
+        "bridges": [{"tag": "vless-main", "domain": "reverse.example"}]
+    }
+
+    with pytest.raises(ValueError, match="reverse bridge"):
+        build_inbound_removal_candidate(config, "vless-main")
+
+    assert config["inbounds"][0]["tag"] == "vless-main"
+
+
+@pytest.mark.parametrize(
+    ("section", "payload"),
+    [
+        ("portals", [{"tag": "same"}, {"tag": "same"}]),
+        ("bridges", [{"tag": "same"}, {"tag": "same"}]),
+    ],
+)
+def test_reverse_tag_inspection_rejects_duplicate_tags(section, payload):
+    from services.xray.dependencies import (
+        inspect_inbound_dependencies,
+        inspect_outbound_dependencies,
+    )
+
+    config = _config()
+    config.update(
+        {
+            "inbounds": _inbound_config()["inbounds"],
+            "reverse": {section: payload},
+        }
+    )
+
+    inspector = (
+        inspect_inbound_dependencies
+        if section == "bridges"
+        else inspect_outbound_dependencies
+    )
+    tag = "vless-main" if section == "bridges" else "proxy-main"
+
+    with pytest.raises(ValueError, match="Дублирующийся reverse"):
+        inspector(config, tag)
