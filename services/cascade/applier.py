@@ -387,11 +387,6 @@ def _apply_managed_outbound_candidate(candidate, original, operation, chain_id):
 def delete_cascade(chain_id):
     """Delete a cascade and its Xray resources with compensating rollback."""
     from services.cascade import credentials, repository
-    from services.cascade.connection_status import (
-        delete_connection_check,
-        get_connection_check,
-        save_connection_check,
-    )
 
     _validate_chain_id(chain_id)
     registry = repository.load_registry()
