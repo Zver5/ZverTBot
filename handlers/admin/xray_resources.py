@@ -406,7 +406,7 @@ def show_xray_inbound_delete_list(bot, cid, call, data):
     if not deletable:
         lines.extend(["", "Нет входящих подключений, доступных для удаления."])
     keyboard.add(
-        types.InlineKeyboardButton("⬅️ Назад", callback_data=XRAY_INBOUNDS_CALLBACK)
+        types.InlineKeyboardButton("⬅️ Назад", callback_data="xray:inbounds")
     )
     bot.edit_message_text(
         "\\n".join(lines), cid, call.message.message_id,
