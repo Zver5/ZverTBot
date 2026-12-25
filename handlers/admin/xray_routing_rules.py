@@ -1,0 +1,478 @@
+"""Admin CRUD for owned server-wide Xray routing rules."""
+
+import html
+import json
+import secrets
+from copy import deepcopy
+
+from telebot import types
+
+from core.access import is_admin
+from core.callback_response import CallbackResponse
+from services.xray import config_manager
+from services.xray.routing_rule_applier import (
+    add_owned_routing_rule,
+    move_owned_routing_rule,
+    remove_owned_routing_rule,
+    update_owned_routing_rule,
+)
+from services.xray.routing_rule_registry import (
+    load_rule_registry,
+    reconcile_rule_registry,
+    rule_fingerprint,
+)
+from utils.admin_drafts import draft_owner_id, get_owned_draft
+from utils.ttl_dict import TTLDict
+
+LIST = "xray:routing:rules"
+ADD = "xray:routing:rule:add"
+ADD_CONFIRM = "xray:routing:rule:add_confirm"
+EDIT_PREFIX = "xray:routing:rule:edit:"
+EDIT_CONFIRM = "xray:routing:rule:edit_confirm"
+DELETE_PREFIX = "xray:routing:rule:delete:"
+DELETE_CONFIRM = "xray:routing:rule:delete_confirm"
+MOVE_PREFIX = "xray:routing:rule:move:"
+MOVE_CONFIRM = "xray:routing:rule:move_confirm"
+CANCEL = "xray:routing:rule:cancel"
+
+_DRAFTS = TTLDict(ttl=900)
+_TOKENS = {}
+
+
+def _requester(cid):
+    return f"telegram-admin:{cid}"
+
+
+def _token(cid, rule_id):
+    token = secrets.token_hex(4)
+    _TOKENS.setdefault(cid, {})[token] = rule_id
+    return token
+
+
+def _owned_entry(cid, token):
+    rule_id = _TOKENS.get(cid, {}).get(token)
+    if not rule_id:
+        return None
+    entry = next(
+        (item for item in load_rule_registry()["rules"] if item["id"] == rule_id),
+        None,
+    )
+    if entry is None or entry["owner"] != _requester(cid):
+        return None
+    return entry
+
+
+def _cancel_keyboard():
+    keyboard = types.InlineKeyboardMarkup(row_width=1)
+    keyboard.add(
+        types.InlineKeyboardButton(
+            "❌ Отмена", callback_data="xray:routing:rule:cancel"
+        )
+    )
+    return keyboard
+
+
+def show_routing_rules(bot, cid, call, data=None, notice=None):
+    if not is_admin(cid):
+        return CallbackResponse("Недостаточно прав", show_alert=True)
+    try:
+        config = config_manager.load_xray_config()
+        routing = config.get("routing", {})
+        rules = routing.get("rules", []) if isinstance(routing, dict) else []
+        report = reconcile_rule_registry(rules)
+    except Exception as error:
+        return CallbackResponse(
+            f"Не удалось прочитать routing rules: {html.escape(str(error))}",
+            show_alert=True,
+        )
+
+    _TOKENS[cid] = {}
+    matched = {
+        item["active_indexes"][0]: item
+        for item in report["matched"]
+        if len(item["active_indexes"]) == 1
+    }
+    ambiguous = {
+        index
+        for item in report["ambiguous"]
+        for index in item["active_indexes"]
+    }
+    lines = [
+        "📜 <b>Правила маршрутизации Xray</b>",
+        "",
+        f"Активных правил: <b>{len(rules)}</b>",
+        "Редактировать и удалять можно только правила, созданные этим администратором.",
+    ]
+    if notice:
+        lines.extend(["", html.escape(notice)])
+    keyboard = types.InlineKeyboardMarkup(row_width=2)
+
+    for index, rule in enumerate(rules):
+        target = rule.get("outboundTag") or rule.get("balancerTag") or "без target"
+        label = html.escape(str(target))
+        entry = matched.get(index)
+        if index in ambiguous:
+            lines.append(f"⚠️ #{index + 1} · неоднозначная запись · {label}")
+            continue
+        if entry is None:
+            lines.append(f"🔒 #{index + 1} · не управляется через реестр · {label}")
+            continue
+        owner = entry["owner"]
+        if owner != _requester(cid):
+            lines.append(f"🔐 #{index + 1} · {html.escape(owner)} · {label}")
+            continue
+
+        token = _token(cid, entry["id"])
+        lines.append(f"🟢 #{index + 1} · ваше правило · {label}")
+        keyboard.add(
+            types.InlineKeyboardButton(
+                f"✏️ Правило #{index + 1}",
+                callback_data=f"xray:routing:rule:edit:{token}",
+            ),
+            types.InlineKeyboardButton(
+                "🗑 Удалить",
+                callback_data=f"xray:routing:rule:delete:{token}",
+            ),
+        )
+        movement = []
+        if index > 0:
+            movement.append(
+                types.InlineKeyboardButton(
+                    "⬆️ Выше",
+                    callback_data=f"xray:routing:rule:move:{token}:{index - 1}",
+                )
+            )
+        if index < len(rules) - 1:
+            movement.append(
+                types.InlineKeyboardButton(
+                    "⬇️ Ниже",
+                    callback_data=f"xray:routing:rule:move:{token}:{index + 1}",
+                )
+            )
+        if movement:
+            keyboard.add(*movement)
+
+    if report["missing"]:
+        lines.extend(
+            ["", f"⚠️ Записей реестра без активного правила: {len(report['missing'])}"]
+        )
+    if report["ambiguous"]:
+        lines.extend(["", f"⚠️ Неоднозначных записей: {len(report['ambiguous'])}"])
+
+    keyboard.add(
+        types.InlineKeyboardButton(
+            "➕ Добавить правило", callback_data="xray:routing:rule:add"
+        ),
+        types.InlineKeyboardButton(
+            "⚖️ Балансировщики", callback_data="xray:balancers"
+        ),
+    )
+    keyboard.add(
+        types.InlineKeyboardButton(
+            "⬅️ К политике маршрутизации", callback_data="xray:routing"
+        )
+    )
+    bot.edit_message_text(
+        "\n".join(lines),
+        cid,
+        call.message.message_id,
+        parse_mode="HTML",
+        reply_markup=keyboard,
+    )
+    return CallbackResponse()
+
+
+def _start_input(bot, cid, call, operation, rule_id=None):
+    config = config_manager.load_xray_config()
+    draft = {
+        "owner_id": draft_owner_id(call, cid),
+        "requester": _requester(cid),
+        "operation": operation,
+        "rule_id": rule_id,
+        "config": deepcopy(config),
+    }
+    _DRAFTS[cid] = draft
+    if operation == "add":
+        prompt = (
+            "Отправьте новое routing rule в формате JSON.\n"
+            "Пример: <code>{\"type\":\"field\",\"domain\":[\"geosite:category-ads-all\"],"
+            "\"outboundTag\":\"block\"}</code>"
+        )
+    else:
+        routing = config.get("routing", {})
+        rules = routing.get("rules", []) if isinstance(routing, dict) else []
+        registry_entry = next(
+            item for item in load_rule_registry()["rules"]
+            if item["id"] == rule_id
+        )
+        active = [
+            rule for rule in rules
+            if rule_fingerprint(rule) == registry_entry["fingerprint"]
+        ]
+        if len(active) != 1:
+            return CallbackResponse(
+                "Активное правило отсутствует или неоднозначно.",
+                show_alert=True,
+            )
+        prompt = (
+            f"Отправьте новое JSON-содержимое правила <code>{html.escape(rule_id)}</code>. "
+            "ID и владелец сохранятся. Ссылки на inbound/outbound/balancer будут проверены."
+        )
+    bot.send_message(
+        cid, prompt, parse_mode="HTML", reply_markup=_cancel_keyboard()
+    )
+    bot.register_next_step_handler_by_chat_id(
+        cid, lambda message: _receive_rule(bot, message)
+    )
+    return CallbackResponse()
+
+
+def start_add_rule(bot, cid, call, data):
+    if not is_admin(cid):
+        return CallbackResponse("Недостаточно прав", show_alert=True)
+    return _start_input(bot, cid, call, "add")
+
+
+def start_edit_rule(bot, cid, call, data):
+    if not is_admin(cid):
+        return CallbackResponse("Недостаточно прав", show_alert=True)
+    token = data.removeprefix(EDIT_PREFIX)
+    entry = _owned_entry(cid, token)
+    if entry is None:
+        return CallbackResponse(
+            "Правило не найдено или принадлежит другому владельцу.",
+            show_alert=True,
+        )
+    return _start_input(bot, cid, call, "edit", entry["id"])
+
+
+def _receive_rule(bot, message):
+    cid = message.chat.id
+    if not is_admin(cid):
+        return
+    draft = get_owned_draft(_DRAFTS, cid, message)
+    if not draft:
+        return
+    try:
+        rule = json.loads(message.text or "")
+        if not isinstance(rule, dict) or not rule:
+            raise ValueError("Routing rule должен быть непустым JSON-объектом")
+        draft["replacement"] = rule
+        _DRAFTS[cid] = draft
+        pretty = html.escape(json.dumps(rule, ensure_ascii=False, indent=2))
+        keyboard = types.InlineKeyboardMarkup(row_width=2)
+        confirm_button = types.InlineKeyboardButton(
+            "✅ Применить",
+            callback_data=(
+                "xray:routing:rule:add_confirm"
+                if draft["operation"] == "add"
+                else "xray:routing:rule:edit_confirm"
+            ),
+        )
+        keyboard.add(
+            confirm_button,
+            types.InlineKeyboardButton(
+                "❌ Отмена", callback_data="xray:routing:rule:cancel"
+            ),
+        )
+        bot.send_message(
+            cid,
+            "🔎 <b>Предпросмотр routing rule</b>\n"
+            f"<pre>{pretty}</pre>\n"
+            "Ссылки будут проверены, candidate — валидирован Xray. "
+            "При изменении конфигурации после предпросмотра операция будет отклонена.",
+            parse_mode="HTML",
+            reply_markup=keyboard,
+        )
+    except (json.JSONDecodeError, ValueError) as error:
+        bot.send_message(
+            cid,
+            f"❌ {html.escape(str(error))}. Отправьте JSON ещё раз:",
+            reply_markup=_cancel_keyboard(),
+        )
+        bot.register_next_step_handler_by_chat_id(
+            cid, lambda next_message: _receive_rule(bot, next_message)
+        )
+
+
+def confirm_rule_change(bot, cid, call, data):
+    if not is_admin(cid):
+        return CallbackResponse("Недостаточно прав", show_alert=True)
+    draft = get_owned_draft(_DRAFTS, cid, call)
+    if not draft or "replacement" not in draft:
+        return CallbackResponse("Предпросмотр устарел.", show_alert=True)
+    try:
+        if draft["operation"] == "add":
+            result = add_owned_routing_rule(
+                draft["replacement"],
+                requester=draft["requester"],
+                expected_config=draft["config"],
+            )
+        else:
+            result = update_owned_routing_rule(
+                draft["rule_id"],
+                draft["replacement"],
+                requester=draft["requester"],
+                expected_config=draft["config"],
+            )
+    except Exception as error:
+        return CallbackResponse(
+            f"Правило не изменено: {html.escape(str(error))}",
+            show_alert=True,
+        )
+    _DRAFTS.pop(cid, None)
+    bot.clear_step_handler_by_chat_id(cid)
+    notice = (
+        f"{result['operation']}: rule {result['rule_id']}, "
+        f"позиция {result['index'] + 1}; "
+        f"backup: {result['backup'] or 'не потребовался'}"
+    )
+    return show_routing_rules(bot, cid, call, notice=notice)
+
+
+def request_delete_rule(bot, cid, call, data):
+    if not is_admin(cid):
+        return CallbackResponse("Недостаточно прав", show_alert=True)
+    entry = _owned_entry(cid, data.removeprefix(DELETE_PREFIX))
+    if entry is None:
+        return CallbackResponse(
+            "Правило не найдено или принадлежит другому владельцу.",
+            show_alert=True,
+        )
+    config = config_manager.load_xray_config()
+    _DRAFTS[cid] = {
+        "owner_id": draft_owner_id(call, cid),
+        "requester": _requester(cid),
+        "operation": "remove",
+        "rule_id": entry["id"],
+        "config": deepcopy(config),
+    }
+    keyboard = types.InlineKeyboardMarkup(row_width=2)
+    keyboard.add(
+        types.InlineKeyboardButton(
+            "🗑 Подтвердить удаление",
+            callback_data="xray:routing:rule:delete_confirm",
+        ),
+        types.InlineKeyboardButton(
+            "❌ Отмена", callback_data="xray:routing:rule:cancel"
+        ),
+    )
+    bot.edit_message_text(
+        f"Удалить принадлежащее вам правило <code>{html.escape(entry['id'])}</code>? "
+        "Другие правила и владельцы не затрагиваются.",
+        cid,
+        call.message.message_id,
+        parse_mode="HTML",
+        reply_markup=keyboard,
+    )
+    return CallbackResponse()
+
+
+def confirm_delete_rule(bot, cid, call, data):
+    if not is_admin(cid):
+        return CallbackResponse("Недостаточно прав", show_alert=True)
+    draft = get_owned_draft(_DRAFTS, cid, call)
+    if not draft or draft.get("operation") != "remove":
+        return CallbackResponse(
+            "Предпросмотр удаления устарел.", show_alert=True
+        )
+    try:
+        result = remove_owned_routing_rule(
+            draft["rule_id"],
+            requester=draft["requester"],
+            expected_config=draft["config"],
+        )
+    except Exception as error:
+        return CallbackResponse(
+            f"Правило не удалено: {html.escape(str(error))}",
+            show_alert=True,
+        )
+    _DRAFTS.pop(cid, None)
+    notice = (
+        f"Удалено правило {result['rule_id']}; "
+        f"backup: {result['backup'] or 'не потребовался'}"
+    )
+    return show_routing_rules(bot, cid, call, notice=notice)
+
+
+def request_move_rule(bot, cid, call, data):
+    if not is_admin(cid):
+        return CallbackResponse("Недостаточно прав", show_alert=True)
+    payload = data.removeprefix(MOVE_PREFIX)
+    token, separator, index_text = payload.partition(":")
+    entry = _owned_entry(cid, token)
+    if entry is None or not separator or not index_text.isdigit():
+        return CallbackResponse(
+            "Некорректная или устаревшая позиция правила.",
+            show_alert=True,
+        )
+    config = config_manager.load_xray_config()
+    new_index = int(index_text)
+    _DRAFTS[cid] = {
+        "owner_id": draft_owner_id(call, cid),
+        "requester": _requester(cid),
+        "operation": "move",
+        "rule_id": entry["id"],
+        "new_index": new_index,
+        "config": deepcopy(config),
+    }
+    keyboard = types.InlineKeyboardMarkup(row_width=2)
+    keyboard.add(
+        types.InlineKeyboardButton(
+            "✅ Подтвердить",
+            callback_data="xray:routing:rule:move_confirm",
+        ),
+        types.InlineKeyboardButton(
+            "❌ Отмена", callback_data="xray:routing:rule:cancel"
+        ),
+    )
+    bot.edit_message_text(
+        f"Переместить правило <code>{html.escape(entry['id'])}</code> "
+        f"на позицию <b>{new_index + 1}</b>? Xray применит новый порядок правил.",
+        cid,
+        call.message.message_id,
+        parse_mode="HTML",
+        reply_markup=keyboard,
+    )
+    return CallbackResponse()
+
+
+def confirm_move_rule(bot, cid, call, data):
+    if not is_admin(cid):
+        return CallbackResponse("Недостаточно прав", show_alert=True)
+    draft = get_owned_draft(_DRAFTS, cid, call)
+    if not draft or draft.get("operation") != "move":
+        return CallbackResponse(
+            "Предпросмотр перемещения устарел.", show_alert=True
+        )
+    try:
+        result = move_owned_routing_rule(
+            draft["rule_id"],
+            draft["new_index"],
+            requester=draft["requester"],
+            expected_config=draft["config"],
+        )
+    except Exception as error:
+        return CallbackResponse(
+            f"Порядок не изменён: {html.escape(str(error))}",
+            show_alert=True,
+        )
+    _DRAFTS.pop(cid, None)
+    notice = (
+        f"Правило перемещено на позицию {result['index'] + 1}; "
+        f"backup: {result['backup'] or 'не потребовался'}"
+    )
+    return show_routing_rules(bot, cid, call, notice=notice)
+
+
+def cancel_rule_operation(bot, cid, call, data):
+    if not is_admin(cid):
+        return CallbackResponse("Недостаточно прав", show_alert=True)
+    if get_owned_draft(_DRAFTS, cid, call) is None:
+        return CallbackResponse(
+            "Сессия устарела или принадлежит другому администратору.",
+            show_alert=True,
+        )
+    _DRAFTS.pop(cid, None)
+    bot.clear_step_handler_by_chat_id(cid)
+    return show_routing_rules(bot, cid, call, notice="Операция отменена.")

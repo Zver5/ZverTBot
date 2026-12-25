@@ -140,6 +140,12 @@ def show_routing_policy(bot, cid, call, data, notice=None):
     )
     if apply_button is not None:
         keyboard.row(apply_button)
+    keyboard.row(
+        types.InlineKeyboardButton(
+            "📜 Правила маршрутизации",
+            callback_data="xray:routing:rules",
+        )
+    )
     keyboard.row(back_button)
 
     bot.edit_message_text(
