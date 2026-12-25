@@ -110,6 +110,7 @@ from core.navigation import (
     SYSTEM_SERVICES_CALLBACK,
     VPN_CONFIG_CALLBACK_PREFIX,
     XRAY_INBOUNDS_CALLBACK,
+    XRAY_OUTBOUNDS_CALLBACK,
     XRAY_INBOUNDS_DELETE_CALLBACK,
     XRAY_RESOURCE_ADD_INBOUND_CALLBACK,
     XRAY_RESOURCE_ADD_INBOUND_CANCEL_CALLBACK,
@@ -247,6 +248,7 @@ from handlers.admin.xray_resources import (
     request_xray_resource_delete,
     show_xray_inbound_delete_list,
     show_xray_inbounds,
+    show_xray_outbounds,
     show_xray_resource,
     show_xray_resources,
 )
@@ -732,6 +734,11 @@ CALLBACK_ROUTES = (
     CallbackRoute(
         XRAY_INBOUNDS_CALLBACK,
         show_xray_inbounds,
+        CallbackAccess.ADMIN,
+    ),
+    CallbackRoute(
+        XRAY_OUTBOUNDS_CALLBACK,
+        show_xray_outbounds,
         CallbackAccess.ADMIN,
     ),
     CallbackRoute(
