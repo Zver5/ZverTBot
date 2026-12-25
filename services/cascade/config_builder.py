@@ -22,7 +22,8 @@ def _validate_host(value: str) -> str:
         return host
     except ValueError:
         pass
-    labels = host.rstrip(".").split(".")
+    hostname = host[:-1] if host.endswith(".") else host
+    labels = hostname.split(".")
     if len(host) > 253 or any(
         not re.fullmatch(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?", label)
         for label in labels

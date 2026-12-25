@@ -165,3 +165,18 @@ def test_build_cascade_outbound_rejects_noncanonical_tags(tag):
             public_key="A" * 43,
             short_id="e7d2a3e7a69d4cf0",
         )
+
+
+@pytest.mark.parametrize("address", ["example.com..", "example.com..."])
+def test_build_cascade_outbound_rejects_multiple_trailing_host_dots(address):
+    with pytest.raises(ValueError, match="адрес выходного сервера"):
+        build_cascade_outbound(
+            tag="zvertbot-cascade-test",
+            address=address,
+            port=2097,
+            uuid="11111111-1111-4111-8111-111111111111",
+            flow="xtls-rprx-vision",
+            server_name="speed.cloudflare.com",
+            public_key="A" * 43,
+            short_id="e7d2a3e7a69d4cf0",
+        )
