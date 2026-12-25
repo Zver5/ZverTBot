@@ -29,6 +29,7 @@ def apply_client_cascade_route(
         precondition=(
             lambda: _require_successful_connection(chain_id) if enabled else None
         ),
+        allow_cascade=True,
     )
     return {
         **result,

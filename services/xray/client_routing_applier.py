@@ -15,6 +15,7 @@ def apply_client_outbound_route(
     *,
     enabled: bool,
     precondition: Callable[[], None] | None = None,
+    allow_cascade: bool = False,
 ) -> dict:
     """Assign or remove one VLESS client's route to any existing Xray outbound."""
     if precondition is not None:
