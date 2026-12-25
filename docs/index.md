@@ -40,6 +40,14 @@ ZverTBot объединяет управление VPN-клиентами, си�
 
     [:octicons-arrow-right-24: Руководство по NaiveProxy](NAIVEPROXY.md)
 
+-   :material-tag:{ .lg .middle } **Релиз 2.0.0**
+
+    ---
+
+    Чек-лист подготовки, проверки пакета и публикации релиза.
+
+    [:octicons-arrow-right-24: Подготовка релиза](RELEASE.md)
+
 -   :material-file-tree:{ .lg .middle } **Архитектура**
 
     ---
