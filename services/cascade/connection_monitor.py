@@ -11,8 +11,8 @@ from services.cascade.connection_status import (
 )
 from services.cascade.credentials import get_cascade_credentials
 from services.cascade.repository import load_registry
-from utils.client_operation_lock import client_operation_lock
 from services.xray import config_manager
+from utils.client_operation_lock import client_operation_lock
 from utils.logger import logger
 
 INITIAL_DELAY = 30

@@ -1,11 +1,11 @@
 """Storage for cascade connection check results."""
 
 import os
-from datetime import datetime
+from datetime import datetime, timezone
 
 from config.paths import DATA_DIR
-from utils.client_operation_lock import client_operation_lock
 from data.storage import update_json
+from utils.client_operation_lock import client_operation_lock
 
 CASCADE_CONNECTION_STATUS = DATA_DIR / "vpn_cascade_connection_status.json"
 
@@ -160,7 +160,7 @@ def save_connection_check_if_current(
     save_connection_check(
         chain_id,
         {
-            "checked_at": datetime.now().astimezone().isoformat(),
+            "checked_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "success": result["success"],
             "message": result["message"][:2048],
         },
