@@ -202,7 +202,9 @@ def _receive_name(bot, message):
     resource = copy.deepcopy(template)
     stream = resource.get("streamSettings")
     transport = stream.get("network", "tcp") if isinstance(stream, dict) else "tcp"
-    if not isinstance(transport, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,16}", transport):
+    if not isinstance(transport, str) or not re.fullmatch(
+        r"[A-Za-z0-9_-]{1,16}", transport
+    ):
         transport = "tcp"
     existing_tags = {
         item.get("tag")
