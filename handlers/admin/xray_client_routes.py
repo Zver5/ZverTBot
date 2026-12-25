@@ -59,7 +59,9 @@ def _client_route(config, client):
     if matches:
         item, state = matches[0]
         if state["route_count"] != 1 or not state["effective"]:
-            return item, (\n                "⚠️ Индивидуальное правило есть, но оно перекрыто другим правилом."\n            )
+            return item, (
+                "⚠️ Индивидуальное правило есть, но оно перекрыто другим правилом."
+            )
         return item, _outbound_label(item)
     fallback = next(
         (
@@ -72,7 +74,8 @@ def _client_route(config, client):
         return None, "Не найден выход по умолчанию."
     return None, (
         "Индивидуальный маршрут не назначен. "
-        "Выход по умолчанию, если другие правила не совпали: " \n        f"{_outbound_label(fallback)}"
+        "Выход по умолчанию, если другие правила не совпали: "
+        f"{_outbound_label(fallback)}"
     )
 
 
@@ -94,6 +97,7 @@ def show_client_routes(bot, cid, call, data=None, notice=None):
         return CallbackResponse("Недостаточно прав", show_alert=True)
     try:
         config, clients, _ = _load()
+        summaries = [(client, _client_route(config, client)) for client in clients]
     except Exception as error:
         return CallbackResponse(
             f"Не удалось прочитать маршруты: {html.escape(str(error))}",
@@ -104,18 +108,17 @@ def show_client_routes(bot, cid, call, data=None, notice=None):
     lines = [
         "👥 <b>Маршруты пользователей</b>",
         "",
-        "Здесь показан индивидуальный выход каждого VLESS-пользователя. "
-        "Если он не назначен, действует общий порядок правил трафика, "
+        "Показан индивидуальный выход каждого VLESS-пользователя. "
+        "Если он не назначен, действуют общие правила трафика, "
         "а при отсутствии совпадений — выход по умолчанию.",
     ]
     if notice:
         lines.extend(["", html.escape(notice)])
     keyboard = types.InlineKeyboardMarkup(row_width=1)
 
-    if not clients:
+    if not summaries:
         lines.extend(["", "Пользователей VLESS пока нет."])
-    for client in clients:
-        item, route = _client_route(config, client)
+    for client, (_assigned, route) in summaries:
         lines.extend([
             "",
             f"👤 <b>{html.escape(client['name'])}</b>",
@@ -130,7 +133,9 @@ def show_client_routes(bot, cid, call, data=None, notice=None):
         )
 
     keyboard.add(
-        types.InlineKeyboardButton(\n            "📜 Общие правила трафика", callback_data="xray:routing"\n        )
+        types.InlineKeyboardButton(
+            "📜 Общие правила трафика", callback_data="xray:routing"
+        )
     )
     keyboard.add(
         types.InlineKeyboardButton("⬅️ Назад", callback_data="xray:resources")
@@ -148,11 +153,15 @@ def show_client_route(bot, cid, call, data):
     token = data.removeprefix(VIEW_PREFIX)
     stored = _TOKENS.get(cid, {}).get(token)
     if not stored or stored[0] != "view":
-        return CallbackResponse("Список устарел. Откройте его заново.", show_alert=True)
+        return CallbackResponse(
+            "Список устарел. Откройте его заново.", show_alert=True
+        )
     client_name = stored[1]
     try:
         config, clients, outbounds = _load()
-        client = next((item for item in clients if item["name"] == client_name), None)
+        client = next(
+            (item for item in clients if item["name"] == client_name), None
+        )
         if client is None:
             raise ValueError("Пользователь больше не существует")
         assigned, route_text = _client_route(config, client)
@@ -171,30 +180,35 @@ def show_client_route(bot, cid, call, data):
         "Системная блокировка и выходы каскадов здесь не меняются.",
     ]
     keyboard = types.InlineKeyboardMarkup(row_width=2)
-    for item in outbounds:
-        tag = item.get("tag")
-        if (
-            not isinstance(tag, str) or not tag
-            or tag in {"block", "api"}
-            or tag.startswith("zvertbot-cascade-")
-        ):
-            continue
-        token = _new_token(cid, ("set", client_name, tag, True))
-        keyboard.add(
-            types.InlineKeyboardButton(
-                _outbound_label(item)[:60],
-                callback_data=SET_PREFIX + token,
+    cascade_assigned = (
+        assigned is not None
+        and str(assigned.get("tag", "")).startswith("zvertbot-cascade-")
+    )
+    if not cascade_assigned:
+        for item in outbounds:
+            tag = item.get("tag")
+            if (
+                not isinstance(tag, str) or not tag
+                or tag in {"block", "api"}
+                or tag.startswith("zvertbot-cascade-")
+            ):
+                continue
+            token = _new_token(cid, ("set", client_name, tag, True))
+            keyboard.add(
+                types.InlineKeyboardButton(
+                    _outbound_label(item)[:60],
+                    callback_data=SET_PREFIX + token,
+                )
             )
-        )
-    if (\n        assigned is not None\n        and not assigned.get("tag", "").startswith("zvertbot-cascade-")\n    ):
-        token = _new_token(cid, ("set", client_name, assigned["tag"], False))
-        keyboard.add(
-            types.InlineKeyboardButton(
-                "↩️ Вернуть общий маршрут",
-                callback_data=SET_PREFIX + token,
+        if assigned is not None:
+            token = _new_token(cid, ("set", client_name, assigned["tag"], False))
+            keyboard.add(
+                types.InlineKeyboardButton(
+                    "↩️ Вернуть общий маршрут",
+                    callback_data=SET_PREFIX + token,
+                )
             )
-        )
-    elif assigned is not None:
+    else:
         lines.extend([
             "",
             "Этот маршрут принадлежит каскаду. Изменяйте его через мастер каскадов.",
@@ -215,7 +229,9 @@ def set_client_route(bot, cid, call, data):
     token = data.removeprefix(SET_PREFIX)
     stored = _TOKENS.get(cid, {}).get(token)
     if not stored or stored[0] != "set":
-        return CallbackResponse(\n            "Действие устарело. Откройте список заново.", show_alert=True\n        )
+        return CallbackResponse(
+            "Действие устарело. Откройте список заново.", show_alert=True
+        )
     _, client_name, outbound_tag, enabled = stored
     try:
         result = apply_client_outbound_route(
