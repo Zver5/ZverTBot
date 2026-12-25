@@ -82,6 +82,176 @@ def diagnose_xray_routing(config):
     inbound_tags = _tag_set(snapshot.get("inbounds", []), "inbounds", issues)
     outbound_tags = _tag_set(snapshot.get("outbounds", []), "outbounds", issues)
 
+    # Reverse bridge/portal tags are virtual routing endpoints, not entries in
+    # the ordinary inbound/outbound arrays.
+    explicit_outbound_tags = set(outbound_tags)
+    reverse = snapshot.get("reverse")
+    if reverse is not None:
+        if not isinstance(reverse, dict):
+            issues.append({
+                "severity": "error",
+                "code": "invalid_reverse",
+                "path": "reverse",
+                "message": "Секция reverse должна быть объектом",
+            })
+        else:
+            for section, known_tags, label in (
+                ("bridges", inbound_tags, "inbound"),
+                ("portals", outbound_tags, "outbound"),
+            ):
+                entries = reverse.get(section, [])
+                if not isinstance(entries, list):
+                    issues.append({
+                        "severity": "error",
+                        "code": "invalid_reverse_section",
+                        "path": f"reverse.{section}",
+                        "message": f"reverse.{section} должен быть списком",
+                    })
+                    continue
+                for index, entry in enumerate(entries):
+                    path = f"reverse.{section}[{index}]"
+                    if not isinstance(entry, dict):
+                        issues.append({
+                            "severity": "error",
+                            "code": "invalid_reverse_resource",
+                            "path": path,
+                            "message": "Элемент reverse должен быть объектом",
+                        })
+                        continue
+                    tag = entry.get("tag")
+                    if not isinstance(tag, str) or not tag.strip():
+                        issues.append({
+                            "severity": "error",
+                            "code": "missing_tag",
+                            "path": f"{path}.tag",
+                            "message": "У reverse-ресурса отсутствует непустой tag",
+                        })
+                        continue
+                    if tag in known_tags:
+                        issues.append({
+                            "severity": "error",
+                            "code": "duplicate_tag",
+                            "path": f"{path}.tag",
+                            "tag": tag,
+                            "message": (
+                                f"Reverse tag {tag!r} конфликтует с другим "
+                                f"{label} tag"
+                            ),
+                        })
+                    known_tags.add(tag)
+
+    api = snapshot.get("api")
+    if api is not None:
+        if not isinstance(api, dict):
+            issues.append({
+                "severity": "error",
+                "code": "invalid_api",
+                "path": "api",
+                "message": "Секция api должна быть объектом",
+            })
+        else:
+            api_tag = api.get("tag")
+            if not isinstance(api_tag, str) or not api_tag.strip():
+                issues.append({
+                    "severity": "error",
+                    "code": "invalid_api_tag",
+                    "path": "api.tag",
+                    "message": "api.tag должен быть непустой строкой",
+                })
+            else:
+                if api_tag in explicit_outbound_tags:
+                    issues.append({
+                        "severity": "error",
+                        "code": "duplicate_tag",
+                        "path": "api.tag",
+                        "tag": api_tag,
+                        "message": (
+                            f"api.tag {api_tag!r} конфликтует с обычным outbound"
+                        ),
+                    })
+                outbound_tags.add(api_tag)
+
+
+    # proxySettings.tag is a hard reference to another real outbound.
+    outbounds = snapshot.get("outbounds", [])
+    if isinstance(outbounds, list):
+        for index, outbound in enumerate(outbounds):
+            if not isinstance(outbound, dict) or "proxySettings" not in outbound:
+                continue
+            path = f"outbounds[{index}].proxySettings"
+            proxy_settings = outbound.get("proxySettings")
+            if not isinstance(proxy_settings, dict):
+                issues.append({
+                    "severity": "error",
+                    "code": "invalid_proxy_settings",
+                    "path": path,
+                    "message": "proxySettings должен быть объектом",
+                })
+                continue
+            proxy_tag = proxy_settings.get("tag")
+            if not isinstance(proxy_tag, str) or not proxy_tag.strip():
+                issues.append({
+                    "severity": "error",
+                    "code": "invalid_proxy_outbound",
+                    "path": f"{path}.tag",
+                    "message": "proxySettings.tag должен быть непустой строкой",
+                })
+            elif proxy_tag not in explicit_outbound_tags:
+                issues.append({
+                    "severity": "error",
+                    "code": "missing_proxy_outbound",
+                    "path": f"{path}.tag",
+                    "tag": proxy_tag,
+                    "message": (
+                        f"proxySettings ссылается на отсутствующий outbound "
+                        f"{proxy_tag!r}"
+                    ),
+                })
+
+    # Observatory selectors use prefix matching against actual outbound tags.
+    for section in ("observatory", "burstObservatory"):
+        observatory = snapshot.get(section)
+        if observatory is None:
+            continue
+        if not isinstance(observatory, dict):
+            issues.append({
+                "severity": "error",
+                "code": "invalid_observatory",
+                "path": section,
+                "message": f"Секция {section} должна быть объектом",
+            })
+            continue
+        selectors = observatory.get("subjectSelector", [])
+        if not isinstance(selectors, list):
+            issues.append({
+                "severity": "error",
+                "code": "invalid_observatory_selector",
+                "path": f"{section}.subjectSelector",
+                "message": f"{section}.subjectSelector должен быть списком",
+            })
+            continue
+        for index, prefix in enumerate(selectors):
+            path = f"{section}.subjectSelector[{index}]"
+            if not isinstance(prefix, str) or not prefix.strip():
+                issues.append({
+                    "severity": "error",
+                    "code": "invalid_observatory_selector",
+                    "path": path,
+                    "message": "Selector должен быть непустой строкой",
+                })
+            elif not any(
+                tag.startswith(prefix) for tag in explicit_outbound_tags
+            ):
+                issues.append({
+                    "severity": "error",
+                    "code": "unmatched_observatory_selector",
+                    "path": path,
+                    "tag": prefix,
+                    "message": (
+                        f"Selector {prefix!r} не выбирает ни одного outbound"
+                    ),
+                })
+
     routing = snapshot.get("routing", {})
     if not isinstance(routing, dict):
         return issues + [{
