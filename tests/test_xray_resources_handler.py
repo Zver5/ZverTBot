@@ -574,7 +574,9 @@ def test_inbound_delete_menu_uses_existing_safe_delete_preview(monkeypatch):
         for button in row
     ]
     delete_callback = next(
-        value for value in callbacks if value.startswith("xray:resource:delete:inbound:")
+        value
+        for value in callbacks
+        if value.startswith("xray:resource:delete:inbound:")
     )
     result = xray_resources.request_xray_resource_delete(
         bot, 100, _call(), delete_callback
