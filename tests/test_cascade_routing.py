@@ -3,13 +3,12 @@ from copy import deepcopy
 import pytest
 
 from services.cascade import routing
-from services.xray.client_routing import can_replace_client_outbound_route
-
 from services.cascade.routing import (
     build_client_route_candidate,
     discover_cascade_clients,
     inspect_client_route,
 )
+from services.xray.client_routing import can_replace_client_outbound_route
 
 CHAIN_ID = "bbe323723f324cf2b0dbbde9bad3eeed"
 TAG = f"zvertbot-cascade-{CHAIN_ID}"
