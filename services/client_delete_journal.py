@@ -47,8 +47,14 @@ def _validate_record(record: object) -> dict:
     protocol = record.get("protocol")
     if not isinstance(protocol, str) or protocol not in _PROTOCOLS:
         raise RuntimeError("В журнале указан неизвестный протокол")
-    if not isinstance(record.get("username"), str) or not record["username"]:
-        raise RuntimeError("В журнале отсутствует имя клиента")
+    username = record.get("username")
+    if (
+        not isinstance(username, str)
+        or not username
+        or len(username) > 256
+        or any(ord(char) < 32 for char in username)
+    ):
+        raise RuntimeError("В журнале указано некорректное имя клиента")
     phase = record.get("phase")
     if not isinstance(phase, str) or phase not in _PHASES:
         raise RuntimeError("В журнале указана неизвестная фаза операции")
