@@ -49,7 +49,7 @@ def _token(cid, rule_id):
     return token
 
 
-def _owned_entry(cid, token):
+def _owned_entry(cid, token, actor_id):
     rule_id = _TOKENS.get(cid, {}).get(token)
     if not rule_id:
         return None
@@ -57,7 +57,7 @@ def _owned_entry(cid, token):
         (item for item in load_rule_registry()["rules"] if item["id"] == rule_id),
         None,
     )
-    if entry is None or entry["owner"] != _requester(cid):
+    if entry is None or entry["owner"] != _requester(actor_id):
         return None
     return entry
 
@@ -118,7 +118,7 @@ def show_routing_rules(bot, cid, call, data=None, notice=None):
             lines.append(f"🔒 #{index + 1} · не управляется через реестр · {label}")
             continue
         owner = entry["owner"]
-        if owner != _requester(cid):
+        if owner != _requester(call.from_user.id):
             lines.append(f"🔐 #{index + 1} · {html.escape(owner)} · {label}")
             continue
 
@@ -186,7 +186,7 @@ def _start_input(bot, cid, call, operation, rule_id=None):
     config = config_manager.load_xray_config()
     draft = {
         "owner_id": draft_owner_id(call, cid),
-        "requester": _requester(cid),
+        "requester": _requester(call.from_user.id),
         "operation": operation,
         "rule_id": rule_id,
         "config": deepcopy(config),
@@ -240,7 +240,7 @@ def start_edit_rule(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
     token = data.removeprefix(EDIT_PREFIX)
-    entry = _owned_entry(cid, token)
+    entry = _owned_entry(cid, token, call.from_user.id)
     if entry is None:
         return CallbackResponse(
             "Правило не найдено или принадлежит другому владельцу.",
@@ -336,7 +336,7 @@ def confirm_rule_change(bot, cid, call, data):
 def request_delete_rule(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
-    entry = _owned_entry(cid, data.removeprefix(DELETE_PREFIX))
+    entry = _owned_entry(cid, data.removeprefix(DELETE_PREFIX), call.from_user.id)
     if entry is None:
         return CallbackResponse(
             "Правило не найдено или принадлежит другому владельцу.",
