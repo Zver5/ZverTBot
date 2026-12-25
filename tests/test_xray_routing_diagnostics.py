@@ -1,5 +1,7 @@
 from copy import deepcopy
 
+import pytest
+
 from services.xray.routing_diagnostics import diagnose_xray_routing
 
 
