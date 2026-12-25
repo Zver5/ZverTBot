@@ -272,7 +272,7 @@ def show_routing_rules(bot, cid, call, data=None, notice=None):
         types.InlineKeyboardButton("⬅️ Назад", callback_data="xray:resources")
     )
     bot.edit_message_text(
-        "\\n".join(lines),
+        "\n".join(lines),
         cid,
         call.message.message_id,
         parse_mode="HTML",
