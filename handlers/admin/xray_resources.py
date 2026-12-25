@@ -93,7 +93,9 @@ def _cascade_display_names(resources):
                 entry = nodes.get(node_ids[0], {})
                 exit_node = nodes.get(node_ids[1], {})
                 entry_name = entry.get("name") if isinstance(entry, dict) else None
-                exit_name = exit_node.get("name") if isinstance(exit_node, dict) else None
+                exit_name = (
+                    exit_node.get("name") if isinstance(exit_node, dict) else None
+                )
                 if entry_name and exit_name:
                     names[tag] = f"{entry_name} → {exit_name}"
                     continue
