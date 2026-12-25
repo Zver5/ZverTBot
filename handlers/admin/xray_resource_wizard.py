@@ -152,7 +152,11 @@ def handle_add_outbound_type(bot, cid, call, data):
             return CallbackResponse("Некорректный шаблон outbound", show_alert=True)
         index = int(raw_index)
         template = next(
-            (item for item_index, item in draft.get("templates", []) if item_index == index),
+            (
+                item
+                for item_index, item in draft.get("templates", [])
+                if item_index == index
+            ),
             None,
         )
         if template is None:
