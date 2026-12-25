@@ -183,12 +183,20 @@ def test_balancer_detail_rejects_malformed_rules_without_crashing(monkeypatch):
     monkeypatch.setattr(
         xray_balancers.config_manager,
         "load_xray_config",
-        lambda: {"routing": {"balancers": [{"tag": "pool", "selector": ["proxy-"]}], "rules": None}},
+        lambda: {
+            "routing": {
+                "balancers": [{"tag": "pool", "selector": ["proxy-"]}],
+                "rules": None,
+            }
+        },
     )
     xray_balancers._TOKENS[98765] = {"valid-token": "pool"}
 
     response = xray_balancers.show_balancer(
-        SimpleNamespace(), 98765, SimpleNamespace(), "xray:balancer:view:valid-token"
+        SimpleNamespace(),
+        98765,
+        SimpleNamespace(),
+        "xray:balancer:view:valid-token",
     )
 
     assert response.show_alert is True
@@ -205,13 +213,21 @@ def test_balancer_delete_rejects_malformed_config_before_draft(monkeypatch):
     monkeypatch.setattr(
         xray_balancers.config_manager,
         "load_xray_config",
-        lambda: {"routing": {"balancers": [{"tag": "pool"}], "rules": None}},
+        lambda: {
+            "routing": {
+                "balancers": [{"tag": "pool"}],
+                "rules": None,
+            }
+        },
     )
     xray_balancers._TOKENS[cid] = {"valid-token": "pool"}
     xray_balancers._DRAFTS.pop(cid, None)
 
     response = xray_balancers.request_delete(
-        SimpleNamespace(), cid, SimpleNamespace(), "xray:balancer:delete:valid-token"
+        SimpleNamespace(),
+        cid,
+        SimpleNamespace(),
+        "xray:balancer:delete:valid-token",
     )
 
     assert response.show_alert is True

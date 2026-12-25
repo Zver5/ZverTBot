@@ -145,6 +145,11 @@ def show_balancer(bot, cid, call, data):
             not isinstance(item, dict) for item in items
         ):
             raise ValueError("routing.balancers должен быть списком объектов")
+        rules = routing.get("rules", [])
+        if not isinstance(rules, list) or any(
+            not isinstance(rule, dict) for rule in rules
+        ):
+            raise ValueError("routing.rules должен быть списком объектов")
     except Exception as error:
         return CallbackResponse(
             f"Ошибка чтения: {html.escape(str(error))}", show_alert=True
@@ -160,7 +165,7 @@ def show_balancer(bot, cid, call, data):
     references = [
         index + 1
         for index, rule in enumerate(rules)
-        if isinstance(rule, dict) and rule.get("balancerTag") == tag
+        if rule.get("balancerTag") == tag
     ]
     selector = _selector_label(item.get("selector", []))
     fallback = html.escape(str(item.get("fallbackTag") or "не задан"))
