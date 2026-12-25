@@ -93,7 +93,6 @@ def test_resource_inventory_lists_server_inbounds_and_outbounds(monkeypatch):
     assert not any("outbound" in callback for callback in callbacks)
     assert all(len(callback.encode()) <= 64 for callback in callbacks)
     assert "xray:resource:add_inbound" in callbacks
-    assert "xray:resource:add_outbound" in callbacks
 
 
 def test_outbound_detail_shows_all_dependency_categories(monkeypatch):
