@@ -21,7 +21,7 @@ LIST = "xray:balancers"
 ADD = "xray:balancer:add"
 ADD_OK = "xray:balancer:add:confirm"
 EDIT = "xray:balancer:edit:"
-EDIT_OK = "xray:balancer:edit:confirm"
+EDIT_OK = "xray:balancer:edit_confirm"
 DELETE = "xray:balancer:delete:"
 DELETE_OK = "xray:balancer:delete_confirm:"
 CANCEL = "xray:balancer:cancel"
@@ -37,9 +37,9 @@ def _token(cid, tag):
 
 
 def _cancel_keyboard():
-    keyboard = types.InlineKeyboardMarkup()
+    keyboard = types.InlineKeyboardMarkup(row_width=1)
     keyboard.add(
-        types.InlineKeyboardButton("❌ Отмена", callback_data=CANCEL)
+        types.InlineKeyboardButton("❌ Отмена", callback_data="xray:balancer:cancel")
     )
     return keyboard
 
@@ -82,7 +82,7 @@ def show_balancers(bot, cid, call, data=None, notice=None):
         )
         keyboard.add(button)
 
-    keyboard.add(types.InlineKeyboardButton("➕ Добавить", callback_data=ADD))
+    keyboard.add(types.InlineKeyboardButton("➕ Добавить", callback_data="xray:balancer:add"))
     keyboard.add(
         types.InlineKeyboardButton(
             "⬅️ К ресурсам Xray", callback_data="xray:resources"
@@ -139,14 +139,14 @@ def show_balancer(bot, cid, call, data):
     keyboard = types.InlineKeyboardMarkup(row_width=2)
     keyboard.add(
         types.InlineKeyboardButton(
-            "✏️ Изменить", callback_data=EDIT + _token(cid, tag)
+            "✏️ Изменить", callback_data=f"xray:balancer:edit:{_token(cid, tag)}"
         ),
         types.InlineKeyboardButton(
-            "🗑 Удалить", callback_data=DELETE + _token(cid, tag)
+            "🗑 Удалить", callback_data=f"xray:balancer:delete:{_token(cid, tag)}"
         ),
     )
     keyboard.add(
-        types.InlineKeyboardButton("⬅️ К списку", callback_data=LIST)
+        types.InlineKeyboardButton("⬅️ К списку", callback_data="xray:balancers")
     )
     bot.edit_message_text(
         message, cid, call.message.message_id,
@@ -229,11 +229,16 @@ def _receive(bot, message):
         draft["replacement"] = item
 
         keyboard = types.InlineKeyboardMarkup(row_width=2)
-        confirm_callback = ADD_OK if draft["operation"] == "add" else EDIT_OK
+        if draft["operation"] == "add":
+            confirm_button = types.InlineKeyboardButton(
+                "✅ Применить", callback_data="xray:balancer:add:confirm"
+            )
+        else:
+            confirm_button = types.InlineKeyboardButton(
+                "✅ Применить", callback_data="xray:balancer:edit_confirm"
+            )
         keyboard.add(
-            types.InlineKeyboardButton(
-                "✅ Применить", callback_data=confirm_callback
-            ),
+            confirm_button,
             types.InlineKeyboardButton("❌ Отмена", callback_data=CANCEL),
         )
         selector_text = html.escape(", ".join(selectors))
@@ -322,7 +327,7 @@ def request_delete(bot, cid, call, data):
     keyboard = types.InlineKeyboardMarkup(row_width=2)
     keyboard.add(
         types.InlineKeyboardButton(
-            "🗑 Подтвердить", callback_data=DELETE_OK + token
+            "🗑 Подтвердить", callback_data=f"xray:balancer:delete_confirm:{token}"
         ),
         types.InlineKeyboardButton("❌ Отмена", callback_data=LIST),
     )
