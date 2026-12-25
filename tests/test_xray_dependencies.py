@@ -699,3 +699,54 @@ def test_build_inbound_removal_candidate_fails_closed_on_whitespace_padded_tag()
         "vless-main",
         "vless-backup",
     ]
+
+@pytest.mark.parametrize(
+    ("inspector", "tag", "config_factory"),
+    [
+        ("inbound", " vless-main ", _inbound_config),
+        ("outbound", " proxy-main ", _config),
+    ],
+)
+def test_dependency_inspection_rejects_whitespace_padded_resource_tags(
+    inspector, tag, config_factory
+):
+    from services.xray.dependencies import (
+        inspect_inbound_dependencies,
+        inspect_outbound_dependencies,
+    )
+
+    config = config_factory()
+    check = (
+        inspect_inbound_dependencies
+        if inspector == "inbound"
+        else inspect_outbound_dependencies
+    )
+
+    with pytest.raises(ValueError, match="пробелы по краям"):
+        check(config, tag)
+
+
+@pytest.mark.parametrize(
+    ("builder", "tag", "config_factory"),
+    [
+        ("inbound", " vless-main ", _inbound_config),
+        ("outbound", " proxy-main ", _config),
+    ],
+)
+def test_removal_candidate_rejects_whitespace_padded_resource_tags(
+    builder, tag, config_factory
+):
+    config = config_factory()
+    remove = (
+        build_inbound_removal_candidate
+        if builder == "inbound"
+        else build_outbound_removal_candidate
+    )
+
+    with pytest.raises(ValueError, match="пробелы по краям"):
+        remove(config, tag)
+
+    if builder == "inbound":
+        assert config["inbounds"][0]["tag"] == "vless-main"
+    else:
+        assert config["outbounds"][1]["tag"] == "proxy-main"
