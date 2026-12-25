@@ -163,7 +163,11 @@ def test_api_inbound_is_read_only_and_cannot_be_deleted(monkeypatch):
         bot, 100, _call(), f"xray:resource:view:inbound:{token}"
     )
     rendered, kwargs = bot.edits[-1][0][0], bot.edits[-1][1]
-    callbacks = [button.callback_data for row in kwargs["reply_markup"].keyboard for button in row]
+    callbacks = [
+        button.callback_data
+        for row in kwargs["reply_markup"].keyboard
+        for button in row
+    ]
     assert result.text is None
     assert "Служебный вход Xray API" in rendered
     assert not any("delete" in callback or "edit" in callback for callback in callbacks)

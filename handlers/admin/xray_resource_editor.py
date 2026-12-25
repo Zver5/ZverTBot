@@ -123,15 +123,26 @@ def start_edit_resource(bot, cid, call, data):
             raise ValueError("Ресурс не найден или tag неоднозначен")
         resource = copy.deepcopy(matches[0])
         if resource_type == "inbound":
-            from handlers.admin.xray_resources import _api_inbound
-            if _api_inbound(config, resource):
-                raise ValueError("Служебный API нельзя редактировать из общего списка ресурсов")
+            api = config.get("api")
+            api_tag = api.get("tag") if isinstance(api, dict) else None
+            is_api = resource.get("tag") == api_tag or (
+                resource.get("tag") == "api"
+                and resource.get("protocol") == "dokodemo-door"
+            )
+            if is_api:
+                raise ValueError(
+                    "Служебный API нельзя редактировать из общего списка ресурсов"
+                )
         else:
-            from handlers.admin.xray_resources import _cascade_outbound, _system_outbound
-            if _cascade_outbound(resource):
-                raise ValueError("Каскадным подключением нужно управлять в разделе каскадов")
-            if _system_outbound(resource):
-                raise ValueError("Системный выход нельзя редактировать из общего списка ресурсов")
+            tag = resource.get("tag")
+            if tag.startswith("zvertbot-cascade-"):
+                raise ValueError(
+                    "Каскадным подключением нужно управлять в разделе каскадов"
+                )
+            if tag in {"direct", "block"}:
+                raise ValueError(
+                    "Системный выход нельзя редактировать из общего списка ресурсов"
+                )
         fields = list(_walk_fields(resource))[:40]
         if not fields:
             raise ValueError("В ресурсе нет доступных для редактирования полей")

@@ -59,7 +59,8 @@ def _assert_resource_is_user_managed(config, section, tag):
             for item in matches
         ):
             raise ValueError(
-                "Служебный API нельзя изменять или удалять через общий менеджер ресурсов"
+                "Служебный API нельзя изменять или удалять "
+                "через общий менеджер ресурсов"
             )
         return
 

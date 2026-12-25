@@ -107,7 +107,8 @@ def start_add_inbound(bot, cid, call, data):
     )
     bot.edit_message_text(
         "➕ <b>Новое входящее подключение</b>\n\n"
-        "Выберите существующее входящее подключение как шаблон. Параметры протокола и транспорта "
+        "Выберите существующее входящее подключение как шаблон. "
+        "Параметры протокола и транспорта "
         "сохраняются; списки clients/accounts очищаются. "
         "Маршруты автоматически не меняются.",
         cid,
@@ -183,7 +184,9 @@ def _receive_port(bot, message):
     if not raw_port.isdigit() or not 1 <= int(raw_port) <= 65535:
         bot.send_message(cid, "❌ Порт должен быть числом от 1 до 65535.")
         sent = bot.send_message(
-            cid, "Введите TCP-порт для нового подключения (1–65535).", reply_markup=_cancel_keyboard()
+            cid,
+            "Введите TCP-порт для нового подключения (1–65535).",
+            reply_markup=_cancel_keyboard(),
         )
         INPUT_REQUEST_MSGS[cid] = sent.message_id
         bot.register_next_step_handler_by_chat_id(

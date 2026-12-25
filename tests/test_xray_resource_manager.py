@@ -102,7 +102,10 @@ def test_add_inbound_rejects_api_reserved_tag(manager_env):
 def test_add_outbound_rejects_cascade_managed_tag(manager_env):
     _original, applied = manager_env
 
-    with pytest.raises(ValueError, match="зарезервирован системным ресурсом или каскадом"):
+    with pytest.raises(
+        ValueError,
+        match="зарезервирован системным ресурсом или каскадом",
+    ):
         resource_manager.add_outbound({
             "tag": "zvertbot-cascade-newchain", "protocol": "vless"
         })
