@@ -128,9 +128,6 @@ from core.navigation import (
     XRAY_ROUTING_APPLY_CALLBACK,
     XRAY_ROUTING_CALLBACK,
     XRAY_ROUTING_TOGGLE_CALLBACK_PREFIX,
-    XRAY_CLIENT_ROUTES_CALLBACK,
-    XRAY_CLIENT_ROUTE_VIEW_PREFIX,
-    XRAY_CLIENT_ROUTE_SET_PREFIX,
 )
 from data.storage import record_stat_action
 from handlers.admin.bindings import (
@@ -202,6 +199,14 @@ from handlers.admin.tickets import (
 )
 from handlers.admin.update import handle_update_confirm_callback
 from handlers.admin.vpn_config import handle_vpn_config_callback
+from handlers.admin.xray_client_routes import (
+    LIST as XRAY_CLIENT_ROUTES_LIST,
+    VIEW_PREFIX as XRAY_CLIENT_ROUTE_VIEW,
+    SET_PREFIX as XRAY_CLIENT_ROUTE_SET,
+    set_client_route,
+    show_client_route,
+    show_client_routes,
+)
 from handlers.admin.xray_balancers import ADD as BALANCER_ADD
 from handlers.admin.xray_balancers import ADD_OK as BALANCER_ADD_OK
 from handlers.admin.xray_balancers import CANCEL as BALANCER_CANCEL
@@ -240,14 +245,6 @@ from handlers.admin.xray_resources import (
     request_xray_resource_delete,
     show_xray_resource,
     show_xray_resources,
-)
-from handlers.admin.xray_client_routes import (
-    LIST as XRAY_CLIENT_ROUTES_LIST,
-    VIEW_PREFIX as XRAY_CLIENT_ROUTE_VIEW,
-    SET_PREFIX as XRAY_CLIENT_ROUTE_SET,
-    set_client_route,
-    show_client_route,
-    show_client_routes,
 )
 from handlers.admin.xray_routing import (
     handle_routing_policy_apply,
