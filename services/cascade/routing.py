@@ -52,4 +52,5 @@ def build_client_route_candidate(
         _cascade_tag(chain_id),
         client_name,
         enabled=enabled,
+        allow_cascade=True,
     )

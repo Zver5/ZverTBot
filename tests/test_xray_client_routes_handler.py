@@ -116,3 +116,37 @@ def test_setting_client_route_uses_transactional_service(monkeypatch):
     assert result.text is None
     assert calls == [("proxy-eu", "bob", True)]
     assert "назначен маршрут" in bot.edits[-1][0][0]
+
+
+def test_cascade_assigned_client_cannot_be_changed_from_generic_route_menu(
+    monkeypatch,
+):
+    bot = FakeBot()
+    config = _config()
+    cascade_tag = "zvertbot-cascade-chain123"
+    config["outbounds"].append({"tag": cascade_tag, "protocol": "vless"})
+    config["routing"]["rules"] = [{
+        "type": "field",
+        "inboundTag": ["vless-in"],
+        "user": ["bob"],
+        "outboundTag": cascade_tag,
+    }]
+    monkeypatch.setattr(handler, "is_admin", lambda _cid: True)
+    monkeypatch.setattr(handler.config_manager, "load_xray_config", lambda: config)
+
+    handler.show_client_routes(bot, 100, _call())
+    view_token = next(
+        token for token, value in handler._TOKENS[100].items()
+        if value == ("view", "bob")
+    )
+    handler.show_client_route(
+        bot, 100, _call(), handler.VIEW_PREFIX + view_token
+    )
+
+    labels = [
+        button.text
+        for row in bot.edits[-1][1]["reply_markup"].keyboard
+        for button in row
+    ]
+    assert "мастер каскадов" in bot.edits[-1][0][0]
+    assert not any("SOCKS" in label or "Напрямую" in label for label in labels)
