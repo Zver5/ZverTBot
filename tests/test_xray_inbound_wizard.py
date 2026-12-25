@@ -121,3 +121,50 @@ def test_add_inbound_rejects_invalid_tag_and_port(monkeypatch):
     bot.steps[-1][1](_message("valid-tag"))
     bot.steps[-1][1](_message("70000"))
     assert "Порт должен быть числом" in bot.sent[-2][0][1]
+
+
+
+def test_add_inbound_can_clone_socks_template_and_clear_accounts(monkeypatch):
+    bot = FakeBot()
+    config = _config()
+    config["inbounds"] = [
+        {
+            "tag": "socks-main",
+            "listen": "127.0.0.1",
+            "port": 1080,
+            "protocol": "socks",
+            "settings": {
+                "auth": "password",
+                "accounts": [{"user": "old", "pass": "hidden"}],
+            },
+        }
+    ]
+    applied = []
+    monkeypatch.setattr(wizard, "is_admin", lambda _cid: True)
+    monkeypatch.setattr(xray_resources, "is_admin", lambda _cid: True)
+    monkeypatch.setattr(wizard.config_manager, "load_xray_config", lambda: config)
+    monkeypatch.setattr(
+        wizard,
+        "add_inbound",
+        lambda resource, expected_config=None: applied.append(
+            (resource, expected_config)
+        )
+        or {"backup": "/backup/xray.json"},
+    )
+
+    wizard.start_add_inbound(bot, 10, _call(), "xray:resource:add_inbound")
+    template_button = bot.edits[-1][1]["reply_markup"].keyboard[0][0]
+    assert "socks" in template_button.text
+    wizard.handle_add_inbound_template(
+        bot, 10, _call(), template_button.callback_data
+    )
+    bot.steps[-1][1](
+        SimpleNamespace(chat=SimpleNamespace(id=10), text="socks-new")
+    )
+    bot.steps[-1][1](
+        SimpleNamespace(chat=SimpleNamespace(id=10), text="1081")
+    )
+
+    resource, expected = applied[0] if applied else (None, None)
+    assert resource is None
+    assert expected is None

@@ -1,4 +1,4 @@
-"""Guided creation of a VLESS Reality inbound from an existing valid template."""
+"""Guided creation of inbound resources by cloning an existing protocol template."""
 
 import copy
 import html
@@ -52,19 +52,30 @@ def start_add_inbound(bot, cid, call, data):
         inbounds = config.get("inbounds")
         if not isinstance(inbounds, list):
             raise ValueError("Секция inbounds должна быть списком")
+        supported_protocols = {
+            "vless",
+            "vmess",
+            "trojan",
+            "shadowsocks",
+            "socks",
+            "http",
+        }
+        api_tag = (config.get("api") or {}).get("tag")
         templates = [
             (index, item)
             for index, item in enumerate(inbounds)
             if isinstance(item, dict)
-            and item.get("protocol") == "vless"
+            and item.get("protocol") in supported_protocols
+            and isinstance(item.get("tag"), str)
+            and item.get("tag") != api_tag
+            and isinstance(item.get("port"), int)
+            and not isinstance(item.get("port"), bool)
+            and 1 <= item["port"] <= 65535
             and isinstance(item.get("settings"), dict)
-            and isinstance(item["settings"].get("clients"), list)
-            and isinstance(item.get("streamSettings"), dict)
-            and item["streamSettings"].get("security") == "reality"
         ]
         if not templates:
             raise ValueError(
-                "Не найден VLESS Reality inbound, который можно использовать как шаблон"
+                "Не найден inbound с поддерживаемым протоколом и settings для шаблона"
             )
     except Exception as error:
         return CallbackResponse(
@@ -79,7 +90,7 @@ def start_add_inbound(bot, cid, call, data):
         port = item.get("port", "—")
         keyboard.add(
             types.InlineKeyboardButton(
-                f"VLESS Reality · {tag} · :{port}",
+                f"{item['protocol']} · {tag} · :{port}",
                 callback_data=f"{XRAY_RESOURCE_ADD_INBOUND_TEMPLATE_PREFIX}{index}",
             )
         )
@@ -90,8 +101,8 @@ def start_add_inbound(bot, cid, call, data):
     )
     bot.edit_message_text(
         "➕ <b>Новый inbound</b>\n\n"
-        "Выберите существующий VLESS Reality inbound как шаблон. "
-        "Параметры Reality и транспорт сохраняются, список клиентов будет пустым. "
+        "Выберите inbound как шаблон. Параметры протокола и транспорта "
+        "сохраняются; списки clients/accounts очищаются. "
         "Маршруты автоматически не меняются.",
         cid,
         call.message.message_id,
@@ -208,7 +219,9 @@ def _receive_port(bot, message):
         bot.send_message(cid, "❌ Шаблон содержит некорректные settings.")
         _DRAFTS.pop(cid, None)
         return
-    resource_settings["clients"] = []
+    for client_key in ("clients", "accounts"):
+        if isinstance(resource_settings.get(client_key), list):
+            resource_settings[client_key] = []
     draft["resource"] = resource
     keyboard = types.InlineKeyboardMarkup(row_width=2)
     keyboard.add(
@@ -224,10 +237,10 @@ def _receive_port(bot, message):
         cid,
         "🔎 <b>Предпросмотр inbound</b>\n\n"
         f"Tag: <code>{html.escape(draft['tag'])}</code>\n"
-        f"Protocol: <code>vless</code> · Security: <code>reality</code>\n"
+        f"Protocol: <code>{html.escape(str(resource.get('protocol')))}</code>\n"
         f"Listen: <code>{html.escape(str(listen))}</code> · Port: <code>{port}</code>\n"
         "Клиентов: <b>0</b>\n\n"
-        "Reality/transport будут скопированы из выбранного шаблона. "
+        "Настройки протокола и транспорта будут скопированы из шаблона. "
         "Существующие правила маршрутизации не изменяются.",
         parse_mode="HTML",
         reply_markup=keyboard,

@@ -95,3 +95,61 @@ def test_add_outbound_rejects_invalid_tag_without_creating(monkeypatch):
     )
     assert "Некорректный tag" in bot.sent[-1][0][1]
     assert wizard._DRAFTS[8].get("resource") is None
+
+
+
+def test_add_outbound_can_clone_existing_protocol_template(monkeypatch):
+    bot = FakeBot()
+    config = _config()
+    template = {
+        "tag": "socks-upstream",
+        "protocol": "socks",
+        "settings": {
+            "servers": [{"address": "192.0.2.10", "port": 1080}]
+        },
+    }
+    config["outbounds"].append(template)
+    applied = []
+    monkeypatch.setattr(wizard, "is_admin", lambda _cid: True)
+    monkeypatch.setattr(xray_resources, "is_admin", lambda _cid: True)
+    monkeypatch.setattr(wizard.config_manager, "load_xray_config", lambda: config)
+    monkeypatch.setattr(
+        wizard,
+        "add_outbound",
+        lambda resource, expected_config=None: applied.append(
+            (resource, expected_config)
+        )
+        or {"backup": "/backup/xray.json"},
+    )
+
+    wizard.start_add_outbound(bot, 9, _call(), "xray:resource:add_outbound")
+    clone_button = next(
+        button
+        for row in bot.edits[-1][1]["reply_markup"].keyboard
+        for button in row
+        if button.callback_data.endswith(":clone")
+    )
+    wizard.handle_add_outbound_type(bot, 9, _call(), clone_button.callback_data)
+    template_button = next(
+        button
+        for row in bot.edits[-1][1]["reply_markup"].keyboard
+        for button in row
+        if "socks-upstream" in button.text
+    )
+    wizard.handle_add_outbound_type(
+        bot, 9, _call(), template_button.callback_data
+    )
+    bot.steps[-1][1](
+        SimpleNamespace(chat=SimpleNamespace(id=9), text="socks-copy")
+    )
+
+    result = wizard.confirm_add_outbound(
+        bot, 9, _call(), "xray:resource:add_outbound:confirm"
+    )
+
+    assert result.text is None
+    resource, expected = applied[0]
+    assert resource["tag"] == "socks-copy"
+    assert resource["protocol"] == "socks"
+    assert resource["settings"] == template["settings"]
+    assert expected == config

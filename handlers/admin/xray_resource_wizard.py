@@ -57,6 +57,12 @@ def start_add_outbound(bot, cid, call, data):
     )
     keyboard.add(
         types.InlineKeyboardButton(
+            "📋 Копировать существующий",
+            callback_data=XRAY_RESOURCE_ADD_OUTBOUND_TYPE_PREFIX + "clone",
+        )
+    )
+    keyboard.add(
+        types.InlineKeyboardButton(
             "❌ Отмена",
             callback_data=XRAY_RESOURCE_ADD_OUTBOUND_CANCEL_CALLBACK,
         )
@@ -73,20 +79,11 @@ def start_add_outbound(bot, cid, call, data):
     return CallbackResponse()
 
 
-def handle_add_outbound_type(bot, cid, call, data):
-    if not is_admin(cid) or cid not in _DRAFTS:
-        message = "Сессия мастера не найдена. Откройте создание заново."
-        return CallbackResponse(message, show_alert=True)
-    protocol = data.removeprefix(XRAY_RESOURCE_ADD_OUTBOUND_TYPE_PREFIX)
-    if protocol not in {"freedom", "blackhole"}:
-        return CallbackResponse("Неизвестный тип outbound", show_alert=True)
-
-    draft = _DRAFTS[cid]
-    draft["protocol"] = protocol
+def _ask_outbound_tag(bot, cid):
     prompt = bot.send_message(
         cid,
         "Введите уникальный tag (1–64 символа: латиница, цифры, точка, _ или -).\n"
-        "Например: <code>direct-eu</code>",
+        "Например: <code>proxy-eu</code>",
         parse_mode="HTML",
         reply_markup=_keyboard(),
     )
@@ -94,6 +91,82 @@ def handle_add_outbound_type(bot, cid, call, data):
     bot.register_next_step_handler_by_chat_id(
         cid, lambda message: _receive_tag(bot, message)
     )
+
+
+def handle_add_outbound_type(bot, cid, call, data):
+    if not is_admin(cid) or cid not in _DRAFTS:
+        message = "Сессия мастера не найдена. Откройте создание заново."
+        return CallbackResponse(message, show_alert=True)
+
+    protocol = data.removeprefix(XRAY_RESOURCE_ADD_OUTBOUND_TYPE_PREFIX)
+    draft = _DRAFTS[cid]
+    if protocol == "clone":
+        config = draft["config"]
+        api_tag = (config.get("api") or {}).get("tag")
+        templates = [
+            (index, item)
+            for index, item in enumerate(config.get("outbounds", []))
+            if isinstance(item, dict)
+            and isinstance(item.get("tag"), str)
+            and item.get("tag") != api_tag
+            and isinstance(item.get("protocol"), str)
+        ]
+        if not templates:
+            return CallbackResponse(
+                "Нет outbound, которые можно использовать как шаблон.",
+                show_alert=True,
+            )
+        draft["templates"] = templates
+        keyboard = types.InlineKeyboardMarkup(row_width=1)
+        for index, item in templates:
+            label = f"{item['protocol']} · {item['tag']}"
+            keyboard.add(
+                types.InlineKeyboardButton(
+                    label[:60],
+                    callback_data=(
+                        XRAY_RESOURCE_ADD_OUTBOUND_TYPE_PREFIX
+                        + f"clone:{index}"
+                    ),
+                )
+            )
+        keyboard.add(
+            types.InlineKeyboardButton(
+                "❌ Отмена",
+                callback_data=XRAY_RESOURCE_ADD_OUTBOUND_CANCEL_CALLBACK,
+            )
+        )
+        bot.edit_message_text(
+            "📋 <b>Копирование outbound</b>\n\n"
+            "Выберите исходящий ресурс. Его настройки сохранятся, "
+            "а новый ресурс получит отдельный tag.",
+            cid,
+            call.message.message_id,
+            parse_mode="HTML",
+            reply_markup=keyboard,
+        )
+        return CallbackResponse()
+
+    if protocol.startswith("clone:"):
+        raw_index = protocol.removeprefix("clone:")
+        if not raw_index.isdigit():
+            return CallbackResponse("Некорректный шаблон outbound", show_alert=True)
+        index = int(raw_index)
+        template = next(
+            (item for item_index, item in draft.get("templates", []) if item_index == index),
+            None,
+        )
+        if template is None:
+            return CallbackResponse("Шаблон outbound не найден", show_alert=True)
+        draft["template"] = deepcopy(template)
+        draft["protocol"] = template["protocol"]
+        _ask_outbound_tag(bot, cid)
+        return CallbackResponse()
+
+    if protocol not in {"freedom", "blackhole"}:
+        return CallbackResponse("Неизвестный тип outbound", show_alert=True)
+
+    draft["protocol"] = protocol
+    _ask_outbound_tag(bot, cid)
     return CallbackResponse()
 
 
@@ -120,13 +193,19 @@ def _receive_tag(bot, message):
         return
 
     draft["tag"] = tag
-    resource = {"tag": tag, "protocol": draft["protocol"]}
-    if draft["protocol"] == "freedom":
-        resource["settings"] = {}
+    if "template" in draft:
+        resource = deepcopy(draft["template"])
+        resource["tag"] = tag
+        label = f"Копия {draft['protocol']}"
     else:
-        resource["settings"] = {"response": {"type": "none"}}
+        resource = {"tag": tag, "protocol": draft["protocol"]}
+        if draft["protocol"] == "freedom":
+            resource["settings"] = {}
+            label = "Direct"
+        else:
+            resource["settings"] = {"response": {"type": "none"}}
+            label = "Block"
     draft["resource"] = resource
-    label = "Direct" if draft["protocol"] == "freedom" else "Block"
 
     keyboard = types.InlineKeyboardMarkup(row_width=2)
     keyboard.add(
