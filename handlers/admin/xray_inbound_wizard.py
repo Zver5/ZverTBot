@@ -3,6 +3,7 @@
 import copy
 import html
 import re
+import secrets
 import socket
 
 from telebot import types
@@ -18,6 +19,7 @@ from core.navigation import (
 from core.state import INPUT_REQUEST_MSGS
 from services.xray import config_manager
 from services.xray.resource_manager import add_inbound, find_inbound_port_conflict
+from services.xray.inbound_registry import save_inbound_name
 from ui.keyboards import add_buttons_two_per_row
 from utils.admin_drafts import draft_owner_id, get_owned_draft
 from utils.ttl_dict import TTLDict
@@ -35,16 +37,16 @@ def _cancel_keyboard():
     return keyboard
 
 
-def _send_tag_prompt(bot, cid):
+def _send_name_prompt(bot, cid):
     sent = bot.send_message(
         cid,
-        "Введите технический идентификатор входа (tag, 1–64 символа: латиница, цифры, "
-        "точка, _ или -).",
+        "Введите понятное название подключения (до 48 символов).\n"
+        "Например: Основной VPN или Резервный вход.",
         reply_markup=_cancel_keyboard(),
     )
     INPUT_REQUEST_MSGS[cid] = sent.message_id
     bot.register_next_step_handler_by_chat_id(
-        cid, lambda message: _receive_tag(bot, message)
+        cid, lambda message: _receive_name(bot, message)
     )
 
 
@@ -141,7 +143,7 @@ def handle_add_inbound_template(bot, cid, call, data):
     if template is None:
         return CallbackResponse("Шаблон inbound не найден", show_alert=True)
     draft["template"] = copy.deepcopy(template)
-    _send_tag_prompt(bot, cid)
+    _send_name_prompt(bot, cid)
     return CallbackResponse()
 
 
@@ -161,23 +163,23 @@ def _find_available_inbound_port(config, listen, *, attempts=64):
     raise RuntimeError("Не удалось автоматически подобрать свободный TCP-порт")
 
 
-def _receive_tag(bot, message):
+def _receive_name(bot, message):
     cid = message.chat.id
     if not is_admin(cid):
         return
     draft = get_owned_draft(_DRAFTS, cid, message)
     if not draft or "template" not in draft:
         return
-    tag = (message.text or "").strip()
-    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", tag):
+    name = (message.text or "").strip()
+    if not name or len(name) > 48:
         sent = bot.send_message(
             cid,
-            "❌ Некорректный tag. Введите 1–64 допустимых символа:",
+            "❌ Название должно содержать от 1 до 48 символов. Попробуйте ещё раз:",
             reply_markup=_cancel_keyboard(),
         )
         INPUT_REQUEST_MSGS[cid] = sent.message_id
         bot.register_next_step_handler_by_chat_id(
-            cid, lambda next_message: _receive_tag(bot, next_message)
+            cid, lambda next_message: _receive_name(bot, next_message)
         )
         return
 
@@ -198,6 +200,25 @@ def _receive_tag(bot, message):
         return
 
     resource = copy.deepcopy(template)
+    stream = resource.get("streamSettings")
+    transport = stream.get("network", "tcp") if isinstance(stream, dict) else "tcp"
+    if not isinstance(transport, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,16}", transport):
+        transport = "tcp"
+    existing_tags = {
+        item.get("tag")
+        for section in ("inbounds", "outbounds")
+        for item in config.get(section, [])
+        if isinstance(item, dict) and isinstance(item.get("tag"), str)
+    }
+    for _ in range(100):
+        tag = f"in-{secrets.randbelow(90000) + 10000}-{transport.lower()}"
+        if tag not in existing_tags:
+            break
+    else:
+        bot.send_message(cid, "❌ Не удалось подобрать уникальный технический Tag.")
+        _DRAFTS.pop(cid, None)
+        INPUT_REQUEST_MSGS.pop(cid, None)
+        return
     resource["tag"] = tag
     resource["port"] = port
     resource_settings = resource.get("settings")
@@ -210,6 +231,7 @@ def _receive_tag(bot, message):
         if isinstance(resource_settings.get(client_key), list):
             resource_settings[client_key] = []
     draft["tag"] = tag
+    draft["name"] = name
     draft["resource"] = resource
 
     keyboard = types.InlineKeyboardMarkup(row_width=2)
@@ -251,6 +273,7 @@ def confirm_add_inbound(bot, cid, call, data):
         result = add_inbound(
             draft["resource"], expected_config=draft["config"]
         )
+        save_inbound_name(draft["tag"], draft["name"])
     except Exception as error:
         _DRAFTS[cid] = draft
         return CallbackResponse(
