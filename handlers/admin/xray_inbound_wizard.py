@@ -134,8 +134,15 @@ def _receive_tag(bot, message):
         return
     tag = (message.text or "").strip()
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", tag):
-        bot.send_message(cid, "❌ Некорректный tag.")
-        _send_tag_prompt(bot, cid)
+        sent = bot.send_message(
+            cid,
+            "❌ Некорректный tag. Введите 1–64 допустимых символа:",
+            reply_markup=_cancel_keyboard(),
+        )
+        INPUT_REQUEST_MSGS[cid] = sent.message_id
+        bot.register_next_step_handler_by_chat_id(
+            cid, lambda next_message: _receive_tag(bot, next_message)
+        )
         return
     draft["tag"] = tag
     sent = bot.send_message(

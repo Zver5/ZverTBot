@@ -1,6 +1,7 @@
 from types import SimpleNamespace
 
 from handlers.admin import xray_inbound_wizard as wizard
+from handlers.admin import xray_resources
 
 
 class FakeBot:
@@ -66,6 +67,7 @@ def test_add_inbound_clones_reality_template_and_clears_clients(monkeypatch):
     config = _config()
     applied = []
     monkeypatch.setattr(wizard, "is_admin", lambda _cid: True)
+    monkeypatch.setattr(xray_resources, "is_admin", lambda _cid: True)
     monkeypatch.setattr(wizard.config_manager, "load_xray_config", lambda: config)
     monkeypatch.setattr(
         wizard,

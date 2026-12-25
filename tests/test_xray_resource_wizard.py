@@ -1,6 +1,7 @@
 from types import SimpleNamespace
 
 from handlers.admin import xray_resource_wizard as wizard
+from handlers.admin import xray_resources
 
 
 class FakeBot:
@@ -47,6 +48,7 @@ def test_add_outbound_wizard_previews_and_uses_transaction(monkeypatch):
     config = _config()
     applied = []
     monkeypatch.setattr(wizard, "is_admin", lambda _cid: True)
+    monkeypatch.setattr(xray_resources, "is_admin", lambda _cid: True)
     monkeypatch.setattr(wizard.config_manager, "load_xray_config", lambda: config)
 
     def add_resource(resource, expected_config=None):
