@@ -314,7 +314,11 @@ def test_failed_rollback_journal_write_recovers_after_config_rollback(
     assert routing_policy_applier._POLICY_COMMIT_JOURNAL.exists()
 
     # The durable commit intent must not replay against the restored config.
-    monkeypatch.undo()
+    monkeypatch.setattr(
+        routing_policy_applier,
+        "mark_policy_applied",
+        routing_policy.mark_policy_applied,
+    )
     recovered = routing_policy.load_routing_policy()
 
     assert recovered == before_policy
