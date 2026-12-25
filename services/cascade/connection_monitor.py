@@ -1,7 +1,6 @@
 """Background connectivity monitor for active VPN cascades."""
 
 import threading
-from datetime import datetime, timezone
 
 from services.cascade.config_builder import build_cascade_outbound
 from services.cascade.connection_check import check_cascade_outbound
