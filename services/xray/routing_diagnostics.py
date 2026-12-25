@@ -86,7 +86,7 @@ def diagnose_xray_routing(config):
     # the ordinary inbound/outbound arrays.
     explicit_outbound_tags = set(outbound_tags)
     reverse = snapshot.get("reverse")
-    if reverse is not None:
+    if "reverse" in snapshot:
         if not isinstance(reverse, dict):
             issues.append({
                 "severity": "error",
@@ -141,7 +141,7 @@ def diagnose_xray_routing(config):
                     known_tags.add(tag)
 
     api = snapshot.get("api")
-    if api is not None:
+    if "api" in snapshot:
         if not isinstance(api, dict):
             issues.append({
                 "severity": "error",
@@ -210,9 +210,9 @@ def diagnose_xray_routing(config):
 
     # Observatory selectors use prefix matching against actual outbound tags.
     for section in ("observatory", "burstObservatory"):
-        observatory = snapshot.get(section)
-        if observatory is None:
+        if section not in snapshot:
             continue
+        observatory = snapshot[section]
         if not isinstance(observatory, dict):
             issues.append({
                 "severity": "error",
