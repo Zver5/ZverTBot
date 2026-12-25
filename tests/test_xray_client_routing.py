@@ -5,6 +5,7 @@ import pytest
 from services.xray import client_routing
 from services.xray.client_routing import (
     build_client_outbound_route_candidate,
+    can_replace_client_outbound_route,
     discover_vless_clients,
     inspect_client_outbound_route,
 )
@@ -305,3 +306,28 @@ def test_generic_route_does_not_override_cascade_managed_route():
         build_client_outbound_route_candidate(
             config, OUTBOUND, "alice", enabled=True
         )
+
+
+def test_safe_individual_route_can_be_replaced_by_cascade():
+    config = sample_config()
+    client = discover_vless_clients(config)[0]
+    config["routing"]["rules"].append({
+        "type": "field",
+        "inboundTag": ["vless-in"],
+        "user": ["alice"],
+        "outboundTag": "direct",
+    })
+
+    assert can_replace_client_outbound_route(config, client) is True
+
+
+def test_broad_rule_is_not_safe_to_replace_as_individual_route():
+    config = sample_config()
+    client = discover_vless_clients(config)[0]
+    config["routing"]["rules"].append({
+        "type": "field",
+        "inboundTag": ["vless-in"],
+        "outboundTag": "direct",
+    })
+
+    assert can_replace_client_outbound_route(config, client) is False
