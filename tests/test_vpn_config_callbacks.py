@@ -1066,7 +1066,7 @@ def test_review_requires_explicit_inbound_selection_when_multiple_exist(monkeypa
     )
 
     assert bot.answers[-1][1]["show_alert"] is True
-    assert "выбери существующий inbound" in bot.answers[-1][1]["text"].lower()
+    assert "выбери существующий inbound" in bot.answers[-1][0][1].lower()
     assert not any(call[0] == "go" for call in nav.calls)
 
 
@@ -1091,3 +1091,22 @@ def test_review_allows_navigation_after_inbound_is_selected(monkeypatch):
     )
 
     assert ("go", 501, handler.ADMIN_VPN_CONFIG_CONFIRM) in nav.calls
+
+
+
+def test_naiveproxy_reconfiguration_loads_and_displays_existing_port(monkeypatch):
+    setup_admin(monkeypatch, exists=True)
+    monkeypatch.setattr(
+        "services.naiveproxy.config_manager.load_naive_config",
+        lambda: {"port": 28443, "users": {"alice": "secret"}},
+    )
+
+    params = handler._initial_protocol_params("naiveproxy", True)
+
+    assert params == {"port": 28443}
+    parameter_text = handler._parameter_text("naiveproxy", params)
+    summary = handler._format_summary("naiveproxy", params)
+
+    assert "TCP-порт=28443 (сохраняется при перенастройке)" in parameter_text
+    assert "текущий TCP-порт сохраняется" in parameter_text
+    assert "TCP-порт: <code>28443 (сохраняется при перенастройке)</code>" in summary
