@@ -932,6 +932,15 @@ def test_cascade_list_keyboards_do_not_have_refresh_buttons():
     assert not any("Обновить" in button.text for button in buttons)
 
 
+def test_cascade_nodes_back_button_returns_to_cascade_home():
+    keyboard = cascade_module.cascade_nodes_kb([])
+    buttons = [button for row in keyboard.keyboard for button in row]
+    back = next(button for button in buttons if button.text == "⬅️ Назад")
+
+    assert back.callback_data == "nav:cascade"
+    assert back.callback_data != "cascade:advanced"
+
+
 def test_start_configure_cascade_connection_requests_link(setup_cascade):
     _create_test_cascade()
     bot = Mock()
