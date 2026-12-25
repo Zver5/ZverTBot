@@ -423,9 +423,9 @@ def inspect_inbound_dependencies(config, inbound_tag):
     for index, rule in enumerate(rules):
         if not isinstance(rule, dict):
             raise ValueError(f"Некорректное routing.rules[{index}]")
-        tags = rule.get("inboundTag")
-        if tags is None:
+        if "inboundTag" not in rule:
             continue
+        tags = rule["inboundTag"]
         if isinstance(tags, str) and tags.strip():
             normalized = [tags]
         elif isinstance(tags, list) and all(
