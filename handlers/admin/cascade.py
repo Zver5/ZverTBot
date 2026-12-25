@@ -2018,7 +2018,8 @@ def confirm_cascade_chain_delete(bot, cid, call, data):
 
     chain_id = data.removeprefix(CASCADE_CHAIN_DELETE_CONFIRM_CALLBACK_PREFIX)
     registry = load_registry()
-    if chain_id not in registry["chains"]:
+    chain = registry["chains"].get(chain_id)
+    if chain is None:
         return CallbackResponse("Каскад уже отсутствует", show_alert=True)
 
     reason = _cascade_chain_delete_block_reason(chain_id)
