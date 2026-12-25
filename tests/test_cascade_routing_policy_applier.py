@@ -313,6 +313,10 @@ def test_failed_rollback_journal_write_recovers_after_config_rollback(
     assert config_path.read_text(encoding="utf-8") == before_config
     assert routing_policy_applier._POLICY_COMMIT_JOURNAL.exists()
 
+    # config_transaction restores the file; keep the mocked config reader in
+    # sync with that restored on-disk state before exercising recovery.
+    state["config"] = json.loads(before_config)
+
     # The durable commit intent must not replay against the restored config.
     monkeypatch.setattr(
         routing_policy_applier,
