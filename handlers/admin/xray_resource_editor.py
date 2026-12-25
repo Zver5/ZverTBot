@@ -54,11 +54,25 @@ _EXCLUDED_KEYS = {
 }
 
 
+_SENSITIVE_FIELD_MARKERS = (
+    "password",
+    "passwd",
+    "secret",
+    "privatekey",
+    "presharedkey",
+    "token",
+    "credential",
+    "authorization",
+)
+
+
 def _walk_fields(value, path=()):
     if isinstance(value, dict):
         for key, child in value.items():
             normalized_key = str(key).casefold().replace("_", "").replace("-", "")
-            if normalized_key in _EXCLUDED_KEYS:
+            if normalized_key in _EXCLUDED_KEYS or any(
+                marker in normalized_key for marker in _SENSITIVE_FIELD_MARKERS
+            ):
                 continue
             yield from _walk_fields(child, path + (key,))
         return
