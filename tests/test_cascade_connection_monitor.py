@@ -260,3 +260,61 @@ def test_invalidation_failure_for_one_chain_does_not_stop_other_checks(monkeypat
 
     assert deleted == [first_id]
     assert [chain_id for chain_id, _ in saved] == [second_id]
+
+
+def test_monitor_discards_result_if_chain_deleted_during_check(monkeypatch):
+    saved, _deleted = setup_monitor(monkeypatch)
+    registry = {"chains": {CHAIN_ID: {"enabled": True, "status": "active"}}}
+    monkeypatch.setattr(monitor, "load_registry", lambda: registry)
+
+    def delete_chain_during_check(_outbound):
+        registry["chains"].clear()
+        return {"success": True, "message": "OK"}
+
+    monkeypatch.setattr(
+        monitor, "check_cascade_outbound", delete_chain_during_check
+    )
+
+    monitor.run_connection_checks()
+
+    assert saved == []
+
+
+def test_monitor_discards_result_if_credentials_change_during_check(monkeypatch):
+    saved, _deleted = setup_monitor(monkeypatch)
+    current = {"value": CREDENTIALS}
+    monkeypatch.setattr(
+        monitor,
+        "get_cascade_credentials",
+        lambda chain_id: current["value"],
+    )
+
+    def update_credentials_during_check(_outbound):
+        current["value"] = {**CREDENTIALS, "address": "new.example.net"}
+        return {"success": True, "message": "OK"}
+
+    monkeypatch.setattr(
+        monitor, "check_cascade_outbound", update_credentials_during_check
+    )
+
+    monitor.run_connection_checks()
+
+    assert saved == []
+
+
+def test_monitor_discards_result_if_chain_deactivated_during_check(monkeypatch):
+    saved, _deleted = setup_monitor(monkeypatch)
+    registry = {"chains": {CHAIN_ID: {"enabled": True, "status": "active"}}}
+    monkeypatch.setattr(monitor, "load_registry", lambda: registry)
+
+    def deactivate_chain_during_check(_outbound):
+        registry["chains"][CHAIN_ID] = {"enabled": False, "status": "inactive"}
+        return {"success": True, "message": "OK"}
+
+    monkeypatch.setattr(
+        monitor, "check_cascade_outbound", deactivate_chain_during_check
+    )
+
+    monitor.run_connection_checks()
+
+    assert saved == []
