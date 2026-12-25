@@ -314,7 +314,7 @@ def start_cascade_wizard(bot, cid, call, data):
     keyboard = types.InlineKeyboardMarkup(row_width=2)
     entry_buttons = [
         types.InlineKeyboardButton(
-            f"📥 {str(node['name'])[:48]}",
+            f"➜ {str(node['name'])[:48]}",
             callback_data=CASCADE_WIZARD_ENTRY_PREFIX + node["id"],
         )
         for node in sorted(entries, key=lambda item: item["name"].lower())
@@ -1040,7 +1040,7 @@ def _show_wizard_preview(bot, cid, call):
         cid,
         call,
         "🧾 <b>Шаг 5 из 5 · Проверка и подтверждение</b>\n\n"
-        f"📥 Вход: <b>{html.escape(entry['name'])}</b>\n"
+        f"➜ Вход: <b>{html.escape(entry['name'])}</b>\n"
         f"📤 Выход: <b>{html.escape(exit_node['name'])}</b>\n"
         f"🌐 Адрес: <code>{html.escape(exit_node['host'])}</code>\n"
         "🔐 VLESS Reality: <b>проверено</b>\n"
@@ -1324,7 +1324,7 @@ def handle_wizard_confirm(bot, cid, call, data):
         cid,
         call,
         "✅ <b>VPN-каскад настроен и включён</b>\n\n"
-        f"📥 {entry_name} → 📤 {exit_name}\n"
+        f"➜ {entry_name} → 📤 {exit_name}\n"
         f"👥 Клиенты: {names}\n"
         f"💾 Резервная копия: <code>{backup}</code>\n\n"
         "Xray работает, выбранные клиенты подключены к каскаду." + warning_text,

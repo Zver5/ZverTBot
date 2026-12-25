@@ -1054,7 +1054,7 @@ def show_cascade_chains(bot, cid, call, data, notice=None):
                 f"🔗 <b>{chain_name}</b>"
                 + nl
                 + nl
-                + f"📥 Входной сервер: {entry_name}"
+                + f"➜ Входной сервер: {entry_name}"
                 + nl
                 + f"📤 Выходной сервер: {exit_name}"
                 + nl
@@ -1591,7 +1591,7 @@ def _render_cascade_chain(bot, cid, call, data, manage_clients=False):
     screen_text = (
         f"🔗 <b>VPN-каскад · {chain_name}</b>\n\n"
         "<b>🌐 Серверы маршрута</b>\n"
-        f"📥 <b>ВХОД</b> · {entry_name} · {entry_location}\n"
+        f"➜ <b>ВХОД</b> · {entry_name} · {entry_location}\n"
         f"<code>{entry_host}</code>\n"
         "⬇️\n"
         f"📤 <b>ВЫХОД</b> · {exit_name} · {exit_location}\n"

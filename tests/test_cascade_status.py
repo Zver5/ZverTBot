@@ -23,7 +23,7 @@ def test_status_reports_unconfigured_cascade(monkeypatch):
     assert "обычным правилам VPN" in text
     assert "⬇️" in text
     assert "ВХОДЯЩИЙ ПОТОК" not in text
-    assert "📥 ➜ 🚦 ➜ 📤" not in text
+    assert "📥" not in text
 
 
 def test_status_previews_automatic_tag_without_mutating_config(monkeypatch):

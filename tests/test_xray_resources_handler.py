@@ -645,13 +645,25 @@ def test_routing_overview_uses_requested_inbound_format_and_two_columns(monkeypa
     rendered, kwargs = bot.edits[-1][0][0], bot.edits[-1][1]
     assert "➜ <b>Входящие подключения (2)</b>" in rendered
     assert (
-        "1. <b>zvertbot-vless-in-2097</b> · VLESS · порт: <code>2097</code>"
-        in rendered
-    )
-    assert (
-        "2. <b>ZverRU</b> · VLESS · порт: <code>53243</code> · "
-        "Tag: <code>in-24167-tcp</code>"
+        "1. <b>zvertbot-vless-in-2097</b>\n"
+        "   Протокол: VLESS · Порт: <code>2097</code>\n"
+        "   Tag: <code>zvertbot-vless-in-2097</code>"
     ) in rendered
+    assert (
+        "2. <b>ZverRU</b>\n"
+        "   Протокол: VLESS · Порт: <code>53243</code>\n"
+        "   Tag: <code>in-24167-tcp</code>"
+    ) in rendered
+    assert "0.0.0.0:2097" not in rendered
+    assert "0.0.0.0:53243" not in rendered
+    inbound_button = next(
+        button
+        for row in kwargs["reply_markup"].keyboard
+        for button in row
+        if button.callback_data == "xray:inbounds"
+    )
+    assert inbound_button.text == "➜ Входящие подключения"
+    assert "📥" not in rendered
     assert all(len(row) <= 2 for row in kwargs["reply_markup"].keyboard)
 
 

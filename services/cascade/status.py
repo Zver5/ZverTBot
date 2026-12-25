@@ -46,7 +46,7 @@ def get_cascade_status_text() -> str:
     lines = [
         "🔗 *VPN-каскад*",
         "",
-        f"📥 *ВХОДНЫЕ СЕРВЕРЫ · {len(inbounds)}*",
+        f"➜ *ВХОДНЫЕ СЕРВЕРЫ · {len(inbounds)}*",
     ]
 
     if not inbounds:

@@ -286,18 +286,18 @@ def show_xray_resources(bot, cid, call, data, notice=None):
         f"➜ <b>Входящие подключения ({len(user_inbounds)})</b>",
     ]
     for index, item in enumerate(user_inbounds, start=1):
-        protocol = str(item.get("protocol", "VPN")).upper()
-        port = item.get("port", "—")
-        tag = item.get("tag")
-        name = inbound_names.get(str(tag), str(tag or "Без названия"))
-        listen = item.get("listen", "0.0.0.0")
-        endpoint = f"{listen}:{port}" if port else str(listen)
-        lines.append(
-            f"{index}. <b>{html.escape(name)}</b> · {html.escape(protocol)} · "
-            f"порт: <code>{html.escape(str(port))}</code> · "
-            f"Tag: <code>{html.escape(str(tag))}</code> · "
-            f"адрес: <code>{html.escape(endpoint)}</code>"
-        )
+        protocol = html.escape(str(item.get("protocol", "не указан")).upper())
+        port = html.escape(str(item.get("port", "—")))
+        tag = str(item.get("tag", "без tag"))
+        name = inbound_names.get(tag, tag)
+        lines.extend([
+            f"{index}. <b>{html.escape(name)}</b>",
+            f"   Протокол: {protocol} · Порт: <code>{port}</code>",
+            f"   Tag: <code>{html.escape(tag)}</code>",
+            "",
+        ])
+    if lines[-1] == "":
+        lines.pop()
     if not user_inbounds:
         lines.append("Пока нет входящих подключений.")
 
@@ -319,7 +319,7 @@ def show_xray_resources(bot, cid, call, data, notice=None):
     keyboard = types.InlineKeyboardMarkup(row_width=2)
     add_buttons_two_per_row(keyboard, [
         types.InlineKeyboardButton(
-            "📥 Входящие подключения", callback_data="xray:inbounds"
+            "➜ Входящие подключения", callback_data="xray:inbounds"
         ),
         types.InlineKeyboardButton(
             "👥 Маршруты пользователей", callback_data="xray:routes:clients"
