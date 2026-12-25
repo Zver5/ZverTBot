@@ -85,6 +85,30 @@ def test_add_inbound_is_server_wide_and_preserves_existing_resources(manager_env
     assert applied[0]["require_active"] is True
 
 
+
+
+def test_add_inbound_rejects_api_reserved_tag(manager_env):
+    original, applied = manager_env
+    original["api"] = {"tag": "api-future", "services": ["HandlerService"]}
+
+    with pytest.raises(ValueError, match="зарезервирован служебным API"):
+        resource_manager.add_inbound({
+            "tag": "api-future", "protocol": "dokodemo-door"
+        })
+
+    assert applied == []
+
+
+def test_add_outbound_rejects_cascade_managed_tag(manager_env):
+    _original, applied = manager_env
+
+    with pytest.raises(ValueError, match="зарезервирован системным ресурсом или каскадом"):
+        resource_manager.add_outbound({
+            "tag": "zvertbot-cascade-newchain", "protocol": "vless"
+        })
+
+    assert applied == []
+
 def test_inbound_add_fails_closed_on_noncanonical_existing_tag(
     manager_env,
 ):
@@ -314,8 +338,12 @@ def test_update_outbound_rejects_generated_api_tag(manager_env):
 @pytest.mark.parametrize("tag", ["direct", "block", "zvertbot-cascade-chain123"])
 def test_remove_system_or_cascade_outbound_is_refused(manager_env, tag):
     original, applied = manager_env
-    original["outbounds"].append({"tag": "block", "protocol": "blackhole"}) if tag == "block" else None
-    original["outbounds"].append({"tag": "zvertbot-cascade-chain123", "protocol": "vless"}) if tag.startswith("zvertbot-cascade-") else None
+    if tag == "block":
+        original["outbounds"].append({"tag": "block", "protocol": "blackhole"})
+    elif tag.startswith("zvertbot-cascade-"):
+        original["outbounds"].append({
+            "tag": "zvertbot-cascade-chain123", "protocol": "vless"
+        })
 
     with pytest.raises(ValueError, match="Системный выход|Каскадным подключением"):
         resource_manager.remove_outbound(tag)
