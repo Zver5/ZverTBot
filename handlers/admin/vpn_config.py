@@ -502,7 +502,8 @@ def _parameter_text(protocol, params, error=None):
             "UDP-порт=случайный 20000–60000\n"
             "SNI=IP VPS\n"
             "TLS=Let's Encrypt IP certificate\n"
-            "Obfs=Salamander"
+            "Obfs=Salamander\n"
+            "Автопродление сертификата=включено"
         )
         explanation = (
             "Hysteria 2 будет настроена автоматически.\n\n"
