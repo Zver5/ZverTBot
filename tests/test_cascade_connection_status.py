@@ -205,7 +205,12 @@ def test_save_check_if_current_skips_deleted_or_changed_cascade(
     )
     chain = {"id": "chain-1", "name": "Path", "node_ids": ["entry-1", "exit-1"]}
     repository.create_node(
-        {"id": "entry-1", "name": "Entry", "host": "entry.example.net", "roles": ["entry"]}
+        {
+            "id": "entry-1",
+            "name": "Entry",
+            "host": "entry.example.net",
+            "roles": ["entry"],
+        }
     )
     repository.create_node(
         {"id": "exit-1", "name": "Exit", "host": "exit.example.net", "roles": ["exit"]}
