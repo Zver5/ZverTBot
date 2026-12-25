@@ -102,7 +102,6 @@ def _build_update_candidate(config, section, tag, replacement):
     if tag != tag.strip():
         raise ValueError("Тег ресурса не должен содержать пробелы по краям")
     replacement_tag, entries = _validate_resource(config, section, replacement)
-    _ensure_reverse_tag_available(config, section, tag)
     if replacement_tag != tag:
         raise ValueError(
             "Изменение tag через update запрещено: сначала перенесите зависимости"

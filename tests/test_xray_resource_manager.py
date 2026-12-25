@@ -470,3 +470,55 @@ def test_update_rejects_whitespace_padded_resource_tags(
         getattr(resource_manager, operation)(tag, replacement)
 
     assert applied == []
+
+
+
+@pytest.mark.parametrize(
+    ("section", "operation", "tag", "replacement", "reverse_key", "reverse_item"),
+    [
+        (
+            "inbounds",
+            "update_inbound",
+            "vless-main",
+            {
+                "tag": "vless-main",
+                "protocol": "vless",
+                "listen": "127.0.0.1",
+                "port": 9443,
+                "settings": {"clients": []},
+            },
+            "bridges",
+            {"tag": "vless-main", "domain": "reverse.example"},
+        ),
+        (
+            "outbounds",
+            "update_outbound",
+            "proxy-main",
+            {
+                "tag": "proxy-main",
+                "protocol": "freedom",
+                "settings": {"domainStrategy": "UseIP"},
+            },
+            "portals",
+            {"tag": "proxy-main", "domain": "reverse.example"},
+        ),
+    ],
+)
+def test_update_preserves_existing_reverse_identity_reference(
+    manager_env,
+    section,
+    operation,
+    tag,
+    replacement,
+    reverse_key,
+    reverse_item,
+):
+    original, applied = manager_env
+    original["reverse"] = {reverse_key: [reverse_item]}
+
+    result = getattr(resource_manager, operation)(tag, replacement)
+
+    candidate = applied[0]["candidate"]
+    assert candidate[section][0 if section == "inbounds" else 1] == replacement
+    assert candidate["reverse"][reverse_key] == [reverse_item]
+    assert result["operation"] == "update"
