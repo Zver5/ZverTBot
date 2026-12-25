@@ -8,6 +8,18 @@ from services.cascade import wizard
 
 @pytest.fixture
 def cascade_apply_env(tmp_path, monkeypatch):
+    from services.cascade import connection_status, repository
+
+    monkeypatch.setattr(
+        connection_status,
+        "CASCADE_CONNECTION_STATUS",
+        tmp_path / "connection_status.json",
+    )
+    monkeypatch.setattr(
+        repository,
+        "CASCADE_REGISTRY",
+        tmp_path / "registry.json",
+    )
     config_path = tmp_path / "config.json"
     config_path.write_text("{}", encoding="utf-8")
     original = {
