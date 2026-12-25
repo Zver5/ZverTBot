@@ -407,7 +407,10 @@ def _format_summary(protocol: str, params: dict) -> str:
         port_line = (
             f"TCP-порт: <code>{params['port']} (сохраняется при перенастройке)</code>\n"
             if params.get("port") is not None
-            else "TCP-порт: <code>8443, если свободен; иначе свободный 20000–60000</code>\n"
+            else (
+                "TCP-порт: <code>8443, если свободен; иначе "
+                "свободный 20000–60000</code>\n"
+            )
         )
         return (
             "🕶 <b>NaiveProxy — параметры настройки</b>\n\n"
