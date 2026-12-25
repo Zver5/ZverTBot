@@ -212,6 +212,9 @@ def _receive_name(bot, message):
         for item in config.get(section, [])
         if isinstance(item, dict) and isinstance(item.get("tag"), str)
     }
+    api_config = config.get("api")
+    if isinstance(api_config, dict) and isinstance(api_config.get("tag"), str):
+        existing_tags.add(api_config["tag"])
     for _ in range(100):
         tag = f"in-{secrets.randbelow(90000) + 10000}-{transport.lower()}"
         if tag not in existing_tags:
