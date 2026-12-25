@@ -110,11 +110,11 @@ def _rule_target(rule, config):
     tag = rule.get("outboundTag")
     if tag:
         if tag == "direct":
-            return "напрямую через этот сервер"
+            return "DIRECT"
         if tag == "block":
-            return "заблокировать"
+            return "BLOCK"
         if tag == "api":
-            return "служебное управление Xray"
+            return "API"
         if str(tag).startswith("zvertbot-cascade-"):
             chain_id = tag.removeprefix("zvertbot-cascade-")
             try:
@@ -122,7 +122,7 @@ def _rule_target(rule, config):
                 name = chain.get("name") if isinstance(chain, dict) else None
             except Exception:
                 name = None
-            return f"через каскад «{name}»" if name else "через каскад"
+            return str(name) if name else "каскад"
         return f"через выход «{tag}»"
     balancer = rule.get("balancerTag")
     return f"через группу «{balancer}»" if balancer else "назначение не указано"
@@ -170,7 +170,7 @@ def _rule_conditions(rule, config):
 
 def _describe_rule(index, rule, config):
     if is_api_route(rule):
-        return "Служебный API → внутреннее управление Xray"
+        return "Служебный API"
     return (
         f"{_rule_conditions(rule, config)} → "
         f"{_rule_target(rule, config)}"
@@ -195,7 +195,7 @@ def show_routing_rules(bot, cid, call, data=None, notice=None):
         report = reconcile_rule_registry(rules)
     except Exception as error:
         return CallbackResponse(
-            f"Не удалось прочитать routing rules: {html.escape(str(error))}",
+            f"Не удалось прочитать правила: {html.escape(str(error))}",
             show_alert=True,
         )
 
@@ -214,39 +214,31 @@ def show_routing_rules(bot, cid, call, data=None, notice=None):
         "📜 <b>Правила обработки трафика</b>",
         "",
         f"Активных правил: <b>{len(rules)}</b>",
-        "Показано условие каждого правила и действие Xray. Порядок важен: "
-        "первое совпавшее правило имеет приоритет.",
+        "Порядок важен: первое совпавшее правило имеет приоритет.",
     ]
     if notice:
         lines.extend(["", html.escape(notice)])
-    keyboard = types.InlineKeyboardMarkup(row_width=2)
 
+    keyboard = types.InlineKeyboardMarkup(row_width=2)
     for index, rule in enumerate(rules):
         description = html.escape(_describe_rule(index, rule, config))
+        marker = "🔒" if is_api_route(rule) else "🔐"
+        lines.append(f"{marker} #{index + 1} · {description}")
+
         entry = matched.get(index)
-        if index in ambiguous:
-            lines.append(f"⚠️ #{index + 1} · {description} · управление неоднозначно")
+        if entry is None or index in ambiguous:
             continue
-        if entry is None:
-            lines.append(f"🔒 #{index + 1} · {description} · только просмотр")
-            continue
-        owner = entry["owner"]
-        if owner != _requester(call.from_user.id):
-            lines.append(
-                f"🔐 #{index + 1} · {description} · владелец: "
-                + html.escape(owner)
-            )
+        if entry["owner"] != _requester(call.from_user.id):
             continue
 
         token = _token(cid, entry["id"])
-        lines.append(f"🟢 #{index + 1} · {description} · создано вами")
-        keyboard.add(
+        keyboard.row(
             types.InlineKeyboardButton(
-                f"✏️ Правило #{index + 1}",
+                f"✏️ Изменить #{index + 1}",
                 callback_data=f"xray:routing:rule:edit:{token}",
             ),
             types.InlineKeyboardButton(
-                "🗑 Удалить",
+                f"🗑 Удалить #{index + 1}",
                 callback_data=f"xray:routing:rule:delete:{token}",
             ),
         )
@@ -266,16 +258,9 @@ def show_routing_rules(bot, cid, call, data=None, notice=None):
                 )
             )
         if movement:
-            keyboard.add(*movement)
+            keyboard.row(*movement)
 
-    if report["missing"]:
-        lines.extend(
-            ["", f"⚠️ Записей реестра без активного правила: {len(report['missing'])}"]
-        )
-    if report["ambiguous"]:
-        lines.extend(["", f"⚠️ Неоднозначных записей: {len(report['ambiguous'])}"])
-
-    keyboard.add(
+    keyboard.row(
         types.InlineKeyboardButton(
             "➕ Добавить правило", callback_data="xray:routing:rule:add"
         ),
@@ -283,13 +268,11 @@ def show_routing_rules(bot, cid, call, data=None, notice=None):
             "⚖️ Балансировщики", callback_data="xray:balancers"
         ),
     )
-    keyboard.add(
-        types.InlineKeyboardButton(
-            "⬅️ Назад", callback_data="xray:routing"
-        )
+    keyboard.row(
+        types.InlineKeyboardButton("⬅️ Назад", callback_data="xray:resources")
     )
     bot.edit_message_text(
-        "\n".join(lines),
+        "\\n".join(lines),
         cid,
         call.message.message_id,
         parse_mode="HTML",
