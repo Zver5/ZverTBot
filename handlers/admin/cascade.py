@@ -39,6 +39,7 @@ from core.navigation import (
 from core.state import INPUT_REQUEST_MSGS
 from services.cascade.applier import (
     build_cascade_removal_candidate,
+    inspect_cascade_outbound_removal,
     remove_cascade_outbound,
 )
 from services.cascade.config_builder import parse_vless_reality_link
@@ -2212,13 +2213,7 @@ def request_cascade_outbound_delete(bot, cid, call, data):
     chain = registry["chains"].get(chain_id)
     try:
         config = config_manager.load_xray_config()
-        dependencies = inspect_outbound_dependencies(
-            config, f"zvertbot-cascade-{chain_id}"
-        )
-        if dependencies["direct_rules"]:
-            raise ValueError(
-                "Сначала перенаправьте клиентов на входной сервер"
-            )
+        affected_clients = inspect_cascade_outbound_removal(config, chain_id)
         _, tag = build_cascade_removal_candidate(config, chain_id)
     except ValueError as error:
         return CallbackResponse(str(error), show_alert=True)
@@ -2263,12 +2258,20 @@ def request_cascade_outbound_delete(bot, cid, call, data):
         f"Выходное подключение: <code>{html.escape(tag)}</code>\n"
         f"Сервер назначения: <code>{html.escape(str(address))}:"
         f"{html.escape(str(port))}</code>\n\n"
-        "Будет удалено это выходное подключение и ссылки на него в selector "
-        "балансировщиков и наблюдателей. Если у балансировщика не останется "
-        "других выходов, будут удалены пустой балансировщик и его routing rules. "
-        "Прямые правила назначения клиентов блокируют удаление: сначала "
-        "перенаправьте таких клиентов на входной сервер. Опасные зависимости "
-        "(fallbackTag, proxySettings, reverse и api) также блокируют удаление.\n\n"
+        "Будет удалено это выходное подключение, его точные индивидуальные "
+        "правила маршрутизации и ссылки на него в selector балансировщиков и "
+        "наблюдателей. Если у балансировщика не останется других выходов, будут "
+        "удалены пустой балансировщик и его routing rules. "
+        + (
+            "Индивидуальные маршруты этих пользователей будут сняты: "
+            + html.escape(", ".join(affected_clients))
+            + ". Их трафик продолжит обрабатываться общими правилами и выходом "
+            "по умолчанию.\n\n"
+            if affected_clients
+            else "Индивидуальных маршрутов пользователей через это подключение нет.\n\n"
+        )
+        + "Сторонние правила и опасные зависимости (fallbackTag, proxySettings, "
+        "reverse и api) блокируют удаление.\n\n"
         "Продолжить?",
         cid,
         call.message.message_id,
