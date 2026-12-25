@@ -27,6 +27,8 @@ def inspect_outbound_dependencies(config, outbound_tag):
         raise ValueError("Конфигурация Xray должна быть объектом")
     if not isinstance(outbound_tag, str) or not outbound_tag.strip():
         raise ValueError("Тег outbound должен быть непустой строкой")
+    if outbound_tag != outbound_tag.strip():
+        raise ValueError("Тег outbound не должен содержать пробелы по краям")
 
     report = {
         "outbound_tag": outbound_tag,
@@ -366,6 +368,8 @@ def inspect_inbound_dependencies(config, inbound_tag):
         raise ValueError("Конфигурация Xray должна быть объектом")
     if not isinstance(inbound_tag, str) or not inbound_tag.strip():
         raise ValueError("Тег inbound должен быть непустой строкой")
+    if inbound_tag != inbound_tag.strip():
+        raise ValueError("Тег inbound не должен содержать пробелы по краям")
 
     inbounds = config.get("inbounds", [])
     if not isinstance(inbounds, list):
