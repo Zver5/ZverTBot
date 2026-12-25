@@ -1863,7 +1863,7 @@ def test_delete_chain_restores_data_if_registry_delete_fails(
     def fail_delete(_chain_id):
         raise RuntimeError("simulated failure")
 
-    monkeypatch.setattr(cascade_module, "delete_chain", fail_delete)
+    monkeypatch.setattr(repository, "delete_chain", fail_delete)
     result = cascade_module.confirm_cascade_chain_delete(
         Mock(), 123, Mock(), "cascade:chain:delete_confirm:chain-1"
     )
@@ -1983,7 +1983,7 @@ def test_delete_chain_restores_registry_after_post_write_failure(
         real_delete_chain(chain_id)
         raise OSError("directory fsync failed after replace")
 
-    monkeypatch.setattr(cascade_module, "delete_chain", delete_then_fail)
+    monkeypatch.setattr(repository, "delete_chain", delete_then_fail)
     result = cascade_module.confirm_cascade_chain_delete(
         Mock(), 123, Mock(), "cascade:chain:delete_confirm:chain-1"
     )
@@ -2073,13 +2073,18 @@ def test_delete_chain_restores_metadata_after_post_write_failure(
     }
     connection_status.save_connection_check("chain-1", check)
 
-    real_delete = getattr(cascade_module, delete_name)
+    store = (
+        credentials
+        if delete_name == "delete_cascade_credentials"
+        else connection_status
+    )
+    real_delete = getattr(store, delete_name)
 
     def delete_then_fail(chain_id):
         real_delete(chain_id)
         raise OSError("directory fsync failed after replace")
 
-    monkeypatch.setattr(cascade_module, delete_name, delete_then_fail)
+    monkeypatch.setattr(store, delete_name, delete_then_fail)
 
     result = cascade_module.confirm_cascade_chain_delete(
         Mock(), 123, Mock(), "cascade:chain:delete_confirm:chain-1"
@@ -2426,3 +2431,51 @@ def test_cascade_assignment_offers_replace_for_legacy_partial_inbound_route(
     assert "xray" in screen
     assert "назначен другой выход" in screen
     assert any(button.text.startswith("🔁 Заменить: xray") for button in buttons)
+
+
+def test_confirm_delete_chain_removes_xray_outbound_and_metadata_in_one_operation(
+    setup_cascade, monkeypatch
+):
+    _create_test_cascade()
+    tag = "zvertbot-cascade-chain-1"
+    original = {
+        "inbounds": [{"tag": "vless-in", "protocol": "vless", "settings": {"clients": []}}],
+        "outbounds": [
+            {"tag": "direct", "protocol": "freedom"},
+            build_cascade_outbound(tag=tag, **CASCADE_TEST_CONNECTION),
+        ],
+        "routing": {"rules": []},
+    }
+    credentials.save_cascade_credentials(
+        "chain-1", cascade_module.parse_vless_reality_link(CASCADE_TEST_VLESS_LINK)
+    )
+    connection_status.save_connection_check(
+        "chain-1",
+        {"checked_at": "2026-12-14T20:00:00Z", "success": True, "message": "OK"},
+    )
+    monkeypatch.setattr(
+        cascade_module.config_manager, "load_xray_config", lambda: original
+    )
+    applied = {}
+
+    def apply(candidate, **kwargs):
+        applied["candidate"] = candidate
+        kwargs["on_commit"]()
+        return {"backup": "/backup/xray.json", "changed": True}
+
+    monkeypatch.setattr(cascade_module, "delete_cascade", cascade_module.delete_cascade)
+    monkeypatch.setattr(
+        "services.cascade.applier.apply_xray_config", apply
+    )
+
+    bot, call = Mock(), Mock()
+    call.message.message_id = 789
+    result = cascade_module.confirm_cascade_chain_delete(
+        bot, 123, call, "cascade:chain:delete_confirm:chain-1"
+    )
+
+    assert result.text == "Каскад удалён. Резервная копия Xray: /backup/xray.json"
+    assert all(item.get("tag") != tag for item in applied["candidate"]["outbounds"])
+    assert "chain-1" not in repository.load_registry()["chains"]
+    assert credentials.get_cascade_credentials("chain-1") is None
+    assert connection_status.get_connection_check("chain-1") is None
