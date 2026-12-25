@@ -71,7 +71,7 @@ def parse_custom_parameters(protocol: str, raw: str, base_params=None) -> dict:
         }
     elif protocol == "awg":
         defaults = {"port": AWG_DEFAULT_PORT, **AWG_DEFAULT_PARAMS}
-    elif protocol in ("hysteria", "naiveproxy"):
+    elif protocol == "hysteria":
         if raw.strip():
             raise ValueError(
                 f"Параметры {_protocol_name(protocol)} генерируются автоматически"
