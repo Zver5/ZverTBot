@@ -9,14 +9,14 @@ from telebot import types
 from core.access import is_admin
 from core.callback_response import CallbackResponse
 from core.navigation import (
+    XRAY_INBOUNDS_CALLBACK,
+    XRAY_INBOUNDS_DELETE_CALLBACK,
     XRAY_RESOURCE_ADD_INBOUND_CALLBACK,
     XRAY_RESOURCE_DELETE_CALLBACK_PREFIX,
     XRAY_RESOURCE_DELETE_CONFIRM_CALLBACK_PREFIX,
     XRAY_RESOURCE_EDIT_CALLBACK_PREFIX,
     XRAY_RESOURCE_VIEW_CALLBACK_PREFIX,
     XRAY_RESOURCES_CALLBACK,
-    XRAY_INBOUNDS_CALLBACK,
-    XRAY_INBOUNDS_DELETE_CALLBACK,
 )
 from services.cascade.repository import load_registry as load_cascade_registry
 from services.xray import config_manager
@@ -393,11 +393,7 @@ def show_xray_inbound_delete_list(bot, cid, call, data):
     ]
     keyboard = types.InlineKeyboardMarkup(row_width=1)
     deletable = []
-    protected_count = 0
     for item in inbounds:
-        if _primary_vpn_inbound(item):
-            protected_count += 1
-            continue
         tag = item.get("tag")
         if not isinstance(tag, str) or not tag:
             continue
@@ -407,11 +403,6 @@ def show_xray_inbound_delete_list(bot, cid, call, data):
             _resource_button_label(item, "inbound", config=config),
             callback_data=f"{XRAY_RESOURCE_DELETE_CALLBACK_PREFIX}inbound:{token}",
         ))
-    if protected_count:
-        lines.extend([
-            "",
-            f"🔒 Основной VPN-вход защищён и не может быть удалён: {protected_count}.",
-        ])
     if not deletable:
         lines.extend(["", "Нет входящих подключений, доступных для удаления."])
     keyboard.add(
@@ -619,11 +610,6 @@ def request_xray_resource_delete(bot, cid, call, data):
         resource = matches[0]
         if resource_type == "inbound" and _api_inbound(config, resource):
             raise ValueError("Служебный API нельзя удалять из общего списка ресурсов")
-        if resource_type == "inbound" and _primary_vpn_inbound(resource):
-            raise ValueError(
-                "Основной VPN-вход на порту 2097 нельзя удалять "
-                "из общего списка ресурсов"
-            )
         if resource_type == "outbound" and _system_outbound(resource):
             raise ValueError("Системный выход нельзя удалять из общего списка ресурсов")
         if resource_type == "outbound" and _cascade_outbound(resource):
@@ -732,11 +718,6 @@ def confirm_xray_resource_delete(bot, cid, call, data):
         resource = matches[0]
         if resource_type == "inbound" and _api_inbound(current, resource):
             raise ValueError("Служебный API нельзя удалять из общего списка ресурсов")
-        if resource_type == "inbound" and _primary_vpn_inbound(resource):
-            raise ValueError(
-                "Основной VPN-вход на порту 2097 нельзя удалять "
-                "из общего списка ресурсов"
-            )
         if resource_type == "outbound" and (
             _system_outbound(resource) or _cascade_outbound(resource)
         ):
