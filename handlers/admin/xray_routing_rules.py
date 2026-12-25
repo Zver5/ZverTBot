@@ -211,7 +211,7 @@ def show_routing_rules(bot, cid, call, data=None, notice=None):
         for index in item["active_indexes"]
     }
     lines = [
-        "📜 <b>Правила обработки трафика</b>",
+        "🚦 <b>Правила маршрутизации</b>",
         "",
         f"Активных правил: <b>{len(rules)}</b>",
         "Порядок важен: первое совпавшее правило имеет приоритет.",

@@ -9,7 +9,6 @@ from telebot import types
 from core.access import is_admin
 from core.callback_response import CallbackResponse
 from core.navigation import (
-    CASCADE_CHAINS_CALLBACK,
     XRAY_RESOURCE_ADD_INBOUND_CALLBACK,
     XRAY_RESOURCE_DELETE_CALLBACK_PREFIX,
     XRAY_RESOURCE_DELETE_CONFIRM_CALLBACK_PREFIX,
@@ -249,7 +248,7 @@ def show_xray_resources(bot, cid, call, data, notice=None):
     cascade_names = _cascade_display_names(cascade_outbounds)
 
     lines = [
-        "🌐 <b>Маршрутизация сервера</b>",
+        "🚦 <b>Маршрутизация сервера</b>",
         "",
         "Здесь настраивается, как пользователи подключаются к серверу "
         "и куда направляется их трафик.",
@@ -298,10 +297,7 @@ def show_xray_resources(bot, cid, call, data, notice=None):
             "👥 Маршруты пользователей", callback_data="xray:routes:clients"
         ),
         types.InlineKeyboardButton(
-            "📜 Правила обработки трафика", callback_data="xray:routing:rules"
-        ),
-        types.InlineKeyboardButton(
-            "🔗 Управление каскадами", callback_data=CASCADE_CHAINS_CALLBACK
+            "🚦 Правила маршрутизации", callback_data="xray:routing:rules"
         ),
         types.InlineKeyboardButton(
             "➕ Добавить входящее подключение",

@@ -35,7 +35,9 @@ def _config():
         ],
         "routing": {"rules": [
             {"type": "field", "inboundTag": ["vless-in"],
-             "user": ["alice"], "outboundTag": "proxy-eu"}
+             "user": ["alice"], "outboundTag": "proxy-eu"},
+            {"type": "field", "inboundTag": ["vless-in"],
+             "outboundTag": "direct"},
         ]},
     }
 
@@ -54,6 +56,7 @@ def test_route_list_explains_individual_and_default_routes(monkeypatch):
     assert "SOCKS · proxy-eu" in rendered
     assert "bob" in rendered
     assert "выход по умолчанию" in rendered
+    assert "общие правила маршрутизации не совпали" in rendered
     assert "Напрямую через этот сервер" in rendered
 
 

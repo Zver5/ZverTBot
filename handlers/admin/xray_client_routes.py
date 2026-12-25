@@ -14,6 +14,7 @@ from services.xray.client_routing import (
     inspect_client_outbound_route,
 )
 from services.xray.client_routing_applier import apply_client_outbound_route
+from services.xray.routing_manager import is_local_fallback_rule
 from ui.keyboards import add_buttons_two_per_row
 from utils.ttl_dict import TTLDict
 
@@ -85,18 +86,40 @@ def _client_route(config, client):
                 "⚠️ Индивидуальное правило есть, но оно перекрыто другим правилом."
             )
         return item, _outbound_label(item)
+    rules = config.get("routing", {}).get("rules", [])
+    fallback_tag = next(
+        (
+            rule.get("outboundTag")
+            for rule in rules
+            if isinstance(rule, dict)
+            and is_local_fallback_rule(config, rule)
+            and isinstance(rule.get("outboundTag"), str)
+        ),
+        None,
+    )
     fallback = next(
         (
             item for item in outbounds
-            if isinstance(item, dict) and isinstance(item.get("tag"), str)
+            if isinstance(item, dict)
+            and isinstance(item.get("tag"), str)
+            and item["tag"] == fallback_tag
         ),
         None,
     )
     if fallback is None:
+        fallback = next(
+            (
+                item for item in outbounds
+                if isinstance(item, dict) and isinstance(item.get("tag"), str)
+            ),
+            None,
+        )
+    if fallback is None:
         return None, "Не найден выход по умолчанию."
     return None, (
         "Индивидуальный маршрут не назначен. "
-        "Выход по умолчанию, если другие правила не совпали: "
+        "Выход по умолчанию для пользователя, если общие правила "
+        "маршрутизации не совпали: "
         f"{_outbound_label(fallback)}"
     )
 
@@ -157,7 +180,7 @@ def show_client_routes(bot, cid, call, data=None, notice=None):
     add_buttons_two_per_row(keyboard, [
         *summaries_buttons,
         types.InlineKeyboardButton(
-            "📜 Общие правила трафика", callback_data="xray:routing"
+            "🚦 Общая политика", callback_data="xray:routing"
         ),
         types.InlineKeyboardButton("⬅️ Назад", callback_data="xray:resources"),
     ])

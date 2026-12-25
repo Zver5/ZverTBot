@@ -79,6 +79,7 @@ def test_resource_inventory_lists_server_inbounds_and_outbounds(monkeypatch):
     text, kwargs = bot.edits[-1]
     assert result.text is None
     assert "Входящие подключения (2)" in text[0]
+    assert "🚦" in text[0]
     assert "Маршрутизация сервера" in text[0]
     assert "Каскады (0)" in text[0]
     assert "Исходящие подключения" not in text[0]
@@ -189,11 +190,18 @@ def test_cascade_outbound_is_summarized_without_technical_tag(monkeypatch):
     ]
     assert "Finland → WAWA" in rendered
     assert not any("zvertbot-cascade" in label for label in labels)
-    assert "cascade:chains" in [
+    callbacks = [
         button.callback_data
         for row in kwargs["reply_markup"].keyboard
         for button in row
     ]
+    labels = [
+        button.text
+        for row in kwargs["reply_markup"].keyboard
+        for button in row
+    ]
+    assert "cascade:chains" not in callbacks
+    assert not any("Управление каскадами" in label for label in labels)
 
 
 
