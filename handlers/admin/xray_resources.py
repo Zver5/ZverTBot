@@ -272,7 +272,7 @@ def show_xray_resources(bot, cid, call, data, notice=None):
             lines.append(f"• {html.escape(name or 'Каскад без названия')}")
     else:
         lines.append(
-            "Пока каскадов нет. Создайте каскад в разделе «Управление каскадами»."
+            "Пока каскадов нет. Создайте их в разделе VPN-каскады."
         )
 
     if notice:
@@ -437,11 +437,7 @@ def show_xray_resource(bot, cid, call, data):
     keyboard = types.InlineKeyboardMarkup(row_width=2)
     token = payload.partition(":")[2]
     action_buttons = []
-    if is_cascade:
-        action_buttons.append(types.InlineKeyboardButton(
-            "🔗 Управление каскадами", callback_data=CASCADE_CHAINS_CALLBACK
-        ))
-    elif not is_api and not is_system and not blocked:
+    if not is_cascade and not is_api and not is_system and not blocked:
         action_buttons.extend([
             types.InlineKeyboardButton(
                 "✏️ Изменить",
@@ -456,7 +452,7 @@ def show_xray_resource(bot, cid, call, data):
                 ),
             ),
         ])
-    elif not is_api and not is_system and resource_type == "outbound":
+    elif not is_cascade and not is_api and not is_system and resource_type == "outbound":
         action_buttons.append(types.InlineKeyboardButton(
             "✏️ Изменить",
             callback_data=(
