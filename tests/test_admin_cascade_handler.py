@@ -2216,3 +2216,25 @@ def test_cascade_connection_check_returns_to_user_assignment_screen(
     clients_view.assert_called_once_with(
         bot, 123, call, f"cascade:chain:clients:{chain_id}"
     )
+
+
+def test_cascade_assignment_screen_links_to_missing_outbound_setup(
+    setup_cascade, monkeypatch
+):
+    chain_id, config = _prepare_route_ui_test(monkeypatch)
+    config["outbounds"] = []
+
+    bot = Mock()
+    call = Mock()
+    call.message.message_id = 789
+
+    cascade_module.show_cascade_chain_clients(
+        bot, 123, call, f"cascade:chain:clients:{chain_id}"
+    )
+
+    keyboard = bot.edit_message_text.call_args.kwargs["reply_markup"]
+    buttons = [button for row in keyboard.keyboard for button in row]
+    setup_button = next(
+        button for button in buttons if button.text == "🔌 Добавить подключение"
+    )
+    assert setup_button.callback_data == f"cascade:chain:configure:{chain_id}"
