@@ -15,6 +15,8 @@ from core.navigation import (
     XRAY_RESOURCE_EDIT_CALLBACK_PREFIX,
     XRAY_RESOURCE_VIEW_CALLBACK_PREFIX,
     XRAY_RESOURCES_CALLBACK,
+    XRAY_INBOUNDS_CALLBACK,
+    XRAY_INBOUNDS_DELETE_CALLBACK,
 )
 from services.cascade.repository import load_registry as load_cascade_registry
 from services.xray import config_manager
@@ -298,14 +300,13 @@ def show_xray_resources(bot, cid, call, data, notice=None):
     keyboard = types.InlineKeyboardMarkup(row_width=2)
     add_buttons_two_per_row(keyboard, [
         types.InlineKeyboardButton(
+            "📥 Входящие подключения", callback_data=XRAY_INBOUNDS_CALLBACK
+        ),
+        types.InlineKeyboardButton(
             "👥 Маршруты пользователей", callback_data="xray:routes:clients"
         ),
         types.InlineKeyboardButton(
             "🚦 Правила маршрутизации", callback_data="xray:routing:rules"
-        ),
-        types.InlineKeyboardButton(
-            "➕ Добавить входящее подключение",
-            callback_data=XRAY_RESOURCE_ADD_INBOUND_CALLBACK,
         ),
         types.InlineKeyboardButton("⬅️ Назад", callback_data="nav:home"),
     ])
@@ -317,6 +318,111 @@ def show_xray_resources(bot, cid, call, data, notice=None):
         reply_markup=keyboard,
     )
     return CallbackResponse()
+
+
+def _load_user_inbounds():
+    config = config_manager.load_xray_config()
+    inbounds = config.get("inbounds", [])
+    if not isinstance(inbounds, list):
+        raise ValueError("Секция inbounds должна быть списком")
+    return config, [
+        item for item in inbounds
+        if isinstance(item, dict) and not _api_inbound(config, item)
+    ]
+
+
+def show_xray_inbounds(bot, cid, call, data, notice=None):
+    """Dedicated inbound inventory and management menu."""
+    if not is_admin(cid):
+        return CallbackResponse("Недостаточно прав", show_alert=True)
+    try:
+        _config, inbounds = _load_user_inbounds()
+    except Exception as error:
+        return CallbackResponse(
+            f"Не удалось прочитать входящие подключения: {html.escape(str(error))}",
+            show_alert=True,
+        )
+    _RESOURCE_TOKENS[cid] = {}
+    lines = [
+        f"📥 <b>Входящие подключения ({len(inbounds)})</b>",
+        "",
+        "Входы, на которых сервер принимает подключения VPN-клиентов.",
+        "",
+    ]
+    lines.extend(_resource_label(item, "inbound") for item in inbounds)
+    if not inbounds:
+        lines.append("Пока нет входящих подключений.")
+    if notice:
+        lines.extend(["", f"ℹ️ {html.escape(notice)}"])
+    keyboard = types.InlineKeyboardMarkup(row_width=2)
+    keyboard.add(
+        types.InlineKeyboardButton(
+            "➕ Добавить", callback_data=XRAY_RESOURCE_ADD_INBOUND_CALLBACK
+        ),
+        types.InlineKeyboardButton(
+            "🗑 Удалить", callback_data=XRAY_INBOUNDS_DELETE_CALLBACK
+        ),
+    )
+    keyboard.add(
+        types.InlineKeyboardButton("⬅️ Назад", callback_data=XRAY_RESOURCES_CALLBACK)
+    )
+    bot.edit_message_text(
+        "\\n".join(lines), cid, call.message.message_id,
+        parse_mode="HTML", reply_markup=keyboard,
+    )
+    return CallbackResponse()
+
+
+def show_xray_inbound_delete_list(bot, cid, call, data):
+    """Offer only deletable user inbounds; protected entries remain informational."""
+    if not is_admin(cid):
+        return CallbackResponse("Недостаточно прав", show_alert=True)
+    try:
+        config, inbounds = _load_user_inbounds()
+    except Exception as error:
+        return CallbackResponse(
+            f"Не удалось прочитать входящие подключения: {html.escape(str(error))}",
+            show_alert=True,
+        )
+    _RESOURCE_TOKENS[cid] = {}
+    lines = [
+        "🗑 <b>Удаление входящего подключения</b>",
+        "",
+        "Выберите подключение. Перед удалением бот проверит зависимости "
+        "и покажет, какие правила маршрутизации будут затронуты.",
+    ]
+    keyboard = types.InlineKeyboardMarkup(row_width=1)
+    deletable = []
+    protected_count = 0
+    for item in inbounds:
+        if _primary_vpn_inbound(item):
+            protected_count += 1
+            continue
+        tag = item.get("tag")
+        if not isinstance(tag, str) or not tag:
+            continue
+        token = _register_resource_token(cid, "inbound", tag)
+        deletable.append(item)
+        keyboard.add(types.InlineKeyboardButton(
+            _resource_button_label(item, "inbound", config=config),
+            callback_data=f"{XRAY_RESOURCE_DELETE_CALLBACK_PREFIX}inbound:{token}",
+        ))
+    if protected_count:
+        lines.extend([
+            "",
+            f"🔒 Основной VPN-вход защищён и не может быть удалён: {protected_count}.",
+        ])
+    if not deletable:
+        lines.extend(["", "Нет входящих подключений, доступных для удаления."])
+    keyboard.add(
+        types.InlineKeyboardButton("⬅️ Назад", callback_data=XRAY_INBOUNDS_CALLBACK)
+    )
+    bot.edit_message_text(
+        "\\n".join(lines), cid, call.message.message_id,
+        parse_mode="HTML", reply_markup=keyboard,
+    )
+    return CallbackResponse()
+
 
 def show_xray_resource(bot, cid, call, data):
     if not is_admin(cid):
@@ -568,7 +674,9 @@ def request_xray_resource_delete(bot, cid, call, data):
         types.InlineKeyboardButton(
             "❌ Отмена",
             callback_data=(
-                f"{XRAY_RESOURCE_VIEW_CALLBACK_PREFIX}{resource_type}:{token}"
+                XRAY_INBOUNDS_CALLBACK
+                if resource_type == "inbound"
+                else f"{XRAY_RESOURCE_VIEW_CALLBACK_PREFIX}{resource_type}:{token}"
             ),
         ),
     )
@@ -645,6 +753,14 @@ def confirm_xray_resource_delete(bot, cid, call, data):
             show_alert=True,
         )
 
+    if resource_type == "inbound":
+        return show_xray_inbounds(
+            bot, cid, call, XRAY_INBOUNDS_CALLBACK,
+            notice=(
+                f"Inbound {tag} удалён. "
+                f"Резервная копия: {result['backup'] or 'не потребовалась'}"
+            ),
+        )
     return show_xray_resources(
         bot,
         cid,
