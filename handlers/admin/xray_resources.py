@@ -325,7 +325,7 @@ def show_xray_resources(bot, cid, call, data, notice=None):
             "👥 Маршруты пользователей", callback_data="xray:routes:clients"
         ),
         types.InlineKeyboardButton(
-            "🚦 Правила маршрутизации", callback_data="xray:routing:rules"
+            "🚦 Правила", callback_data="xray:routing:rules"
         ),
         types.InlineKeyboardButton("⬅️ Назад", callback_data="nav:home"),
     ])
