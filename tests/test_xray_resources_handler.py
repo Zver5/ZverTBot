@@ -96,7 +96,10 @@ def test_resource_inventory_lists_server_inbounds_and_outbounds(monkeypatch):
     ]
     assert not any("xray:resource:view:inbound:" in callback for callback in callbacks)
     assert "xray:outbounds" in callbacks
-    assert not any(callback.startswith("xray:resource:view:outbound:") for callback in callbacks)
+    assert not any(
+        callback.startswith("xray:resource:view:outbound:")
+        for callback in callbacks
+    )
     assert all(len(callback.encode()) <= 64 for callback in callbacks)
     assert "xray:inbounds" in callbacks
 
