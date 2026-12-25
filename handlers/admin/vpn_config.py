@@ -586,7 +586,14 @@ def _parameter_text(protocol, params, error=None):
             )
         )
         explanation = (
-            f"Параметры AmneziaWG.\nАдрес сервера фиксирован: {AWG_DEFAULT_ADDRESS}."
+            "Описание параметров AmneziaWG:\n"
+            "<code>port</code> — UDP-порт WireGuard-интерфейса.\n"
+            "<code>jc</code> — количество маскирующих junk-пакетов.\n"
+            "<code>jmin</code> и <code>jmax</code> — минимальный и максимальный "
+            "размер junk-пакетов.\n"
+            "<code>s1–s4</code> — размеры специальных handshake-пакетов.\n"
+            "<code>h1–h4</code> — значения масок (magic) заголовков пакетов.\n"
+            f"Адрес интерфейса фиксирован: <code>{AWG_DEFAULT_ADDRESS}</code>."
         )
 
     error_text = f"❌ <b>{escape(error)}</b>\n\n" if error else ""
