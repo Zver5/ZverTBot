@@ -115,24 +115,27 @@ def test_primary_vpn_inbound_is_visible_but_protected(monkeypatch):
     ]
     assert result.text is None
     assert "Основной вход VPN-клиентов ZverTBot" in rendered
-    assert "защищён от изменения и удаления" in rendered
+    assert "редактирование основного VPN-входа отключено" in rendered
     assert labels == ["⬅️ Назад"]
 
 
-def test_primary_vpn_inbound_delete_is_rejected(monkeypatch):
+def test_primary_vpn_inbound_can_be_selected_for_deletion(monkeypatch):
     bot, config = _setup(monkeypatch)
     config["inbounds"][0].update(
         {"tag": "zvertbot-vless-in-2097", "port": 2097}
     )
 
-    xray_resources.show_xray_resources(bot, 100, _call(), "xray:resources")
-    token = _token(100, "inbound", "zvertbot-vless-in-2097")
-    result = xray_resources.request_xray_resource_delete(
-        bot, 100, _call(), f"xray:resource:delete:inbound:{token}"
+    result = xray_resources.show_xray_inbound_delete_list(
+        bot, 100, _call(), "xray:inbounds:delete"
     )
 
-    assert result.show_alert is True
-    assert "Основной VPN-вход" in result.text
+    callbacks = [
+        button.callback_data
+        for row in bot.edits[-1][1]["reply_markup"].keyboard
+        for button in row
+    ]
+    assert result.text is None
+    assert len([callback for callback in callbacks if "inbound:" in callback]) == 2
 
 
 def test_outbound_detail_shows_all_dependency_categories(monkeypatch):
@@ -540,7 +543,7 @@ def test_inbound_menu_has_separate_add_and_delete_actions(monkeypatch):
     assert "xray:inbounds:delete" in callbacks
 
 
-def test_inbound_delete_menu_excludes_primary_and_api_inbounds(monkeypatch):
+def test_inbound_delete_menu_includes_primary_but_excludes_api(monkeypatch):
     bot, config = _setup(monkeypatch)
     config["inbounds"].append({
         "tag": "api", "protocol": "dokodemo-door", "listen": "127.0.0.1",
@@ -558,7 +561,7 @@ def test_inbound_delete_menu_excludes_primary_and_api_inbounds(monkeypatch):
         for button in row
     ]
     assert result.text is None
-    assert "Основной VPN-вход защищён" in rendered
+    assert "Основной VPN-вход защищён" not in rendered
     assert not any("api" in callback for callback in callbacks)
     assert any("inbound:" in callback for callback in callbacks)
 
