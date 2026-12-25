@@ -328,7 +328,10 @@ def cancel_edit_resource(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
     if get_owned_draft(_DRAFTS, cid, call) is None:
-        return CallbackResponse("Сессия редактора устарела или принадлежит другому администратору.", show_alert=True)
+        return CallbackResponse(
+            "Сессия редактора устарела или принадлежит другому администратору.",
+            show_alert=True,
+        )
     _DRAFTS.pop(cid, None)
     bot.clear_step_handler_by_chat_id(cid)
     INPUT_REQUEST_MSGS.pop(cid, None)

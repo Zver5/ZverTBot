@@ -175,7 +175,6 @@ def _receive_tag(bot, message):
 def _receive_port(bot, message):
     cid = message.chat.id
     if not is_admin(cid):
-        _DRAFTS.pop(cid, None)
         return
     draft = get_owned_draft(_DRAFTS, cid, message)
     if not draft or "tag" not in draft:
@@ -293,7 +292,10 @@ def cancel_add_inbound(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
     if get_owned_draft(_DRAFTS, cid, call) is None:
-        return CallbackResponse("Сессия мастера устарела или принадлежит другому администратору.", show_alert=True)
+        return CallbackResponse(
+            "Сессия мастера устарела или принадлежит другому администратору.",
+            show_alert=True,
+        )
     _DRAFTS.pop(cid, None)
     bot.clear_step_handler_by_chat_id(cid)
     INPUT_REQUEST_MSGS.pop(cid, None)

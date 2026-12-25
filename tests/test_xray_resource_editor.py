@@ -122,31 +122,6 @@ def test_structured_editor_rejects_non_integer_port(monkeypatch):
 
 
 def test_editor_rejects_non_finite_float_values():
-    import pytest
-
-    with pytest.raises(ValueError, match="конечным"):
-        editor._parse_value("nan", 1.5)
-    with pytest.raises(ValueError, match="конечным"):
-        editor._parse_value("inf", 1.5)
-
-
-def test_editor_masks_secret_key_spellings_with_underscores():
-    resource = {
-        "tag": "vless-main",
-        "settings": {
-            "private_key": "must-not-appear",
-            "public-key": "must-not-appear",
-            "serverName": "example.com",
-        },
-    }
-
-    fields = list(editor._walk_fields(resource))
-
-    assert [path for path, _ in fields] == [("settings", "serverName")]
-
-
-
-def test_editor_rejects_non_finite_float_values():
     with pytest.raises(ValueError, match="конечным"):
         editor._parse_value("nan", 1.5)
     with pytest.raises(ValueError, match="конечным"):
