@@ -82,3 +82,44 @@ def test_balancer_edit_preserves_advanced_fields(monkeypatch):
     assert replacement["customExtension"] == {"enabled": True}
     assert replacement["selector"] == ["proxy-main"]
     assert "fallbackTag" not in replacement
+
+
+def test_balancer_callback_tokens_expire(monkeypatch):
+    from types import SimpleNamespace
+
+    from handlers.admin import xray_balancers
+    from utils.ttl_dict import TTLDict
+
+    now = [100.0]
+    monkeypatch.setattr(
+        xray_balancers, "_TOKENS", TTLDict(ttl=10, clock=lambda: now[0])
+    )
+    monkeypatch.setattr(xray_balancers, "is_admin", lambda _cid: True)
+    token = xray_balancers._token(123, "pool")
+    assert xray_balancers._TOKENS[123][token] == "pool"
+
+    now[0] = 111.0
+    response = xray_balancers.show_balancer(
+        SimpleNamespace(), 123, SimpleNamespace(), f"xray:balancer:view:{token}"
+    )
+    assert response.show_alert is True
+    assert "устарел" in response.text.lower()
+
+
+def test_balancer_edit_rejects_removed_tag_without_creating_draft(monkeypatch):
+    from types import SimpleNamespace
+
+    from handlers.admin import xray_balancers
+
+    monkeypatch.setattr(xray_balancers, "is_admin", lambda _cid: True)
+    monkeypatch.setattr(
+        xray_balancers.config_manager, "load_xray_config",
+        lambda: {"outbounds": [], "routing": {"balancers": [], "rules": []}},
+    )
+    xray_balancers._DRAFTS.pop(654321, None)
+    call = SimpleNamespace(from_user=SimpleNamespace(id=777))
+    response = xray_balancers._begin(
+        SimpleNamespace(), 654321, call, "edit", "deleted-pool"
+    )
+    assert response.show_alert is True
+    assert 654321 not in xray_balancers._DRAFTS

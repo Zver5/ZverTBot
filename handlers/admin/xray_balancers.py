@@ -27,12 +27,16 @@ DELETE_OK = "xray:balancer:delete_confirm:"
 CANCEL = "xray:balancer:cancel"
 
 _DRAFTS = TTLDict(ttl=900)
-_TOKENS = {}
+_TOKENS = TTLDict(ttl=900)
 
 
 def _token(cid, tag):
-    token = secrets.token_hex(4)
-    _TOKENS.setdefault(cid, {})[token] = tag
+    tokens = _TOKENS.get(cid, {})
+    token = secrets.token_hex(8)
+    while token in tokens:
+        token = secrets.token_hex(8)
+    tokens[token] = tag
+    _TOKENS[cid] = tokens
     return token
 
 
@@ -160,7 +164,31 @@ def show_balancer(bot, cid, call, data):
 
 
 def _begin(bot, cid, call, operation, tag=None):
-    config = config_manager.load_xray_config()
+    try:
+        config = config_manager.load_xray_config()
+        if not isinstance(config, dict):
+            raise ValueError("Конфигурация Xray должна быть объектом")
+        routing = config.get("routing", {})
+        if not isinstance(routing, dict):
+            raise ValueError("Секция routing должна быть объектом")
+        balancers = routing.get("balancers", [])
+        if not isinstance(balancers, list) or any(
+            not isinstance(item, dict) for item in balancers
+        ):
+            raise ValueError("routing.balancers должен быть списком объектов")
+        original_balancer = None
+        if operation == "edit":
+            matches = [item for item in balancers if item.get("tag") == tag]
+            if len(matches) != 1:
+                raise ValueError(
+                    "Балансировщик исчез или его tag неоднозначен. Обновите список."
+                )
+            original_balancer = deepcopy(matches[0])
+    except Exception as error:
+        return CallbackResponse(
+            f"Не удалось подготовить операцию: {html.escape(str(error))}",
+            show_alert=True,
+        )
     _DRAFTS[cid] = {
         "owner_id": draft_owner_id(call, cid),
         "operation": operation,
@@ -174,12 +202,8 @@ def _begin(bot, cid, call, operation, tag=None):
             "Без fallback укажите -."
         )
     else:
-        routing = config.get("routing", {})
-        item = next(
-            item for item in routing.get("balancers", [])
-            if isinstance(item, dict) and item.get("tag") == tag
-        )
-        _DRAFTS[cid]["original_balancer"] = deepcopy(item)
+        item = original_balancer
+        _DRAFTS[cid]["original_balancer"] = item
         selectors = html.escape(", ".join(item.get("selector", [])))
         fallback = html.escape(str(item.get("fallbackTag") or "-"))
         prompt = (
