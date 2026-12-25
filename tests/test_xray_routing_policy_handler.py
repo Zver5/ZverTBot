@@ -38,7 +38,9 @@ def test_global_policy_buttons_are_short_and_paired_with_back(monkeypatch):
         "⬅️ Назад",
     ]
     assert [len(row) for row in bot.keyboard] == [2, 2, 2]
-    assert not any("→" in label or "BLOCK" in label or "DIRECT" in label for label in labels)
+    assert not any(
+        "→" in label or "BLOCK" in label or "DIRECT" in label for label in labels
+    )
 
 
 def test_global_policy_apply_and_back_share_one_row(monkeypatch):
