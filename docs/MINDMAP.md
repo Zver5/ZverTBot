@@ -1,5 +1,5 @@
 # ZverTBot — MINDMAP навигации и архитектуры
-**Актуализировано:** 22.12.2026 (NaiveProxy traffic accounting и Home Assistant telemetry)
+**Актуализировано:** 26.12.2026 (Xray resource management, routing rules и balancers)
 
 ## 🏠 ГЛАВНОЕ МЕНЮ АДМИНА
 `main_menu_kb()` @ `ui/keyboards.py`
@@ -163,10 +163,20 @@
 ---
 
 ## 📦 СЕРВИСЫ И ХРАНИЛИЩА
-### Xray (`services/xray/`)
-- `client_manager.py`: `xray_add_user()` (генерация UUID, `add_client_to_all_inbounds`, `save_xray_config`, `reload_xray`)
-- `config_manager.py`: `load_xray_config()`, `save_xray_config()` (atomic_write + `xray run -test` на candidate-файле), `get_vless_inbounds()`, `rename_client_in_config()`
-- `link_generator.py`: `xray_get_link()`, `xray_get_ports()`, `_get_reality_public_key()` (через `xray x25519`)
+
+> Границы ответственности: `services/xray/` владеет управлением Xray-ресурсами и общей маршрутизацией. `services/cascade/` отвечает за узлы и маршруты каскадов и не является владельцем глобальной политики Xray.
+### Xray и VLESS (`services/xray/`)
+- `client_manager.py`: управление клиентами VLESS, UUID и client entries во входящих подключениях.
+- `config_manager.py`: чтение и атомарная запись Xray config; проверка candidate через `xray run -test` до замены рабочего файла.
+- `inbound_registry.py`: метаданные человекочитаемых имён управляемых inbound и стабильных Tag; registry хранится отдельно от Xray config.
+- `routing_manager.py`: общие правила маршрутизации, глобальная политика и защищённый порядок служебных правил.
+- `routing_applier.py` и `routing_rule_applier.py`: транзакционное применение политик и пользовательских правил, проверка актуальности preview и сохранение чужих правил.
+- `routing_rule_registry.py`: owner/ID для управляемых правил и reconciliation с фактическим routing.rules.
+- `balancer_manager.py`: управление балансировщиками и их selector; перед изменением/удалением проверяются ссылки.
+- `resource_manager.py`: управление Xray inbound/outbound и зависимостями ресурсов.
+- `client_routing.py`: изолированные маршруты отдельных VLESS-клиентов.
+- `config_backup.py` и `config_transaction.py`: резервная копия и транзакционный механизм применения/rollback.
+- `link_generator.py`: `xray_get_link()`, `xray_get_ports()`, получение Reality public key.
 
 ### AmneziaWG (`services/awg/`)
 - `client_manager.py`: `awg_add_user()` (genkey, `find_free_awg_ip`, `awg set`, `add_peer_to_config`), `awg_del_user()` (`awg set peer remove`, `remove_peer_from_config` с rollback при ошибке)
@@ -188,6 +198,7 @@
 
 ### Прочие сервисы
 - `client_service.py`: общие операции с клиентами четырёх протоколов — `rename_client()`, `delete_client()`, `send_qr_or_conf()`, `show_history_action()`.
+- `services/cascade/`: реестр узлов, построение и применение VPN-каскадов; использует общие Xray routing/resource services, но не владеет глобальной политикой маршрутизации.
 - `stats.py`: `get_status_text()` (uptime, cpu, ram, swap, disk, services), `get_bot_stats_text()`, `get_client_stats_text()`
 - `backup.py`: `get_backup_history_text()` (локальные ls + `rclone size` с `BACKUP_REMOTE` + `RCLONE_STATUS_JSON`)
 - `llm_diagnosis.py`: `analyze_logs_with_llm()` (sanitize_logs, `_has_problem_events`, retry по моделям, filter_unconfirmed_recommendations)
