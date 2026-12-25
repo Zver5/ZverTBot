@@ -397,7 +397,7 @@ def inspect_inbound_dependencies(config, inbound_tag):
     }
 
     reverse = config.get("reverse")
-    if reverse is not None:
+    if "reverse" in config:
         if not isinstance(reverse, dict):
             raise ValueError("Секция reverse должна быть объектом")
         bridges = reverse.get("bridges", [])
