@@ -330,6 +330,10 @@ def test_primary_vpn_inbound_can_be_removed_transactionally(manager_env):
             "port": 2097,
         }
     )
+    original["routing"]["rules"][0]["inboundTag"] = [
+        "zvertbot-vless-in-2097",
+        "vless-backup",
+    ]
 
     result = resource_manager.remove_inbound(primary["tag"])
 
