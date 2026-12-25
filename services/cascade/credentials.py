@@ -44,13 +44,22 @@ def _validate_connection(connection: dict) -> dict:
 
     if not result["address"] or not result["uuid"]:
         raise ValueError("Не указан адрес или UUID подключения")
-    if "spider_x" in result and (
-        not isinstance(result["spider_x"], str)
-        or not result["spider_x"].startswith("/")
-        or len(result["spider_x"]) > 256
-        or any(ord(char) < 32 or char.isspace() for char in result["spider_x"])
-    ):
-        raise ValueError("Некорректный Reality SpiderX")
+    try:
+        from services.cascade.config_builder import build_cascade_outbound
+
+        build_cascade_outbound(
+            tag="zvertbot-cascade-validation",
+            address=result["address"],
+            port=result["port"],
+            uuid=result["uuid"],
+            flow=result["flow"],
+            server_name=result["server_name"],
+            public_key=result["public_key"],
+            short_id=result["short_id"],
+            spider_x=result.get("spider_x", ""),
+        )
+    except (TypeError, ValueError) as exc:
+        raise ValueError("Некорректные параметры подключения VPN-каскада") from exc
 
     return result
 

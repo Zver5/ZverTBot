@@ -133,3 +133,23 @@ def test_load_rejects_boolean_port_in_persisted_credentials(
 def test_save_rejects_boolean_port(credentials_file, connection):
     with pytest.raises(ValueError, match="порт"):
         credentials.save_cascade_credentials("chain-1", {**connection, "port": True})
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("address", "not a host"),
+        ("uuid", "not-a-uuid"),
+        ("flow", "unsupported-flow"),
+        ("server_name", "bad server name"),
+        ("short_id", "not-hex"),
+        ("spider_x", "relative/path"),
+    ],
+)
+def test_rejects_invalid_reality_parameters(credentials_file, connection, field, value):
+    with pytest.raises(ValueError, match="Некорректные параметры подключения"):
+        credentials.save_cascade_credentials(
+            "chain-1", {**connection, field: value}
+        )
+
+    assert credentials.load_cascade_credentials() == {}
