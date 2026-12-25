@@ -2084,7 +2084,13 @@ def test_delete_chain_restores_metadata_after_post_write_failure(
         real_delete(chain_id)
         raise OSError("directory fsync failed after replace")
 
-    monkeypatch.setattr(store, delete_name, delete_then_fail)
+    if delete_name == "delete_connection_check":
+        monkeypatch.setattr(
+            "services.cascade.applier.delete_connection_check",
+            delete_then_fail,
+        )
+    else:
+        monkeypatch.setattr(store, delete_name, delete_then_fail)
 
     result = cascade_module.confirm_cascade_chain_delete(
         Mock(), 123, Mock(), "cascade:chain:delete_confirm:chain-1"
