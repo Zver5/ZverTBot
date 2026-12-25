@@ -1442,7 +1442,7 @@ def test_show_cascade_chain_displays_existing_client_route(setup_cascade, monkey
     assert "Выходное подключение настроено" not in screen
     assert "Правило #" not in screen
     assert "Правило #" not in screen
-    assert any(button.text.startswith("↩️ Снять:") for button in buttons)
+    assert any(button.text.startswith("↩️ Вернуть клиента на") for button in buttons)
     assert any(
         button.callback_data.startswith("cascade:route:off:") for button in buttons
     )
@@ -2163,6 +2163,11 @@ def test_cascade_clients_screen_explains_assignment_and_offers_connection_check(
 ):
     chain_id, _config = _prepare_route_ui_test(monkeypatch)
     monkeypatch.setattr(cascade_module, "get_connection_check", lambda _id: None)
+    monkeypatch.setattr(
+        cascade_module,
+        "get_cascade_credentials",
+        lambda _id: {"address": "exit.example.net", "port": 443},
+    )
 
     bot = Mock()
     call = Mock()
