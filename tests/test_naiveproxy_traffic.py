@@ -1,0 +1,150 @@
+import json
+
+import pytest
+
+from services.naiveproxy.traffic import collect_access_log_traffic
+
+
+def _event(user, upload, download):
+    return json.dumps(
+        {"user_id": user, "bytes_read": upload, "size": download, "status": 200}
+    )
+
+
+def test_collect_access_log_traffic_is_incremental_and_cumulative(tmp_path):
+    log = tmp_path / "access.log"
+    state = tmp_path / "traffic-state.json"
+    log.write_text(_event("alice", 100, 250) + "\n", encoding="utf-8")
+
+    first = collect_access_log_traffic(log, state)
+    assert first["alice"] == {"uplink": 100, "downlink": 250}
+
+    with log.open("a", encoding="utf-8") as stream:
+        stream.write(_event("alice", 30, 70) + "\n")
+        stream.write(_event("bob", 10, 20) + "\n")
+
+    second = collect_access_log_traffic(log, state)
+    assert second["alice"] == {"uplink": 130, "downlink": 320}
+    assert second["bob"] == {"uplink": 10, "downlink": 20}
+
+
+def test_collect_access_log_traffic_keeps_totals_after_log_truncation(tmp_path):
+    log = tmp_path / "access.log"
+    state = tmp_path / "traffic-state.json"
+    log.write_text(_event("alice", 100, 200) + "\n", encoding="utf-8")
+    collect_access_log_traffic(log, state)
+
+    log.write_text(_event("alice", 5, 15) + "\n", encoding="utf-8")
+    result = collect_access_log_traffic(log, state)
+
+    assert result["alice"] == {"uplink": 105, "downlink": 215}
+
+
+def test_collect_access_log_traffic_ignores_events_without_user_and_bad_lines(tmp_path):
+    log = tmp_path / "access.log"
+    state = tmp_path / "traffic-state.json"
+    log.write_text(
+        "not-json\n" + json.dumps({"size": 999}) + "\n",
+        encoding="utf-8",
+    )
+
+    assert collect_access_log_traffic(log, state) == {}
+
+
+
+def test_collect_access_log_traffic_reads_caddy_rotated_files(tmp_path):
+    log = tmp_path / "access.log"
+    rotated = tmp_path / "access-2026-12-22T19-00-00.log"
+    state = tmp_path / "traffic-state.json"
+    log.write_text(_event("alice", 100, 200) + "\n", encoding="utf-8")
+    collect_access_log_traffic(log, state)
+
+    log.rename(rotated)
+    log.write_text(_event("alice", 5, 15) + "\n", encoding="utf-8")
+    result = collect_access_log_traffic(log, state)
+
+    assert result["alice"] == {"uplink": 105, "downlink": 215}
+
+
+
+def test_sync_and_archive_keeps_naiveproxy_clients_active(monkeypatch, tmp_path):
+    import importlib.util
+    from pathlib import Path
+
+    path = (
+        Path(__file__).resolve().parents[1]
+        / "hass/traffic/xray-traffic-collect.py"
+    )
+    spec = importlib.util.spec_from_file_location("naiveproxy_archive_test", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    from unittest.mock import Mock
+
+    from config import paths as config_paths
+    from services.naiveproxy import config_manager
+
+    naive_conf = tmp_path / "naiveproxy.json"
+    naive_conf.write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(config_paths, "NAIVEPROXY_CONF", naive_conf)
+    monkeypatch.setattr(
+        config_manager,
+        "load_naive_config",
+        lambda _path: {"users": {"alice": "secret"}},
+    )
+    monkeypatch.setattr(
+        module,
+        "load_xray_config",
+        Mock(side_effect=FileNotFoundError("Xray is not installed")),
+    )
+    monkeypatch.setattr(module, "XRAY_CONF", tmp_path / "missing-xray.json")
+    monkeypatch.setattr(module, "AWG_USERS_JSON", tmp_path / "missing-awg.json")
+    monkeypatch.setattr(module, "HYSTERIA_CONF", tmp_path / "missing-hysteria.json")
+    monkeypatch.setattr(module, "ARCHIVE_JSON", tmp_path / "archive.json")
+
+    data = {"clients": {"alice": {"proto": "naiveproxy", "total": 123}}}
+    module.sync_and_archive(data)
+
+    assert "alice" in data["clients"]
+    assert not (tmp_path / "archive.json").exists()
+
+
+def test_collect_access_log_traffic_rejects_corrupt_state_without_overwriting(
+    tmp_path,
+):
+    log = tmp_path / "access.log"
+    state = tmp_path / "traffic-state.json"
+    log.write_text(_event("alice", 100, 200) + "\n", encoding="utf-8")
+    corrupt_content = "{broken json"
+    state.write_text(corrupt_content, encoding="utf-8")
+
+    with pytest.raises(ValueError, match="состояние NaiveProxy traffic"):
+        collect_access_log_traffic(log, state)
+
+    assert state.read_text(encoding="utf-8") == corrupt_content
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        "[]",
+        '{"clients": []}',
+        '{"files": []}',
+        '{"clients": {"alice": "invalid"}}',
+    ],
+)
+def test_collect_access_log_traffic_rejects_invalid_state_shapes(
+    tmp_path,
+    payload,
+):
+    import pytest
+
+    log = tmp_path / "access.log"
+    state = tmp_path / "traffic-state.json"
+    log.write_text(_event("alice", 100, 200) + "\n", encoding="utf-8")
+    state.write_text(payload, encoding="utf-8")
+
+    with pytest.raises(ValueError):
+        collect_access_log_traffic(log, state)
+
+    assert state.read_text(encoding="utf-8") == payload

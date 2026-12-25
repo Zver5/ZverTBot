@@ -1,0 +1,286 @@
+"""Guided creation of safe, standalone Xray outbound resources."""
+
+import html
+import re
+from copy import deepcopy
+
+from telebot import types
+
+from core.access import is_admin
+from core.callback_response import CallbackResponse
+from core.navigation import (
+    XRAY_RESOURCE_ADD_OUTBOUND_CANCEL_CALLBACK,
+    XRAY_RESOURCE_ADD_OUTBOUND_CONFIRM_CALLBACK,
+    XRAY_RESOURCE_ADD_OUTBOUND_TYPE_PREFIX,
+    XRAY_RESOURCES_CALLBACK,
+)
+from core.state import INPUT_REQUEST_MSGS
+from services.xray import config_manager
+from services.xray.resource_manager import add_outbound
+from ui.keyboards import add_buttons_two_per_row
+from utils.admin_drafts import draft_owner_id, get_owned_draft
+from utils.ttl_dict import TTLDict
+
+_DRAFTS = TTLDict(ttl=900)
+
+
+def _keyboard():
+    keyboard = types.InlineKeyboardMarkup(row_width=2)
+    keyboard.add(
+        types.InlineKeyboardButton(
+            "❌ Отмена",
+            callback_data=XRAY_RESOURCE_ADD_OUTBOUND_CANCEL_CALLBACK,
+        )
+    )
+    return keyboard
+
+
+def start_add_outbound(bot, cid, call, data):
+    if not is_admin(cid):
+        return CallbackResponse("Недостаточно прав", show_alert=True)
+    try:
+        config = config_manager.load_xray_config()
+        if not isinstance(config.get("outbounds"), list):
+            raise ValueError("Секция outbounds должна быть списком")
+    except Exception as error:
+        message = f"Не удалось прочитать Xray: {type(error).__name__}"
+        return CallbackResponse(message, show_alert=True)
+
+    _DRAFTS[cid] = {"owner_id": draft_owner_id(call, cid), "config": deepcopy(config)}
+    keyboard = types.InlineKeyboardMarkup(row_width=2)
+    add_buttons_two_per_row(keyboard, [
+        types.InlineKeyboardButton(
+            "📋 Создать копию внешнего подключения",
+            callback_data=XRAY_RESOURCE_ADD_OUTBOUND_TYPE_PREFIX + "clone",
+        ),
+        types.InlineKeyboardButton(
+            "❌ Отмена",
+            callback_data=XRAY_RESOURCE_ADD_OUTBOUND_CANCEL_CALLBACK,
+        ),
+    ])
+    bot.edit_message_text(
+        "➕ <b>Новое внешнее подключение</b>\n\n"
+        "Выберите существующий внешний выход как шаблон. Его параметры "
+        "будут скопированы, а новому подключению назначается отдельное имя. "
+        "Системные действия «Напрямую» и «Блокировать» здесь не создаются.\n\n"
+        "Новый выход не начнёт использоваться, пока вы не назначите его "
+        "в маршруте пользователя или общем правиле.",
+        cid,
+        call.message.message_id,
+        parse_mode="HTML",
+        reply_markup=keyboard,
+    )
+    return CallbackResponse()
+
+
+def _ask_outbound_tag(bot, cid):
+    prompt = bot.send_message(
+        cid,
+        "Введите технический идентификатор (tag, 1–64 символа: латиница, "
+        "цифры, точка, _ или -).\n"
+        "Например: <code>proxy-eu</code>",
+        parse_mode="HTML",
+        reply_markup=_keyboard(),
+    )
+    INPUT_REQUEST_MSGS[cid] = prompt.message_id
+    bot.register_next_step_handler_by_chat_id(
+        cid, lambda message: _receive_tag(bot, message)
+    )
+
+
+def handle_add_outbound_type(bot, cid, call, data):
+    if not is_admin(cid):
+        return CallbackResponse("Недостаточно прав", show_alert=True)
+    draft = get_owned_draft(_DRAFTS, cid, call)
+    if draft is None:
+        return CallbackResponse(
+            "Сессия мастера не найдена или принадлежит другому администратору.",
+            show_alert=True,
+        )
+
+    protocol = data.removeprefix(XRAY_RESOURCE_ADD_OUTBOUND_TYPE_PREFIX)
+    if protocol == "clone":
+        config = draft["config"]
+        api_tag = (config.get("api") or {}).get("tag")
+        templates = [
+            (index, item)
+            for index, item in enumerate(config.get("outbounds", []))
+            if isinstance(item, dict)
+            and isinstance(item.get("tag"), str)
+            and item.get("tag") != api_tag
+            and isinstance(item.get("protocol"), str)
+        ]
+        if not templates:
+            return CallbackResponse(
+                "Нет outbound, которые можно использовать как шаблон.",
+                show_alert=True,
+            )
+        draft["templates"] = templates
+        keyboard = types.InlineKeyboardMarkup(row_width=2)
+        template_buttons = []
+        for index, item in templates:
+            label = f"{item['protocol']} · {item['tag']}"
+            template_buttons.append(types.InlineKeyboardButton(
+                label[:60],
+                callback_data=(
+                    XRAY_RESOURCE_ADD_OUTBOUND_TYPE_PREFIX + f"clone:{index}"
+                ),
+            ))
+        add_buttons_two_per_row(keyboard, [
+            *template_buttons,
+            types.InlineKeyboardButton(
+                "❌ Отмена",
+                callback_data=XRAY_RESOURCE_ADD_OUTBOUND_CANCEL_CALLBACK,
+            ),
+        ])
+        bot.edit_message_text(
+            "📋 <b>Копирование исходящего подключения</b>\n\n"
+            "Выберите исходящее подключение. Его настройки сохранятся, "
+            "а новый ресурс получит отдельный tag.",
+            cid,
+            call.message.message_id,
+            parse_mode="HTML",
+            reply_markup=keyboard,
+        )
+        return CallbackResponse()
+
+    if protocol.startswith("clone:"):
+        raw_index = protocol.removeprefix("clone:")
+        if not raw_index.isdigit():
+            return CallbackResponse("Некорректный шаблон outbound", show_alert=True)
+        index = int(raw_index)
+        template = next(
+            (
+                item
+                for item_index, item in draft.get("templates", [])
+                if item_index == index
+            ),
+            None,
+        )
+        if template is None:
+            return CallbackResponse("Шаблон outbound не найден", show_alert=True)
+        draft["template"] = deepcopy(template)
+        draft["protocol"] = template["protocol"]
+        _ask_outbound_tag(bot, cid)
+        return CallbackResponse()
+
+    if protocol not in {"freedom", "blackhole"}:
+        return CallbackResponse("Неизвестный тип outbound", show_alert=True)
+
+    draft["protocol"] = protocol
+    _ask_outbound_tag(bot, cid)
+    return CallbackResponse()
+
+
+def _receive_tag(bot, message):
+    cid = message.chat.id
+    if not is_admin(cid):
+        return
+    draft = get_owned_draft(_DRAFTS, cid, message)
+    if not draft or "protocol" not in draft:
+        return
+
+    tag = (message.text or "").strip()
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", tag):
+        sent = bot.send_message(
+            cid,
+            "❌ Некорректный tag. Введите 1–64 допустимых символа:",
+            reply_markup=_keyboard(),
+        )
+        INPUT_REQUEST_MSGS[cid] = sent.message_id
+        bot.register_next_step_handler_by_chat_id(
+            cid, lambda msg: _receive_tag(bot, msg)
+        )
+        return
+
+    draft["tag"] = tag
+    if "template" in draft:
+        resource = deepcopy(draft["template"])
+        resource["tag"] = tag
+        label = f"Копия {draft['protocol']}"
+    else:
+        resource = {"tag": tag, "protocol": draft["protocol"]}
+        if draft["protocol"] == "freedom":
+            resource["settings"] = {}
+            label = "Прямое подключение"
+        else:
+            resource["settings"] = {"response": {"type": "none"}}
+            label = "Блокировка трафика"
+    draft["resource"] = resource
+
+    keyboard = types.InlineKeyboardMarkup(row_width=2)
+    keyboard.add(
+        types.InlineKeyboardButton(
+            "✅ Создать подключение",
+            callback_data=XRAY_RESOURCE_ADD_OUTBOUND_CONFIRM_CALLBACK,
+        ),
+        types.InlineKeyboardButton(
+            "❌ Отмена",
+            callback_data=XRAY_RESOURCE_ADD_OUTBOUND_CANCEL_CALLBACK,
+        ),
+    )
+    bot.send_message(
+        cid,
+        "🔎 <b>Проверьте новый ресурс</b>\n\n"
+        f"Тип: <b>{label}</b>\nИдентификатор:  <code>{html.escape(tag)}</code>\n"
+        f"Protocol: <code>{draft['protocol']}</code>\n\n"
+        "Существующие маршруты и подключения не изменяются. Для направления "
+        "трафика через новый выход потребуется отдельно настроить правило "
+        "маршрутизации. После подтверждения "
+        "конфигурация пройдёт транзакционную проверку; при ошибке Xray "
+        "будет восстановлен.",
+        parse_mode="HTML",
+        reply_markup=keyboard,
+    )
+    INPUT_REQUEST_MSGS.pop(cid, None)
+
+
+def confirm_add_outbound(bot, cid, call, data):
+    if not is_admin(cid):
+        return CallbackResponse("Недостаточно прав", show_alert=True)
+    draft = get_owned_draft(_DRAFTS, cid, call)
+    if not draft or "resource" not in draft:
+        message = "Предпросмотр устарел. Начните создание заново."
+        return CallbackResponse(message, show_alert=True)
+    _DRAFTS.pop(cid, None)
+    try:
+        result = add_outbound(
+            draft["resource"], expected_config=draft["config"]
+        )
+    except Exception as error:
+        _DRAFTS[cid] = draft
+        message = (
+            f"Outbound не создан: {html.escape(type(error).__name__)}: "
+            f"{html.escape(str(error))}"
+        )
+        return CallbackResponse(message, show_alert=True)
+
+    INPUT_REQUEST_MSGS.pop(cid, None)
+    notice = (
+        f"Outbound {draft['tag']} создан. "
+        f"Резервная копия: {result['backup'] or 'не потребовалась'}"
+    )
+    return _show_inventory(bot, cid, call, notice)
+
+
+def cancel_add_outbound(bot, cid, call, data):
+    if not is_admin(cid):
+        return CallbackResponse("Недостаточно прав", show_alert=True)
+    if get_owned_draft(_DRAFTS, cid, call) is None:
+        return CallbackResponse(
+            "Сессия мастера устарела или принадлежит другому администратору.",
+            show_alert=True,
+        )
+    _DRAFTS.pop(cid, None)
+    bot.clear_step_handler_by_chat_id(cid)
+    INPUT_REQUEST_MSGS.pop(cid, None)
+    notice = "Создание outbound отменено. Конфигурация не изменена."
+    return _show_inventory(bot, cid, call, notice)
+
+
+def _show_inventory(bot, cid, call, notice):
+    from handlers.admin.xray_resources import show_xray_resources
+
+    return show_xray_resources(
+        bot, cid, call, XRAY_RESOURCES_CALLBACK, notice=notice
+    )

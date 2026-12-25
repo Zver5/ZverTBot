@@ -1,0 +1,10 @@
+[Unit]
+Description=Check Hysteria 2 IP certificate renewal every six hours
+
+[Timer]
+OnBootSec=5m
+OnUnitActiveSec=6h
+RandomizedDelaySec=15m
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,66 @@
+import json
+
+from services.hysteria import stats
+
+
+def test_get_hysteria_traffic_uses_local_api_and_auth(monkeypatch, tmp_path):
+    config_path = tmp_path / "hysteria.json"
+    config_path.write_text(
+        json.dumps(
+            {
+                "trafficStats": {
+                    "listen": "127.0.0.1:9999",
+                    "secret": "local-secret",
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(stats, "HYSTERIA_CONF", config_path)
+    captured = {}
+
+    class Response:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def read(self):
+            return b'{"alice":{"tx":200,"rx":100}}'
+
+    def fake_urlopen(request, timeout):
+        captured["url"] = request.full_url
+        captured["authorization"] = request.get_header("Authorization")
+        captured["timeout"] = timeout
+        return Response()
+
+    monkeypatch.setattr(stats.urllib.request, "urlopen", fake_urlopen)
+
+    assert stats.get_hysteria_traffic() == {"alice": {"tx": 200, "rx": 100}}
+    assert captured == {
+        "url": "http://127.0.0.1:9999/traffic",
+        "authorization": "local-secret",
+        "timeout": 3,
+    }
+
+
+def test_get_hysteria_online_returns_device_counts(monkeypatch):
+    monkeypatch.setattr(
+        stats,
+        "_get_api",
+        lambda path: {"alice": 2} if path == "/online" else None,
+    )
+
+    assert stats.get_hysteria_online() == {"alice": 2}
+
+
+def test_api_settings_rejects_missing_secret(tmp_path, monkeypatch):
+    config_path = tmp_path / "hysteria.json"
+    config_path.write_text(
+        json.dumps({"trafficStats": {"listen": "127.0.0.1:9999"}}),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(stats, "HYSTERIA_CONF", config_path)
+
+    assert stats._api_settings() is None

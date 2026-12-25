@@ -1,0 +1,157 @@
+"""Incremental per-client byte accounting from Caddy's NaiveProxy access log."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+from config.paths import DATA_DIR
+from utils.atomic import atomic_write
+
+NAIVEPROXY_TRAFFIC_STATE = DATA_DIR / "naiveproxy_traffic_state.json"
+
+
+def load_naiveproxy_traffic_state(
+    state_path: Path | str = NAIVEPROXY_TRAFFIC_STATE,
+) -> dict:
+    """Load NaiveProxy counters without masking corruption."""
+    path = Path(state_path)
+    if not path.exists():
+        return {}
+    state = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(state, dict):
+        raise ValueError(f"Некорректное состояние NaiveProxy traffic: {path}")
+    clients = state.get("clients", {})
+    if not isinstance(clients, dict):
+        raise ValueError(f"Некорректный clients в NaiveProxy traffic: {path}")
+    return state
+
+
+def save_naiveproxy_traffic_state(
+    state: dict,
+    state_path: Path | str = NAIVEPROXY_TRAFFIC_STATE,
+) -> None:
+    """Persist NaiveProxy counters atomically."""
+    if not isinstance(state, dict):
+        raise TypeError("NaiveProxy traffic state must be a dictionary")
+    atomic_write(
+        state_path,
+        json.dumps(state, indent=2, ensure_ascii=False),
+    )
+
+
+def _counter(value: Any) -> int:
+    try:
+        return max(0, int(value))
+    except (TypeError, ValueError, OverflowError):
+        return 0
+
+
+def collect_access_log_traffic(
+    log_path: Path | str,
+    state_path: Path | str,
+) -> dict[str, dict[str, int]]:
+    """Consume new Caddy events and persist cumulative upload/download bytes.
+
+    Caddy records bytes_read (client -> proxy) and size (proxy -> client).
+    Offsets are tracked per inode so both the active log and Caddy's rotated
+    files are consumed without counting the same event twice.
+    """
+    log_file = Path(log_path)
+    state_file = Path(state_path)
+    if state_file.exists():
+        try:
+            state = json.loads(state_file.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError, UnicodeDecodeError) as exc:
+            raise ValueError(
+                f"Не удалось прочитать состояние NaiveProxy traffic: {state_file}"
+            ) from exc
+    else:
+        state = {}
+
+    if not isinstance(state, dict):
+        raise ValueError(
+            f"Некорректная структура состояния NaiveProxy traffic: {state_file}"
+        )
+
+    clients = state.get("clients", {})
+    if not isinstance(clients, dict):
+        raise ValueError(
+            f"Некорректный раздел clients в NaiveProxy traffic: {state_file}"
+        )
+    normalized_clients = {}
+    for name, value in clients.items():
+        if not isinstance(name, str) or not name or not isinstance(value, dict):
+            raise ValueError(
+                f"Некорректная запись клиента в NaiveProxy traffic: {name!r}"
+            )
+        normalized_clients[name] = {
+            "uplink": _counter(value.get("uplink", 0)),
+            "downlink": _counter(value.get("downlink", 0)),
+        }
+    clients = normalized_clients
+
+    file_offsets = state.get("files", {})
+    if not isinstance(file_offsets, dict):
+        raise ValueError(
+            f"Некорректный раздел files в NaiveProxy traffic: {state_file}"
+        )
+    # Migrate state written by the original single-file collector.
+    if state.get("inode") is not None:
+        file_offsets.setdefault(str(state["inode"]), _counter(state.get("offset", 0)))
+
+    rotated = sorted(log_file.parent.glob(f"{log_file.stem}-*{log_file.suffix}"))
+    log_files = [*rotated, log_file]
+    seen_inodes = set()
+
+    for current_file in log_files:
+        try:
+            stat = current_file.stat()
+            inode = str(stat.st_ino)
+            seen_inodes.add(inode)
+            offset = _counter(file_offsets.get(inode, 0))
+            if stat.st_size < offset:
+                offset = 0
+            with current_file.open("rb") as stream:
+                stream.seek(offset)
+                for raw_line in stream:
+                    try:
+                        event = json.loads(raw_line)
+                    except (json.JSONDecodeError, UnicodeDecodeError, TypeError):
+                        continue
+                    if not isinstance(event, dict):
+                        continue
+                    username = event.get("user_id")
+                    if not isinstance(username, str) or not username:
+                        request = event.get("request")
+                        username = (
+                            request.get("user_id")
+                            if isinstance(request, dict)
+                            else None
+                        )
+                    if not isinstance(username, str) or not username:
+                        continue
+                    current = clients.setdefault(
+                        username, {"uplink": 0, "downlink": 0}
+                    )
+                    current["uplink"] += _counter(event.get("bytes_read"))
+                    current["downlink"] += _counter(event.get("size"))
+                file_offsets[inode] = stream.tell()
+        except OSError:
+            continue
+
+    if not seen_inodes:
+        return clients
+
+    # Discard offsets for rotated files Caddy has already removed.
+    file_offsets = {
+        inode: offset
+        for inode, offset in file_offsets.items()
+        if inode in seen_inodes
+    }
+    atomic_write(
+        state_file,
+        json.dumps({"files": file_offsets, "clients": clients}, indent=2),
+    )
+    return clients

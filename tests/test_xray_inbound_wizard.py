@@ -228,6 +228,7 @@ def test_server_inbound_inventory_is_informational_without_buttons(monkeypatch):
     assert "Порт: <code>443</code>" in text
     assert "Tag: <code>vless-main</code>" in text
     assert "0.0.0.0:443" not in text
+    assert "vless-main" in text
     assert all("xray:resource:view:inbound:" not in value for value in callbacks)
     assert "xray:inbounds" in callbacks
     assert "xray:resource:add_inbound" not in callbacks

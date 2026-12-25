@@ -2,12 +2,11 @@ import hashlib
 from html.parser import HTMLParser
 from unittest.mock import Mock
 
-import pytest
-
 import handlers.admin.cascade as cascade_module
 import handlers.admin.xray_routing as xray_routing_module
-from services.cascade import connection_status, credentials, repository
+import pytest
 from services.cascade.config_builder import build_cascade_outbound
+from services.cascade import connection_status, credentials, repository
 
 CASCADE_TEST_CONNECTION = {
     "address": "192.0.2.10",
@@ -1576,7 +1575,7 @@ def test_cascade_route_callback_enables_de(setup_cascade, monkeypatch):
     viewer = Mock()
     monkeypatch.setattr(cascade_module, "show_cascade_chain_clients", viewer)
 
-    digest = hashlib.sha256("xray".encode("utf-8")).hexdigest()[:12]
+    digest = hashlib.sha256(b"xray").hexdigest()[:12]
     result = cascade_module.handle_cascade_route_callback(
         Mock(),
         123,
@@ -1619,7 +1618,7 @@ def test_cascade_route_callback_rejects_enable_without_successful_check(
     applier = Mock()
     monkeypatch.setattr(cascade_module, "apply_client_cascade_route", applier)
 
-    digest = hashlib.sha256("xray".encode("utf-8")).hexdigest()[:12]
+    digest = hashlib.sha256(b"xray").hexdigest()[:12]
     result = cascade_module.handle_cascade_route_callback(
         Mock(),
         123,
@@ -1653,7 +1652,7 @@ def test_cascade_route_callback_disables_de(setup_cascade, monkeypatch):
     monkeypatch.setattr(cascade_module, "apply_client_cascade_route", applier)
     monkeypatch.setattr(cascade_module, "show_cascade_chain_clients", Mock())
 
-    digest = hashlib.sha256("xray".encode("utf-8")).hexdigest()[:12]
+    digest = hashlib.sha256(b"xray").hexdigest()[:12]
     result = cascade_module.handle_cascade_route_callback(
         Mock(),
         123,
