@@ -79,8 +79,16 @@ def test_merge_refuses_to_overwrite_unmanaged_tag():
 
 
 def test_build_cascade_outbound_rejects_whitespace_around_host():
+    from services.cascade.config_builder import build_cascade_outbound
+
     with pytest.raises(ValueError, match="пробелы по краям"):
-        applier.build_cascade_outbound(
-            tag=f"zvertbot-cascade-{CHAIN_ID}",
-            **{**CONNECTION, "address": " 192.0.2.10 "},
+        build_cascade_outbound(
+            tag="zvertbot-cascade-test",
+            address=" 192.0.2.10 ",
+            port=2097,
+            uuid="11111111-1111-4111-8111-111111111111",
+            flow="xtls-rprx-vision",
+            server_name="speed.cloudflare.com",
+            public_key="A" * 43,
+            short_id="e7d2a3e7a69d4cf0",
         )
