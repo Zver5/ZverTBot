@@ -249,7 +249,6 @@ def test_inspect_inbound_dependencies_finds_routing_references():
     report = inspect_inbound_dependencies(config, "vless-main")
 
     assert [item["index"] for item in report["routing_rules"]] == [0, 1]
-    assert report["api"] == []
 
 
 def test_build_inbound_removal_candidate_preserves_shared_route_for_other_inbound():
@@ -291,7 +290,7 @@ def test_build_inbound_removal_candidate_removes_rule_when_no_inbound_remains():
     assert candidate["routing"]["rules"] == []
 
 
-def test_build_inbound_removal_candidate_blocks_api_inbound():
+def test_build_inbound_removal_does_not_confuse_api_outbound_with_inbound():
     from services.xray.dependencies import build_inbound_removal_candidate
 
     config = _inbound_config()
@@ -300,8 +299,11 @@ def test_build_inbound_removal_candidate_blocks_api_inbound():
         "services": ["HandlerService"],
     }
 
-    with pytest.raises(ValueError, match="служебной секцией api"):
-        build_inbound_removal_candidate(config, "vless-main")
+    candidate, report = build_inbound_removal_candidate(config, "vless-main")
+
+    assert [item["tag"] for item in candidate["inbounds"]] == ["vless-backup"]
+    assert candidate["api"] == config["api"]
+    assert report["routing_rules"][0]["index"] == 0
 
 
 def test_inspect_inbound_dependencies_rejects_malformed_inbound_tag():
@@ -442,3 +444,34 @@ def test_reverse_tag_inspection_rejects_duplicate_tags(section, payload):
 
     with pytest.raises(ValueError, match="Дублирующийся reverse"):
         inspector(config, tag)
+
+
+def test_inspect_outbound_dependencies_finds_generated_api_outbound():
+    config = _config()
+    config["api"] = {
+        "tag": "proxy-main",
+        "services": ["StatsService"],
+    }
+
+    report = inspect_outbound_dependencies(config, "proxy-main")
+
+    assert report["api_outbound"] == [{"tag": "proxy-main"}]
+    assert outbound_has_dependencies(report)
+
+
+def test_build_outbound_removal_candidate_blocks_generated_api_outbound():
+    from services.xray.dependencies import build_outbound_removal_candidate
+
+    config = _config()
+    config["api"] = {
+        "tag": "proxy-main",
+        "services": ["StatsService"],
+    }
+
+    with pytest.raises(ValueError, match="зарезервирован секцией api"):
+        build_outbound_removal_candidate(config, "proxy-main")
+
+    assert [item["tag"] for item in config["outbounds"]] == [
+        "proxy-main",
+        "proxy-hop",
+    ]
