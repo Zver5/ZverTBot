@@ -232,8 +232,7 @@ def build_cascade_removal_candidate(config: dict, chain_id: str):
     """Remove a managed cascade outbound and safely clean its Xray references."""
     if not isinstance(config, dict):
         raise ValueError("Некорректная конфигурация Xray")
-    if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,47}", str(chain_id)):
-        raise ValueError("Некорректный ID каскада")
+    _validate_chain_id(chain_id)
     tag = f"zvertbot-cascade-{chain_id}"
     outbounds = config.get("outbounds")
     if not isinstance(outbounds, list):
