@@ -957,6 +957,7 @@ def handle_cascade_chain_entry_callback(bot, cid, call, data):
     return CallbackResponse("Выберите выходной сервер")
 
 
+@client_operation_lock
 def handle_cascade_chain_exit_callback(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
@@ -1855,6 +1856,7 @@ def cancel_cascade_node_add(bot, cid, call, data):
     )
 
 
+@client_operation_lock
 def handle_cascade_role_callback(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
