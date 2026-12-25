@@ -55,6 +55,11 @@ def _setup(monkeypatch):
     bot = FakeBot()
     monkeypatch.setattr(xray_resources, "is_admin", lambda cid: True)
     monkeypatch.setattr(
+        xray_resources,
+        "load_inbound_registry",
+        lambda: {"schema_version": 1, "names": {}},
+    )
+    monkeypatch.setattr(
         xray_resources.config_manager,
         "load_xray_config",
         lambda: config,
