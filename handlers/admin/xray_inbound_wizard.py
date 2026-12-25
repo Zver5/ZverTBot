@@ -15,10 +15,12 @@ from core.navigation import (
     XRAY_RESOURCES_CALLBACK,
 )
 from core.state import INPUT_REQUEST_MSGS
+from utils.admin_drafts import draft_owner_id, get_owned_draft
+from utils.ttl_dict import TTLDict
 from services.xray import config_manager
 from services.xray.resource_manager import add_inbound, find_inbound_port_conflict
 
-_DRAFTS = {}
+_DRAFTS = TTLDict(ttl=900)
 
 
 def _cancel_keyboard():
@@ -83,7 +85,11 @@ def start_add_inbound(bot, cid, call, data):
             show_alert=True,
         )
 
-    _DRAFTS[cid] = {"config": copy.deepcopy(config), "templates": templates}
+    _DRAFTS[cid] = {
+        "owner_id": draft_owner_id(call, cid),
+        "config": copy.deepcopy(config),
+        "templates": templates,
+    }
     keyboard = types.InlineKeyboardMarkup(row_width=1)
     for index, item in templates:
         tag = html.escape(str(item.get("tag", f"#{index + 1}")))
@@ -115,7 +121,7 @@ def start_add_inbound(bot, cid, call, data):
 def handle_add_inbound_template(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
-    draft = _DRAFTS.get(cid)
+    draft = get_owned_draft(_DRAFTS, cid, call)
     if not draft:
         return CallbackResponse(
             "Сессия мастера устарела. Начните заново.", show_alert=True
@@ -140,7 +146,7 @@ def _receive_tag(bot, message):
     if not is_admin(cid):
         _DRAFTS.pop(cid, None)
         return
-    draft = _DRAFTS.get(cid)
+    draft = get_owned_draft(_DRAFTS, cid, message)
     if not draft or "template" not in draft:
         return
     tag = (message.text or "").strip()
@@ -172,7 +178,7 @@ def _receive_port(bot, message):
     if not is_admin(cid):
         _DRAFTS.pop(cid, None)
         return
-    draft = _DRAFTS.get(cid)
+    draft = get_owned_draft(_DRAFTS, cid, message)
     if not draft or "tag" not in draft:
         return
     raw_port = (message.text or "").strip()
@@ -252,11 +258,12 @@ def _receive_port(bot, message):
 def confirm_add_inbound(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
-    draft = _DRAFTS.pop(cid, None)
+    draft = get_owned_draft(_DRAFTS, cid, call)
     if not draft or "resource" not in draft:
         return CallbackResponse(
             "Предпросмотр устарел. Начните создание заново.", show_alert=True
         )
+    _DRAFTS.pop(cid, None)
     try:
         result = add_inbound(
             draft["resource"], expected_config=draft["config"]
@@ -286,6 +293,8 @@ def confirm_add_inbound(bot, cid, call, data):
 def cancel_add_inbound(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
+    if get_owned_draft(_DRAFTS, cid, call) is None:
+        return CallbackResponse("Сессия мастера устарела или принадлежит другому администратору.", show_alert=True)
     _DRAFTS.pop(cid, None)
     bot.clear_step_handler_by_chat_id(cid)
     INPUT_REQUEST_MSGS.pop(cid, None)

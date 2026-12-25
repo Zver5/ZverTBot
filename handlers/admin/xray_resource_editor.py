@@ -2,6 +2,7 @@
 
 import copy
 import html
+import math
 import secrets
 
 from telebot import types
@@ -16,10 +17,12 @@ from core.navigation import (
     XRAY_RESOURCES_CALLBACK,
 )
 from core.state import INPUT_REQUEST_MSGS
+from utils.admin_drafts import draft_owner_id, get_owned_draft
+from utils.ttl_dict import TTLDict
 from services.xray import config_manager
 from services.xray.resource_manager import update_inbound, update_outbound
 
-_DRAFTS = {}
+_DRAFTS = TTLDict(ttl=900)
 _EXCLUDED_KEYS = {
     "tag",
     "protocol",
@@ -42,7 +45,8 @@ _EXCLUDED_KEYS = {
 def _walk_fields(value, path=()):
     if isinstance(value, dict):
         for key, child in value.items():
-            if str(key).casefold() in _EXCLUDED_KEYS:
+            normalized_key = str(key).casefold().replace("_", "").replace("-", "")
+            if normalized_key in _EXCLUDED_KEYS:
                 continue
             yield from _walk_fields(child, path + (key,))
         return
@@ -128,6 +132,7 @@ def start_edit_resource(bot, cid, call, data):
         )
 
     draft = {
+        "owner_id": draft_owner_id(call, cid),
         "config": copy.deepcopy(config),
         "resource_type": resource_type,
         "tag": tag,
@@ -166,7 +171,7 @@ def start_edit_resource(bot, cid, call, data):
 def handle_edit_resource_field(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
-    draft = _DRAFTS.get(cid)
+    draft = get_owned_draft(_DRAFTS, cid, call)
     if not draft:
         return CallbackResponse("Сессия редактора устарела.", show_alert=True)
     token = data.removeprefix(XRAY_RESOURCE_EDIT_FIELD_PREFIX)
@@ -210,9 +215,12 @@ def _parse_value(raw, old_value):
             raise ValueError("Ожидается целое число") from error
     if isinstance(old_value, float):
         try:
-            return float(value)
+            parsed = float(value)
         except ValueError as error:
             raise ValueError("Ожидается число") from error
+        if not math.isfinite(parsed):
+            raise ValueError("Число должно быть конечным")
+        return parsed
     if not isinstance(old_value, str):
         raise ValueError("Этот тип поля нельзя изменить через мастер")
     if len(value) > 512 or any(ord(char) < 32 for char in value):
@@ -225,7 +233,7 @@ def _receive_value(bot, message):
     if not is_admin(cid):
         _DRAFTS.pop(cid, None)
         return
-    draft = _DRAFTS.get(cid)
+    draft = get_owned_draft(_DRAFTS, cid, message)
     if not draft or "path" not in draft:
         return
     try:
@@ -277,7 +285,7 @@ def _receive_value(bot, message):
 def confirm_edit_resource(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
-    draft = _DRAFTS.get(cid)
+    draft = get_owned_draft(_DRAFTS, cid, call)
     if not draft or "replacement" not in draft:
         return CallbackResponse(
             "Предпросмотр устарел. Начните редактирование заново.",
@@ -320,6 +328,8 @@ def confirm_edit_resource(bot, cid, call, data):
 def cancel_edit_resource(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
+    if get_owned_draft(_DRAFTS, cid, call) is None:
+        return CallbackResponse("Сессия редактора устарела или принадлежит другому администратору.", show_alert=True)
     _DRAFTS.pop(cid, None)
     bot.clear_step_handler_by_chat_id(cid)
     INPUT_REQUEST_MSGS.pop(cid, None)

@@ -15,10 +15,12 @@ from core.navigation import (
     XRAY_RESOURCES_CALLBACK,
 )
 from core.state import INPUT_REQUEST_MSGS
+from utils.admin_drafts import draft_owner_id, get_owned_draft
+from utils.ttl_dict import TTLDict
 from services.xray import config_manager
 from services.xray.resource_manager import add_outbound
 
-_DRAFTS = {}
+_DRAFTS = TTLDict(ttl=900)
 
 
 def _keyboard():
@@ -43,7 +45,7 @@ def start_add_outbound(bot, cid, call, data):
         message = f"Не удалось прочитать Xray: {type(error).__name__}"
         return CallbackResponse(message, show_alert=True)
 
-    _DRAFTS[cid] = {"config": deepcopy(config)}
+    _DRAFTS[cid] = {"owner_id": draft_owner_id(call, cid), "config": deepcopy(config)}
     keyboard = types.InlineKeyboardMarkup(row_width=2)
     keyboard.add(
         types.InlineKeyboardButton(
@@ -179,7 +181,7 @@ def _receive_tag(bot, message):
     if not is_admin(cid):
         _DRAFTS.pop(cid, None)
         return
-    draft = _DRAFTS.get(cid)
+    draft = get_owned_draft(_DRAFTS, cid, call)
     if not draft or "protocol" not in draft:
         return
 
@@ -239,10 +241,11 @@ def _receive_tag(bot, message):
 def confirm_add_outbound(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
-    draft = _DRAFTS.pop(cid, None)
+    draft = get_owned_draft(_DRAFTS, cid, call)
     if not draft or "resource" not in draft:
         message = "Предпросмотр устарел. Начните создание заново."
         return CallbackResponse(message, show_alert=True)
+    _DRAFTS.pop(cid, None)
     try:
         result = add_outbound(
             draft["resource"], expected_config=draft["config"]
@@ -266,6 +269,8 @@ def confirm_add_outbound(bot, cid, call, data):
 def cancel_add_outbound(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
+    if get_owned_draft(_DRAFTS, cid, call) is None:
+        return CallbackResponse("Сессия мастера устарела или принадлежит другому администратору.", show_alert=True)
     _DRAFTS.pop(cid, None)
     bot.clear_step_handler_by_chat_id(cid)
     INPUT_REQUEST_MSGS.pop(cid, None)
