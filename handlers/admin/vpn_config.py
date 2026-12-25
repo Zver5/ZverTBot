@@ -416,17 +416,32 @@ def _format_summary(protocol: str, params: dict) -> str:
             "Автопродление сертификата: <code>включено</code>\n"
         )
     if protocol == "xray":
-        return (
-            "⚡ <b>VLESS Reality — параметры настройки</b>\n\n"
-            f"Порт после настройки: <code>{params['port']}</code>\n"
-            + (
-                f"Изменяемый inbound: <code>{params['inbound_port']}</code>\n"
-                if params.get("inbound_port") is not None
+        inbound_port = params.get("inbound_port")
+        available_ports = params.get("available_inbound_ports", [])
+        inbound_line = (
+            f"Текущий inbound для перенастройки: <code>{inbound_port}</code>\\n"
+            if inbound_port is not None
+            else (
+                "Текущий inbound для перенастройки: <b>не выбран</b>\\n"
+                if len(available_ports) > 1
                 else ""
             )
-            + f"SNI: <code>{params['sni']}</code>\n"
-            f"Reality dest: <code>{params['dest']}</code>\n"
-            f"Flow: <code>{params['flow'] or 'None'}</code>\n"
+        )
+        available_line = (
+            "Доступные входы: <code>"
+            + ", ".join(map(str, available_ports))
+            + "</code>\\n"
+            if len(available_ports) > 1
+            else ""
+        )
+        return (
+            "⚡ <b>VLESS Reality — параметры настройки</b>\\n\\n"
+            + inbound_line
+            + available_line
+            + f"Порт после настройки: <code>{params['port']}</code>\\n"
+            + f"SNI: <code>{escape(str(params['sni']))}</code>\\n"
+            + f"Reality dest: <code>{escape(str(params['dest']))}</code>\\n"
+            + f"Flow: <code>{escape(str(params['flow'] or 'None'))}</code>\\n"
         )
 
     lines = [
@@ -811,6 +826,19 @@ def handle_vpn_config_callback(bot, cid, call, data):
             bot.answer_callback_query(
                 call.id,
                 "Черновик не найден. Начни настройку заново.",
+                show_alert=True,
+            )
+            return True
+
+        if (
+            protocol == "xray"
+            and len(draft["params"].get("available_inbound_ports", [])) > 1
+            and draft["params"].get("inbound_port") is None
+        ):
+            bot.answer_callback_query(
+                call.id,
+                "Сначала выбери существующий inbound: укажи inbound_port=<порт> "
+                "на экране параметров.",
                 show_alert=True,
             )
             return True
