@@ -291,8 +291,8 @@ def show_xray_resources(bot, cid, call, data, notice=None):
                 callback_data=f"{XRAY_RESOURCE_VIEW_CALLBACK_PREFIX}inbound:{token}",
             )
         )
-    add_buttons_two_per_row(keyboard, inbound_buttons)
     add_buttons_two_per_row(keyboard, [
+        *inbound_buttons,
         types.InlineKeyboardButton(
             "👥 Маршруты пользователей", callback_data="xray:routes:clients"
         ),

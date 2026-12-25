@@ -1478,12 +1478,12 @@ def _render_cascade_chain(bot, cid, call, data, manage_clients=False):
                 )
             )
 
-        keyboard.row(
+        add_buttons_two_per_row(keyboard, [
             types.InlineKeyboardButton(
                 "⬅️ Назад",
                 callback_data=f"{CASCADE_CHAIN_VIEW_CALLBACK_PREFIX}{chain_id}",
             )
-        )
+        ])
         screen_text = (
             f"👥 <b>Назначение пользователей · {chain_name}</b>\n\n"
             f"{clients_text}"
@@ -1622,8 +1622,8 @@ def _render_cascade_chain(bot, cid, call, data, manage_clients=False):
             )
         )
 
-    _add_buttons_two_per_row(keyboard, action_buttons)
-    keyboard.row(
+    _add_buttons_two_per_row(keyboard, [
+        *action_buttons,
         types.InlineKeyboardButton(
             "👥 Назначить пользователям",
             callback_data=f"{CASCADE_CHAIN_CLIENTS_CALLBACK_PREFIX}{chain_id}",
@@ -1632,13 +1632,8 @@ def _render_cascade_chain(bot, cid, call, data, manage_clients=False):
             ("🔌 Изменить подключение" if connection else "🔌 Добавить подключение"),
             callback_data=f"{CASCADE_CHAIN_CONFIGURE_CALLBACK_PREFIX}{chain_id}",
         ),
-    )
-    keyboard.row(
-        types.InlineKeyboardButton(
-            "⬅️ Назад",
-            callback_data=CASCADE_CHAINS_CALLBACK,
-        )
-    )
+        types.InlineKeyboardButton("⬅️ Назад", callback_data=CASCADE_CHAINS_CALLBACK),
+    ])
     bot.edit_message_text(
         screen_text,
         cid,
