@@ -85,6 +85,39 @@ def test_add_inbound_is_server_wide_and_preserves_existing_resources(manager_env
     assert applied[0]["require_active"] is True
 
 
+def test_inbound_add_fails_closed_on_noncanonical_existing_tag(
+    manager_env,
+):
+    original, applied = manager_env
+    original["inbounds"].append(
+        {"tag": " vless-existing ", "protocol": "vless"}
+    )
+
+    with pytest.raises(ValueError, match="пробелы по краям"):
+        resource_manager.add_inbound(
+            {"tag": "vless-extra", "protocol": "vless"}
+        )
+
+    assert applied == []
+
+
+def test_inbound_update_fails_closed_on_noncanonical_existing_tag(
+    manager_env,
+):
+    original, applied = manager_env
+    original["inbounds"].append(
+        {"tag": " vless-existing ", "protocol": "vless"}
+    )
+
+    with pytest.raises(ValueError, match="пробелы по краям"):
+        resource_manager.update_inbound(
+            "vless-main",
+            {"tag": "vless-main", "protocol": "vless"},
+        )
+
+    assert applied == []
+
+
 def test_outbound_add_fails_closed_when_existing_tags_are_ambiguous(
     manager_env,
 ):
