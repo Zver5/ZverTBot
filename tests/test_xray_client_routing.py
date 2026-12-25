@@ -206,7 +206,10 @@ def test_discover_vless_clients_skips_non_string_client_ids():
                 "settings": {
                     "clients": [
                         {"email": "broken", "id": []},
-                        {"email": "alice", "id": "11111111-1111-4111-8111-111111111111"},
+                        {
+                            "email": "alice",
+                            "id": "11111111-1111-4111-8111-111111111111",
+                        },
                     ]
                 },
             }
