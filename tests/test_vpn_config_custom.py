@@ -282,3 +282,13 @@ def test_hysteria_parameter_text_describes_actual_automatic_setup():
     assert "UDP-порт и секреты генерируются автоматически" in text
     assert "Salamander включена" in text
     assert "автоматически" in text
+    assert "Автопродление сертификата=включено" in text
+
+
+
+def test_naiveproxy_parameter_text_includes_probe_resistance():
+    text = _parameter_text("naiveproxy", {})
+
+    assert "Probe resistance=включена" in text
+    assert "HTTP/2 + Naive padding" in text
+    assert "индивидуальные логин и пароль" in text
