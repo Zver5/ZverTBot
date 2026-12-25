@@ -36,7 +36,20 @@ def inspect_outbound_dependencies(config, outbound_tag):
         "proxy_settings": [],
         "observatories": [],
         "reverse_portals": [],
+        "api_outbound": [],
     }
+
+    api = config.get("api")
+    if api is not None:
+        if not isinstance(api, dict):
+            raise ValueError("Секция api должна быть объектом")
+        api_tag = api.get("tag")
+        if api_tag is not None and (
+            not isinstance(api_tag, str) or not api_tag.strip()
+        ):
+            raise ValueError("api.tag должен быть непустой строкой")
+        if api_tag == outbound_tag:
+            report["api_outbound"].append({"tag": api_tag})
 
     reverse = config.get("reverse")
     if reverse is not None:
@@ -168,6 +181,7 @@ def outbound_has_dependencies(report):
             "proxy_settings",
             "observatories",
             "reverse_portals",
+            "api_outbound",
         )
     )
 
@@ -193,6 +207,10 @@ def build_outbound_removal_candidate(config, outbound_tag):
     if report["reverse_portals"]:
         raise ValueError(
             "Нельзя удалить outbound: этот tag используется reverse portal"
+        )
+    if report["api_outbound"]:
+        raise ValueError(
+            "Нельзя удалить outbound: этот tag зарезервирован секцией api"
         )
 
     outbounds = config.get("outbounds", [])
@@ -338,7 +356,6 @@ def inspect_inbound_dependencies(config, inbound_tag):
     report = {
         "inbound_tag": inbound_tag,
         "routing_rules": [],
-        "api": [],
         "reverse_bridges": [],
     }
 
@@ -385,18 +402,6 @@ def inspect_inbound_dependencies(config, inbound_tag):
                 {"index": index, "rule": rule, "inbound_tags": normalized}
             )
 
-    api = config.get("api")
-    if api is not None:
-        if not isinstance(api, dict):
-            raise ValueError("Секция api должна быть объектом")
-        api_tag = api.get("tag")
-        if api_tag is not None and (
-            not isinstance(api_tag, str) or not api_tag.strip()
-        ):
-            raise ValueError("api.tag должен быть непустой строкой")
-        if api_tag == inbound_tag:
-            report["api"].append({"tag": api_tag})
-
     return report
 
 
@@ -405,10 +410,6 @@ def build_inbound_removal_candidate(config, inbound_tag):
     from copy import deepcopy
 
     report = inspect_inbound_dependencies(config, inbound_tag)
-    if report["api"]:
-        raise ValueError(
-            "Нельзя удалить inbound: он используется служебной секцией api"
-        )
     if report["reverse_bridges"]:
         raise ValueError(
             "Нельзя удалить inbound: этот tag используется reverse bridge"
