@@ -183,12 +183,9 @@ jobs:
       - name: Verify tag and package versions
         run: |
           TAG_VERSION="${GITHUB_REF_NAME#v}"
-          APP_VERSION="$(.venv/bin/python - <<'PY'
-          import re
-          from pathlib import Path
-
-          source = Path("config/config.py").read_text(encoding="utf-8")
-          match = re.search(r'^\\s*BOT_VERSION\\s*=\\s*"([^"]+)"\\s*
+          APP_VERSION="$(grep '^BOT_VERSION = ' config/config.py | cut -d '"' -f 2)"
+          test -n "$APP_VERSION"
+          test "$TAG_VERSION" = "$APP_VERSION"
           test -s "deploy/output/ZverTBot-deploy-$APP_VERSION.tar.gz"
 
       - name: Create GitHub Release
