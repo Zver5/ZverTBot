@@ -121,7 +121,8 @@ class Cascade:
             or any(ord(char) < 32 for char in self.name)
         ):
             raise ValueError(
-                "Название цепочки не может быть пустым или содержать управляющие символы"
+                "Название цепочки не может быть пустым или содержать "
+                "управляющие символы"
             )
         if not isinstance(self.node_ids, (list, tuple)):
             raise ValueError("Состав цепочки должен быть списком или кортежем")
