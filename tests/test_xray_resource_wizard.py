@@ -38,7 +38,14 @@ def _config():
                 "settings": {"clients": []},
             }
         ],
-        "outbounds": [{"tag": "direct", "protocol": "freedom"}],
+        "outbounds": [
+            {"tag": "direct", "protocol": "freedom"},
+            {
+                "tag": "proxy-template",
+                "protocol": "socks",
+                "settings": {"servers": [{"address": "192.0.2.20", "port": 1080}]},
+            },
+        ],
         "routing": {"rules": []},
     }
 
@@ -105,6 +112,26 @@ def test_add_outbound_rejects_invalid_tag_without_creating(monkeypatch):
     assert "Некорректный tag" in bot.sent[-1][0][1]
     assert wizard._DRAFTS[8].get("resource") is None
 
+
+
+def test_add_outbound_wizard_rejects_system_only_templates(monkeypatch):
+    bot = FakeBot()
+    config = _config()
+    config["outbounds"] = [
+        {"tag": "direct", "protocol": "freedom"},
+        {"tag": "block", "protocol": "blackhole"},
+        {"tag": "zvertbot-cascade-chain123", "protocol": "vless"},
+    ]
+    monkeypatch.setattr(wizard, "is_admin", lambda _cid: True)
+    monkeypatch.setattr(wizard.config_manager, "load_xray_config", lambda: config)
+
+    result = wizard.start_add_outbound(
+        bot, 12, _call(), "xray:resource:add_outbound"
+    )
+
+    assert result.show_alert is True
+    assert "Нет внешних исходящих подключений" in result.text
+    assert 12 not in wizard._DRAFTS
 
 
 def test_add_outbound_can_clone_existing_protocol_template(monkeypatch):
