@@ -1042,3 +1042,52 @@ def test_naiveproxy_first_setup_sends_qr_and_link_once(monkeypatch):
 )
 def test_protocol_name_uses_canonical_icon(protocol, expected):
     assert handler._protocol_name(protocol) == expected
+
+
+
+def test_review_requires_explicit_inbound_selection_when_multiple_exist(monkeypatch):
+    nav = setup_admin(monkeypatch, exists=True)
+    bot = FakeBot()
+    handler._DRAFTS[("501", "77")] = {
+        "protocol": "xray",
+        "config_exists": True,
+        "params": {
+            "port": 2097,
+            "sni": "speed.cloudflare.com",
+            "dest": "speed.cloudflare.com:443",
+            "flow": "xtls-rprx-vision",
+            "inbound_port": None,
+            "available_inbound_ports": [2097, 55327],
+        },
+    }
+
+    handler.handle_vpn_config_callback(
+        bot, 501, make_call(), "vpn_config:review:xray"
+    )
+
+    assert bot.answers[-1][1]["show_alert"] is True
+    assert "выбери существующий inbound" in bot.answers[-1][1]["text"].lower()
+    assert not any(call[0] == "go" for call in nav.calls)
+
+
+def test_review_allows_navigation_after_inbound_is_selected(monkeypatch):
+    nav = setup_admin(monkeypatch, exists=True)
+    bot = FakeBot()
+    handler._DRAFTS[("501", "77")] = {
+        "protocol": "xray",
+        "config_exists": True,
+        "params": {
+            "port": 2097,
+            "sni": "speed.cloudflare.com",
+            "dest": "speed.cloudflare.com:443",
+            "flow": "xtls-rprx-vision",
+            "inbound_port": 55327,
+            "available_inbound_ports": [2097, 55327],
+        },
+    }
+
+    handler.handle_vpn_config_callback(
+        bot, 501, make_call(), "vpn_config:review:xray"
+    )
+
+    assert ("go", 501, handler.ADMIN_VPN_CONFIG_CONFIRM) in nav.calls
