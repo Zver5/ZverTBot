@@ -15,7 +15,6 @@ from services.xray.config_manager import (
 from services.xray.config_transaction import apply_xray_config
 from utils.client_operation_lock import client_operation_lock
 from utils.logger import logger
-from utils.perf import profile
 from utils.validators import (
     is_username_unique_awg,
     is_username_unique_vless,
