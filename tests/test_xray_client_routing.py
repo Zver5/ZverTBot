@@ -236,3 +236,19 @@ def test_inspect_client_route_rejects_malformed_client_inbound_tags():
             "alice",
             {"name": "alice", "inbound_tags": [["bad"]]},
         )
+
+
+@pytest.mark.parametrize(
+    "malformed_rule",
+    [
+        "not-an-object",
+        {"type": "field", "inboundTag": ["vless-in", None], "outboundTag": "direct"},
+        {"type": "field", "user": [["alice"]], "outboundTag": "direct"},
+    ],
+)
+def test_inspect_client_route_fails_closed_on_malformed_rules(malformed_rule):
+    config = sample_config()
+    config["routing"]["rules"].append(malformed_rule)
+
+    with pytest.raises(ValueError, match="routing.rules|inboundTag|user"):
+        inspect_client_outbound_route(config, OUTBOUND, "alice")
