@@ -112,7 +112,6 @@ def test_registry_rejects_boolean_schema_version_and_malformed_nested_records(
 
 def test_registry_rejects_mismatched_record_keys(tmp_path, monkeypatch):
     import json
-    import pytest
 
     from services.cascade import repository
 
