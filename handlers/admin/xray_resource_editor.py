@@ -136,6 +136,13 @@ def start_edit_resource(bot, cid, call, data):
                 )
         else:
             tag = resource.get("tag")
+            api = config.get("api")
+            api_tag = api.get("tag") if isinstance(api, dict) else None
+            if tag == api_tag:
+                raise ValueError(
+                    "Служебный API outbound нельзя редактировать "
+                    "из общего списка ресурсов"
+                )
             if tag.startswith("zvertbot-cascade-"):
                 raise ValueError(
                     "Каскадным подключением нужно управлять в разделе каскадов"
