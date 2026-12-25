@@ -326,6 +326,13 @@ def show_xray_resources(bot, cid, call, data, notice=None):
             "Служебный API, прямое подключение и блокировка трафика. "
             "Это системные назначения — они не отображаются как редактируемые ресурсы.",
         ])
+    if not ordinary_outbounds:
+        lines.extend([
+            "",
+            "ℹ️ Пока нет внешних серверов, которые можно скопировать. "
+            "Чтобы подключить другой VPN-сервер через каскад, откройте "
+            "«Управление каскадами».",
+        ])
 
 
     keyboard.add(
@@ -347,16 +354,20 @@ def show_xray_resources(bot, cid, call, data, notice=None):
             "⚖️ Балансировка", callback_data="xray:balancers"
         )
     )
-    keyboard.add(
+    add_buttons = [
         types.InlineKeyboardButton(
             "➕ Создать точку подключения",
             callback_data=XRAY_RESOURCE_ADD_INBOUND_CALLBACK,
-        ),
-        types.InlineKeyboardButton(
-            "➕ Добавить внешний сервер",
-            callback_data=XRAY_RESOURCE_ADD_OUTBOUND_CALLBACK,
-        ),
-    )
+        )
+    ]
+    if ordinary_outbounds:
+        add_buttons.append(
+            types.InlineKeyboardButton(
+                "📋 Копировать внешний сервер",
+                callback_data=XRAY_RESOURCE_ADD_OUTBOUND_CALLBACK,
+            )
+        )
+    keyboard.add(*add_buttons)
     keyboard.add(types.InlineKeyboardButton("⬅️ Назад", callback_data="nav:home"))
     bot.edit_message_text(
         "\n".join(lines),
