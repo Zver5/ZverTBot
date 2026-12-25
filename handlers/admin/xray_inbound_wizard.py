@@ -171,7 +171,7 @@ def _receive_name(bot, message):
     if not draft or "template" not in draft:
         return
     name = (message.text or "").strip()
-    if not name or len(name) > 48:
+    if not name or len(name) > 48 or any(ord(char) < 32 for char in name):
         sent = bot.send_message(
             cid,
             "❌ Название должно содержать от 1 до 48 символов. Попробуйте ещё раз:",
