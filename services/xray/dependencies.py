@@ -164,9 +164,9 @@ def inspect_outbound_dependencies(config, outbound_tag):
     for index, outbound in enumerate(outbounds):
         if not isinstance(outbound, dict):
             raise ValueError(f"Некорректный outbounds[{index}]")
-        proxy_settings = outbound.get("proxySettings")
-        if proxy_settings is None:
+        if "proxySettings" not in outbound:
             continue
+        proxy_settings = outbound["proxySettings"]
         if not isinstance(proxy_settings, dict):
             raise ValueError(f"Некорректный proxySettings у outbounds[{index}]")
         proxy_tag = proxy_settings.get("tag")
