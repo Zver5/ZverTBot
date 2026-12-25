@@ -372,3 +372,24 @@ def test_outbound_button_uses_server_endpoint_instead_of_tag(monkeypatch):
     ]
     assert "🌍 SOCKS · edge.example.net:1080" in labels
     assert not any("proxy-secret-tag" in label for label in labels)
+
+
+def test_outbound_copy_action_is_hidden_without_external_templates(monkeypatch):
+    bot, config = _setup(monkeypatch)
+    config["outbounds"] = [
+        {"tag": "direct", "protocol": "freedom"},
+        {"tag": "block", "protocol": "blackhole"},
+        {"tag": "zvertbot-cascade-chain123", "protocol": "vless"},
+    ]
+
+    xray_resources.show_xray_resources(bot, 100, _call(), "xray:resources")
+
+    rendered, kwargs = bot.edits[-1][0][0], bot.edits[-1][1]
+    callbacks = [
+        button.callback_data
+        for row in kwargs["reply_markup"].keyboard
+        for button in row
+    ]
+    assert "нет внешних серверов, которые можно скопировать" in rendered.lower()
+    assert "xray:resource:add_outbound" not in callbacks
+    assert "cascade:chains" in callbacks
