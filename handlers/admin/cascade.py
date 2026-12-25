@@ -1176,7 +1176,7 @@ def _cascade_route_controls(chain_id, keyboard):
         return f"⚠️ Не удалось определить клиентов: {html.escape(type(error).__name__)}"
 
     if not clients:
-        return "VLESS-клиенты не найдены."
+        return "VLESS-пользователи не найдены."
 
     registry = load_registry()
     chain = registry["chains"].get(chain_id, {})
@@ -1199,7 +1199,10 @@ def _cascade_route_controls(chain_id, keyboard):
         connection_check and connection_check.get("success") is True
     )
 
-    lines = []
+    lines = [
+        "Выберите пользователей, которым назначить этот каскад. "
+        "Изменение применяется сразу после нажатия."
+    ]
     route_buttons = []
     has_unverified_active_route = False
     has_blocked_clients = False
@@ -1228,7 +1231,7 @@ def _cascade_route_controls(chain_id, keyboard):
         if enabled:
             lines.append(f"👤 <code>{safe_name}</code> → {exit_label}")
             if cascade_available:
-                label = f"↩️ Отключить: {short_name}"
+                label = f"↩️ Снять: {short_name}"
             else:
                 has_unverified_active_route = True
                 label = f"↩️ Вернуть клиента на {entry_label}: {short_name}"
@@ -1245,7 +1248,7 @@ def _cascade_route_controls(chain_id, keyboard):
             if not cascade_available:
                 has_blocked_clients = True
                 continue
-            label = f"➕ Подключить: {short_name}"
+            label = f"➕ Назначить: {short_name}"
             route_buttons.append(
                 types.InlineKeyboardButton(
                     label,
@@ -1431,12 +1434,20 @@ def _render_cascade_chain(bot, cid, call, data, manage_clients=False):
     if manage_clients:
         if outbound_state is True:
             clients_text = _cascade_route_controls(chain_id, keyboard)
+            connection_check = get_connection_check(chain_id)
+            if not connection_check or connection_check.get("success") is not True:
+                keyboard.row(
+                    types.InlineKeyboardButton(
+                        "🔎 Проверить подключение",
+                        callback_data=f"{CASCADE_CHAIN_CHECK_CALLBACK_PREFIX}{chain_id}:clients",
+                    )
+                )
         elif outbound_state is None:
             clients_text = "⚠️ Не удалось прочитать настройки Xray."
         else:
             clients_text = (
-                "Выходное подключение ещё не добавлено в Xray. "
-                "Сначала настройте его в карточке каскада."
+                "Выходное подключение ещё не добавлено. "
+                "Сначала добавьте его в карточке каскада."
             )
 
         keyboard.row(
@@ -1446,7 +1457,7 @@ def _render_cascade_chain(bot, cid, call, data, manage_clients=False):
             )
         )
         screen_text = (
-            f"👥 <b>Клиенты каскада · {chain_name}</b>\n\n"
+            f"👥 <b>Назначение пользователей · {chain_name}</b>\n\n"
             f"{clients_text}"
         )
         bot.edit_message_text(
@@ -1586,7 +1597,7 @@ def _render_cascade_chain(bot, cid, call, data, manage_clients=False):
     _add_buttons_two_per_row(keyboard, action_buttons)
     keyboard.row(
         types.InlineKeyboardButton(
-            "👥 Клиенты",
+            "👥 Назначить пользователям",
             callback_data=f"{CASCADE_CHAIN_CLIENTS_CALLBACK_PREFIX}{chain_id}",
         ),
         types.InlineKeyboardButton(
@@ -1615,6 +1626,9 @@ def check_cascade_chain_connection(bot, cid, call, data):
         return CallbackResponse("Недостаточно прав", show_alert=True)
 
     chain_id = data.removeprefix(CASCADE_CHAIN_CHECK_CALLBACK_PREFIX)
+    return_to_clients = chain_id.endswith(":clients")
+    if return_to_clients:
+        chain_id = chain_id.removesuffix(":clients")
     try:
         registry = load_registry()
     except Exception:
@@ -1686,12 +1700,20 @@ def check_cascade_chain_connection(bot, cid, call, data):
             show_alert=True,
         )
 
-    show_cascade_chain(
-        bot,
-        cid,
-        call,
-        f"{CASCADE_CHAIN_VIEW_CALLBACK_PREFIX}{chain_id}",
-    )
+    if return_to_clients:
+        show_cascade_chain_clients(
+            bot,
+            cid,
+            call,
+            f"{CASCADE_CHAIN_CLIENTS_CALLBACK_PREFIX}{chain_id}",
+        )
+    else:
+        show_cascade_chain(
+            bot,
+            cid,
+            call,
+            f"{CASCADE_CHAIN_VIEW_CALLBACK_PREFIX}{chain_id}",
+        )
     return CallbackResponse()
 
 
