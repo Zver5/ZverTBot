@@ -1,6 +1,7 @@
 import pytest
 
 from services.xray.dependencies import (
+    build_outbound_removal_candidate,
     inspect_outbound_dependencies,
     outbound_has_dependencies,
 )
