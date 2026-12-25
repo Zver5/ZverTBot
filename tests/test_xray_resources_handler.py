@@ -88,7 +88,7 @@ def test_resource_inventory_lists_server_inbounds_and_outbounds(monkeypatch):
         for row in kwargs["reply_markup"].keyboard
         for button in row
     ]
-    inbound_token = _token(100, "inbound", "api")
+    inbound_token = _token(100, "inbound", "vless-main")
     outbound_token = _token(100, "outbound", "proxy-main")
     assert f"xray:resource:view:inbound:{inbound_token}" in callbacks
     assert f"xray:resource:view:outbound:{outbound_token}" in callbacks
@@ -158,7 +158,7 @@ def test_api_inbound_is_read_only_and_cannot_be_deleted(monkeypatch):
     })
     config["api"] = {"tag": "api", "services": ["HandlerService"]}
     xray_resources.show_xray_resources(bot, 100, _call(), "xray:resources")
-    token = _token(100, "inbound", "vless-main")
+    token = _token(100, "inbound", "api")
     result = xray_resources.show_xray_resource(
         bot, 100, _call(), f"xray:resource:view:inbound:{token}"
     )
@@ -294,9 +294,13 @@ def test_confirm_rejects_when_config_changed_after_preview(monkeypatch):
 
 def test_delete_preview_rejects_api_inbound(monkeypatch):
     bot, config = _setup(monkeypatch)
-    config["api"] = {"tag": "vless-main", "services": ["HandlerService"]}
+    config["inbounds"].append({
+        "tag": "api", "protocol": "dokodemo-door", "listen": "127.0.0.1",
+        "port": 10085, "settings": {"address": "127.0.0.1"},
+    })
+    config["api"] = {"tag": "api", "services": ["HandlerService"]}
     xray_resources.show_xray_resources(bot, 100, _call(), "xray:resources")
-    token = _token(100, "inbound", "vless-main")
+    token = _token(100, "inbound", "api")
     result = xray_resources.request_xray_resource_delete(
         bot, 100, _call(), f"xray:resource:delete:inbound:{token}"
     )
