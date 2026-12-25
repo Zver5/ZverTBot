@@ -28,6 +28,15 @@ from services.xray.routing_manager import (
 )
 
 
+RULE_BUTTON_LABELS = {
+    "ads_block": "Реклама",
+    "bittorrent_block": "BitTorrent",
+    "private_ip_block": "Частные IP",
+    "ru_ip_direct": "Российские IP",
+    "ru_domain_direct": "Российские домены",
+}
+
+
 def _legacy(data):
     return (
         data == CASCADE_POLICY_CALLBACK
@@ -75,7 +84,7 @@ def show_routing_policy(bot, cid, call, data, notice=None):
         pending = " · ожидает применения" if wanted != active else ""
         lines.append(f"{state} — {html.escape(RULE_LABELS[key])}{pending}")
         button_label = (
-            f"Выкл: {RULE_LABELS[key]}" if wanted else f"Вкл: {RULE_LABELS[key]}"
+            f"Выкл: {RULE_BUTTON_LABELS[key]}" if wanted else f"Вкл: {RULE_BUTTON_LABELS[key]}"
         )
         toggle_buttons.append(
             types.InlineKeyboardButton(
@@ -88,8 +97,13 @@ def show_routing_policy(bot, cid, call, data, notice=None):
             )
         )
 
-    for index in range(0, len(toggle_buttons), 2):
-        keyboard.row(*toggle_buttons[index : index + 2])
+    if desired != applied:
+        for index in range(0, len(toggle_buttons), 2):
+            keyboard.row(*toggle_buttons[index : index + 2])
+    else:
+        # Pair the final toggle with Back instead of leaving a one-button row.
+        for index in range(0, len(toggle_buttons) - 1, 2):
+            keyboard.row(*toggle_buttons[index : index + 2])
 
     if desired != applied:
         lines.extend(
@@ -141,7 +155,7 @@ def show_routing_policy(bot, cid, call, data, notice=None):
     if apply_button is not None:
         keyboard.row(apply_button, back_button)
     else:
-        keyboard.row(back_button)
+        keyboard.row(toggle_buttons[-1], back_button)
 
     bot.edit_message_text(
         "\n".join(lines),
