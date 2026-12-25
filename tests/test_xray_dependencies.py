@@ -670,3 +670,32 @@ def test_build_inbound_removal_candidate_fails_closed_on_empty_inbound_tag_list(
         "vless-backup",
     ]
 
+@pytest.mark.parametrize(
+    "inbound_tags",
+    [" vless-main ", ["vless-main", " vless-backup "]],
+)
+def test_inspect_inbound_dependencies_rejects_whitespace_padded_tags(
+    inbound_tags,
+):
+    from services.xray.dependencies import inspect_inbound_dependencies
+
+    config = _inbound_config()
+    config["routing"]["rules"][0]["inboundTag"] = inbound_tags
+
+    with pytest.raises(ValueError, match="inboundTag"):
+        inspect_inbound_dependencies(config, "vless-main")
+
+
+def test_build_inbound_removal_candidate_fails_closed_on_whitespace_padded_tag():
+    from services.xray.dependencies import build_inbound_removal_candidate
+
+    config = _inbound_config()
+    config["routing"]["rules"][0]["inboundTag"] = ["vless-main", " vless-backup "]
+
+    with pytest.raises(ValueError, match="inboundTag"):
+        build_inbound_removal_candidate(config, "vless-main")
+
+    assert [item["tag"] for item in config["inbounds"]] == [
+        "vless-main",
+        "vless-backup",
+    ]
