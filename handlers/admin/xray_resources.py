@@ -395,7 +395,10 @@ def show_xray_outbounds(bot, cid, call, data, notice=None):
     for index, item in enumerate(outbounds):
         tag = item.get("tag")
         if not isinstance(tag, str) or not tag.strip():
-            lines.extend(["", f"⚠️ Некорректный outbound #{index + 1}: отсутствует tag"])
+            lines.extend([
+                "",
+                f"⚠️ Некорректный outbound #{index + 1}: отсутствует tag",
+            ])
             continue
         label = _resource_button_label(
             item, "outbound", config=config, cascade_names=cascade_names
