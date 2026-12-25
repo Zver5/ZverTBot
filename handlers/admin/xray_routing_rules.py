@@ -215,8 +215,10 @@ def _start_input(bot, cid, call, operation, rule_id=None):
                 show_alert=True,
             )
         prompt = (
-            f"Отправьте новое JSON-содержимое правила <code>{html.escape(rule_id)}</code>. "
-            "ID и владелец сохранятся. Ссылки на inbound/outbound/balancer будут проверены."
+            f"Отправьте новое JSON-содержимое правила "
+            f"<code>{html.escape(rule_id)}</code>. "
+            "ID и владелец сохранятся. Ссылки на inbound/outbound/balancer "
+            "будут проверены."
         )
     bot.send_message(
         cid, prompt, parse_mode="HTML", reply_markup=_cancel_keyboard()

@@ -238,6 +238,11 @@ from handlers.admin.xray_resources import (
     show_xray_resource,
     show_xray_resources,
 )
+from handlers.admin.xray_routing import (
+    handle_routing_policy_apply,
+    handle_routing_policy_toggle,
+    show_routing_policy,
+)
 from handlers.admin.xray_routing_rules import ADD as ROUTING_RULE_ADD
 from handlers.admin.xray_routing_rules import ADD_CONFIRM as ROUTING_RULE_ADD_CONFIRM
 from handlers.admin.xray_routing_rules import CANCEL as ROUTING_RULE_CANCEL
@@ -256,11 +261,6 @@ from handlers.admin.xray_routing_rules import request_delete_rule
 from handlers.admin.xray_routing_rules import request_move_rule
 from handlers.admin.xray_routing_rules import show_routing_rules
 from handlers.admin.xray_routing_rules import start_add_rule, start_edit_rule
-from handlers.admin.xray_routing import (
-    handle_routing_policy_apply,
-    handle_routing_policy_toggle,
-    show_routing_policy,
-)
 from handlers.client.menu import handle_request_bind
 from handlers.client.navigation import handle_client_navigation_callback
 from handlers.client.tickets import (
@@ -583,16 +583,35 @@ CALLBACK_ROUTES = (
         handle_routing_policy_apply,
         CallbackAccess.ADMIN,
     ),
-    CallbackRoute(ROUTING_RULES_LIST, show_routing_rules, CallbackAccess.ADMIN),
+    CallbackRoute(
+        ROUTING_RULES_LIST, show_routing_rules, CallbackAccess.ADMIN
+    ),
     CallbackRoute(ROUTING_RULE_ADD, start_add_rule, CallbackAccess.ADMIN),
-    CallbackRoute(ROUTING_RULE_ADD_CONFIRM, confirm_rule_change, CallbackAccess.ADMIN),
-    CallbackRoute(ROUTING_RULE_EDIT_CONFIRM, confirm_rule_change, CallbackAccess.ADMIN),
-    CallbackRoute(ROUTING_RULE_DELETE_CONFIRM, confirm_delete_rule, CallbackAccess.ADMIN),
-    CallbackRoute(ROUTING_RULE_MOVE_CONFIRM, confirm_move_rule, CallbackAccess.ADMIN),
+    CallbackRoute(
+        ROUTING_RULE_ADD_CONFIRM, confirm_rule_change, CallbackAccess.ADMIN
+    ),
+    CallbackRoute(
+        ROUTING_RULE_EDIT_CONFIRM, confirm_rule_change, CallbackAccess.ADMIN
+    ),
+    CallbackRoute(
+        ROUTING_RULE_DELETE_CONFIRM, confirm_delete_rule, CallbackAccess.ADMIN
+    ),
+    CallbackRoute(
+        ROUTING_RULE_MOVE_CONFIRM, confirm_move_rule, CallbackAccess.ADMIN
+    ),
     CallbackRoute(ROUTING_RULE_CANCEL, cancel_rule_operation, CallbackAccess.ADMIN),
-    CallbackRoute(ROUTING_RULE_EDIT_PREFIX, start_edit_rule, CallbackAccess.ADMIN, prefix=True),
-    CallbackRoute(ROUTING_RULE_DELETE_PREFIX, request_delete_rule, CallbackAccess.ADMIN, prefix=True),
-    CallbackRoute(ROUTING_RULE_MOVE_PREFIX, request_move_rule, CallbackAccess.ADMIN, prefix=True),
+    CallbackRoute(
+        ROUTING_RULE_EDIT_PREFIX, start_edit_rule,
+        CallbackAccess.ADMIN, prefix=True,
+    ),
+    CallbackRoute(
+        ROUTING_RULE_DELETE_PREFIX, request_delete_rule,
+        CallbackAccess.ADMIN, prefix=True,
+    ),
+    CallbackRoute(
+        ROUTING_RULE_MOVE_PREFIX, request_move_rule,
+        CallbackAccess.ADMIN, prefix=True,
+    ),
     CallbackRoute(BALANCERS_LIST, show_balancers, CallbackAccess.ADMIN),
     CallbackRoute(BALANCER_ADD, start_add_balancer, CallbackAccess.ADMIN),
     CallbackRoute(BALANCER_ADD_OK, confirm_balancer_change, CallbackAccess.ADMIN),
