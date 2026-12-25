@@ -113,7 +113,15 @@ def _resource_button_label(
         if name:
             return f"🔗 Каскад · {name[:24]}"
         return f"🔗 Каскад · {_short_tag(tag.removeprefix('zvertbot-cascade-'), 18)}"
-    return f"📤 {protocol} · {_short_tag(tag, 22)}"
+    settings = resource.get("settings", {})
+    servers = settings.get("servers", []) if isinstance(settings, dict) else []
+    server = servers[0] if isinstance(servers, list) and servers else None
+    if isinstance(server, dict) and isinstance(server.get("address"), str):
+        address = server["address"]
+        port = server.get("port")
+        endpoint = f"{address}:{port}" if port else address
+        return f"🌍 {protocol} · {_short_tag(endpoint, 22)}"
+    return f"🌍 {protocol} · {_short_tag(tag, 22)}"
 
 
 def _outbound_dependency_lines(report):

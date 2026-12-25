@@ -151,3 +151,27 @@ def test_rule_edit_reports_unreadable_registry_without_leaving_draft(monkeypatch
     assert response.show_alert is True
     assert "реестр" in response.text.lower()
     assert cid not in handler._DRAFTS
+
+
+def test_rule_description_explains_conditions_and_destination():
+    config = {
+        "inbounds": [
+            {"tag": "vless-in", "protocol": "vless", "port": 443}
+        ],
+        "outbounds": [
+            {"tag": "direct", "protocol": "freedom"},
+            {"tag": "block", "protocol": "blackhole"},
+        ],
+    }
+    rule = {
+        "type": "field",
+        "inboundTag": ["vless-in"],
+        "domain": ["geosite:category-ads-all"],
+        "outboundTag": "block",
+    }
+
+    description = handler._describe_rule(0, rule, config)
+
+    assert "VLESS :443" in description
+    assert "geosite:category-ads-all" in description
+    assert "заблокировать" in description

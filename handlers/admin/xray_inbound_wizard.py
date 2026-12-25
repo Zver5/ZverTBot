@@ -92,11 +92,12 @@ def start_add_inbound(bot, cid, call, data):
     }
     keyboard = types.InlineKeyboardMarkup(row_width=1)
     for index, item in templates:
-        tag = html.escape(str(item.get("tag", f"#{index + 1}")))
+        protocol = str(item.get("protocol", "VPN")).upper()
+        listen = item.get("listen", "0.0.0.0")
         port = item.get("port", "—")
         keyboard.add(
             types.InlineKeyboardButton(
-                f"{item['protocol']} · {tag} · :{port}",
+                f"{protocol} · {listen}:{port}",
                 callback_data=f"{XRAY_RESOURCE_ADD_INBOUND_TEMPLATE_PREFIX}{index}",
             )
         )
