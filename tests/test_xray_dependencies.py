@@ -337,6 +337,31 @@ def _inbound_config():
     }
 
 
+@pytest.mark.parametrize("existing_tag", [" vless-main ", "vless-backup "])
+def test_inspect_inbound_dependencies_rejects_whitespace_padded_existing_tags(
+    existing_tag,
+):
+    from services.xray.dependencies import inspect_inbound_dependencies
+
+    config = _inbound_config()
+    config["inbounds"][1]["tag"] = existing_tag
+
+    with pytest.raises(ValueError, match="пробелы по краям"):
+        inspect_inbound_dependencies(config, "vless-main")
+
+
+def test_build_inbound_removal_candidate_fails_closed_on_padded_existing_tag():
+    from services.xray.dependencies import build_inbound_removal_candidate
+
+    config = _inbound_config()
+    config["inbounds"][1]["tag"] = " vless-backup "
+
+    with pytest.raises(ValueError, match="пробелы по краям"):
+        build_inbound_removal_candidate(config, "vless-main")
+
+    assert len(config["inbounds"]) == 2
+
+
 def test_inspect_inbound_dependencies_finds_routing_references():
     from services.xray.dependencies import inspect_inbound_dependencies
 
