@@ -12,6 +12,7 @@ from core.navigation import (
     XRAY_INBOUNDS_CALLBACK,
     XRAY_OUTBOUNDS_CALLBACK,
     XRAY_RESOURCE_ADD_INBOUND_CALLBACK,
+    XRAY_RESOURCE_ADD_OUTBOUND_CALLBACK,
     XRAY_RESOURCE_DELETE_CALLBACK_PREFIX,
     XRAY_RESOURCE_DELETE_CONFIRM_CALLBACK_PREFIX,
     XRAY_RESOURCE_EDIT_CALLBACK_PREFIX,
@@ -395,7 +396,7 @@ def show_xray_outbounds(bot, cid, call, data, notice=None):
     add_buttons_two_per_row(keyboard, [
         *resource_buttons,
         types.InlineKeyboardButton(
-            "➕ Добавить", callback_data="xray:resource:add_outbound"
+            "➕ Добавить", callback_data=XRAY_RESOURCE_ADD_OUTBOUND_CALLBACK
         ),
         types.InlineKeyboardButton(
             "⬅️ Назад", callback_data=XRAY_RESOURCES_CALLBACK
