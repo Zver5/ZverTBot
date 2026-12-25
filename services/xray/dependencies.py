@@ -426,10 +426,13 @@ def inspect_inbound_dependencies(config, inbound_tag):
         if "inboundTag" not in rule:
             continue
         tags = rule["inboundTag"]
-        if isinstance(tags, str) and tags.strip():
+        if isinstance(tags, str) and tags.strip() and tags == tags.strip():
             normalized = [tags]
         elif isinstance(tags, list) and tags and all(
-            isinstance(item, str) and item.strip() for item in tags
+            isinstance(item, str)
+            and item.strip()
+            and item == item.strip()
+            for item in tags
         ):
             normalized = tags
         else:
