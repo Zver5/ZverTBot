@@ -547,7 +547,7 @@ def test_inline_keyboard_rows_are_limited_to_two_buttons():
 
 
 
-def test_main_menu_exposes_server_wide_xray_routing(monkeypatch):
+def test_main_menu_uses_single_server_wide_xray_entry(monkeypatch):
     monkeypatch.setattr(keyboards, "get_users_list", lambda _protocol: [])
     monkeypatch.setattr(keyboards, "get_configurable_protocols", lambda: ["xray"])
     monkeypatch.setattr(keyboards, "get_installed_protocols", lambda: ["xray"])
@@ -557,11 +557,11 @@ def test_main_menu_exposes_server_wide_xray_routing(monkeypatch):
     buttons = [button for row in markup.keyboard for button in row]
     callbacks = [button.callback_data for button in buttons]
 
-    assert "xray:routing" in callbacks
-    routing_button = next(
-        button for button in buttons if button.callback_data == "xray:routing"
+    assert "xray:routing" not in callbacks
+    resources_button = next(
+        button for button in buttons if button.callback_data == "xray:resources"
     )
-    assert routing_button.text == "🚦 Маршрутизация"
+    assert resources_button.text == "⚙️ Xray · управление"
     assert all(len(row) <= 2 for row in markup.keyboard)
 
 

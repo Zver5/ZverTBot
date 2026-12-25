@@ -60,6 +60,6 @@ def test_main_menu_exposes_server_wide_xray_resources(monkeypatch):
     buttons = [button for row in menu.keyboard for button in row]
     callbacks = {button.callback_data for button in buttons}
 
-    assert "xray:routing" in callbacks
+    assert "xray:routing" not in callbacks
     assert "xray:resources" in callbacks
     assert all(len(row) <= 2 for row in menu.keyboard)
