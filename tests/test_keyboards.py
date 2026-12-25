@@ -508,3 +508,43 @@ def test_vpn_config_menu_uses_canonical_icons_for_all_protocols():
         "vpn_config:protocol:hysteria": "🌊 Hysteria 2",
         "vpn_config:protocol:naiveproxy": "🕶️ NaiveProxy",
     }
+
+
+def test_vpn_config_nested_keyboards_use_two_columns_without_changing_callbacks():
+    params = keyboards.vpn_config_params_kb("xray")
+    confirm = keyboards.vpn_config_confirm_kb("xray")
+    replacing = keyboards.vpn_config_confirm_kb("awg", replacing=True)
+    result = keyboards.vpn_config_result_kb()
+
+    assert [[button.callback_data for button in row] for row in params.keyboard] == [
+        ["vpn_config:review:xray", keyboards.NAV_BACK_CALLBACK]
+    ]
+    assert [[button.callback_data for button in row] for row in confirm.keyboard] == [
+        ["vpn_config:confirm:xray", keyboards.NAV_BACK_CALLBACK]
+    ]
+    assert [[button.callback_data for button in row] for row in replacing.keyboard] == [
+        ["vpn_config:confirm:awg", keyboards.NAV_BACK_CALLBACK]
+    ]
+    assert [[button.callback_data for button in row] for row in result.keyboard] == [
+        [keyboards.NAV_BACK_CALLBACK]
+    ]
+    assert all(
+        len(row) <= 2
+        for menu in (params, confirm, replacing, result)
+        for row in menu.keyboard
+    )
+
+
+def test_vpn_config_protocol_menu_keeps_all_actions_in_two_column_rows():
+    menu = keyboards.vpn_config_menu_kb(
+        ["xray", "awg", "hysteria", "naiveproxy"]
+    )
+
+    assert [
+        [button.callback_data for button in row]
+        for row in menu.keyboard
+    ] == [
+        ["vpn_config:protocol:xray", "vpn_config:protocol:awg"],
+        ["vpn_config:protocol:hysteria", "vpn_config:protocol:naiveproxy"],
+        ["nav:cascade", keyboards.NAV_BACK_CALLBACK],
+    ]
