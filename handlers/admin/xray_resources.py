@@ -183,7 +183,7 @@ def show_xray_resource(bot, cid, call, data):
         resource = matches[0]
         if resource_type == "inbound":
             _, report = build_inbound_removal_candidate(config, tag)
-            blocked = bool(report["api"])
+            blocked = bool(report["reverse_bridges"])
             dependencies = len(report["routing_rules"])
         else:
             _, report = build_outbound_removal_candidate(config, tag)
@@ -271,7 +271,7 @@ def request_xray_resource_delete(bot, cid, call, data):
         )
         _candidate, report = builder(config, tag)
         protected = (
-            bool(report["api"])
+            bool(report["reverse_bridges"])
             if resource_type == "inbound"
             else bool(report["proxy_settings"])
         )
