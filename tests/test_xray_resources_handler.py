@@ -83,7 +83,7 @@ def test_resource_inventory_lists_server_inbounds_and_outbounds(monkeypatch):
     assert "Исходящие подключения (2)" in text[0]
     assert "Встроенные функции Xray" in text[0]
     assert "VPN-сеть сервера" in text[0]
-    assert "Маршруты связывают входы с выходами" in text[0]
+    assert "Индивидуальные маршруты задаются" in text[0]
     callbacks = [
         button.callback_data
         for row in kwargs["reply_markup"].keyboard
