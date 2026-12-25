@@ -522,3 +522,18 @@ def test_update_preserves_existing_reverse_identity_reference(
     assert candidate[section][0 if section == "inbounds" else 1] == replacement
     assert candidate["reverse"][reverse_key] == [reverse_item]
     assert result["operation"] == "update"
+
+
+def test_update_outbound_rejects_duplicate_existing_tags(manager_env):
+    original, applied = manager_env
+    original["outbounds"].append(
+        {"tag": "proxy-backup", "protocol": "freedom"}
+    )
+
+    with pytest.raises(ValueError, match="Дублирующийся тег ресурса"):
+        resource_manager.update_outbound(
+            "proxy-main",
+            {"tag": "proxy-main", "protocol": "freedom"},
+        )
+
+    assert applied == []

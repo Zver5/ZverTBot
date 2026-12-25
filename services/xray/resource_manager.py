@@ -102,6 +102,27 @@ def _build_update_candidate(config, section, tag, replacement):
     if tag != tag.strip():
         raise ValueError("Тег ресурса не должен содержать пробелы по краям")
     replacement_tag, entries = _validate_resource(config, section, replacement)
+    # Updates must not silently operate on an already ambiguous server inventory.
+    seen_tags = set()
+    for item in entries:
+        if not isinstance(item, dict):
+            continue
+        existing_tag = item.get("tag")
+        if existing_tag is None:
+            continue
+        if not isinstance(existing_tag, str) or not existing_tag.strip():
+            raise ValueError(f"Некорректный tag в секции {section}")
+        if existing_tag != existing_tag.strip():
+            raise ValueError("Тег ресурса не должен содержать пробелы по краям")
+        if existing_tag in seen_tags:
+            raise ValueError(f"Дублирующийся тег ресурса {section}: {existing_tag!r}")
+        seen_tags.add(existing_tag)
+
+    if section == "outbounds":
+        dependencies = inspect_outbound_dependencies(config, tag)
+        if dependencies["api_outbound"]:
+            raise ValueError("Тег outbound зарезервирован секцией api")
+
     if replacement_tag != tag:
         raise ValueError(
             "Изменение tag через update запрещено: сначала перенесите зависимости"
