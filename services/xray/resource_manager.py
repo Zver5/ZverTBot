@@ -42,9 +42,14 @@ def _assert_resource_is_user_managed(config, section, tag):
     """Keep system and cascade-owned resources out of the generic CRUD API."""
     if section == "inbounds":
         api = config.get("api")
+        if "api" in config and not isinstance(api, dict):
+            raise ValueError("Секция api должна быть объектом")
         api_tag = api.get("tag") if isinstance(api, dict) else None
+        inbounds = config.get("inbounds", [])
+        if not isinstance(inbounds, list):
+            raise ValueError("Секция inbounds должна быть списком")
         matches = [
-            item for item in config.get("inbounds", [])
+            item for item in inbounds
             if isinstance(item, dict) and item.get("tag") == tag
         ]
         if tag == api_tag or any(
@@ -184,6 +189,15 @@ def find_inbound_port_conflict(config, inbound, *, exclude_tag=None):
 
 def _build_add_candidate(config, section, resource):
     tag, entries = _validate_resource(config, section, resource)
+    if section == "inbounds":
+        api = config.get("api")
+        api_tag = api.get("tag") if isinstance(api, dict) else None
+        if tag == api_tag or (
+            tag == "api" and resource.get("protocol") == "dokodemo-door"
+        ):
+            raise ValueError("Тег зарезервирован служебным API")
+    elif tag in {"direct", "block"} or tag.startswith("zvertbot-cascade-"):
+        raise ValueError("Этот tag зарезервирован системным ресурсом или каскадом")
     _ensure_reverse_tag_available(config, section, tag)
     if any(isinstance(item, dict) and item.get("tag") == tag for item in entries):
         raise ValueError(f"Ресурс {section} с тегом {tag!r} уже существует")

@@ -49,11 +49,11 @@ def start_add_outbound(bot, cid, call, data):
     keyboard = types.InlineKeyboardMarkup(row_width=2)
     keyboard.add(
         types.InlineKeyboardButton(
-            "🌐 Direct (freedom)",
+            "🌐 Прямое подключение",
             callback_data=XRAY_RESOURCE_ADD_OUTBOUND_TYPE_PREFIX + "freedom",
         ),
         types.InlineKeyboardButton(
-            "🚫 Block (blackhole)",
+            "🚫 Блокировка трафика",
             callback_data=XRAY_RESOURCE_ADD_OUTBOUND_TYPE_PREFIX + "blackhole",
         ),
     )
@@ -210,10 +210,10 @@ def _receive_tag(bot, message):
         resource = {"tag": tag, "protocol": draft["protocol"]}
         if draft["protocol"] == "freedom":
             resource["settings"] = {}
-            label = "Direct"
+            label = "Прямое подключение"
         else:
             resource["settings"] = {"response": {"type": "none"}}
-            label = "Block"
+            label = "Блокировка трафика"
     draft["resource"] = resource
 
     keyboard = types.InlineKeyboardMarkup(row_width=2)
