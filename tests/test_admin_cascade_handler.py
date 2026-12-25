@@ -1989,3 +1989,48 @@ def test_delete_chain_restores_registry_after_post_write_failure(
     assert repository.load_registry()["chains"]["chain-1"]["name"] == "WAWA-DE"
     assert credentials.get_cascade_credentials("chain-1") == original
     assert connection_status.get_connection_check("chain-1") == check
+
+
+@pytest.mark.parametrize(
+    "handler,callback_data",
+    [
+        (
+            cascade_module.confirm_cascade_chain_delete,
+            "cascade:chain:delete_confirm:chain-1",
+        ),
+        (
+            cascade_module.request_cascade_outbound_delete,
+            "cascade:outbound:delete:chain-1",
+        ),
+        (
+            cascade_module.confirm_cascade_outbound_delete,
+            "cascade:outbound:delete_confirm:chain-1",
+        ),
+    ],
+)
+def test_cascade_delete_callbacks_fail_closed_on_unreadable_registry(
+    setup_cascade, monkeypatch, handler, callback_data
+):
+    monkeypatch.setattr(
+        cascade_module,
+        "load_registry",
+        lambda: (_ for _ in ()).throw(ValueError("corrupt registry")),
+    )
+
+    result = handler(Mock(), 123, Mock(), callback_data)
+
+    assert result.show_alert is True
+    assert "Реестр каскадов недоступен" in result.text
+
+
+def test_show_cascade_outbounds_rejects_non_object_config(setup_cascade, monkeypatch):
+    monkeypatch.setattr(
+        cascade_module.config_manager, "load_xray_config", lambda: None
+    )
+
+    result = cascade_module.show_cascade_outbounds(
+        Mock(), 123, Mock(), "cascade:outbounds"
+    )
+
+    assert result.show_alert is True
+    assert "некорректный формат" in result.text

@@ -577,12 +577,26 @@ def show_cascade_outbounds(bot, cid, call, data):
             show_alert=True,
         )
 
+    if not isinstance(config, dict):
+        return CallbackResponse(
+            "Конфигурация Xray имеет некорректный формат. Удаление запрещено.",
+            show_alert=True,
+        )
+    configured_outbounds = config.get("outbounds", [])
+    if not isinstance(configured_outbounds, list) or any(
+        not isinstance(item, dict) for item in configured_outbounds
+    ):
+        return CallbackResponse(
+            "Секция outbounds в Xray имеет некорректный формат.",
+            show_alert=True,
+        )
+
     outbounds = [
         item
-        for item in config.get("outbounds", [])
-        if isinstance(item, dict)
-        and item.get("protocol") == "vless"
-        and str(item.get("tag", "")).startswith("zvertbot-cascade-")
+        for item in configured_outbounds
+        if item.get("protocol") == "vless"
+        and isinstance(item.get("tag"), str)
+        and item["tag"].startswith("zvertbot-cascade-")
     ]
 
     registry = load_registry()
@@ -2017,7 +2031,13 @@ def confirm_cascade_chain_delete(bot, cid, call, data):
         return CallbackResponse("Недостаточно прав", show_alert=True)
 
     chain_id = data.removeprefix(CASCADE_CHAIN_DELETE_CONFIRM_CALLBACK_PREFIX)
-    registry = load_registry()
+    try:
+        registry = load_registry()
+    except Exception:
+        return CallbackResponse(
+            "Реестр каскадов недоступен. Удаление запрещено.",
+            show_alert=True,
+        )
     chain = registry["chains"].get(chain_id)
     if chain is None:
         return CallbackResponse("Каскад уже отсутствует", show_alert=True)
@@ -2078,7 +2098,14 @@ def request_cascade_outbound_delete(bot, cid, call, data):
         return CallbackResponse("Недостаточно прав", show_alert=True)
 
     chain_id = data.removeprefix(CASCADE_OUTBOUND_DELETE_CALLBACK_PREFIX)
-    chain = load_registry()["chains"].get(chain_id)
+    try:
+        registry = load_registry()
+    except Exception:
+        return CallbackResponse(
+            "Реестр каскадов недоступен. Удаление запрещено.",
+            show_alert=True,
+        )
+    chain = registry["chains"].get(chain_id)
     try:
         config = config_manager.load_xray_config()
         dependencies = inspect_outbound_dependencies(
@@ -2149,7 +2176,14 @@ def confirm_cascade_outbound_delete(bot, cid, call, data):
         return CallbackResponse("Недостаточно прав", show_alert=True)
 
     chain_id = data.removeprefix(CASCADE_OUTBOUND_DELETE_CONFIRM_CALLBACK_PREFIX)
-    chain = load_registry()["chains"].get(chain_id)
+    try:
+        registry = load_registry()
+    except Exception:
+        return CallbackResponse(
+            "Реестр каскадов недоступен. Удаление запрещено.",
+            show_alert=True,
+        )
+    chain = registry["chains"].get(chain_id)
     try:
         backup = remove_cascade_outbound(chain_id)
     except Exception as error:
