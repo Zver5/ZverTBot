@@ -257,14 +257,17 @@ from handlers.admin.xray_routing_rules import EDIT_PREFIX as ROUTING_RULE_EDIT_P
 from handlers.admin.xray_routing_rules import LIST as ROUTING_RULES_LIST
 from handlers.admin.xray_routing_rules import MOVE_CONFIRM as ROUTING_RULE_MOVE_CONFIRM
 from handlers.admin.xray_routing_rules import MOVE_PREFIX as ROUTING_RULE_MOVE_PREFIX
-from handlers.admin.xray_routing_rules import cancel_rule_operation
-from handlers.admin.xray_routing_rules import confirm_delete_rule
-from handlers.admin.xray_routing_rules import confirm_move_rule
-from handlers.admin.xray_routing_rules import confirm_rule_change
-from handlers.admin.xray_routing_rules import request_delete_rule
-from handlers.admin.xray_routing_rules import request_move_rule
-from handlers.admin.xray_routing_rules import show_routing_rules
-from handlers.admin.xray_routing_rules import start_add_rule, start_edit_rule
+from handlers.admin.xray_routing_rules import (
+    cancel_rule_operation,
+    confirm_delete_rule,
+    confirm_move_rule,
+    confirm_rule_change,
+    request_delete_rule,
+    request_move_rule,
+    show_routing_rules,
+    start_add_rule,
+    start_edit_rule,
+)
 from handlers.client.menu import handle_request_bind
 from handlers.client.navigation import handle_client_navigation_callback
 from handlers.client.tickets import (
