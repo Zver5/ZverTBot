@@ -169,9 +169,14 @@ def inspect_outbound_dependencies(config, outbound_tag):
             continue
         if not isinstance(proxy_settings, dict):
             raise ValueError(f"Некорректный proxySettings у outbounds[{index}]")
-        if proxy_settings.get("tag") == outbound_tag:
+        proxy_tag = proxy_settings.get("tag")
+        if not isinstance(proxy_tag, str) or not proxy_tag.strip():
+            raise ValueError(
+                f"Некорректный proxySettings.tag у outbounds[{index}]"
+            )
+        if proxy_tag == outbound_tag:
             report["proxy_settings"].append(
-                {"index": index, "proxy_tag": proxy_settings.get("tag")}
+                {"index": index, "proxy_tag": proxy_tag}
             )
 
     for section in ("observatory", "burstObservatory"):
