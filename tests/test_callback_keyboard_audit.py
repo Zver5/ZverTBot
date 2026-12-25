@@ -561,7 +561,7 @@ def test_main_menu_uses_single_server_wide_xray_entry(monkeypatch):
     resources_button = next(
         button for button in buttons if button.callback_data == "xray:resources"
     )
-    assert resources_button.text == "⚙️ Xray · управление"
+    assert resources_button.text == "🌐 Маршрутизация сервера"
     assert all(len(row) <= 2 for row in markup.keyboard)
 
 
