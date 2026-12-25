@@ -235,6 +235,38 @@ def test_add_owned_rule_does_not_register_when_config_apply_fails(
             "отсутствующие inbound",
         ),
         (
+            {"type": "field", "outboundTag": " direct "},
+            "outboundTag не должен содержать пробелы",
+        ),
+        (
+            {"type": "field", "balancerTag": " pool "},
+            "balancerTag не должен содержать пробелы",
+        ),
+        (
+            {
+                "type": "field",
+                "inboundTag": [" in "],
+                "outboundTag": "direct",
+            },
+            "inboundTag не должны содержать пробелы",
+        ),
+        (
+            {
+                "type": "field",
+                "inboundTag": ["in", ["not-a-tag"]],
+                "outboundTag": "direct",
+            },
+            "inboundTag должен быть строкой",
+        ),
+        (
+            {
+                "type": "field",
+                "inboundTag": ["in", "in"],
+                "outboundTag": "direct",
+            },
+            "повторяющиеся теги",
+        ),
+        (
             {"type": "field", "outboundTag": "direct", "balancerTag": "bal"},
             "ровно один",
         ),
