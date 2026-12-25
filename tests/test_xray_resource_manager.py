@@ -167,7 +167,16 @@ def test_add_inbound_rejects_activation_of_dormant_inbound_route(manager_env):
 
 
 @pytest.mark.parametrize(
-    "dependency", ["direct_rule", "balancer_selector", "observatory"]
+    "dependency",
+    [
+        "direct_rule",
+        "balancer_selector",
+        "balancer_rule",
+        "balancer_fallback",
+        "proxy_settings",
+        "observatory",
+        "burst_observatory",
+    ],
 )
 def test_add_outbound_rejects_activation_of_dormant_dependency(
     manager_env, dependency
@@ -177,12 +186,30 @@ def test_add_outbound_rejects_activation_of_dormant_dependency(
         original["routing"]["rules"].append(
             {"type": "field", "outboundTag": "proxy-future"}
         )
-    elif dependency == "balancer_selector":
+    elif dependency in {"balancer_selector", "balancer_rule"}:
         original["routing"]["balancers"] = [
             {"tag": "pool-future", "selector": ["proxy-future"]}
         ]
-    else:
+        if dependency == "balancer_rule":
+            original["routing"]["rules"].append(
+                {"type": "field", "balancerTag": "pool-future"}
+            )
+    elif dependency == "balancer_fallback":
+        original["routing"]["balancers"] = [
+            {
+                "tag": "pool-future",
+                "selector": ["proxy-backup"],
+                "fallbackTag": "proxy-future",
+            }
+        ]
+    elif dependency == "proxy_settings":
+        original["outbounds"][2]["proxySettings"] = {"tag": "proxy-future"}
+    elif dependency == "observatory":
         original["observatory"] = {"subjectSelector": ["proxy-future"]}
+    else:
+        original["burstObservatory"] = {
+            "subjectSelector": ["proxy-future"]
+        }
 
     with pytest.raises(ValueError, match="активирует существующие"):
         resource_manager.add_outbound(
