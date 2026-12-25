@@ -319,6 +319,12 @@ def show_xray_resources(bot, cid, call, data, notice=None):
                 lines.append(f"• {html.escape(name)}")
             else:
                 lines.append("• Каскад (название не найдено в реестре)")
+    else:
+        lines.extend([
+            "",
+            "🔗 Внешние VPN-серверы добавляются через каскады. "
+            "Откройте управление каскадами, чтобы создать первое подключение.",
+        ])
     if system_inbounds or system_outbounds:
         lines.extend([
             "",
@@ -343,12 +349,11 @@ def show_xray_resources(bot, cid, call, data, notice=None):
             "📜 Правила трафика", callback_data="xray:routing"
         ),
     )
-    if cascade_outbounds:
-        keyboard.add(
-            types.InlineKeyboardButton(
-                "🔗 Управление каскадами", callback_data=CASCADE_CHAINS_CALLBACK
-            )
+    keyboard.add(
+        types.InlineKeyboardButton(
+            "🔗 Управление каскадами", callback_data=CASCADE_CHAINS_CALLBACK
         )
+    )
     keyboard.add(
         types.InlineKeyboardButton(
             "⚖️ Балансировка", callback_data="xray:balancers"
