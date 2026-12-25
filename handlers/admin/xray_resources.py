@@ -74,17 +74,30 @@ def _cascade_outbound(resource):
 
 
 def _cascade_display_names(resources):
-    """Resolve cascade outbound IDs to names without breaking the inventory."""
+    """Resolve cascade IDs to their human-readable entry and exit servers."""
     names = {}
     try:
-        chains = load_cascade_registry().get("chains", {})
+        registry = load_cascade_registry()
+        chains = registry.get("chains", {})
+        nodes = registry.get("nodes", {})
         for resource in resources:
             tag = resource.get("tag", "")
             if not _cascade_outbound(resource):
                 continue
             chain_id = tag.removeprefix("zvertbot-cascade-")
             chain = chains.get(chain_id)
-            if isinstance(chain, dict) and isinstance(chain.get("name"), str):
+            if not isinstance(chain, dict):
+                continue
+            node_ids = chain.get("node_ids", [])
+            if isinstance(node_ids, list) and len(node_ids) >= 2:
+                entry = nodes.get(node_ids[0], {})
+                exit_node = nodes.get(node_ids[1], {})
+                entry_name = entry.get("name") if isinstance(entry, dict) else None
+                exit_name = exit_node.get("name") if isinstance(exit_node, dict) else None
+                if entry_name and exit_name:
+                    names[tag] = f"{entry_name} → {exit_name}"
+                    continue
+            if isinstance(chain.get("name"), str):
                 names[tag] = chain["name"]
     except Exception:
         pass
