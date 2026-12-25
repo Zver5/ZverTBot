@@ -222,3 +222,32 @@ def test_remove_rejects_config_changed_after_preview(manager_env, monkeypatch):
         )
 
     assert applied == []
+
+
+
+def test_add_inbound_rejects_reverse_bridge_tag_collision(manager_env):
+    original, applied = manager_env
+    original["reverse"] = {
+        "bridges": [{"tag": "vless-extra", "domain": "reverse.example"}]
+    }
+
+    with pytest.raises(ValueError, match="reverse bridge"):
+        resource_manager.add_inbound(
+            {"tag": "vless-extra", "protocol": "vless"}
+        )
+
+    assert applied == []
+
+
+def test_add_outbound_rejects_reverse_portal_tag_collision(manager_env):
+    original, applied = manager_env
+    original["reverse"] = {
+        "portals": [{"tag": "proxy-extra", "domain": "reverse.example"}]
+    }
+
+    with pytest.raises(ValueError, match="reverse portal"):
+        resource_manager.add_outbound(
+            {"tag": "proxy-extra", "protocol": "freedom"}
+        )
+
+    assert applied == []
