@@ -218,6 +218,29 @@ def test_api_inbound_is_not_shown_as_editable_resource(monkeypatch):
 
 
 
+def test_api_outbound_is_read_only_in_resource_detail(monkeypatch):
+    bot, config = _setup(monkeypatch)
+    config["api"] = {"tag": "api"}
+    config["outbounds"].append(
+        {"tag": "api", "protocol": "freedom", "settings": {}}
+    )
+    token = xray_resources._register_resource_token(100, "outbound", "api")
+
+    result = xray_resources.show_xray_resource(
+        bot, 100, _call(), f"xray:resource:view:outbound:{token}"
+    )
+
+    rendered, kwargs = bot.edits[-1][0][0], bot.edits[-1][1]
+    labels = [
+        button.text
+        for row in kwargs["reply_markup"].keyboard
+        for button in row
+    ]
+    assert result.text is None
+    assert "Системный ресурс" in rendered
+    assert labels == ["⬅️ Назад"]
+
+
 def test_cascade_outbound_is_summarized_without_technical_tag(monkeypatch):
     bot, config = _setup(monkeypatch)
     tag = "zvertbot-cascade-chain123"
