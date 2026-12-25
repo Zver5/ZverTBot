@@ -261,8 +261,15 @@ def inspect_cascade_outbound_removal(config: dict, chain_id: str) -> list[str]:
             or rule.get("type") != "field"
             or rule.get("outboundTag") != tag
             or not isinstance(rule.get("inboundTag"), list)
+            or not rule["inboundTag"]
+            or any(
+                not isinstance(item, str) or not item
+                for item in rule["inboundTag"]
+            )
             or not isinstance(rule.get("user"), list)
             or len(rule["user"]) != 1
+            or not isinstance(rule["user"][0], str)
+            or not rule["user"][0]
         ):
             raise ValueError(
                 "Нельзя удалить outbound: найдены сторонние или нестандартные "
