@@ -71,9 +71,7 @@ def _apply_xray_and_credentials(
                 )
         if check_delete_attempted:
             try:
-                if previous_check is None:
-                    delete_connection_check(chain_id)
-                else:
+                if previous_check is not None:
                     save_connection_check(chain_id, previous_check)
             except Exception as rollback_error:
                 rollback_errors.append(
