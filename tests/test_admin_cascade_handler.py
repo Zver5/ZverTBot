@@ -2,11 +2,12 @@ import hashlib
 from html.parser import HTMLParser
 from unittest.mock import Mock
 
+import pytest
+
 import handlers.admin.cascade as cascade_module
 import handlers.admin.xray_routing as xray_routing_module
-import pytest
-from services.cascade.config_builder import build_cascade_outbound
 from services.cascade import connection_status, credentials, repository
+from services.cascade.config_builder import build_cascade_outbound
 
 CASCADE_TEST_CONNECTION = {
     "address": "192.0.2.10",
