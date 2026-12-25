@@ -29,8 +29,8 @@ def _config():
             },
         }],
         "outbounds": [
-            {"tag": "direct", "protocol": "freedom"},
             {"tag": "proxy-eu", "protocol": "socks"},
+            {"tag": "direct", "protocol": "freedom"},
             {"tag": "block", "protocol": "blackhole"},
         ],
         "routing": {"rules": [

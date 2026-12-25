@@ -206,6 +206,32 @@ def test_cascade_outbound_is_summarized_without_technical_tag(monkeypatch):
 
 
 
+def test_cascade_outbound_detail_has_no_cascade_management_shortcut(monkeypatch):
+    bot, config = _setup(monkeypatch)
+    tag = "zvertbot-cascade-chain123"
+    config["outbounds"].append({"tag": tag, "protocol": "vless"})
+    monkeypatch.setattr(
+        xray_resources,
+        "load_cascade_registry",
+        lambda: {"chains": {"chain123": {"name": "Finland → WAWA"}}},
+    )
+
+    xray_resources.show_xray_resources(bot, 100, _call(), "xray:resources")
+    token = _token(100, "outbound", tag)
+    result = xray_resources.show_xray_resource(
+        bot, 100, _call(), f"xray:resource:view:outbound:{token}"
+    )
+
+    labels = [
+        button.text
+        for row in bot.edits[-1][1]["reply_markup"].keyboard
+        for button in row
+    ]
+    assert result.text is None
+    assert labels == ["⬅️ Назад"]
+    assert not any("Управление каскадами" in label for label in labels)
+
+
 def test_system_outbounds_are_not_shown_as_editable_resources(monkeypatch):
     bot, _config_data = _setup(monkeypatch)
 
