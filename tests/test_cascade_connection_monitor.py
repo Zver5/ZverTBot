@@ -225,10 +225,13 @@ def test_invalidation_failure_for_one_chain_does_not_stop_other_checks(monkeypat
             second_id: {"enabled": True, "status": "active"},
         }
     }
-    from services.cascade import connection_status, repository
+    from services.cascade import connection_status, credentials, repository
 
     monkeypatch.setattr(monitor, "load_registry", lambda: registry)
     monkeypatch.setattr(repository, "load_registry", lambda: registry)
+    monkeypatch.setattr(
+        credentials, "get_cascade_credentials", lambda chain_id: CREDENTIALS
+    )
     monkeypatch.setattr(
         monitor.config_manager,
         "load_xray_config",
