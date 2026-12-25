@@ -85,12 +85,15 @@ def show_balancers(bot, cid, call, data=None, notice=None):
     lines = [
         "⚖️ <b>Балансировщики Xray</b>",
         "",
-        "Selector выбирает outbound по совпадению префикса.",
+        "Балансировщик распределяет трафик между исходящими подключениями. "
+        "Список выбора (selector) задаёт префиксы их технических идентификаторов; "
+        "резервный выход (fallback) используется как запасной вариант.",
     ]
     if notice:
         lines.extend(["", html.escape(notice)])
 
-    keyboard = types.InlineKeyboardMarkup(row_width=1)
+    keyboard = types.InlineKeyboardMarkup(row_width=2)
+    item_buttons = []
     for index, item in enumerate(items):
         if not isinstance(item, dict) or not isinstance(item.get("tag"), str):
             lines.append(f"⚠️ Некорректная запись #{index + 1}")
@@ -103,8 +106,10 @@ def show_balancers(bot, cid, call, data=None, notice=None):
             f"⚖️ {tag[:32]}",
             callback_data=f"xray:balancer:view:{token}",
         )
-        keyboard.add(button)
+        item_buttons.append(button)
 
+    if item_buttons:
+        keyboard.add(*item_buttons)
     keyboard.add(
         types.InlineKeyboardButton(
             "➕ Добавить", callback_data="xray:balancer:add"
@@ -187,7 +192,7 @@ def show_balancer(bot, cid, call, data):
         ),
     )
     keyboard.add(
-        types.InlineKeyboardButton("⬅️ К списку", callback_data="xray:balancers")
+        types.InlineKeyboardButton("⬅️ Назад", callback_data="xray:balancers")
     )
     bot.edit_message_text(
         message, cid, call.message.message_id,
