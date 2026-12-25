@@ -153,6 +153,11 @@ def test_editor_masks_secret_key_spellings_with_underscores():
         "settings": {
             "private_key": "must-not-appear",
             "public-key": "must-not-appear",
+            "secret_key": "must-not-appear",
+            "pre_shared_key": "must-not-appear",
+            "auth": "must-not-appear",
+            "Authorization": "must-not-appear",
+            "obfs_password": "must-not-appear",
             "serverName": "example.com",
         },
     }
