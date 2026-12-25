@@ -150,3 +150,18 @@ def test_build_cascade_outbound_rejects_invalid_parameter_types(field, value):
 
     with pytest.raises(ValueError):
         build_cascade_outbound(**values)
+
+
+@pytest.mark.parametrize("tag", ["zvertbot-cascade-", "zvertbot-cascade-_bad"])
+def test_build_cascade_outbound_rejects_noncanonical_tags(tag):
+    with pytest.raises(ValueError, match="Тег outbound"):
+        build_cascade_outbound(
+            tag=tag,
+            address="192.0.2.10",
+            port=2097,
+            uuid="11111111-1111-4111-8111-111111111111",
+            flow="xtls-rprx-vision",
+            server_name="speed.cloudflare.com",
+            public_key="A" * 43,
+            short_id="e7d2a3e7a69d4cf0",
+        )

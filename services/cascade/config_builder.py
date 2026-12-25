@@ -45,7 +45,7 @@ def build_cascade_outbound(
 ) -> dict:
     """Build a VLESS Reality outbound to the cascade exit node."""
     if not isinstance(tag, str) or not re.fullmatch(
-        r"zvertbot-cascade-[a-zA-Z0-9_-]{1,48}", tag
+        r"zvertbot-cascade-[a-zA-Z0-9][a-zA-Z0-9_-]{0,47}", tag
     ):
         raise ValueError("Тег outbound должен иметь префикс zvertbot-cascade-")
     _validate_host(address)
@@ -110,7 +110,10 @@ def build_cascade_routing_rule(*, inbound_tags: list[str], outbound_tag: str) ->
         raise ValueError("Нужно указать хотя бы один корректный inboundTag")
     if (
         not isinstance(outbound_tag, str)
-        or not outbound_tag.startswith("zvertbot-cascade-")
+        or not re.fullmatch(
+            r"zvertbot-cascade-[a-zA-Z0-9][a-zA-Z0-9_-]{0,47}",
+            outbound_tag,
+        )
     ):
         raise ValueError("Недопустимый тег каскадного outbound")
     return {
@@ -138,7 +141,10 @@ def merge_cascade_config(config: dict, outbound: dict, rule: dict) -> dict:
     if not isinstance(rules, list):
         raise ValueError("routing.rules должен быть списком")
     tag = outbound.get("tag")
-    if not isinstance(tag, str) or not tag.startswith("zvertbot-cascade-"):
+    if not isinstance(tag, str) or not re.fullmatch(
+        r"zvertbot-cascade-[a-zA-Z0-9][a-zA-Z0-9_-]{0,47}",
+        tag,
+    ):
         raise ValueError("Можно добавлять только управляемый каскадный outbound")
     if not isinstance(rule, dict) or rule.get("outboundTag") != tag:
         raise ValueError(
