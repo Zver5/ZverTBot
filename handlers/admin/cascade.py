@@ -1626,7 +1626,13 @@ def check_cascade_chain_connection(bot, cid, call, data):
     if chain is None:
         return CallbackResponse("Каскад не найден", show_alert=True)
 
-    connection = get_cascade_credentials(chain_id)
+    try:
+        connection = get_cascade_credentials(chain_id)
+    except Exception:
+        return CallbackResponse(
+            "Хранилище подключений каскада недоступно. Проверка невозможна.",
+            show_alert=True,
+        )
     if not connection:
         return CallbackResponse(
             "Сначала настройте выходное подключение",
@@ -1661,12 +1667,18 @@ def check_cascade_chain_connection(bot, cid, call, data):
     message = result.get("message")
     if not isinstance(message, str):
         message = "Результат проверки отсутствует."
-    saved = save_connection_check_if_current(
-        chain_id,
-        chain,
-        connection,
-        {"success": result["success"], "message": message},
-    )
+    try:
+        saved = save_connection_check_if_current(
+            chain_id,
+            chain,
+            connection,
+            {"success": result["success"], "message": message},
+        )
+    except Exception:
+        return CallbackResponse(
+            "Не удалось безопасно сохранить результат проверки.",
+            show_alert=True,
+        )
     if not saved:
         return CallbackResponse(
             "Каскад или его подключение изменились во время проверки. "
