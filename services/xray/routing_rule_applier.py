@@ -79,6 +79,8 @@ def _validate_rule_references(config, rule):
         target = rule["outboundTag"]
         if not isinstance(target, str) or not target.strip():
             raise ValueError("outboundTag должен быть непустой строкой")
+        if target != target.strip():
+            raise ValueError("outboundTag не должен содержать пробелы по краям")
         outbounds = config.get("outbounds", [])
         if not isinstance(outbounds, list):
             raise ValueError("Секция outbounds должна быть списком")
@@ -95,6 +97,8 @@ def _validate_rule_references(config, rule):
         target = rule["balancerTag"]
         if not isinstance(target, str) or not target.strip():
             raise ValueError("balancerTag должен быть непустой строкой")
+        if target != target.strip():
+            raise ValueError("balancerTag не должен содержать пробелы по краям")
         balancers = routing.get("balancers", [])
         if not isinstance(balancers, list):
             raise ValueError("routing.balancers должен быть списком")
@@ -115,11 +119,20 @@ def _validate_rule_references(config, rule):
         if (
             not isinstance(inbound_tags, list)
             or not inbound_tags
-            or any(not isinstance(tag, str) or not tag.strip() for tag in inbound_tags)
+            or any(
+                not isinstance(tag, str) or not tag.strip()
+                for tag in inbound_tags
+            )
         ):
             raise ValueError(
                 "inboundTag должен быть строкой или непустым списком тегов"
             )
+        if any(tag != tag.strip() for tag in inbound_tags):
+            raise ValueError(
+                "Теги inboundTag не должны содержать пробелы по краям"
+            )
+        if len(inbound_tags) != len(set(inbound_tags)):
+            raise ValueError("inboundTag не должен содержать повторяющиеся теги")
         inbounds = config.get("inbounds", [])
         if not isinstance(inbounds, list):
             raise ValueError("Секция inbounds должна быть списком")
