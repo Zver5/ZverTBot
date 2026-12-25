@@ -47,7 +47,6 @@ from services.cascade.config_builder import parse_vless_reality_link
 from services.cascade.connection_check import check_cascade_connection
 from services.cascade.connection_status import (
     get_connection_check,
-    save_connection_check,
     save_connection_check_if_current,
 )
 from services.cascade.credentials import get_cascade_credentials
