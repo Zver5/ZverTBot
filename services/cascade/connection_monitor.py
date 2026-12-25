@@ -49,6 +49,13 @@ def _invalidate_connection_check(chain_id):
 @client_operation_lock
 def _save_check_if_current(chain_id, expected_chain, credentials, outbound, result):
     """Persist a check only if the chain and tested connection are still current."""
+    if (
+        not isinstance(result, dict)
+        or type(result.get("success")) is not bool
+        or not isinstance(result.get("message"), str)
+    ):
+        raise ValueError("Некорректный результат фоновой проверки")
+    message = result["message"][:2048]
     registry = load_registry()
     chain = registry["chains"].get(chain_id)
     if chain != expected_chain or not _is_active_chain(chain):
@@ -73,7 +80,7 @@ def _save_check_if_current(chain_id, expected_chain, credentials, outbound, resu
         {
             "checked_at": datetime.now(timezone.utc).isoformat(),
             "success": result["success"],
-            "message": result["message"],
+            "message": message,
         },
     )
     return True
