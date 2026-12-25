@@ -16,6 +16,7 @@ from core.navigation import (
     XRAY_RESOURCE_EDIT_CALLBACK_PREFIX,
     XRAY_RESOURCE_VIEW_CALLBACK_PREFIX,
     XRAY_RESOURCES_CALLBACK,
+    CASCADE_CHAINS_CALLBACK,
 )
 from services.xray import config_manager
 from services.xray.dependencies import (
@@ -54,42 +55,67 @@ def _short_tag(tag, limit=24):
     return f"{tag[:12]}…{tag[-8:]}"
 
 
-def _resource_button_label(resource, resource_type):
-    protocol = str(resource.get("protocol", "unknown"))
-    tag = _short_tag(resource.get("tag", "no-tag"))
+def _api_inbound(config, resource):
+    api = config.get("api")
+    api_tag = api.get("tag") if isinstance(api, dict) else None
+    tag = resource.get("tag")
+    return tag == api_tag or (
+        tag == "api" and resource.get("protocol") == "dokodemo-door"
+    )
+
+
+def _system_outbound(resource):
+    return resource.get("tag") in {"direct", "block"}
+
+
+def _cascade_outbound(resource):
+    tag = resource.get("tag")
+    return isinstance(tag, str) and tag.startswith("zvertbot-cascade-")
+
+
+def _resource_button_label(resource, resource_type, *, config=None):
+    protocol = str(resource.get("protocol", "unknown")).upper()
+    tag = str(resource.get("tag", "no-tag"))
     if resource_type == "inbound":
+        if config is not None and _api_inbound(config, resource):
+            return "🛠 Служебный API"
         port = resource.get("port")
-        endpoint = f":{port}" if port else tag
-        return f"📥 {protocol[:10]} · {endpoint}"
-    return f"📤 {protocol[:10]} · {tag}"
+        return f"📥 {protocol} · порт {port}" if port else f"📥 {protocol} · {_short_tag(tag)}"
+    if tag == "direct":
+        return "🌐 Прямое подключение"
+    if tag == "block":
+        return "🚫 Блокировка трафика"
+    if _cascade_outbound(resource):
+        return f"🔗 Каскад · {_short_tag(tag, 22)}"
+    return f"📤 {protocol} · {_short_tag(tag, 22)}"
 
 
 def _outbound_dependency_lines(report):
-    """Describe every outbound reference category without hiding blocked links."""
-    counts = (
-        ("direct_rules", "прямых routing rules"),
-        ("balancer_rules", "правил балансировщиков"),
-        ("balancer_fallbacks", "fallbackTag"),
-        ("proxy_settings", "proxySettings-зависимостей"),
-        ("reverse_portals", "reverse portal"),
-        ("api_outbound", "системных api-ссылок"),
+    """Describe every outbound reference category in administrator language."""
+    labels = (
+        ("direct_rules", "правил напрямую направляют трафик сюда"),
+        ("balancer_rules", "правил используют балансировщик"),
+        ("balancer_fallbacks", "резервных назначений балансировщика"),
+        ("proxy_settings", "других подключений зависят от этого выхода"),
+        ("reverse_portals", "служебных reverse portal"),
+        ("api_outbound", "ссылок системного API"),
     )
     lines = []
-    for key, label in counts:
+    for key, label in labels:
         count = len(report.get(key, []))
         if count:
-            lines.append(f"• {label}: {count}")
+            lines.append(f"• {count} — {label}")
     selector_count = sum(
         len(item.get("selectors", [])) for item in report.get("balancers", [])
     )
     if selector_count:
-        lines.append(f"• selectors балансировщиков: {selector_count}")
+        lines.append(f"• {selector_count} совпадений в списках балансировщиков")
     observatory_count = sum(
         len(item.get("selectors", []))
         for item in report.get("observatories", [])
     )
     if observatory_count:
-        lines.append(f"• observatory selectors: {observatory_count}")
+        lines.append(f"• {observatory_count} проверок доступности используют этот выход")
     return lines
 
 
@@ -109,6 +135,22 @@ def _resource_label(resource, resource_type):
     return f"<code>{tag}</code> · {protocol}{endpoint}"
 
 
+def _resource_intro(resource, resource_type, config):
+    if resource_type == "inbound":
+        if _api_inbound(config, resource):
+            return "Служебный вход Xray API. Нужен боту для управления Xray; удаление и редактирование через этот раздел запрещены."
+        return "Принимает входящие подключения VPN-клиентов на этом сервере."
+    if _system_outbound(resource):
+        return (
+            "Системный выход Xray. Используется для прямого подключения."
+            if resource.get("tag") == "direct"
+            else "Системный выход Xray для блокировки трафика."
+        )
+    if _cascade_outbound(resource):
+        return "Исходящее подключение, которым управляет VPN-каскад. Изменяйте и удаляйте его только в разделе каскадов."
+    return "Исходящее подключение. Само по себе не направляет трафик: для использования нужен маршрут."
+
+
 def show_xray_resources(bot, cid, call, data, notice=None):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
@@ -125,79 +167,67 @@ def show_xray_resources(bot, cid, call, data, notice=None):
             show_alert=True,
         )
 
-    lines = [
-        "🧩 <b>Ресурсы Xray · весь сервер</b>",
-        "",
-        "Управление входящими и исходящими подключениями независимо от каскадов.",
-        "",
-        f"📥 <b>Inbound ({len(inbounds)})</b>",
-    ]
-    keyboard = types.InlineKeyboardMarkup(row_width=2)
     _RESOURCE_TOKENS[cid] = {}
     _DELETE_DRAFTS[cid] = {}
-
-    inbound_buttons = []
-    outbound_buttons = []
-
-    for index, inbound in enumerate(inbounds):
-        if not isinstance(inbound, dict):
-            lines.append(f"⚠️ Некорректная запись inbounds[{index}]")
-            continue
-        tag = inbound.get("tag")
-        if not isinstance(tag, str) or not tag:
-            lines.append(f"⚠️ Inbound #{index + 1}: отсутствует tag")
-            continue
-        lines.append(f"• {_resource_label(inbound, 'inbound')}")
-        token = _register_resource_token(cid, "inbound", tag)
-        inbound_buttons.append(
-            types.InlineKeyboardButton(
-                _resource_button_label(inbound, "inbound"),
-                callback_data=f"{XRAY_RESOURCE_VIEW_CALLBACK_PREFIX}inbound:{token}",
-            )
-        )
-
-    if inbound_buttons:
-        keyboard.add(*inbound_buttons)
-
-    lines.extend(["", f"📤 <b>Outbound ({len(outbounds)})</b>"])
-    for index, outbound in enumerate(outbounds):
-        if not isinstance(outbound, dict):
-            lines.append(f"⚠️ Некорректная запись outbounds[{index}]")
-            continue
-        tag = outbound.get("tag")
-        if not isinstance(tag, str) or not tag:
-            lines.append(f"⚠️ Outbound #{index + 1}: отсутствует tag")
-            continue
-        lines.append(f"• {_resource_label(outbound, 'outbound')}")
-        token = _register_resource_token(cid, "outbound", tag)
-        outbound_buttons.append(
-            types.InlineKeyboardButton(
-                _resource_button_label(outbound, "outbound"),
-                callback_data=f"{XRAY_RESOURCE_VIEW_CALLBACK_PREFIX}outbound:{token}",
-            )
-        )
-
-    if outbound_buttons:
-        keyboard.add(*outbound_buttons)
-
-    keyboard.add(
-        types.InlineKeyboardButton(
-            "⚖️ Балансировщики", callback_data="xray:balancers"
-        )
-    )
-    keyboard.add(
-        types.InlineKeyboardButton(
-            "➕ Добавить inbound", callback_data=XRAY_RESOURCE_ADD_INBOUND_CALLBACK
-        ),
-        types.InlineKeyboardButton(
-            "➕ Добавить outbound", callback_data=XRAY_RESOURCE_ADD_OUTBOUND_CALLBACK
-        ),
-    )
+    keyboard = types.InlineKeyboardMarkup(row_width=2)
+    lines = [
+        "🧩 <b>Ресурсы Xray</b>",
+        "",
+        "Подключения и служебные компоненты этого сервера.",
+    ]
     if notice:
-        lines.insert(1, html.escape(notice))
+        lines.extend(["", f"ℹ️ {html.escape(notice)}"])
+
+    def add_group(title, resources, resource_type, *, system=False):
+        lines.extend(["", f"<b>{title} ({len(resources)})</b>"])
+        buttons = []
+        for resource in resources:
+            if not isinstance(resource, dict):
+                continue
+            tag = resource.get("tag")
+            if not isinstance(tag, str) or not tag:
+                lines.append("⚠️ Найдена запись без корректного tag.")
+                continue
+            token = _register_resource_token(cid, resource_type, tag)
+            buttons.append(
+                types.InlineKeyboardButton(
+                    _resource_button_label(
+                        resource, resource_type, config=config
+                    ),
+                    callback_data=(
+                        f"{XRAY_RESOURCE_VIEW_CALLBACK_PREFIX}"
+                        f"{resource_type}:{token}"
+                    ),
+                )
+            )
+        if buttons:
+            keyboard.add(*buttons)
+
+    user_inbounds = [item for item in inbounds if isinstance(item, dict) and not _api_inbound(config, item)]
+    system_inbounds = [item for item in inbounds if isinstance(item, dict) and _api_inbound(config, item)]
+    cascade_outbounds = [item for item in outbounds if isinstance(item, dict) and _cascade_outbound(item)]
+    system_outbounds = [item for item in outbounds if isinstance(item, dict) and _system_outbound(item)]
+    ordinary_outbounds = [
+        item for item in outbounds
+        if isinstance(item, dict)
+        and not _cascade_outbound(item)
+        and not _system_outbound(item)
+    ]
+
+    add_group("📥 Входящие подключения", user_inbounds, "inbound")
+    add_group("📤 Исходящие подключения", ordinary_outbounds, "outbound")
+    add_group("🔗 Подключения каскадов", cascade_outbounds, "outbound")
+    add_group("🛠 Системные ресурсы", system_inbounds + system_outbounds, "inbound" if system_inbounds else "outbound")
+
     keyboard.add(
-        types.InlineKeyboardButton("↩️ Назад", callback_data="nav:home")
+        types.InlineKeyboardButton("⚖️ Балансировщики", callback_data="xray:balancers"),
+        types.InlineKeyboardButton("🚦 Маршрутизация", callback_data="xray:routing"),
     )
+    keyboard.add(
+        types.InlineKeyboardButton("➕ Добавить вход", callback_data=XRAY_RESOURCE_ADD_INBOUND_CALLBACK),
+        types.InlineKeyboardButton("➕ Добавить выход", callback_data=XRAY_RESOURCE_ADD_OUTBOUND_CALLBACK),
+    )
+    keyboard.add(types.InlineKeyboardButton("⬅️ Назад", callback_data="nav:home"))
     bot.edit_message_text(
         "\n".join(lines),
         cid,
@@ -221,19 +251,21 @@ def show_xray_resource(bot, cid, call, data):
         config = config_manager.load_xray_config()
         section = "inbounds" if resource_type == "inbound" else "outbounds"
         matches = [
-            item
-            for item in config.get(section, [])
+            item for item in config.get(section, [])
             if isinstance(item, dict) and item.get("tag") == tag
         ]
         if len(matches) != 1:
-            return CallbackResponse(
-                "Ресурс не найден или tag неоднозначен", show_alert=True
-            )
+            return CallbackResponse("Ресурс не найден или tag неоднозначен", show_alert=True)
         resource = matches[0]
+        is_api = resource_type == "inbound" and _api_inbound(config, resource)
+        is_cascade = resource_type == "outbound" and _cascade_outbound(resource)
+        is_system = is_api or (
+            resource_type == "outbound" and _system_outbound(resource)
+        )
         if resource_type == "inbound":
             report = inspect_inbound_dependencies(config, tag)
             build_inbound_removal_candidate(config, tag)
-            blocked = bool(report["reverse_bridges"])
+            blocked = bool(report["reverse_bridges"]) or is_api
             dependencies = len(report["routing_rules"])
         else:
             report = inspect_outbound_dependencies(config, tag)
@@ -243,18 +275,15 @@ def show_xray_resource(bot, cid, call, data):
                 or report["balancer_fallbacks"]
                 or report["reverse_portals"]
                 or report["api_outbound"]
+                or is_system
+                or is_cascade
             )
             dependencies = sum(
                 len(report[key])
                 for key in (
-                    "direct_rules",
-                    "balancers",
-                    "balancer_rules",
-                    "balancer_fallbacks",
-                    "proxy_settings",
-                    "observatories",
-                    "reverse_portals",
-                    "api_outbound",
+                    "direct_rules", "balancers", "balancer_rules",
+                    "balancer_fallbacks", "proxy_settings", "observatories",
+                    "reverse_portals", "api_outbound",
                 )
             )
     except ValueError as error:
@@ -264,6 +293,7 @@ def show_xray_resource(bot, cid, call, data):
             report = {}
         report["error"] = str(error)
         resource = matches[0] if "matches" in locals() and matches else {"tag": tag}
+        is_api = is_cascade = is_system = False
     except Exception as error:
         return CallbackResponse(
             f"Не удалось проверить зависимости: {type(error).__name__}: {error}",
@@ -271,70 +301,69 @@ def show_xray_resource(bot, cid, call, data):
         )
 
     lines = [
-        f"🧩 <b>{'Inbound' if resource_type == 'inbound' else 'Outbound'}</b>",
+        f"🧩 <b>{'Входящее подключение' if resource_type == 'inbound' else 'Исходящее подключение'}</b>",
         "",
         _resource_label(resource, resource_type),
         "",
+        html.escape(_resource_intro(resource, resource_type, config)),
+        "",
     ]
-    if dependencies is None:
-        lines.append(f"⚠️ Удаление заблокировано: {html.escape(report['error'])}")
+    if is_api:
+        lines.append("🔒 Служебный ресурс. Его нельзя изменять или удалять из общего списка.")
+    elif is_cascade:
+        lines.append("🔗 Управляется каскадом. Удаление здесь запрещено, чтобы не рассинхронизировать каскад и конфигурацию Xray.")
+    elif is_system:
+        lines.append("🔒 Системный ресурс. Изменение и удаление здесь отключены.")
+    elif dependencies is None:
+        lines.append(f"⚠️ Невозможно безопасно проверить зависимости: {html.escape(report['error'])}")
     elif blocked:
-        lines.append(
-            "🔒 Удаление заблокировано: ресурс используется служебной зависимостью."
-        )
+        lines.append("🔒 Удаление заблокировано: ресурс используется служебной зависимостью.")
     elif dependencies:
-        lines.append(
-            f"⚠️ Найдено зависимостей: {dependencies}. "
-            "Они будут обработаны вместе с ресурсом."
-        )
+        if resource_type == "inbound":
+            lines.append(
+                f"⚠️ При удалении будут удалены ссылки на этот вход в {dependencies} "
+                "правилах маршрутизации. Если правило использует другие входы, они сохранятся."
+            )
+        else:
+            lines.append(
+                f"⚠️ Найдено {dependencies} связанных элементов. Их состав показан ниже."
+            )
     else:
-        lines.append("✅ Зависимости не обнаружены.")
+        lines.append("✅ Связанные правила и компоненты не найдены.")
 
     if resource_type == "outbound" and isinstance(report, dict):
         detail_lines = _outbound_dependency_lines(report)
         if detail_lines:
-            lines.extend(["", "<b>Карта зависимостей</b>", *detail_lines])
+            lines.extend(["", "<b>Что будет затронуто</b>", *detail_lines])
 
     keyboard = types.InlineKeyboardMarkup(row_width=2)
     token = payload.partition(":")[2]
-    can_edit = not (
-        resource_type == "outbound"
-        and isinstance(report, dict)
-        and bool(report.get("api_outbound"))
-    )
-    if can_edit:
+    if is_cascade:
+        keyboard.add(types.InlineKeyboardButton(
+            "🔗 Управление каскадами", callback_data=CASCADE_CHAINS_CALLBACK
+        ))
+    elif not is_api and not is_system and not blocked:
         keyboard.add(
             types.InlineKeyboardButton(
-                "✏️ Изменить поля",
-                callback_data=(
-                    f"{XRAY_RESOURCE_EDIT_CALLBACK_PREFIX}{resource_type}:{token}"
-                ),
-            )
-        )
-    if not blocked and dependencies is not None:
-        keyboard.add(
+                "✏️ Изменить",
+                callback_data=f"{XRAY_RESOURCE_EDIT_CALLBACK_PREFIX}{resource_type}:{token}",
+            ),
             types.InlineKeyboardButton(
-                "🗑 Удалить ресурс",
-                callback_data=(
-                    f"{XRAY_RESOURCE_DELETE_CALLBACK_PREFIX}{resource_type}:{token}"
-                ),
-            )
+                "🗑 Удалить",
+                callback_data=f"{XRAY_RESOURCE_DELETE_CALLBACK_PREFIX}{resource_type}:{token}",
+            ),
         )
-    keyboard.add(
-        types.InlineKeyboardButton(
-            "⬅️ К ресурсам",
-            callback_data=XRAY_RESOURCES_CALLBACK,
-        )
-    )
+    elif not is_api and not is_system and resource_type == "outbound":
+        keyboard.add(types.InlineKeyboardButton(
+            "✏️ Изменить",
+            callback_data=f"{XRAY_RESOURCE_EDIT_CALLBACK_PREFIX}{resource_type}:{token}",
+        ))
+    keyboard.add(types.InlineKeyboardButton("⬅️ Назад", callback_data=XRAY_RESOURCES_CALLBACK))
     bot.edit_message_text(
-        "\n".join(lines),
-        cid,
-        call.message.message_id,
-        parse_mode="HTML",
-        reply_markup=keyboard,
+        "\n".join(lines), cid, call.message.message_id,
+        parse_mode="HTML", reply_markup=keyboard,
     )
     return CallbackResponse()
-
 
 def request_xray_resource_delete(bot, cid, call, data):
     if not is_admin(cid):
