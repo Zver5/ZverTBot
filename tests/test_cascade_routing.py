@@ -3,6 +3,8 @@ from copy import deepcopy
 import pytest
 
 from services.cascade import routing
+from services.xray.client_routing import can_replace_client_outbound_route
+
 from services.cascade.routing import (
     build_client_route_candidate,
     discover_cascade_clients,
@@ -430,3 +432,56 @@ def test_build_enable_places_client_route_before_local_fallback():
 def test_cascade_tag_rejects_invalid_chain_id(chain_id):
     with pytest.raises(ValueError, match="ID каскада"):
         routing._cascade_tag(chain_id)
+
+
+def test_replace_managed_user_route_with_legacy_partial_inbound_scope():
+    config = sample_config()
+    legacy_rule = {
+        "type": "field",
+        "inboundTag": ["vless-reality-50837"],
+        "user": ["xray"],
+        "outboundTag": "direct",
+    }
+    config["routing"]["rules"].append(legacy_rule)
+    client = next(
+        item for item in discover_cascade_clients(config) if item["name"] == "xray"
+    )
+
+    assert can_replace_client_outbound_route(config, client) is True
+    candidate, _, changed = build_client_route_candidate(
+        config, CHAIN_ID, "xray", enabled=True
+    )
+
+    assert changed is True
+    assert legacy_rule not in candidate["routing"]["rules"]
+    assert candidate["routing"]["rules"][0] == {
+        "type": "field",
+        "inboundTag": [
+            "vless-reality-50837",
+            "vless-reality-50838",
+        ],
+        "user": ["xray"],
+        "outboundTag": TAG,
+    }
+
+
+def test_replace_managed_user_route_without_inbound_scope():
+    config = sample_config()
+    legacy_rule = {
+        "type": "field",
+        "user": ["xray"],
+        "outboundTag": "direct",
+    }
+    config["routing"]["rules"].append(legacy_rule)
+    client = next(
+        item for item in discover_cascade_clients(config) if item["name"] == "xray"
+    )
+
+    assert can_replace_client_outbound_route(config, client) is True
+    candidate, _, changed = build_client_route_candidate(
+        config, CHAIN_ID, "xray", enabled=True
+    )
+
+    assert changed is True
+    assert legacy_rule not in candidate["routing"]["rules"]
+    assert candidate["routing"]["rules"][0]["outboundTag"] == TAG
