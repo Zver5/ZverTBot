@@ -448,7 +448,13 @@ def show_xray_resource(bot, cid, call, data):
     keyboard = types.InlineKeyboardMarkup(row_width=2)
     token = payload.partition(":")[2]
     action_buttons = []
-    if resource_type == "outbound" and not is_cascade and not is_api and not is_system and not blocked:
+    if (
+        resource_type == "outbound"
+        and not is_cascade
+        and not is_api
+        and not is_system
+        and not blocked
+    ):
         action_buttons.extend([
             types.InlineKeyboardButton(
                 "✏️ Изменить",
