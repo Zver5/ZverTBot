@@ -496,7 +496,7 @@ def test_journal_rejects_backward_phase_and_uncommitted_clear(
     [
         ([], "alice", {}),
         ("vless", "", {}),
-        ("vless", "bad\\nname", {}),
+        ("vless", "bad\nname", {}),
         ("awg", "alice", {"public_key": [], "ip": "10.66.66.10"}),
         ("awg", "alice", {"public_key": "PUBLIC_KEY", "ip": "not-an-ip"}),
         ("vless", "alice", {"public_key": "PUBLIC_KEY"}),

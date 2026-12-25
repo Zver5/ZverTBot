@@ -117,14 +117,8 @@ def delete_cascade_credentials(chain_id: str) -> None:
         return
 
     def update(current):
-        if (
-            not isinstance(current, dict)
-            or current.get("schema_version") != 1
-            or not isinstance(current.get("connections"), dict)
-        ):
-            raise ValueError("Повреждено хранилище подключений VPN-каскада")
-
-        current["connections"].pop(chain_id, None)
+        connections = _validate_store(current)
+        connections.pop(chain_id, None)
         return current
 
     update_json(CASCADE_CREDENTIALS, _DEFAULT, update)
