@@ -49,17 +49,7 @@ def start_add_outbound(bot, cid, call, data):
     keyboard = types.InlineKeyboardMarkup(row_width=2)
     keyboard.add(
         types.InlineKeyboardButton(
-            "🌐 Прямое подключение",
-            callback_data=XRAY_RESOURCE_ADD_OUTBOUND_TYPE_PREFIX + "freedom",
-        ),
-        types.InlineKeyboardButton(
-            "🚫 Блокировка трафика",
-            callback_data=XRAY_RESOURCE_ADD_OUTBOUND_TYPE_PREFIX + "blackhole",
-        ),
-    )
-    keyboard.add(
-        types.InlineKeyboardButton(
-            "📋 Копировать существующий",
+            "📋 Создать копию внешнего подключения",
             callback_data=XRAY_RESOURCE_ADD_OUTBOUND_TYPE_PREFIX + "clone",
         )
     )
@@ -72,8 +62,8 @@ def start_add_outbound(bot, cid, call, data):
     bot.edit_message_text(
         "➕ <b>Новое исходящее подключение</b>\n\n"
         "Выберите тип исходящего подключения. Оно будет создано отдельно "
-        "от существующих маршрутов; "
-        "правила routing автоматически не добавляются.",
+        "Системные действия «Напрямую» и «Блокировать» уже доступны отдельно. "
+        "Новый выход не начнёт использоваться, пока вы не назначите его в маршруте.",
         cid,
         call.message.message_id,
         parse_mode="HTML",

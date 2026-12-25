@@ -300,11 +300,16 @@ def show_xray_resources(bot, cid, call, data, notice=None):
 
     keyboard.add(
         types.InlineKeyboardButton(
-            "⚖️ Балансировка", callback_data="xray:balancers"
+            "👥 Маршруты пользователей", callback_data="xray:routes:clients"
         ),
         types.InlineKeyboardButton(
-            "🚦 Маршрутизация", callback_data="xray:routing"
+            "📜 Правила трафика", callback_data="xray:routing"
         ),
+    )
+    keyboard.add(
+        types.InlineKeyboardButton(
+            "⚖️ Балансировка", callback_data="xray:balancers"
+        )
     )
     keyboard.add(
         types.InlineKeyboardButton(
@@ -312,7 +317,7 @@ def show_xray_resources(bot, cid, call, data, notice=None):
             callback_data=XRAY_RESOURCE_ADD_INBOUND_CALLBACK,
         ),
         types.InlineKeyboardButton(
-            "➕ Добавить выход",
+            "➕ Добавить внешний выход",
             callback_data=XRAY_RESOURCE_ADD_OUTBOUND_CALLBACK,
         ),
     )

@@ -23,6 +23,7 @@ from services.xray.routing_rule_registry import (
 )
 from utils.admin_drafts import draft_owner_id, get_owned_draft
 from utils.ttl_dict import TTLDict
+from services.xray.routing_manager import is_api_route
 
 LIST = "xray:routing:rules"
 ADD = "xray:routing:rule:add"
@@ -104,6 +105,71 @@ def _cancel_keyboard():
     return keyboard
 
 
+def _rule_target(rule, config):
+    tag = rule.get("outboundTag")
+    if tag:
+        if tag == "direct":
+            return "напрямую через этот сервер"
+        if tag == "block":
+            return "заблокировать"
+        if tag == "api":
+            return "служебное управление Xray"
+        if str(tag).startswith("zvertbot-cascade-"):
+            return f"через каскад {tag.removeprefix('zvertbot-cascade-')[:16]}"
+        return f"через выход «{tag}»"
+    balancer = rule.get("balancerTag")
+    return f"через группу «{balancer}»" if balancer else "назначение не указано"
+
+
+def _rule_conditions(rule, config):
+    parts = []
+    inbound_tags = rule.get("inboundTag")
+    if inbound_tags:
+        tags = inbound_tags if isinstance(inbound_tags, list) else [inbound_tags]
+        labels = []
+        for tag in tags:
+            inbound = next(
+                (item for item in config.get("inbounds", [])
+                 if isinstance(item, dict) and item.get("tag") == tag),
+                None,
+            )
+            if inbound is None:
+                labels.append(str(tag))
+            else:
+                protocol = str(inbound.get("protocol", "VPN")).upper()
+                port = inbound.get("port")
+                labels.append(f"{protocol} :{port}" if port else protocol)
+        parts.append("вход: " + ", ".join(labels))
+    users = rule.get("user")
+    if users:
+        parts.append("пользователи: " + ", ".join(map(str, users)))
+    for key, title in (
+        ("domain", "домены"), ("ip", "IP-адреса"),
+        ("source", "адреса источника"), ("protocol", "протоколы"),
+        ("network", "сеть"), ("port", "порты"),
+        ("sourcePort", "порты источника"),
+    ):
+        value = rule.get(key)
+        if value:
+            values = value if isinstance(value, list) else [value]
+            shown = ", ".join(str(item) for item in values[:3])
+            if len(values) > 3:
+                shown += f" и ещё {len(values) - 3}"
+            parts.append(f"{title}: {shown}")
+    if not parts:
+        parts.append("весь трафик, который дошёл до этого правила")
+    return "; ".join(parts)
+
+
+def _describe_rule(index, rule, config):
+    if is_api_route(rule):
+        return "Служебный API → внутреннее управление Xray"
+    return (
+        f"{_rule_conditions(rule, config)} → "
+        f"{_rule_target(rule, config)}"
+    )
+
+
 def show_routing_rules(bot, cid, call, data=None, notice=None):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
@@ -138,32 +204,31 @@ def show_routing_rules(bot, cid, call, data=None, notice=None):
         for index in item["active_indexes"]
     }
     lines = [
-        "📜 <b>Правила маршрутизации Xray</b>",
+        "📜 <b>Правила обработки трафика</b>",
         "",
         f"Активных правил: <b>{len(rules)}</b>",
-        "Редактировать и удалять можно только правила, созданные этим администратором.",
+        "Показано условие каждого правила и действие Xray. Порядок важен: первое совпавшее правило имеет приоритет.",
     ]
     if notice:
         lines.extend(["", html.escape(notice)])
     keyboard = types.InlineKeyboardMarkup(row_width=2)
 
     for index, rule in enumerate(rules):
-        target = rule.get("outboundTag") or rule.get("balancerTag") or "без target"
-        label = html.escape(str(target))
+        description = html.escape(_describe_rule(index, rule, config))
         entry = matched.get(index)
         if index in ambiguous:
-            lines.append(f"⚠️ #{index + 1} · неоднозначная запись · {label}")
+            lines.append(f"⚠️ #{index + 1} · {description} · управление неоднозначно")
             continue
         if entry is None:
-            lines.append(f"🔒 #{index + 1} · не управляется через реестр · {label}")
+            lines.append(f"🔒 #{index + 1} · {description} · только просмотр")
             continue
         owner = entry["owner"]
         if owner != _requester(call.from_user.id):
-            lines.append(f"🔐 #{index + 1} · {html.escape(owner)} · {label}")
+            lines.append(f"🔐 #{index + 1} · {description} · владелец: {html.escape(owner)}")
             continue
 
         token = _token(cid, entry["id"])
-        lines.append(f"🟢 #{index + 1} · ваше правило · {label}")
+        lines.append(f"🟢 #{index + 1} · {description} · создано вами")
         keyboard.add(
             types.InlineKeyboardButton(
                 f"✏️ Правило #{index + 1}",

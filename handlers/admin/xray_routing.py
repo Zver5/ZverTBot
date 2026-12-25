@@ -46,13 +46,13 @@ def show_routing_policy(bot, cid, call, data, notice=None):
     desired = policy["desired"]
     applied = policy["applied"]
     lines = [
-        "🧭 <b>Общая политика маршрутизации Xray</b>",
+        "🛡 <b>Общие правила обработки трафика</b>",
         "",
-        "Правила определяют обработку трафика для всех клиентов.",
+        "Эти правила действуют для всех пользователей, если их трафик подходит под условие.",
         "DIRECT — пропустить трафик напрямую через текущий VPN-сервер.",
         "BLOCK — заблокировать соединение.",
         "",
-        "Порядок обработки маршрутизации:",
+        "Приоритет обработки (сверху вниз):",
         "Служебные правила API → BLOCK→ DIRECT → индивидуальные правила "
         "→ остальные правила.",
         "🔒 Служебные правила API — всегда включены",
@@ -142,8 +142,14 @@ def show_routing_policy(bot, cid, call, data, notice=None):
         keyboard.row(apply_button)
     keyboard.row(
         types.InlineKeyboardButton(
-            "📜 Правила маршрутизации",
+            "🔎 Подробности правил",
             callback_data="xray:routing:rules",
+        )
+    )
+    keyboard.row(
+        types.InlineKeyboardButton(
+            "👥 Маршруты пользователей",
+            callback_data="xray:routes:clients",
         )
     )
     keyboard.row(back_button)
