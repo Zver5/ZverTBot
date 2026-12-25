@@ -3,6 +3,7 @@
 import copy
 import html
 import re
+import socket
 
 from telebot import types
 
@@ -144,6 +145,22 @@ def handle_add_inbound_template(bot, cid, call, data):
     return CallbackResponse()
 
 
+def _find_available_inbound_port(config, listen, *, attempts=64):
+    """Choose an OS-available ephemeral TCP port not used by an Xray inbound."""
+    for _ in range(attempts):
+        try:
+            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+                sock.bind(("0.0.0.0", 0))
+                port = int(sock.getsockname()[1])
+        except OSError:
+            continue
+        if find_inbound_port_conflict(
+            config, {"listen": listen, "port": port}
+        ) is None:
+            return port
+    raise RuntimeError("Не удалось автоматически подобрать свободный TCP-порт")
+
+
 def _receive_tag(bot, message):
     cid = message.chat.id
     if not is_admin(cid):
@@ -163,76 +180,38 @@ def _receive_tag(bot, message):
             cid, lambda next_message: _receive_tag(bot, next_message)
         )
         return
-    draft["tag"] = tag
-    sent = bot.send_message(
-        cid,
-        "Введите TCP-порт для нового подключения (1–65535).",
-        reply_markup=_cancel_keyboard(),
-    )
-    INPUT_REQUEST_MSGS[cid] = sent.message_id
-    bot.register_next_step_handler_by_chat_id(
-        cid, lambda next_message: _receive_port(bot, next_message)
-    )
-
-
-def _receive_port(bot, message):
-    cid = message.chat.id
-    if not is_admin(cid):
-        return
-    draft = get_owned_draft(_DRAFTS, cid, message)
-    if not draft or "tag" not in draft:
-        return
-    raw_port = (message.text or "").strip()
-    if not raw_port.isdigit() or not 1 <= int(raw_port) <= 65535:
-        bot.send_message(cid, "❌ Порт должен быть числом от 1 до 65535.")
-        sent = bot.send_message(
-            cid,
-            "Введите TCP-порт для нового подключения (1–65535).",
-            reply_markup=_cancel_keyboard(),
-        )
-        INPUT_REQUEST_MSGS[cid] = sent.message_id
-        bot.register_next_step_handler_by_chat_id(
-            cid, lambda next_message: _receive_port(bot, next_message)
-        )
-        return
 
     config = draft["config"]
     template = draft["template"]
-    port = int(raw_port)
     listen = template.get("listen", "0.0.0.0")
-    candidate_endpoint = {"listen": listen, "port": port}
-    conflict = find_inbound_port_conflict(config, candidate_endpoint)
-    if conflict is not None:
+    try:
+        port = _find_available_inbound_port(config, listen)
+    except Exception as error:
         bot.send_message(
             cid,
-            "❌ Этот порт конфликтует с inbound "
-            f"{html.escape(str(conflict.get('tag', '<без tag>')))} "
-            "на пересекающемся listen-адресе. Введите другой порт.",
+            f"❌ Не удалось подобрать порт: {html.escape(str(error))}",
             parse_mode="HTML",
-        )
-        sent = bot.send_message(
-            cid,
-            "Введите новый TCP-порт (1–65535).",
             reply_markup=_cancel_keyboard(),
         )
-        INPUT_REQUEST_MSGS[cid] = sent.message_id
-        bot.register_next_step_handler_by_chat_id(
-            cid, lambda next_message: _receive_port(bot, next_message)
-        )
+        _DRAFTS.pop(cid, None)
+        INPUT_REQUEST_MSGS.pop(cid, None)
         return
 
     resource = copy.deepcopy(template)
-    resource["tag"] = draft["tag"]
+    resource["tag"] = tag
     resource["port"] = port
     resource_settings = resource.get("settings")
     if not isinstance(resource_settings, dict):
         bot.send_message(cid, "❌ Шаблон содержит некорректные settings.")
         _DRAFTS.pop(cid, None)
+        INPUT_REQUEST_MSGS.pop(cid, None)
         return
     for client_key in ("clients", "accounts"):
         if isinstance(resource_settings.get(client_key), list):
             resource_settings[client_key] = []
+    draft["tag"] = tag
     draft["resource"] = resource
+
     keyboard = types.InlineKeyboardMarkup(row_width=2)
     keyboard.add(
         types.InlineKeyboardButton(
@@ -246,9 +225,10 @@ def _receive_port(bot, message):
     bot.send_message(
         cid,
         "🔎 <b>Предпросмотр входящего подключения</b>\n\n"
-        f"Tag: <code>{html.escape(draft['tag'])}</code>\n"
+        f"Tag: <code>{html.escape(tag)}</code>\n"
         f"Protocol: <code>{html.escape(str(resource.get('protocol')))}</code>\n"
-        f"Listen: <code>{html.escape(str(listen))}</code> · Port: <code>{port}</code>\n"
+        f"Listen: <code>{html.escape(str(listen))}</code> · "
+        f"Port: <code>{port}</code> <i>(подобран автоматически)</i>\n"
         "Списки clients/accounts очищены.\n\n"
         "Настройки протокола и транспорта будут скопированы из шаблона. "
         "Существующие правила маршрутизации не изменяются.",
