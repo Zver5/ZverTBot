@@ -393,3 +393,22 @@ def test_outbound_copy_action_is_hidden_without_external_templates(monkeypatch):
     assert "нет внешних серверов, которые можно скопировать" in rendered.lower()
     assert "xray:resource:add_outbound" not in callbacks
     assert "cascade:chains" in callbacks
+
+
+def test_cascade_management_is_available_before_first_cascade(monkeypatch):
+    bot, config = _setup(monkeypatch)
+    config["outbounds"] = [
+        {"tag": "direct", "protocol": "freedom"},
+        {"tag": "block", "protocol": "blackhole"},
+    ]
+
+    xray_resources.show_xray_resources(bot, 100, _call(), "xray:resources")
+
+    rendered, kwargs = bot.edits[-1][0][0], bot.edits[-1][1]
+    callbacks = [
+        button.callback_data
+        for row in kwargs["reply_markup"].keyboard
+        for button in row
+    ]
+    assert "создать первое подключение" in rendered.lower()
+    assert "cascade:chains" in callbacks
