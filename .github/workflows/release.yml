@@ -183,7 +183,40 @@ jobs:
       - name: Verify tag and package versions
         run: |
           TAG_VERSION="${GITHUB_REF_NAME#v}"
-          APP_VERSION="$(.venv/bin/python -c 'from config.config import BOT_VERSION; print(BOT_VERSION)')"
+          APP_VERSION="$(.venv/bin/python - <<'PY'
+          import re
+          from pathlib import Path
+
+          source = Path("config/config.py").read_text(encoding="utf-8")
+          match = re.search(r'^\\s*BOT_VERSION\\s*=\\s*"([^"]+)"\\s*
+          test -s "deploy/output/ZverTBot-deploy-$APP_VERSION.tar.gz"
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+
+          awk -v version="$VERSION" '
+            !found && index($0, "## [" version "]") == 1 { found=1; next }
+            found && /^## \[/ { exit }
+            found { print }
+            END { if (!found) exit 1 }
+          ' CHANGELOG.md > release-notes.md
+
+          test -s release-notes.md
+
+          gh release create "$GITHUB_REF_NAME" \
+            deploy/output/install.sh \
+            deploy/output/*.tar.gz \
+            --notes-file release-notes.md \
+            --title "$GITHUB_REF_NAME"
+, source, re.MULTILINE)
+          if not match:
+              raise SystemExit("BOT_VERSION not found")
+          print(match.group(1))
+          PY
+          )"
           test "$TAG_VERSION" = "$APP_VERSION"
           test -s "deploy/output/ZverTBot-deploy-$APP_VERSION.tar.gz"
 
