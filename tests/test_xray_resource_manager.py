@@ -224,7 +224,6 @@ def test_remove_rejects_config_changed_after_preview(manager_env, monkeypatch):
     assert applied == []
 
 
-
 def test_add_inbound_rejects_reverse_bridge_tag_collision(manager_env):
     original, applied = manager_env
     original["reverse"] = {
