@@ -341,8 +341,8 @@ def request_xray_resource_delete(bot, cid, call, data):
         else:
             impact_lines = _outbound_dependency_lines(report)
             impact = (
-                "Будут обработаны следующие зависимости:\\n"
-                + ("\\n".join(impact_lines) if impact_lines else "• Ссылок не найдено.")
+                "Будут обработаны следующие зависимости:\n"
+                + ("\n".join(impact_lines) if impact_lines else "• Ссылок не найдено.")
             )
     except Exception as error:
         return CallbackResponse(

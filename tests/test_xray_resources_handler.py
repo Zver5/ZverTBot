@@ -135,7 +135,7 @@ def test_outbound_delete_confirmation_shows_dependency_impact(monkeypatch):
 
     text, kwargs = bot.edits[-1]
     assert result.text is None
-    assert "1 прямых routing rules" in text[0]
+    assert "прямых routing rules: 1" in text[0]
     assert "изменит маршрут" in text[0]
     callbacks = [
         button.callback_data
