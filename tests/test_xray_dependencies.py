@@ -97,6 +97,17 @@ def test_inspect_outbound_dependencies_finds_proxy_settings_reference():
     ]
 
 
+@pytest.mark.parametrize("proxy_settings", [{}, {"tag": ""}, {"tag": None}, {"tag": []}])
+def test_inspect_outbound_dependencies_rejects_malformed_proxy_settings_tag(
+    proxy_settings,
+):
+    config = _config()
+    config["outbounds"][1]["proxySettings"] = proxy_settings
+
+    with pytest.raises(ValueError, match="proxySettings.tag"):
+        inspect_outbound_dependencies(config, "proxy-main")
+
+
 @pytest.mark.parametrize("section", ["observatory", "burstObservatory"])
 def test_inspect_outbound_dependencies_finds_observatory_selector(section):
     config = _config()
