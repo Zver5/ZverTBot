@@ -330,3 +330,45 @@ def test_owned_rule_plans_reject_noncanonical_requester(registry_env):
         registry.plan_rule_removal(
             [rule], "stable", requester=" manual "
         )
+
+
+def test_registry_rejects_duplicate_fingerprints(registry_env):
+    fingerprint = registry.rule_fingerprint(_rule())
+    registry.ROUTING_RULE_REGISTRY_PATH.write_text(
+        (
+            '{"schema_version":1,"rules":['
+            '{"id":"first","owner":"manual","priority":10,"fingerprint":"'
+            + fingerprint
+            + '"},'
+            '{"id":"second","owner":"cascade","priority":20,"fingerprint":"'
+            + fingerprint
+            + '"}]}'
+        ),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ValueError, match="Повторяющийся fingerprint"):
+        registry.load_rule_registry()
+
+
+def test_registry_rejects_noncanonical_rule_ids(registry_env):
+    fingerprint = registry.rule_fingerprint(_rule())
+    registry.ROUTING_RULE_REGISTRY_PATH.write_text(
+        (
+            '{"schema_version":1,"rules":[{"id":" stable ","owner":"manual",'
+            '"priority":10,"fingerprint":"'
+            + fingerprint
+            + '"}]}'
+        ),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ValueError, match="ID правила"):
+        registry.load_rule_registry()
+
+
+def test_register_rule_rejects_noncanonical_explicit_id(registry_env):
+    with pytest.raises(ValueError, match="пробелы по краям"):
+        registry.register_rule(_rule(), "manual", rule_id=" stable ")
+
+    assert registry.load_rule_registry()["rules"] == []

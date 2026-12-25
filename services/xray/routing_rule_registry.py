@@ -45,6 +45,7 @@ def _validate_registry(registry):
         raise ValueError("Повреждён реестр правил маршрутизации Xray")
 
     seen_ids = set()
+    seen_fingerprints = set()
     for entry in registry["rules"]:
         if not isinstance(entry, dict):
             raise ValueError("Запись реестра маршрутизации должна быть объектом")
@@ -56,6 +57,8 @@ def _validate_registry(registry):
             raise ValueError("У правила отсутствует стабильный ID")
         if rule_id in seen_ids:
             raise ValueError(f"Повторяющийся ID правила: {rule_id}")
+        if rule_id != rule_id.strip():
+            raise ValueError(f"ID правила {rule_id!r} содержит пробелы по краям")
         seen_ids.add(rule_id)
         if not isinstance(owner, str) or not owner.strip():
             raise ValueError(f"У правила {rule_id} отсутствует владелец")
@@ -69,6 +72,11 @@ def _validate_registry(registry):
             or any(char not in "0123456789abcdef" for char in fingerprint)
         ):
             raise ValueError(f"Некорректный fingerprint правила {rule_id}")
+        if fingerprint in seen_fingerprints:
+            raise ValueError(
+                f"Повторяющийся fingerprint правила {rule_id}"
+            )
+        seen_fingerprints.add(fingerprint)
         if type(priority) is not int:
             raise ValueError(f"Некорректный приоритет правила {rule_id}")
     return registry
@@ -99,6 +107,8 @@ def register_rule(rule, owner, *, priority=100, rule_id=None):
     stable_id = rule_id or str(uuid.uuid4())
     if not isinstance(stable_id, str) or not stable_id.strip():
         raise ValueError("ID правила должен быть непустой строкой")
+    if stable_id != stable_id.strip():
+        raise ValueError("ID правила не должен содержать пробелы по краям")
 
     def update(current):
         registry = _validate_registry(current)
