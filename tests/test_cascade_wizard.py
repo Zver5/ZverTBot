@@ -488,10 +488,15 @@ def test_apply_cascade_setup_restores_connection_check_after_partial_delete(
 def test_apply_cascade_setup_restores_chain_after_post_write_status_failure(
     cascade_apply_env, monkeypatch, tmp_path
 ):
-    from services.cascade import repository
+    from services.cascade import connection_status, repository
 
     config_path, original, stored_credentials = cascade_apply_env
     monkeypatch.setattr(repository, "CASCADE_REGISTRY", tmp_path / "registry.json")
+    monkeypatch.setattr(
+        connection_status,
+        "CASCADE_CONNECTION_STATUS",
+        tmp_path / "connection_status.json",
+    )
     repository.create_node(
         {
             "id": "entry-node",
