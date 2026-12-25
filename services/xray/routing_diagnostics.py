@@ -159,7 +159,7 @@ def diagnose_xray_routing(config):
                     "message": "api.tag должен быть непустой строкой",
                 })
             else:
-                if api_tag in explicit_outbound_tags:
+                if api_tag in outbound_tags:
                     issues.append({
                         "severity": "error",
                         "code": "duplicate_tag",
