@@ -236,19 +236,6 @@ def build_client_outbound_route_candidate(
         "outboundTag": outbound_tag,
     }
     rules = _rules(candidate)
-    cascade_routes = [
-        rule for rule in rules
-        if rule.get("type") == "field"
-        and rule.get("inboundTag") == client["inbound_tags"]
-        and rule.get("user") == [client_name]
-        and isinstance(rule.get("outboundTag"), str)
-        and rule["outboundTag"].startswith("zvertbot-cascade-")
-    ]
-    if cascade_routes:
-        raise ValueError(
-            "Индивидуальный маршрут управляется VPN-каскадом. "
-            "Изменяйте его через мастер каскадов."
-        )
     outbound_tags = {
         item.get("tag")
         for item in outbounds
