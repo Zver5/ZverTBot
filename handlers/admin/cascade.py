@@ -555,7 +555,9 @@ def cascade_chains_kb(chains=None):
     ]
     add_buttons_two_per_row(kb, [
         *chain_buttons,
-        types.InlineKeyboardButton("➕ Создать каскад", callback_data="cascade:wizard:start"),
+        types.InlineKeyboardButton(
+            "➕ Создать каскад", callback_data="cascade:wizard:start"
+        ),
         types.InlineKeyboardButton("⬅️ Назад", callback_data=NAV_CASCADE_CALLBACK),
     ])
     return kb
