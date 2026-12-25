@@ -331,7 +331,7 @@ def test_show_cascade_chains_displays_names_flags_and_active_status(
     args, kwargs = bot.edit_message_text.call_args
     assert "🔗 <b>Список VPN-каскадов</b>" in args[0]
     assert "🔗 <b>Germany to Turkey</b>" in args[0]
-    assert "📥 Входной сервер: Entry Germany" in args[0]
+    assert "➜ Входной сервер: Entry Germany" in args[0]
     assert "📤 Выходной сервер: Exit Turkey" in args[0]
     assert "🚦 Маршрутизация: Настроена" in args[0]
     assert "⚪ Состояние: Каскадом пользуются все клиенты (2)" in args[0]
