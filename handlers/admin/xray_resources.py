@@ -61,7 +61,7 @@ def _api_inbound(config, resource):
     api = config.get("api")
     api_tag = api.get("tag") if isinstance(api, dict) else None
     tag = resource.get("tag")
-    return tag == api_tag or (
+    return (api_tag is not None and tag == api_tag) or (
         tag == "api" and resource.get("protocol") == "dokodemo-door"
     )
 
