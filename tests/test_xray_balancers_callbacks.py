@@ -6,7 +6,7 @@ def test_xray_balancer_callbacks_are_registered_and_admin_only():
         "xray:balancers": "show_balancers",
         "xray:balancer:add": "start_add",
         "xray:balancer:add:confirm": "confirm_change",
-        "xray:balancer:edit:confirm": "confirm_change",
+        "xray:balancer:edit_confirm": "confirm_change",
         "xray:balancer:cancel": "cancel",
         "xray:balancer:view:abc123": "show_balancer",
         "xray:balancer:edit:abc123": "start_edit",
