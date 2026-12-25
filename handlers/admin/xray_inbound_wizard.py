@@ -14,6 +14,7 @@ from core.navigation import (
     XRAY_RESOURCE_ADD_INBOUND_CONFIRM_CALLBACK,
     XRAY_RESOURCE_ADD_INBOUND_TEMPLATE_PREFIX,
     XRAY_RESOURCES_CALLBACK,
+    XRAY_INBOUNDS_CALLBACK,
 )
 from core.state import INPUT_REQUEST_MSGS
 from services.xray import config_manager
@@ -259,13 +260,13 @@ def confirm_add_inbound(bot, cid, call, data):
             show_alert=True,
         )
     INPUT_REQUEST_MSGS.pop(cid, None)
-    from handlers.admin.xray_resources import show_xray_resources
+    from handlers.admin.xray_resources import show_xray_inbounds
 
-    return show_xray_resources(
+    return show_xray_inbounds(
         bot,
         cid,
         call,
-        XRAY_RESOURCES_CALLBACK,
+        XRAY_INBOUNDS_CALLBACK,
         notice=(
             f"Inbound {draft['tag']} создан. "
             f"Резервная копия: {result['backup'] or 'не потребовалась'}"
@@ -284,12 +285,12 @@ def cancel_add_inbound(bot, cid, call, data):
     _DRAFTS.pop(cid, None)
     bot.clear_step_handler_by_chat_id(cid)
     INPUT_REQUEST_MSGS.pop(cid, None)
-    from handlers.admin.xray_resources import show_xray_resources
+    from handlers.admin.xray_resources import show_xray_inbounds
 
-    return show_xray_resources(
+    return show_xray_inbounds(
         bot,
         cid,
         call,
-        XRAY_RESOURCES_CALLBACK,
+        XRAY_INBOUNDS_CALLBACK,
         notice="Создание inbound отменено. Конфигурация не изменена.",
     )
