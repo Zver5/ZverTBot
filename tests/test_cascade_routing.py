@@ -204,7 +204,7 @@ def test_build_enable_overrides_existing_user_rule_without_inbound_scope():
     assert changed is True
     assert candidate["routing"]["rules"][0]["user"] == ["xray"]
     assert candidate["routing"]["rules"][0]["outboundTag"] == TAG
-    assert candidate["routing"]["rules"][1] == existing
+    assert existing not in candidate["routing"]["rules"]
     assert inspect_client_route(candidate, CHAIN_ID, "xray")["effective"] is True
 
 
