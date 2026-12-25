@@ -32,12 +32,28 @@ def _is_active_chain(chain):
 
 
 @client_operation_lock
-def _invalidate_connection_check(chain_id):
-    """Invalidate stale status without racing cascade deletion."""
+def _invalidate_connection_check(
+    chain_id, expected_chain, expected_credentials, expected_outbound=None
+):
+    """Invalidate stale status only while the observed invalid state is current."""
     try:
         registry = load_registry()
-        if chain_id not in registry["chains"]:
+        if registry["chains"].get(chain_id) != expected_chain:
             return
+        if get_cascade_credentials(chain_id) != expected_credentials:
+            return
+        if expected_outbound is not None:
+            config = config_manager.load_xray_config()
+            outbounds = config.get("outbounds") if isinstance(config, dict) else None
+            if isinstance(outbounds, list):
+                matching = [
+                    item
+                    for item in outbounds
+                    if isinstance(item, dict)
+                    and item.get("tag") == expected_outbound["tag"]
+                ]
+                if len(matching) == 1 and matching[0] == expected_outbound:
+                    return
         delete_connection_check(chain_id)
     except Exception:
         logger.exception(
@@ -111,7 +127,7 @@ def run_connection_checks():
             continue
 
         if not isinstance(credentials, dict):
-            _invalidate_connection_check(chain_id)
+            _invalidate_connection_check(chain_id, chain, credentials)
             logger.warning(
                 "cascade_monitor.credentials_missing | chain=%s",
                 chain_id,
