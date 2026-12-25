@@ -33,6 +33,14 @@ def _tag_set(resources, section, issues):
                 "message": "У ресурса отсутствует непустой tag",
             })
             continue
+        if tag != tag.strip():
+            issues.append({
+                "severity": "error",
+                "code": "noncanonical_tag",
+                "path": f"{section}[{index}].tag",
+                "tag": tag,
+                "message": "Тег ресурса содержит пробелы по краям",
+            })
         tags.append(tag)
 
     for tag, count in Counter(tags).items():
@@ -69,7 +77,12 @@ def _as_tags(value, path, issues):
             "message": "Список ссылок на теги не может быть пустым",
         })
         return []
-    if any(not isinstance(item, str) or not item.strip() for item in values):
+    if any(
+        not isinstance(item, str)
+        or not item.strip()
+        or item != item.strip()
+        for item in values
+    ):
         issues.append({
             "severity": "error",
             "code": "invalid_tag_reference",
@@ -149,6 +162,14 @@ def diagnose_xray_routing(config):
                             "message": "У reverse-ресурса отсутствует непустой tag",
                         })
                         continue
+                    if tag != tag.strip():
+                        issues.append({
+                            "severity": "error",
+                            "code": "noncanonical_tag",
+                            "path": f"{path}.tag",
+                            "tag": tag,
+                            "message": "Reverse tag содержит пробелы по краям",
+                        })
                     if tag in known_tags:
                         issues.append({
                             "severity": "error",
@@ -173,7 +194,11 @@ def diagnose_xray_routing(config):
             })
         else:
             api_tag = api.get("tag")
-            if not isinstance(api_tag, str) or not api_tag.strip():
+            if (
+                not isinstance(api_tag, str)
+                or not api_tag.strip()
+                or api_tag != api_tag.strip()
+            ):
                 issues.append({
                     "severity": "error",
                     "code": "invalid_api_tag",
@@ -313,7 +338,11 @@ def diagnose_xray_routing(config):
         seen_selectors = {}
         for index, prefix in enumerate(selectors):
             path = f"{section}.subjectSelector[{index}]"
-            if not isinstance(prefix, str) or not prefix.strip():
+            if (
+                not isinstance(prefix, str)
+                or not prefix.strip()
+                or prefix != prefix.strip()
+            ):
                 issues.append({
                     "severity": "error",
                     "code": "invalid_observatory_selector",
@@ -496,7 +525,11 @@ def diagnose_xray_routing(config):
                 })
                 continue
             balancer_tag = balancer.get("tag")
-            if not isinstance(balancer_tag, str) or not balancer_tag.strip():
+            if (
+                not isinstance(balancer_tag, str)
+                or not balancer_tag.strip()
+                or balancer_tag != balancer_tag.strip()
+            ):
                 issues.append({
                     "severity": "error",
                     "code": "invalid_balancer_tag",
@@ -520,7 +553,11 @@ def diagnose_xray_routing(config):
 
             fallback_tag = balancer.get("fallbackTag")
             if fallback_tag is not None:
-                if not isinstance(fallback_tag, str) or not fallback_tag.strip():
+                if (
+                    not isinstance(fallback_tag, str)
+                    or not fallback_tag.strip()
+                    or fallback_tag != fallback_tag.strip()
+                ):
                     issues.append({
                         "severity": "error",
                         "code": "invalid_fallback_outbound",
@@ -553,7 +590,11 @@ def diagnose_xray_routing(config):
             seen_selectors = {}
             for selector_index, prefix in enumerate(selector):
                 selector_path = f"{path}.selector[{selector_index}]"
-                if not isinstance(prefix, str) or not prefix.strip():
+                if (
+                    not isinstance(prefix, str)
+                    or not prefix.strip()
+                    or prefix != prefix.strip()
+                ):
                     issues.append({
                         "severity": "error",
                         "code": "invalid_selector",

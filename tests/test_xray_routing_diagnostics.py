@@ -431,3 +431,86 @@ def test_reports_duplicate_inbound_tag_references():
         for issue in issues
     )
     assert not any(issue["code"] == "missing_inbound" for issue in issues)
+
+
+@pytest.mark.parametrize(
+    ("section", "resource", "path"),
+    [
+        ("inbounds", {"tag": " vless-in ", "protocol": "vless"}, "inbounds[0].tag"),
+        ("outbounds", {"tag": " proxy ", "protocol": "freedom"}, "outbounds[1].tag"),
+    ],
+)
+def test_reports_noncanonical_resource_tags(section, resource, path):
+    config = sample_config()
+    config[section][0 if section == "inbounds" else 1] = resource
+
+    issues = diagnose_xray_routing(config)
+
+    assert any(
+        issue["code"] == "noncanonical_tag" and issue["path"] == path
+        for issue in issues
+    )
+
+
+def test_reports_whitespace_padded_inbound_tag_reference():
+    config = sample_config()
+    config["routing"]["rules"][0]["inboundTag"] = [" vless-in "]
+
+    issues = diagnose_xray_routing(config)
+
+    assert any(
+        issue["code"] == "invalid_tag_reference"
+        and issue["path"] == "routing.rules[0].inboundTag"
+        for issue in issues
+    )
+    assert not any(issue["code"] == "missing_inbound" for issue in issues)
+
+
+@pytest.mark.parametrize(
+    ("section", "value", "expected_code", "path"),
+    [
+        ("api", {"tag": " api "}, "invalid_api_tag", "api.tag"),
+        (
+            "reverse",
+            {"bridges": [{"tag": " bridge "}]},
+            "noncanonical_tag",
+            "reverse.bridges[0].tag",
+        ),
+        (
+            "observatory",
+            {"subjectSelector": [" proxy "]},
+            "invalid_observatory_selector",
+            "observatory.subjectSelector[0]",
+        ),
+    ],
+)
+def test_reports_noncanonical_virtual_tags_and_selectors(
+    section, value, expected_code, path
+):
+    config = sample_config()
+    config[section] = value
+
+    issues = diagnose_xray_routing(config)
+
+    assert any(
+        issue["code"] == expected_code and issue["path"] == path
+        for issue in issues
+    )
+
+
+def test_reports_noncanonical_balancer_tag_fallback_and_selector():
+    config = sample_config()
+    config["routing"]["balancers"] = [
+        {
+            "tag": " pool ",
+            "selector": [" proxy "],
+            "fallbackTag": " direct ",
+        }
+    ]
+
+    issues = diagnose_xray_routing(config)
+    paths = {issue["path"] for issue in issues}
+
+    assert "routing.balancers[0].tag" in paths
+    assert "routing.balancers[0].selector[0]" in paths
+    assert "routing.balancers[0].fallbackTag" in paths
