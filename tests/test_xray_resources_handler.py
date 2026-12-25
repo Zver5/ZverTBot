@@ -89,8 +89,7 @@ def test_resource_inventory_lists_server_inbounds_and_outbounds(monkeypatch):
         for row in kwargs["reply_markup"].keyboard
         for button in row
     ]
-    inbound_token = _token(100, "inbound", "vless-main")
-    assert f"xray:resource:view:inbound:{inbound_token}" in callbacks
+    assert not any("xray:resource:view:inbound:" in callback for callback in callbacks)
     assert not any("outbound" in callback for callback in callbacks)
     assert all(len(callback.encode()) <= 64 for callback in callbacks)
     assert "xray:resource:add_inbound" in callbacks
@@ -347,6 +346,7 @@ def test_long_resource_tags_use_telegram_safe_callback_data(monkeypatch):
         for button in row
     ]
     assert all(len(callback.encode("utf-8")) <= 64 for callback in callbacks)
+    assert not any("xray:resource:view:inbound:" in callback for callback in callbacks)
     token = _token(100, "inbound", long_tag)
     result = xray_resources.show_xray_resource(
         bot, 100, _call(), f"xray:resource:view:inbound:{token}"
