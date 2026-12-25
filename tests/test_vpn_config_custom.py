@@ -258,7 +258,7 @@ def test_naiveproxy_summary_distinguishes_first_setup_from_reconfiguration():
     existing = _format_summary("naiveproxy", {"port": 8443})
 
     assert "8443, если свободен; иначе свободный 20000–60000" in initial
-    assert "TCP-порт: <code>8443 (сохраняется)</code>" in existing
+    assert "TCP-порт: <code>8443 (сохраняется при перенастройке)</code>" in existing
     assert "Probe resistance: <code>включена</code>" in existing
 
 
