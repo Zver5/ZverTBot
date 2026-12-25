@@ -61,10 +61,21 @@ def show_balancers(bot, cid, call, data=None, notice=None):
         return CallbackResponse("Недостаточно прав", show_alert=True)
     try:
         config = config_manager.load_xray_config()
+        if not isinstance(config, dict):
+            raise ValueError("Конфигурация Xray должна быть объектом")
         routing = config.get("routing", {})
-        items = routing.get("balancers", []) if isinstance(routing, dict) else []
-        if not isinstance(items, list):
-            raise ValueError("routing.balancers должен быть списком")
+        if not isinstance(routing, dict):
+            raise ValueError("Секция routing должна быть объектом")
+        items = routing.get("balancers", [])
+        if not isinstance(items, list) or any(
+            not isinstance(item, dict) for item in items
+        ):
+            raise ValueError("routing.balancers должен быть списком объектов")
+        rules = routing.get("rules", [])
+        if not isinstance(rules, list) or any(
+            not isinstance(rule, dict) for rule in rules
+        ):
+            raise ValueError("routing.rules должен быть списком объектов")
     except Exception as error:
         return CallbackResponse(
             f"Ошибка чтения: {html.escape(str(error))}", show_alert=True
@@ -146,7 +157,6 @@ def show_balancer(bot, cid, call, data):
         )
 
     item = matches[0]
-    rules = routing.get("rules", [])
     references = [
         index + 1
         for index, rule in enumerate(rules)
@@ -372,12 +382,34 @@ def request_delete(bot, cid, call, data):
     if not tag:
         return CallbackResponse("Список устарел.", show_alert=True)
 
-    config = config_manager.load_xray_config()
-    routing = config.get("routing", {})
+    try:
+        config = config_manager.load_xray_config()
+        if not isinstance(config, dict):
+            raise ValueError("Конфигурация Xray должна быть объектом")
+        routing = config.get("routing", {})
+        if not isinstance(routing, dict):
+            raise ValueError("Секция routing должна быть объектом")
+        balancers = routing.get("balancers", [])
+        rules = routing.get("rules", [])
+        if not isinstance(balancers, list) or any(
+            not isinstance(item, dict) for item in balancers
+        ):
+            raise ValueError("routing.balancers должен быть списком объектов")
+        if not isinstance(rules, list) or any(
+            not isinstance(rule, dict) for rule in rules
+        ):
+            raise ValueError("routing.rules должен быть списком объектов")
+        if sum(item.get("tag") == tag for item in balancers) != 1:
+            raise ValueError("Балансировщик не найден или его tag неоднозначен")
+    except Exception as error:
+        return CallbackResponse(
+            f"Не удалось подготовить удаление: {html.escape(str(error))}",
+            show_alert=True,
+        )
     references = [
         index + 1
-        for index, rule in enumerate(routing.get("rules", []))
-        if isinstance(rule, dict) and rule.get("balancerTag") == tag
+        for index, rule in enumerate(rules)
+        if rule.get("balancerTag") == tag
     ]
     if references:
         return CallbackResponse(

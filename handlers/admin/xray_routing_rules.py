@@ -105,8 +105,16 @@ def show_routing_rules(bot, cid, call, data=None, notice=None):
         return CallbackResponse("Недостаточно прав", show_alert=True)
     try:
         config = config_manager.load_xray_config()
+        if not isinstance(config, dict):
+            raise ValueError("Конфигурация Xray должна быть объектом")
         routing = config.get("routing", {})
-        rules = routing.get("rules", []) if isinstance(routing, dict) else []
+        if not isinstance(routing, dict):
+            raise ValueError("Секция routing должна быть объектом")
+        rules = routing.get("rules", [])
+        if not isinstance(rules, list) or any(
+            not isinstance(rule, dict) for rule in rules
+        ):
+            raise ValueError("routing.rules должен быть списком объектов")
         report = reconcile_rule_registry(rules)
     except Exception as error:
         return CallbackResponse(
@@ -392,7 +400,23 @@ def request_delete_rule(bot, cid, call, data):
             "Правило не найдено или принадлежит другому владельцу.",
             show_alert=True,
         )
-    config = config_manager.load_xray_config()
+    try:
+        config = config_manager.load_xray_config()
+        if not isinstance(config, dict):
+            raise ValueError("Конфигурация Xray должна быть объектом")
+        routing = config.get("routing", {})
+        if not isinstance(routing, dict):
+            raise ValueError("Секция routing должна быть объектом")
+        rules = routing.get("rules", [])
+        if not isinstance(rules, list) or any(
+            not isinstance(rule, dict) for rule in rules
+        ):
+            raise ValueError("routing.rules должен быть списком объектов")
+    except Exception as error:
+        return CallbackResponse(
+            f"Не удалось подготовить удаление: {html.escape(str(error))}",
+            show_alert=True,
+        )
     _DRAFTS[cid] = {
         "owner_id": draft_owner_id(call, cid),
         "requester": _requester(call.from_user.id),
@@ -459,8 +483,26 @@ def request_move_rule(bot, cid, call, data):
             "Некорректная или устаревшая позиция правила.",
             show_alert=True,
         )
-    config = config_manager.load_xray_config()
+    try:
+        config = config_manager.load_xray_config()
+        if not isinstance(config, dict):
+            raise ValueError("Конфигурация Xray должна быть объектом")
+        routing = config.get("routing", {})
+        if not isinstance(routing, dict):
+            raise ValueError("Секция routing должна быть объектом")
+        rules = routing.get("rules", [])
+        if not isinstance(rules, list) or any(
+            not isinstance(rule, dict) for rule in rules
+        ):
+            raise ValueError("routing.rules должен быть списком объектов")
+    except Exception as error:
+        return CallbackResponse(
+            f"Не удалось подготовить перемещение: {html.escape(str(error))}",
+            show_alert=True,
+        )
     new_index = int(index_text)
+    if not 0 <= new_index < len(rules):
+        return CallbackResponse("Позиция правила вне диапазона.", show_alert=True)
     _DRAFTS[cid] = {
         "owner_id": draft_owner_id(call, cid),
         "requester": _requester(call.from_user.id),
