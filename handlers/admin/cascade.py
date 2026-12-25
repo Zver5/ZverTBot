@@ -39,6 +39,7 @@ from core.navigation import (
 from core.state import INPUT_REQUEST_MSGS
 from services.cascade.applier import (
     build_cascade_removal_candidate,
+    delete_cascade,
     inspect_cascade_outbound_removal,
     remove_cascade_outbound,
 )
@@ -1146,15 +1147,21 @@ def _cascade_chain_delete_block_reason(chain_id):
     routing = config.get("routing", {})
     if not isinstance(outbounds, list) or not isinstance(routing, dict):
         return "Структура конфигурации Xray некорректна. Удаление запрещено."
-    if any(isinstance(item, dict) and item.get("tag") == tag for item in outbounds):
-        return (
-            "Подключение этого каскада уже добавлено в Xray. "
-            "Сначала отключите его отдельно."
-        )
+    matches = [
+        item for item in outbounds
+        if isinstance(item, dict) and item.get("tag") == tag
+    ]
     try:
+        if len(matches) > 1:
+            return "Outbound каскада имеет неоднозначный tag. Удаление запрещено."
+        if matches:
+            config = config_manager.load_xray_config()
+            inspect_cascade_outbound_removal(config, chain_id)
+            build_cascade_removal_candidate(config, chain_id)
+            return None
         dependencies = inspect_outbound_dependencies(config, tag)
-    except ValueError:
-        return "Зависимости Xray некорректны. Удаление запрещено."
+    except ValueError as error:
+        return str(error)
     if outbound_has_dependencies(dependencies):
         return (
             "В конфигурации Xray остались ссылки на подключение или его "
@@ -2125,8 +2132,9 @@ def request_cascade_chain_delete(bot, cid, call, data):
         f"Каскад: <b>{html.escape(chain.get('name', 'Без названия'))}</b>\n"
         f"ID: <code>{chain_id}</code>\n\n"
         "Будут удалены каскад, сохранённые параметры подключения "
-        "и результаты проверок.\n"
-        "Конфигурация Xray не изменяется.\n\n"
+        "и результаты проверок. Если выходное подключение есть в Xray, "
+        "оно и принадлежащие ему индивидуальные маршруты будут удалены "
+        "в той же операции.\n\n"
         "Продолжить?",
         cid,
         call.message.message_id,
@@ -2157,51 +2165,22 @@ def confirm_cascade_chain_delete(bot, cid, call, data):
     if reason:
         return CallbackResponse(reason, show_alert=True)
 
-    credentials = None
-    connection_check = None
-    credentials_deleted = False
-    check_deleted = False
-
     try:
-        credentials = get_cascade_credentials(chain_id)
-        connection_check = get_connection_check(chain_id)
-
-        credentials_deleted = credentials is not None
-        delete_cascade_credentials(chain_id)
-        check_deleted = connection_check is not None
-        delete_connection_check(chain_id)
-        delete_chain(chain_id)
+        backup = delete_cascade(chain_id)
     except Exception as exc:
-        rollback_errors = []
-        if credentials_deleted:
-            try:
-                save_cascade_credentials(chain_id, credentials)
-            except Exception as rollback_exc:
-                rollback_errors.append(type(rollback_exc).__name__)
-        if check_deleted:
-            try:
-                save_connection_check(chain_id, connection_check)
-            except Exception as rollback_exc:
-                rollback_errors.append(type(rollback_exc).__name__)
-        try:
-            # delete_chain may raise after its atomic replace (for example, if
-            # directory fsync fails). Restore it even when the write outcome
-            # is uncertain; save_chain is idempotent for the same chain ID.
-            save_chain(chain)
-        except Exception as rollback_exc:
-            rollback_errors.append(
-                f"реестр каскадов: {type(rollback_exc).__name__}"
-            )
-
-        message = f"Не удалось удалить каскад: {type(exc).__name__}"
-        if rollback_errors:
-            message += ". Ошибка восстановления данных: " + ", ".join(rollback_errors)
-        return CallbackResponse(message, show_alert=True)
+        return CallbackResponse(
+            f"Не удалось удалить каскад: {html.escape(type(exc).__name__)}: "
+            f"{html.escape(str(exc))}",
+            show_alert=True,
+        )
 
     show_cascade_chains(
         bot, cid, call, CASCADE_CHAINS_CALLBACK, notice="Каскад удалён"
     )
-    return CallbackResponse("Каскад удалён")
+    message = "Каскад удалён"
+    if backup:
+        message += f". Резервная копия Xray: {backup}"
+    return CallbackResponse(message)
 
 
 def request_cascade_outbound_delete(bot, cid, call, data):
