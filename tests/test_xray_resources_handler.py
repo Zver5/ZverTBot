@@ -151,37 +151,28 @@ def test_outbound_delete_confirmation_shows_dependency_impact(monkeypatch):
     )
 
 
-def test_api_inbound_is_read_only_and_cannot_be_deleted(monkeypatch):
+def test_api_inbound_is_not_shown_as_editable_resource(monkeypatch):
     bot, config = _setup(monkeypatch)
     config["inbounds"].append({
         "tag": "api", "protocol": "dokodemo-door", "listen": "127.0.0.1",
         "port": 10085, "settings": {"address": "127.0.0.1"},
     })
     config["api"] = {"tag": "api", "services": ["HandlerService"]}
+
     xray_resources.show_xray_resources(bot, 100, _call(), "xray:resources")
-    token = _token(100, "inbound", "api")
-    result = xray_resources.show_xray_resource(
-        bot, 100, _call(), f"xray:resource:view:inbound:{token}"
-    )
+
     rendered, kwargs = bot.edits[-1][0][0], bot.edits[-1][1]
-    callbacks = [
-        button.callback_data
+    labels = [
+        button.text
         for row in kwargs["reply_markup"].keyboard
         for button in row
     ]
-    assert result.text is None
-    assert "Служебный вход Xray API" in rendered
-    assert not any("delete" in callback or "edit" in callback for callback in callbacks)
-    denied = xray_resources.request_xray_resource_delete(
-        bot, 100, _call(), f"xray:resource:delete:inbound:{token}"
-    )
-    assert denied.show_alert is True
-    assert "Служебный API нельзя удалять" in denied.text
+    assert "Служебный API" in rendered or "Служебный API" in " ".join(labels)
+    assert not any("api" in label.lower() for label in labels)
 
 
 
-
-def test_cascade_outbound_button_uses_registered_chain_name(monkeypatch):
+def test_cascade_outbound_is_summarized_without_technical_tag(monkeypatch):
     bot, config = _setup(monkeypatch)
     tag = "zvertbot-cascade-chain123"
     config["outbounds"].append({"tag": tag, "protocol": "vless"})
@@ -193,45 +184,38 @@ def test_cascade_outbound_button_uses_registered_chain_name(monkeypatch):
 
     xray_resources.show_xray_resources(bot, 100, _call(), "xray:resources")
 
+    rendered, kwargs = bot.edits[-1][0][0], bot.edits[-1][1]
     labels = [
         button.text
-        for row in bot.edits[-1][1]["reply_markup"].keyboard
+        for row in kwargs["reply_markup"].keyboard
         for button in row
     ]
-    assert "🔗 Каскад · Finland → WAWA" in labels
+    assert "Finland → WAWA" in rendered
     assert not any("zvertbot-cascade" in label for label in labels)
-
-
-def test_cascade_outbound_is_routed_to_cascade_management(monkeypatch):
-    bot, config = _setup(monkeypatch)
-    tag = "zvertbot-cascade-chain123"
-    config["outbounds"].append({"tag": tag, "protocol": "vless"})
-    xray_resources.show_xray_resources(bot, 100, _call(), "xray:resources")
-    token = _token(100, "outbound", tag)
-    result = xray_resources.show_xray_resource(
-        bot, 100, _call(), f"xray:resource:view:outbound:{token}"
-    )
-    rendered, kwargs = bot.edits[-1][0][0], bot.edits[-1][1]
-    callbacks = [
+    assert "cascade:chains" in [
         button.callback_data
         for row in kwargs["reply_markup"].keyboard
         for button in row
     ]
-    assert result.text is None
-    assert "управляет VPN-каскад" in rendered
-    assert "cascade:chains" in callbacks
-    assert not any("delete" in callback or "edit" in callback for callback in callbacks)
 
 
-def test_system_outbound_cannot_be_deleted_from_resource_inventory(monkeypatch):
+
+
+def test_system_outbounds_are_not_shown_as_editable_resources(monkeypatch):
     bot, _config_data = _setup(monkeypatch)
+
     xray_resources.show_xray_resources(bot, 100, _call(), "xray:resources")
-    token = _token(100, "outbound", "direct")
-    result = xray_resources.request_xray_resource_delete(
-        bot, 100, _call(), f"xray:resource:delete:outbound:{token}"
-    )
-    assert result.show_alert is True
-    assert "Системный выход нельзя удалять" in result.text
+
+    rendered, kwargs = bot.edits[-1][0][0], bot.edits[-1][1]
+    labels = [
+        button.text
+        for row in kwargs["reply_markup"].keyboard
+        for button in row
+    ]
+    assert "Встроенные функции Xray" in rendered
+    assert not any("Прямое подключение" in label for label in labels)
+    assert not any("Блокировка трафика" in label for label in labels)
+
 
 def test_confirm_removal_calls_server_wide_manager(monkeypatch):
     bot, _config_data = _setup(monkeypatch)

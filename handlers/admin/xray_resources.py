@@ -302,9 +302,26 @@ def show_xray_resources(bot, cid, call, data, notice=None):
 
     add_group("📥 Входящие подключения", user_inbounds, "inbound")
     add_group("📤 Исходящие подключения", ordinary_outbounds, "outbound")
-    add_group("🔗 Подключения каскадов", cascade_outbounds, "outbound")
-    add_group("🛠 Служебные входы", system_inbounds, "inbound")
-    add_group("🛠 Системные выходы", system_outbounds, "outbound")
+    if cascade_outbounds:
+        lines.extend([
+            "",
+            f"<b>🔗 Каскады ({len(cascade_outbounds)})</b>",
+        ])
+        for item in cascade_outbounds:
+            tag = item.get("tag", "")
+            name = cascade_names.get(tag)
+            if name:
+                lines.append(f"• {html.escape(name)}")
+            else:
+                lines.append("• Каскад (название не найдено в реестре)")
+    if system_inbounds or system_outbounds:
+        lines.extend([
+            "",
+            "<b>🛠 Встроенные функции Xray</b>",
+            "Служебный API, прямое подключение и блокировка трафика. "
+            "Это системные назначения — они не отображаются как редактируемые ресурсы.",
+        ])
+
 
     keyboard.add(
         types.InlineKeyboardButton(
@@ -314,6 +331,12 @@ def show_xray_resources(bot, cid, call, data, notice=None):
             "📜 Правила трафика", callback_data="xray:routing"
         ),
     )
+    if cascade_outbounds:
+        keyboard.add(
+            types.InlineKeyboardButton(
+                "🔗 Управление каскадами", callback_data=CASCADE_CHAINS_CALLBACK
+            )
+        )
     keyboard.add(
         types.InlineKeyboardButton(
             "⚖️ Балансировка", callback_data="xray:balancers"

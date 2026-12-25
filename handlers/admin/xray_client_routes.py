@@ -185,6 +185,7 @@ def show_client_route(bot, cid, call, data):
         and str(assigned.get("tag", "")).startswith("zvertbot-cascade-")
     )
     if not cascade_assigned:
+        output_buttons = []
         for item in outbounds:
             tag = item.get("tag")
             if (
@@ -194,12 +195,14 @@ def show_client_route(bot, cid, call, data):
             ):
                 continue
             token = _new_token(cid, ("set", client_name, tag, True))
-            keyboard.add(
+            output_buttons.append(
                 types.InlineKeyboardButton(
                     _outbound_label(item)[:60],
                     callback_data=SET_PREFIX + token,
                 )
             )
+        if output_buttons:
+            keyboard.add(*output_buttons, row_width=2)
         if assigned is not None:
             token = _new_token(cid, ("set", client_name, assigned["tag"], False))
             keyboard.add(
