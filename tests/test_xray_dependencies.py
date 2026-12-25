@@ -617,3 +617,27 @@ def test_build_outbound_removal_candidate_fails_closed_on_bad_routing_target(rul
     ]
     assert config["routing"]["rules"] == [rule]
 
+
+
+@pytest.mark.parametrize(
+    "section",
+    ["api", "reverse", "observatory", "burstObservatory"],
+)
+def test_inspect_outbound_dependencies_rejects_explicit_null_optional_section(
+    section,
+):
+    config = _config()
+    config[section] = None
+
+    with pytest.raises(ValueError, match="Секция"):
+        inspect_outbound_dependencies(config, "proxy-main")
+
+
+def test_inspect_inbound_dependencies_rejects_explicit_null_reverse_section():
+    from services.xray.dependencies import inspect_inbound_dependencies
+
+    config = _inbound_config()
+    config["reverse"] = None
+
+    with pytest.raises(ValueError, match="reverse"):
+        inspect_inbound_dependencies(config, "vless-main")
