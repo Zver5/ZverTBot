@@ -224,16 +224,6 @@ from handlers.admin.xray_resources import (
     show_xray_resources,
 )
 from handlers.admin.xray_balancers import (
-    ADD as BALANCER_ADD, ADD_OK as BALANCER_ADD_OK, CANCEL as BALANCER_CANCEL,
-    DELETE as BALANCER_DELETE, DELETE_OK as BALANCER_DELETE_OK,
-    EDIT as BALANCER_EDIT, EDIT_OK as BALANCER_EDIT_OK, LIST as BALANCERS_LIST,
-    cancel as cancel_balancer, confirm_change as confirm_balancer_change,
-    confirm_delete as confirm_balancer_delete,
-    request_delete as request_balancer_delete,
-    show_balancer, show_balancers, start_add as start_add_balancer,
-    start_edit as start_edit_balancer,
-)
-from handlers.admin.xray_balancers import (
     ADD as BALANCER_ADD,
     ADD_OK as BALANCER_ADD_OK,
     CANCEL as BALANCER_CANCEL,
