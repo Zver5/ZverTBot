@@ -201,6 +201,29 @@ def inspect_client_outbound_route(
     }
 
 
+def _is_managed_client_route_rule(
+    rule: dict, inbound_tags: list[str], client_name: str, outbound_tags: set
+) -> bool:
+    """Recognize a simple per-user route, including legacy partial inbound scopes."""
+    if not isinstance(rule, dict) or not set(rule).issubset(
+        {"type", "inboundTag", "user", "outboundTag"}
+    ):
+        return False
+    rule_inbounds = rule.get("inboundTag")
+    if rule_inbounds is not None and (
+        not isinstance(rule_inbounds, list)
+        or not rule_inbounds
+        or any(not isinstance(tag, str) or not tag for tag in rule_inbounds)
+        or not set(rule_inbounds).issubset(inbound_tags)
+    ):
+        return False
+    return (
+        rule.get("type") == "field"
+        and rule.get("user") == [client_name]
+        and rule.get("outboundTag") in outbound_tags
+    )
+
+
 def can_replace_client_outbound_route(config: dict, client: dict) -> bool:
     """Return whether conflicting rules are safe to replace as a client route."""
     if not isinstance(config, dict) or not isinstance(client, dict):
@@ -226,7 +249,6 @@ def can_replace_client_outbound_route(config: dict, client: dict) -> bool:
         and isinstance(item.get("tag"), str)
         and item.get("tag")
     }
-    allowed_keys = {"type", "inboundTag", "user", "outboundTag"}
     scoped_rules = []
     for rule in _rules(config):
         if _is_precedence_rule(rule):
@@ -235,11 +257,9 @@ def can_replace_client_outbound_route(config: dict, client: dict) -> bool:
             scoped_rules.append(rule)
 
     return bool(scoped_rules) and all(
-        rule.get("type") == "field"
-        and rule.get("inboundTag") == inbound_tags
-        and rule.get("user") == [client_name]
-        and rule.get("outboundTag") in outbound_tags
-        and set(rule).issubset(allowed_keys)
+        _is_managed_client_route_rule(
+            rule, inbound_tags, client_name, outbound_tags
+        )
         for rule in scoped_rules
     )
 
@@ -301,13 +321,10 @@ def build_client_outbound_route_candidate(
         and item.get("tag")
     }
     managed_client_rules = [
-        rule for rule in rules
-        if rule.get("type") == "field"
-        and rule.get("inboundTag") == client["inbound_tags"]
-        and rule.get("user") == [client_name]
-        and rule.get("outboundTag") in outbound_tags
-        and set(rule).issubset(
-            {"type", "inboundTag", "user", "outboundTag"}
+        rule
+        for rule in rules
+        if _is_managed_client_route_rule(
+            rule, client["inbound_tags"], client_name, outbound_tags
         )
     ]
     exact = [rule for rule in managed_client_rules
