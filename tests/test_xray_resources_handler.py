@@ -537,6 +537,9 @@ def test_inbound_menu_has_separate_add_and_delete_actions(monkeypatch):
     assert result.text is None
     assert "Входящие подключения (2)" in rendered
     assert "vless-main" in rendered
+    assert "•" in rendered
+    assert "\\n" not in rendered
+    assert "\n• " in rendered
     assert "➕ Добавить" in labels
     assert "🗑 Удалить" in labels
     assert "xray:resource:add_inbound" in callbacks
