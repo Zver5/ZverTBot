@@ -277,3 +277,56 @@ def test_sync_owner_rules_rejects_duplicate_rules_and_invalid_priority(
 
     with pytest.raises(ValueError, match="целым числом"):
         registry.sync_owner_rules([rule], "global_policy", priority_start=True)
+
+
+
+@pytest.mark.parametrize(
+    "operation",
+    ["register", "sync", "update"],
+)
+def test_owner_identifiers_reject_surrounding_whitespace(
+    registry_env, operation
+):
+    rule = _rule()
+    if operation == "register":
+        with pytest.raises(ValueError, match="пробелы по краям"):
+            registry.register_rule(rule, " manual ")
+    elif operation == "sync":
+        with pytest.raises(ValueError, match="пробелы по краям"):
+            registry.sync_owner_rules([rule], " manual ")
+    else:
+        registry.register_rule(rule, "manual", rule_id="stable")
+        with pytest.raises(ValueError, match="пробелы по краям"):
+            registry.update_rule_metadata(
+                "stable", _rule("proxy"), owner=" manual "
+            )
+
+    if operation != "register":
+        assert registry.load_rule_registry()["rules"][0]["owner"] == "manual"
+    else:
+        assert registry.load_rule_registry()["rules"] == []
+
+
+def test_registry_rejects_noncanonical_stored_owner(registry_env):
+    registry.ROUTING_RULE_REGISTRY_PATH.write_text(
+        (
+            '{"schema_version":1,"rules":[{"id":"stable","owner":" manual ",'
+            '"priority":10,"fingerprint":"'
+            + registry.rule_fingerprint(_rule())
+            + '"}]}'
+        ),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ValueError, match="пробелы по краям"):
+        registry.load_rule_registry()
+
+
+def test_owned_rule_plans_reject_noncanonical_requester(registry_env):
+    rule = _rule()
+    registry.register_rule(rule, "manual", rule_id="stable")
+
+    with pytest.raises(ValueError, match="пробелы по краям"):
+        registry.plan_rule_removal(
+            [rule], "stable", requester=" manual "
+        )

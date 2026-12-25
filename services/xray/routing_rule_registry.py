@@ -59,6 +59,10 @@ def _validate_registry(registry):
         seen_ids.add(rule_id)
         if not isinstance(owner, str) or not owner.strip():
             raise ValueError(f"У правила {rule_id} отсутствует владелец")
+        if owner != owner.strip():
+            raise ValueError(
+                f"Владелец правила {rule_id} содержит пробелы по краям"
+            )
         if (
             not isinstance(fingerprint, str)
             or len(fingerprint) != 64
@@ -88,6 +92,8 @@ def register_rule(rule, owner, *, priority=100, rule_id=None):
     fingerprint = rule_fingerprint(rule)
     if not isinstance(owner, str) or not owner.strip():
         raise ValueError("Владелец правила должен быть непустой строкой")
+    if owner != owner.strip():
+        raise ValueError("Владелец правила не должен содержать пробелы по краям")
     if type(priority) is not int:
         raise ValueError("Приоритет правила должен быть целым числом")
     stable_id = rule_id or str(uuid.uuid4())
@@ -123,6 +129,8 @@ def update_rule_metadata(rule_id, rule, *, owner=None, priority=None):
         not isinstance(owner, str) or not owner.strip()
     ):
         raise ValueError("Владелец правила должен быть непустой строкой")
+    if owner is not None and owner != owner.strip():
+        raise ValueError("Владелец правила не должен содержать пробелы по краям")
     if priority is not None and type(priority) is not int:
         raise ValueError("Приоритет правила должен быть целым числом")
 
@@ -214,6 +222,8 @@ def sync_owner_rules(rules, owner, *, priority_start=100):
         raise ValueError("Список правил Xray имеет некорректный формат")
     if not isinstance(owner, str) or not owner.strip():
         raise ValueError("Владелец правил должен быть непустой строкой")
+    if owner != owner.strip():
+        raise ValueError("Владелец правил не должен содержать пробелы по краям")
     if type(priority_start) is not int:
         raise ValueError("Начальный приоритет должен быть целым числом")
 
@@ -268,6 +278,8 @@ def _locate_owned_rule(rules, rule_id, requester):
         raise ValueError("Список правил Xray имеет некорректный формат")
     if not isinstance(requester, str) or not requester.strip():
         raise ValueError("Инициатор операции должен быть указан")
+    if requester != requester.strip():
+        raise ValueError("Инициатор операции не должен содержать пробелы по краям")
     registry = load_rule_registry()
     entry = next(
         (item for item in registry["rules"] if item["id"] == rule_id),
