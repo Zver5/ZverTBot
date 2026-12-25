@@ -61,7 +61,15 @@ def _as_tags(value, path, issues):
         })
         return []
 
-    if any(not isinstance(item, str) or not item for item in values):
+    if not values:
+        issues.append({
+            "severity": "error",
+            "code": "empty_tag_reference",
+            "path": path,
+            "message": "Список ссылок на теги не может быть пустым",
+        })
+        return []
+    if any(not isinstance(item, str) or not item.strip() for item in values):
         issues.append({
             "severity": "error",
             "code": "invalid_tag_reference",

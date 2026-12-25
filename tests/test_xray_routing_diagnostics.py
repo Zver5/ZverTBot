@@ -333,3 +333,29 @@ def test_reports_both_routing_target_keys_even_when_one_is_null():
 
     assert "invalid_outbound_target" in codes
     assert "ambiguous_target" in codes
+
+
+def test_reports_empty_inbound_tag_list():
+    config = sample_config()
+    config["routing"]["rules"][0]["inboundTag"] = []
+
+    issues = diagnose_xray_routing(config)
+
+    assert any(
+        issue["code"] == "empty_tag_reference"
+        and issue["path"] == "routing.rules[0].inboundTag"
+        for issue in issues
+    )
+
+
+def test_reports_whitespace_only_inbound_tag():
+    config = sample_config()
+    config["routing"]["rules"][0]["inboundTag"] = ["   "]
+
+    issues = diagnose_xray_routing(config)
+
+    assert any(
+        issue["code"] == "invalid_tag_reference"
+        and issue["path"] == "routing.rules[0].inboundTag"
+        for issue in issues
+    )
