@@ -1,6 +1,7 @@
 """Server-wide Xray inbound/outbound inventory and lifecycle UI."""
 
 import html
+import secrets
 from copy import deepcopy
 
 _RESOURCE_TOKENS = {}
@@ -8,7 +9,7 @@ _DELETE_DRAFTS = {}
 
 
 def _register_resource_token(cid, resource_type, tag):
-    token = f"{resource_type[0]}{len(_RESOURCE_TOKENS.get(cid, {}))}"
+    token = f"{resource_type[0]}{secrets.token_hex(4)}"
     _RESOURCE_TOKENS.setdefault(cid, {})[token] = (resource_type, tag)
     return token
 
