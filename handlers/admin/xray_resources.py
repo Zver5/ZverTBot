@@ -452,7 +452,12 @@ def show_xray_resource(bot, cid, call, data):
                 ),
             ),
         ])
-    elif not is_cascade and not is_api and not is_system and resource_type == "outbound":
+    elif (
+        not is_cascade
+        and not is_api
+        and not is_system
+        and resource_type == "outbound"
+    ):
         action_buttons.append(types.InlineKeyboardButton(
             "✏️ Изменить",
             callback_data=(
