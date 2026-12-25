@@ -287,3 +287,17 @@ def test_confirm_without_delete_preview_fails_closed(monkeypatch):
 
     assert result.show_alert is True
     assert "Предпросмотр устарел" in result.text
+
+
+
+def test_resource_inventory_shows_balancer_navigation_once(monkeypatch):
+    bot, _config_data = _setup(monkeypatch)
+
+    xray_resources.show_xray_resources(bot, 100, _call(), "xray:resources")
+
+    callbacks = [
+        button.callback_data
+        for row in bot.edits[-1][1]["reply_markup"].keyboard
+        for button in row
+    ]
+    assert callbacks.count("xray:balancers") == 1

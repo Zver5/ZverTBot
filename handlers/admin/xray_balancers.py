@@ -179,6 +179,7 @@ def _begin(bot, cid, call, operation, tag=None):
             item for item in routing.get("balancers", [])
             if isinstance(item, dict) and item.get("tag") == tag
         )
+        _DRAFTS[cid]["original_balancer"] = deepcopy(item)
         selectors = html.escape(", ".join(item.get("selector", [])))
         fallback = html.escape(str(item.get("fallbackTag") or "-"))
         prompt = (
@@ -227,9 +228,17 @@ def _receive(bot, message):
         if draft["tag"] and parts[0] != tag:
             raise ValueError("Tag менять нельзя")
         selectors = [part.strip() for part in parts[1].split(",") if part.strip()]
-        item = {"tag": tag, "selector": selectors}
+        item = (
+            deepcopy(draft["original_balancer"])
+            if draft["operation"] == "edit"
+            else {}
+        )
+        item["tag"] = tag
+        item["selector"] = selectors
         if parts[2] and parts[2] != "-":
             item["fallbackTag"] = parts[2]
+        else:
+            item.pop("fallbackTag", None)
         draft["replacement"] = item
 
         keyboard = types.InlineKeyboardMarkup(row_width=2)
