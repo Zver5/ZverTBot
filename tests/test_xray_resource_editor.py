@@ -158,6 +158,8 @@ def test_editor_masks_secret_key_spellings_with_underscores():
             "auth": "must-not-appear",
             "Authorization": "must-not-appear",
             "obfs_password": "must-not-appear",
+            "client_secret": "must-not-appear",
+            "auth_token": "must-not-appear",
             "serverName": "example.com",
         },
     }
