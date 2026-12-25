@@ -518,7 +518,10 @@ def request_xray_resource_delete(bot, cid, call, data):
         if resource_type == "inbound" and _api_inbound(config, resource):
             raise ValueError("Служебный API нельзя удалять из общего списка ресурсов")
         if resource_type == "inbound" and _primary_vpn_inbound(resource):
-            raise ValueError("Основной VPN-вход на порту 2097 нельзя удалять из общего списка ресурсов")
+            raise ValueError(
+                "Основной VPN-вход на порту 2097 нельзя удалять "
+                "из общего списка ресурсов"
+            )
         if resource_type == "outbound" and _system_outbound(resource):
             raise ValueError("Системный выход нельзя удалять из общего списка ресурсов")
         if resource_type == "outbound" and _cascade_outbound(resource):
