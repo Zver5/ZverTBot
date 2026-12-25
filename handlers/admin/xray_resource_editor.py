@@ -231,7 +231,6 @@ def _parse_value(raw, old_value):
 def _receive_value(bot, message):
     cid = message.chat.id
     if not is_admin(cid):
-        _DRAFTS.pop(cid, None)
         return
     draft = get_owned_draft(_DRAFTS, cid, message)
     if not draft or "path" not in draft:

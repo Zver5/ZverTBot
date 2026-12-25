@@ -144,7 +144,6 @@ def handle_add_inbound_template(bot, cid, call, data):
 def _receive_tag(bot, message):
     cid = message.chat.id
     if not is_admin(cid):
-        _DRAFTS.pop(cid, None)
         return
     draft = get_owned_draft(_DRAFTS, cid, message)
     if not draft or "template" not in draft:
