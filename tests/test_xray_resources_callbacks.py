@@ -6,6 +6,10 @@ def test_xray_resource_callbacks_are_registered():
     exact = callback_router.resolve("xray:resources")
     view = callback_router.resolve("xray:resource:view:inbound:vless-main")
     delete = callback_router.resolve("xray:resource:delete:outbound:proxy-main")
+    edit = callback_router.resolve("xray:resource:edit:inbound:vless-main")
+    edit_field = callback_router.resolve("xray:resource:edit_field:abcdef")
+    edit_confirm = callback_router.resolve("xray:resource:edit_confirm")
+    edit_cancel = callback_router.resolve("xray:resource:edit_cancel")
     add_inbound = callback_router.resolve("xray:resource:add_inbound")
     add_inbound_template = callback_router.resolve(
         "xray:resource:add_inbound:template:0"
@@ -22,6 +26,10 @@ def test_xray_resource_callbacks_are_registered():
     assert view.handler.__name__ == "show_xray_resource"
     assert delete.handler.__name__ == "request_xray_resource_delete"
     assert confirm.handler.__name__ == "confirm_xray_resource_delete"
+    assert edit.handler.__name__ == "start_edit_resource"
+    assert edit_field.handler.__name__ == "handle_edit_resource_field"
+    assert edit_confirm.handler.__name__ == "confirm_edit_resource"
+    assert edit_cancel.handler.__name__ == "cancel_edit_resource"
     assert add_inbound.handler.__name__ == "start_add_inbound"
     assert add_inbound_template.handler.__name__ == "handle_add_inbound_template"
     assert add_inbound_confirm.handler.__name__ == "confirm_add_inbound"
@@ -31,7 +39,8 @@ def test_xray_resource_callbacks_are_registered():
     assert all(
         route.access is callback_router.CallbackAccess.ADMIN
         for route in (
-            exact, view, delete, confirm, add_inbound, add_inbound_template,
+            exact, view, delete, confirm, edit, edit_field, edit_confirm,
+            edit_cancel, add_inbound, add_inbound_template,
             add_inbound_confirm, add, add_type, add_confirm,
         )
     )

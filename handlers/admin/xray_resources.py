@@ -11,6 +11,7 @@ from core.callback_response import CallbackResponse
 from core.navigation import (
     XRAY_RESOURCE_ADD_INBOUND_CALLBACK,
     XRAY_RESOURCE_ADD_OUTBOUND_CALLBACK,
+    XRAY_RESOURCE_EDIT_CALLBACK_PREFIX,
     XRAY_RESOURCE_DELETE_CALLBACK_PREFIX,
     XRAY_RESOURCE_DELETE_CONFIRM_CALLBACK_PREFIX,
     XRAY_RESOURCE_VIEW_CALLBACK_PREFIX,
@@ -291,6 +292,20 @@ def show_xray_resource(bot, cid, call, data):
 
     keyboard = types.InlineKeyboardMarkup(row_width=2)
     token = payload.partition(":")[2]
+    can_edit = not (
+        resource_type == "outbound"
+        and isinstance(report, dict)
+        and bool(report.get("api_outbound"))
+    )
+    if can_edit:
+        keyboard.add(
+            types.InlineKeyboardButton(
+                "✏️ Изменить поля",
+                callback_data=(
+                    f"{XRAY_RESOURCE_EDIT_CALLBACK_PREFIX}{resource_type}:{token}"
+                ),
+            )
+        )
     if not blocked and dependencies is not None:
         keyboard.add(
             types.InlineKeyboardButton(
