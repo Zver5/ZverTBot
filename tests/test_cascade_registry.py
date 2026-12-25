@@ -1,3 +1,5 @@
+import pytest
+
 from services.cascade.models import Cascade, CascadeServer
 
 
