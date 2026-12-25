@@ -11,8 +11,8 @@ from services.cascade.connection_status import (
     save_connection_check,
 )
 from services.xray import config_manager
-from services.xray.config_backup import create_config_backup
 from services.xray.client_routing import discover_vless_clients
+from services.xray.config_backup import create_config_backup
 from services.xray.config_transaction import apply_xray_config
 from services.xray.dependencies import (
     build_outbound_removal_candidate,
@@ -386,7 +386,6 @@ def _apply_managed_outbound_candidate(candidate, original, operation, chain_id):
 def remove_cascade_outbound(chain_id):
     """Remove a managed outbound and its owned client rules transactionally."""
     original = config_manager.load_xray_config()
-    tag = f"zvertbot-cascade-{chain_id}"
     inspect_cascade_outbound_removal(original, chain_id)
     candidate, _ = build_cascade_removal_candidate(original, chain_id)
     return _apply_managed_outbound_candidate(candidate, original, "remove", chain_id)
