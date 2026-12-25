@@ -264,11 +264,10 @@ def show_xray_resources(bot, cid, call, data, notice=None):
     _DELETE_DRAFTS[cid] = {}
     try:
         inbound_names = load_inbound_registry()["names"]
-    except Exception as error:
-        return CallbackResponse(
-            f"Не удалось прочитать названия входов: {html.escape(str(error))}",
-            show_alert=True,
-        )
+        names_unavailable = False
+    except Exception:
+        inbound_names = {}
+        names_unavailable = True
     user_inbounds = [
         item for item in inbounds
         if isinstance(item, dict) and not _api_inbound(config, item)
@@ -311,6 +310,8 @@ def show_xray_resources(bot, cid, call, data, notice=None):
             "Пока каскадов нет. Создайте их в разделе VPN-каскады."
         )
 
+    if names_unavailable:
+        lines.extend(["", "⚠️ Реестр названий недоступен; показаны технические Tag."])
     if notice:
         lines.extend(["", f"ℹ️ {html.escape(notice)}"])
 
@@ -362,11 +363,10 @@ def show_xray_inbounds(bot, cid, call, data, notice=None):
     _RESOURCE_TOKENS[cid] = {}
     try:
         inbound_names = load_inbound_registry()["names"]
-    except Exception as error:
-        return CallbackResponse(
-            f"Не удалось прочитать названия входов: {html.escape(str(error))}",
-            show_alert=True,
-        )
+        names_unavailable = False
+    except Exception:
+        inbound_names = {}
+        names_unavailable = True
     lines = [
         f"📥 <b>Входящие подключения ({len(inbounds)})</b>",
         "",
@@ -388,6 +388,8 @@ def show_xray_inbounds(bot, cid, call, data, notice=None):
         lines.pop()
     if not inbounds:
         lines.append("Пока нет входящих подключений.")
+    if names_unavailable:
+        lines.extend(["", "⚠️ Реестр названий недоступен; показаны технические Tag."])
     if notice:
         lines.extend(["", f"ℹ️ {html.escape(notice)}"])
     keyboard = types.InlineKeyboardMarkup(row_width=2)
