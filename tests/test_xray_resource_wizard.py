@@ -144,7 +144,13 @@ def test_add_outbound_can_clone_existing_protocol_template(monkeypatch):
             "servers": [{"address": "192.0.2.10", "port": 1080}]
         },
     }
-    config["outbounds"].append(template)
+    config["outbounds"].extend([
+        template,
+        {"tag": "block", "protocol": "blackhole"},
+        {"tag": "zvertbot-cascade-chain123", "protocol": "vless"},
+        {"tag": "api", "protocol": "freedom"},
+    ])
+    config["api"] = {"tag": "api"}
     applied = []
     monkeypatch.setattr(wizard, "is_admin", lambda _cid: True)
     monkeypatch.setattr(xray_resources, "is_admin", lambda _cid: True)
@@ -166,6 +172,16 @@ def test_add_outbound_can_clone_existing_protocol_template(monkeypatch):
         if button.callback_data.endswith(":clone")
     )
     wizard.handle_add_outbound_type(bot, 9, _call(), clone_button.callback_data)
+    template_labels = [
+        button.text
+        for row in bot.edits[-1][1]["reply_markup"].keyboard
+        for button in row
+    ]
+    assert any("socks-upstream" in label for label in template_labels)
+    assert not any(
+        any(protected in label for protected in ("direct", "block", "cascade", "api"))
+        for label in template_labels
+    )
     template_button = next(
         button
         for row in bot.edits[-1][1]["reply_markup"].keyboard
