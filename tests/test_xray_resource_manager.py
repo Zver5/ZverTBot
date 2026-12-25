@@ -147,12 +147,42 @@ def test_remove_inbound_preserves_shared_route_for_other_inbound(manager_env):
     assert result["dependencies"]["routing_rules"][0]["index"] == 0
 
 
-def test_remove_inbound_refuses_api_resource_without_applying(manager_env):
+def test_remove_inbound_keeps_api_config_and_removes_only_matching_inbound_route(
+    manager_env,
+):
     original, applied = manager_env
     original["api"] = {"tag": "vless-main", "services": ["HandlerService"]}
 
-    with pytest.raises(ValueError, match="служебной секцией api"):
-        resource_manager.remove_inbound("vless-main")
+    resource_manager.remove_inbound("vless-main")
+
+    candidate = applied[0]["candidate"]
+    assert [item["tag"] for item in candidate["inbounds"]] == ["vless-backup"]
+    assert candidate["api"] == original["api"]
+    assert candidate["outbounds"] == original["outbounds"]
+    assert candidate["routing"]["rules"][0]["inboundTag"] == ["vless-backup"]
+
+
+def test_add_outbound_rejects_generated_api_tag(manager_env):
+    original, applied = manager_env
+    original["api"] = {"tag": "proxy-api", "services": ["StatsService"]}
+
+    with pytest.raises(ValueError, match="зарезервирован секцией api"):
+        resource_manager.add_outbound(
+            {"tag": "proxy-api", "protocol": "freedom"}
+        )
+
+    assert applied == []
+
+
+def test_update_outbound_rejects_generated_api_tag(manager_env):
+    original, applied = manager_env
+    original["api"] = {"tag": "proxy-main", "services": ["StatsService"]}
+
+    with pytest.raises(ValueError, match="зарезервирован секцией api"):
+        resource_manager.update_outbound(
+            "proxy-main",
+            {"tag": "proxy-main", "protocol": "freedom"},
+        )
 
     assert applied == []
 
