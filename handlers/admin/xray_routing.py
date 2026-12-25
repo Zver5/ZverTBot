@@ -19,7 +19,6 @@ from services.xray.routing_manager import (
     set_desired_rule,
 )
 
-
 RULE_BUTTON_LABELS = {
     "ads_block": "Реклама",
     "bittorrent_block": "BitTorrent",
