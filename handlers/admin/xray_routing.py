@@ -8,9 +8,9 @@ import html
 
 from telebot import types
 
+from core import navigation
 from core.access import is_admin
 from core.callback_response import CallbackResponse
-from core import navigation
 from services.xray.routing_applier import apply_routing_policy
 from services.xray.routing_manager import (
     RULE_DEFAULTS,
@@ -181,9 +181,12 @@ def handle_routing_policy_toggle(bot, cid, call, data):
             show_alert=True,
         )
 
-    return show_routing_policy(
-        bot, cid, call, navigation.CASCADE_POLICY_CALLBACK if legacy else navigation.XRAY_ROUTING_CALLBACK
+    callback = (
+        navigation.CASCADE_POLICY_CALLBACK
+        if legacy
+        else navigation.XRAY_ROUTING_CALLBACK
     )
+    return show_routing_policy(bot, cid, call, callback)
 
 
 def handle_routing_policy_apply(bot, cid, call, data):
@@ -200,10 +203,11 @@ def handle_routing_policy_apply(bot, cid, call, data):
         )
 
     legacy = data == navigation.CASCADE_POLICY_APPLY_CALLBACK
+    callback = (
+        navigation.CASCADE_POLICY_CALLBACK
+        if legacy
+        else navigation.XRAY_ROUTING_CALLBACK
+    )
     return show_routing_policy(
-        bot,
-        cid,
-        call,
-        navigation.CASCADE_POLICY_CALLBACK if legacy else navigation.XRAY_ROUTING_CALLBACK,
-        notice=result["message"],
+        bot, cid, call, callback, notice=result["message"]
     )
