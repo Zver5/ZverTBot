@@ -290,7 +290,7 @@ def test_build_outbound_removal_candidate_requires_unique_existing_tag():
         {"tag": "proxy-main", "protocol": "freedom"}
     )
 
-    with pytest.raises(ValueError, match="не найден или"):
+    with pytest.raises(ValueError, match="Дублирующийся тег outbound"):
         build_outbound_removal_candidate(config, "proxy-main")
 
 
@@ -815,4 +815,7 @@ def test_removal_candidate_rejects_whitespace_padded_resource_tags(
     if builder == "inbound":
         assert config["inbounds"][0]["tag"] == "vless-main"
     else:
-        assert config["outbounds"][1]["tag"] == "proxy-main"
+        assert [item["tag"] for item in config["outbounds"]] == [
+            "proxy-main",
+            "proxy-hop",
+        ]
