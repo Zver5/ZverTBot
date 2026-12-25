@@ -299,6 +299,9 @@ def show_xray_resource(bot, cid, call, data):
     if not tag:
         return CallbackResponse("Некорректный ресурс Xray", show_alert=True)
 
+    is_api = False
+    is_cascade = False
+    is_system = False
     try:
         config = config_manager.load_xray_config()
         section = "inbounds" if resource_type == "inbound" else "outbounds"
@@ -348,7 +351,6 @@ def show_xray_resource(bot, cid, call, data):
             report = {}
         report["error"] = str(error)
         resource = matches[0] if "matches" in locals() and matches else {"tag": tag}
-        is_api = is_cascade = is_system = False
     except Exception as error:
         return CallbackResponse(
             f"Не удалось проверить зависимости: {type(error).__name__}: {error}",
