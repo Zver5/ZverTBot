@@ -2086,3 +2086,35 @@ def test_delete_chain_restores_metadata_after_post_write_failure(
     assert credentials.get_cascade_credentials("chain-1") == original
     assert connection_status.get_connection_check("chain-1") == check
     assert repository.load_registry()["chains"]["chain-1"]["name"] == "WAWA-DE"
+
+
+@pytest.mark.parametrize(
+    "handler,callback_data",
+    [
+        (
+            cascade_module.request_cascade_node_delete,
+            "cascade:node:delete:entry-1",
+        ),
+        (
+            cascade_module.request_cascade_chain_delete,
+            "cascade:chain:delete:chain-1",
+        ),
+        (
+            cascade_module.show_cascade_outbounds,
+            "cascade:outbounds",
+        ),
+    ],
+)
+def test_cascade_delete_views_fail_closed_on_unreadable_registry(
+    setup_cascade, monkeypatch, handler, callback_data
+):
+    monkeypatch.setattr(
+        cascade_module,
+        "load_registry",
+        lambda: (_ for _ in ()).throw(ValueError("corrupt registry")),
+    )
+
+    result = handler(Mock(), 123, Mock(), callback_data)
+
+    assert result.show_alert is True
+    assert "Реестр каскадов недоступен" in result.text

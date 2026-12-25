@@ -599,7 +599,13 @@ def show_cascade_outbounds(bot, cid, call, data):
         and item["tag"].startswith("zvertbot-cascade-")
     ]
 
-    registry = load_registry()
+    try:
+        registry = load_registry()
+    except Exception:
+        return CallbackResponse(
+            "Реестр каскадов недоступен. Просмотр выходных подключений невозможен.",
+            show_alert=True,
+        )
     chains = registry["chains"]
     nodes = registry["nodes"]
 
@@ -1922,7 +1928,13 @@ def request_cascade_node_delete(bot, cid, call, data):
         return CallbackResponse("Недостаточно прав", show_alert=True)
 
     node_id = data.removeprefix(CASCADE_NODE_DELETE_CALLBACK_PREFIX)
-    registry = load_registry()
+    try:
+        registry = load_registry()
+    except Exception:
+        return CallbackResponse(
+            "Реестр каскадов недоступен. Удаление запрещено.",
+            show_alert=True,
+        )
     node = registry["nodes"].get(node_id)
     if node is None:
         return CallbackResponse("Сервер не найден", show_alert=True)
@@ -1998,7 +2010,13 @@ def request_cascade_chain_delete(bot, cid, call, data):
         return CallbackResponse("Недостаточно прав", show_alert=True)
 
     chain_id = data.removeprefix(CASCADE_CHAIN_DELETE_CALLBACK_PREFIX)
-    registry = load_registry()
+    try:
+        registry = load_registry()
+    except Exception:
+        return CallbackResponse(
+            "Реестр каскадов недоступен. Удаление запрещено.",
+            show_alert=True,
+        )
     chain = registry["chains"].get(chain_id)
     if chain is None:
         return CallbackResponse("Каскад не найден", show_alert=True)
