@@ -586,6 +586,7 @@ def show_xray_resource(bot, cid, call, data):
             dependencies = len(report["routing_rules"])
         else:
             report = inspect_outbound_dependencies(config, tag)
+            is_system = is_system or bool(report["api_outbound"])
             build_outbound_removal_candidate(config, tag)
             blocked = bool(
                 report["proxy_settings"]
