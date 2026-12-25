@@ -40,7 +40,8 @@ def _outbound_label(item):
         return "🚫 Блокировка трафика"
     if str(tag).startswith("zvertbot-cascade-"):
         return "🔗 Каскад (управляется в разделе каскадов)"
-    return f"🌍 {item.get('protocol', 'выход')} · {tag}"
+    protocol = str(item.get("protocol", "выход")).upper()
+    return f"🌍 {protocol} · {tag}"
 
 
 def _client_route(config, client):

@@ -199,14 +199,6 @@ from handlers.admin.tickets import (
 )
 from handlers.admin.update import handle_update_confirm_callback
 from handlers.admin.vpn_config import handle_vpn_config_callback
-from handlers.admin.xray_client_routes import (
-    LIST as XRAY_CLIENT_ROUTES_LIST,
-    VIEW_PREFIX as XRAY_CLIENT_ROUTE_VIEW,
-    SET_PREFIX as XRAY_CLIENT_ROUTE_SET,
-    set_client_route,
-    show_client_route,
-    show_client_routes,
-)
 from handlers.admin.xray_balancers import ADD as BALANCER_ADD
 from handlers.admin.xray_balancers import ADD_OK as BALANCER_ADD_OK
 from handlers.admin.xray_balancers import CANCEL as BALANCER_CANCEL
@@ -222,6 +214,14 @@ from handlers.admin.xray_balancers import request_delete as request_balancer_del
 from handlers.admin.xray_balancers import show_balancer, show_balancers
 from handlers.admin.xray_balancers import start_add as start_add_balancer
 from handlers.admin.xray_balancers import start_edit as start_edit_balancer
+from handlers.admin.xray_client_routes import (
+    LIST as XRAY_CLIENT_ROUTES_LIST,
+    VIEW_PREFIX as XRAY_CLIENT_ROUTE_VIEW,
+    SET_PREFIX as XRAY_CLIENT_ROUTE_SET,
+    set_client_route,
+    show_client_route,
+    show_client_routes,
+)
 from handlers.admin.xray_inbound_wizard import (
     cancel_add_inbound,
     confirm_add_inbound,
