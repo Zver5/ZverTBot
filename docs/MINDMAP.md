@@ -49,6 +49,12 @@
 │               ├── 🛠 В работе (`nav:admin_tickets_working`) → `show_working_tickets()` (status="answered", с историей)
 │               └── 📚 Закрытые (`nav:admin_tickets_closed`) → `show_closed_tickets()` (пагинация `admin_closed_page:{page}`, детализация `admin_closed_ticket:{tid}`)
 │
+├── 🚦 **Маршрутизация** (`xray:resources`) → `show_xray_resources()` (если установлен Xray)
+│   ├── ➜ Входящие подключения (`xray:inbounds`) → `show_xray_inbounds()` → просмотр, добавление и безопасное удаление inbound
+│   ├── 🌍 Исходящие подключения (`xray:outbounds`) → `show_xray_outbounds()` → просмотр, создание, редактирование и удаление outbound с проверкой зависимостей
+│   ├── 👥 Маршруты пользователей (`xray:routes:clients`) → `show_client_routes()` → маршруты отдельных VLESS-клиентов
+│   └── 🚦 Правила (`xray:routing:rules`) → `show_routing_rules()` → CRUD, порядок, балансировщики (`xray:balancers`) и глобальная политика (`xray:routing`)
+│
 ├── 🖥 **Статус** (`status`)
 │   └── `handle_management_part4_callback()` → поток `_run_status()` → `get_status_text()` (автоудаление через 12с)
 │
