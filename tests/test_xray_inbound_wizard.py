@@ -65,6 +65,11 @@ def _message(text):
 def _start_wizard(bot, config, monkeypatch, *, chat_id=7):
     monkeypatch.setattr(wizard, "is_admin", lambda _cid: True)
     monkeypatch.setattr(xray_resources, "is_admin", lambda _cid: True)
+    monkeypatch.setattr(
+        xray_resources,
+        "load_inbound_registry",
+        lambda: {"schema_version": 1, "names": {}},
+    )
     monkeypatch.setattr(wizard.config_manager, "load_xray_config", lambda: config)
     wizard.start_add_inbound(bot, chat_id, _call(), "xray:resource:add_inbound")
     template_button = bot.edits[-1][1]["reply_markup"].keyboard[0][0]
