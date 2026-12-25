@@ -199,6 +199,21 @@ from handlers.admin.tickets import (
 )
 from handlers.admin.update import handle_update_confirm_callback
 from handlers.admin.vpn_config import handle_vpn_config_callback
+from handlers.admin.xray_balancers import ADD as BALANCER_ADD
+from handlers.admin.xray_balancers import ADD_OK as BALANCER_ADD_OK
+from handlers.admin.xray_balancers import CANCEL as BALANCER_CANCEL
+from handlers.admin.xray_balancers import DELETE as BALANCER_DELETE
+from handlers.admin.xray_balancers import DELETE_OK as BALANCER_DELETE_OK
+from handlers.admin.xray_balancers import EDIT as BALANCER_EDIT
+from handlers.admin.xray_balancers import EDIT_OK as BALANCER_EDIT_OK
+from handlers.admin.xray_balancers import LIST as BALANCERS_LIST
+from handlers.admin.xray_balancers import cancel as cancel_balancer
+from handlers.admin.xray_balancers import confirm_change as confirm_balancer_change
+from handlers.admin.xray_balancers import confirm_delete as confirm_balancer_delete
+from handlers.admin.xray_balancers import request_delete as request_balancer_delete
+from handlers.admin.xray_balancers import show_balancer, show_balancers
+from handlers.admin.xray_balancers import start_add as start_add_balancer
+from handlers.admin.xray_balancers import start_edit as start_edit_balancer
 from handlers.admin.xray_inbound_wizard import (
     cancel_add_inbound,
     confirm_add_inbound,
@@ -222,24 +237,6 @@ from handlers.admin.xray_resources import (
     request_xray_resource_delete,
     show_xray_resource,
     show_xray_resources,
-)
-from handlers.admin.xray_balancers import (
-    ADD as BALANCER_ADD,
-    ADD_OK as BALANCER_ADD_OK,
-    CANCEL as BALANCER_CANCEL,
-    DELETE as BALANCER_DELETE,
-    DELETE_OK as BALANCER_DELETE_OK,
-    EDIT as BALANCER_EDIT,
-    EDIT_OK as BALANCER_EDIT_OK,
-    LIST as BALANCERS_LIST,
-    cancel as cancel_balancer,
-    confirm_change as confirm_balancer_change,
-    confirm_delete as confirm_balancer_delete,
-    request_delete as request_balancer_delete,
-    show_balancer,
-    show_balancers,
-    start_add as start_add_balancer,
-    start_edit as start_edit_balancer,
 )
 from handlers.admin.xray_routing import (
     handle_routing_policy_apply,
