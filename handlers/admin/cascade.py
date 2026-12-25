@@ -13,7 +13,6 @@ from core.bot import bot as telegram_bot
 from core.callback_response import CallbackResponse
 from core.navigation import (
     CASCADE_ADD_CALLBACK,
-    CASCADE_ADVANCED_CALLBACK,
     CASCADE_CHAIN_CHECK_CALLBACK_PREFIX,
     CASCADE_CHAIN_CLIENTS_CALLBACK_PREFIX,
     CASCADE_CHAIN_CONFIGURE_CALLBACK_PREFIX,
@@ -345,7 +344,7 @@ def cascade_nodes_kb(nodes=None):
             "➕ Добавить сервер", callback_data=CASCADE_ADD_CALLBACK
         ),
         types.InlineKeyboardButton(
-            "⬅️ Назад", callback_data=CASCADE_ADVANCED_CALLBACK
+            "⬅️ Назад", callback_data=NAV_CASCADE_CALLBACK
         ),
     ])
     return kb
