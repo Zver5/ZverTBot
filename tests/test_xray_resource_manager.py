@@ -148,6 +148,48 @@ def test_add_rejects_duplicate_tag_without_applying(manager_env):
     assert applied == []
 
 
+def test_add_inbound_rejects_activation_of_dormant_inbound_route(manager_env):
+    original, applied = manager_env
+    original["routing"]["rules"].append(
+        {
+            "type": "field",
+            "inboundTag": ["vless-future"],
+            "outboundTag": "direct",
+        }
+    )
+
+    with pytest.raises(ValueError, match="активирует существующие routing rules"):
+        resource_manager.add_inbound(
+            {"tag": "vless-future", "protocol": "vless"}
+        )
+
+    assert applied == []
+
+
+@pytest.mark.parametrize("dependency", ["direct_rule", "balancer_selector", "observatory"])
+def test_add_outbound_rejects_activation_of_dormant_dependency(
+    manager_env, dependency
+):
+    original, applied = manager_env
+    if dependency == "direct_rule":
+        original["routing"]["rules"].append(
+            {"type": "field", "outboundTag": "proxy-future"}
+        )
+    elif dependency == "balancer_selector":
+        original["routing"]["balancers"] = [
+            {"tag": "pool-future", "selector": ["proxy-future"]}
+        ]
+    else:
+        original["observatory"] = {"subjectSelector": ["proxy-future"]}
+
+    with pytest.raises(ValueError, match="активирует существующие"):
+        resource_manager.add_outbound(
+            {"tag": "proxy-future", "protocol": "freedom"}
+        )
+
+    assert applied == []
+
+
 def test_update_inbound_preserves_tag_and_unrelated_routes(manager_env):
     original, applied = manager_env
     replacement = {
