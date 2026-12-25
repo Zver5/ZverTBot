@@ -46,7 +46,7 @@ from services.cascade.connection_check import check_cascade_connection
 from services.cascade.connection_status import (
     delete_connection_check,
     get_connection_check,
-    save_connection_check,
+    save_connection_check_if_current,
 )
 from services.cascade.credentials import (
     delete_cascade_credentials,
@@ -1614,8 +1614,15 @@ def check_cascade_chain_connection(bot, cid, call, data):
         return CallbackResponse("Недостаточно прав", show_alert=True)
 
     chain_id = data.removeprefix(CASCADE_CHAIN_CHECK_CALLBACK_PREFIX)
-    registry = load_registry()
-    if chain_id not in registry["chains"]:
+    try:
+        registry = load_registry()
+    except Exception:
+        return CallbackResponse(
+            "Реестр каскадов недоступен. Проверка невозможна.",
+            show_alert=True,
+        )
+    chain = registry["chains"].get(chain_id)
+    if chain is None:
         return CallbackResponse("Каскад не найден", show_alert=True)
 
     connection = get_cascade_credentials(chain_id)
@@ -1642,14 +1649,29 @@ def check_cascade_chain_connection(bot, cid, call, data):
             "message": "Во время проверки произошла внутренняя ошибка.",
         }
 
-    save_connection_check(
+    if (
+        not isinstance(result, dict)
+        or type(result.get("success")) is not bool
+    ):
+        result = {
+            "success": False,
+            "message": "Проверка вернула некорректный результат.",
+        }
+    message = result.get("message")
+    if not isinstance(message, str):
+        message = "Результат проверки отсутствует."
+    saved = save_connection_check_if_current(
         chain_id,
-        {
-            "checked_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-            "success": bool(result.get("success")),
-            "message": str(result.get("message", "Результат проверки отсутствует.")),
-        },
+        chain,
+        connection,
+        {"success": result["success"], "message": message},
     )
+    if not saved:
+        return CallbackResponse(
+            "Каскад или его подключение изменились во время проверки. "
+            "Устаревший результат не сохранён.",
+            show_alert=True,
+        )
 
     show_cascade_chain(
         bot,

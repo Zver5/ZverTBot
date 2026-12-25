@@ -189,3 +189,52 @@ def test_save_refuses_to_modify_store_with_corrupt_existing_check(
         )
 
     assert path.read_text(encoding="utf-8") == before
+
+
+def test_save_check_if_current_skips_deleted_or_changed_cascade(
+    tmp_path, monkeypatch
+):
+    from services.cascade import repository
+
+    path = tmp_path / "connection_status.json"
+    monkeypatch.setattr(connection_status, "CASCADE_CONNECTION_STATUS", path)
+    monkeypatch.setattr(
+        repository,
+        "CASCADE_REGISTRY",
+        tmp_path / "registry.json",
+    )
+    chain = {"id": "chain-1", "name": "Path", "node_ids": ["entry-1", "exit-1"]}
+    repository.create_node(
+        {"id": "entry-1", "name": "Entry", "host": "entry.example.net", "roles": ["entry"]}
+    )
+    repository.create_node(
+        {"id": "exit-1", "name": "Exit", "host": "exit.example.net", "roles": ["exit"]}
+    )
+    repository.create_chain(chain)
+    credentials = {
+        "address": "exit.example.net",
+        "port": 443,
+        "uuid": "11111111-1111-4111-8111-111111111111",
+        "flow": "",
+        "server_name": "exit.example.net",
+        "public_key": "public-key",
+        "short_id": "abcd1234",
+    }
+    from services.cascade import credentials as credential_store
+
+    monkeypatch.setattr(
+        credential_store,
+        "get_cascade_credentials",
+        lambda chain_id: credentials,
+    )
+    result = {"success": True, "message": "OK"}
+
+    assert connection_status.save_connection_check_if_current(
+        "chain-1", chain, credentials, result
+    )
+    assert connection_status.get_connection_check("chain-1")["success"] is True
+
+    repository.delete_chain("chain-1")
+    assert not connection_status.save_connection_check_if_current(
+        "chain-1", chain, credentials, result
+    )

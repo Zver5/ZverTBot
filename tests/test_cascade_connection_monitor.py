@@ -318,3 +318,18 @@ def test_monitor_discards_result_if_chain_deactivated_during_check(monkeypatch):
     monitor.run_connection_checks()
 
     assert saved == []
+
+
+def test_monitor_uses_shared_current_snapshot_guard(monkeypatch):
+    saved, _deleted = setup_monitor(monkeypatch)
+    registry = {"chains": {CHAIN_ID: {"enabled": True, "status": "active"}}}
+    monkeypatch.setattr(monitor, "load_registry", lambda: registry)
+
+    def delete_during_check(_outbound):
+        registry["chains"].clear()
+        return {"success": True, "message": "OK"}
+
+    monkeypatch.setattr(monitor, "check_cascade_outbound", delete_during_check)
+    monitor.run_connection_checks()
+
+    assert saved == []

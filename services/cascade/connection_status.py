@@ -4,6 +4,7 @@ import os
 from datetime import datetime
 
 from config.paths import DATA_DIR
+from utils.client_operation_lock import client_operation_lock
 from data.storage import update_json
 
 CASCADE_CONNECTION_STATUS = DATA_DIR / "vpn_cascade_connection_status.json"
@@ -99,3 +100,69 @@ def delete_connection_check(chain_id: str) -> None:
 
     update_json(CASCADE_CONNECTION_STATUS, _DEFAULT, update)
     os.chmod(CASCADE_CONNECTION_STATUS, 0o600)
+
+
+@client_operation_lock
+def save_connection_check_if_current(
+    chain_id,
+    expected_chain,
+    expected_credentials,
+    result,
+    *,
+    expected_outbound=None,
+    require_active=False,
+):
+    """Save a connectivity result only if its cascade snapshot is still current."""
+    if (
+        not isinstance(chain_id, str)
+        or not chain_id
+        or not isinstance(expected_chain, dict)
+        or not isinstance(expected_credentials, dict)
+        or not isinstance(result, dict)
+        or type(result.get("success")) is not bool
+        or not isinstance(result.get("message"), str)
+        or type(require_active) is not bool
+    ):
+        raise ValueError("Некорректные данные для сохранения результата проверки")
+
+    from services.cascade.credentials import get_cascade_credentials
+    from services.cascade.repository import load_registry
+
+    registry = load_registry()
+    chain = registry["chains"].get(chain_id)
+    if chain != expected_chain:
+        return False
+    if require_active and not (
+        chain.get("enabled") is True and chain.get("status") == "active"
+    ):
+        return False
+    if get_cascade_credentials(chain_id) != expected_credentials:
+        return False
+
+    if expected_outbound is not None:
+        from services.xray import config_manager
+
+        if not isinstance(expected_outbound, dict):
+            raise ValueError("Некорректный ожидаемый outbound каскада")
+        config = config_manager.load_xray_config()
+        outbounds = config.get("outbounds") if isinstance(config, dict) else None
+        if not isinstance(outbounds, list):
+            return False
+        matching = [
+            item
+            for item in outbounds
+            if isinstance(item, dict)
+            and item.get("tag") == expected_outbound.get("tag")
+        ]
+        if len(matching) != 1 or matching[0] != expected_outbound:
+            return False
+
+    save_connection_check(
+        chain_id,
+        {
+            "checked_at": datetime.now().astimezone().isoformat(),
+            "success": result["success"],
+            "message": result["message"][:2048],
+        },
+    )
+    return True

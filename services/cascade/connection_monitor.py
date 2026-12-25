@@ -7,7 +7,7 @@ from services.cascade.config_builder import build_cascade_outbound
 from services.cascade.connection_check import check_cascade_outbound
 from services.cascade.connection_status import (
     delete_connection_check,
-    save_connection_check,
+    save_connection_check_if_current,
 )
 from services.cascade.credentials import get_cascade_credentials
 from services.cascade.repository import load_registry
@@ -46,44 +46,16 @@ def _invalidate_connection_check(chain_id):
         )
 
 
-@client_operation_lock
 def _save_check_if_current(chain_id, expected_chain, credentials, outbound, result):
-    """Persist a check only if the chain and tested connection are still current."""
-    if (
-        not isinstance(result, dict)
-        or type(result.get("success")) is not bool
-        or not isinstance(result.get("message"), str)
-    ):
-        raise ValueError("Некорректный результат фоновой проверки")
-    message = result["message"][:2048]
-    registry = load_registry()
-    chain = registry["chains"].get(chain_id)
-    if chain != expected_chain or not _is_active_chain(chain):
-        return False
-    if get_cascade_credentials(chain_id) != credentials:
-        return False
-
-    config = config_manager.load_xray_config()
-    outbounds = config.get("outbounds") if isinstance(config, dict) else None
-    if not isinstance(outbounds, list):
-        return False
-    matching = [
-        item
-        for item in outbounds
-        if isinstance(item, dict) and item.get("tag") == outbound["tag"]
-    ]
-    if len(matching) != 1 or matching[0] != outbound:
-        return False
-
-    save_connection_check(
+    """Persist a result only while the tested cascade configuration is current."""
+    return save_connection_check_if_current(
         chain_id,
-        {
-            "checked_at": datetime.now(timezone.utc).isoformat(),
-            "success": result["success"],
-            "message": message,
-        },
+        expected_chain,
+        credentials,
+        result,
+        expected_outbound=outbound,
+        require_active=True,
     )
-    return True
 
 
 def run_connection_checks():
