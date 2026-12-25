@@ -229,17 +229,17 @@ def _receive(bot, message):
         draft["replacement"] = item
 
         keyboard = types.InlineKeyboardMarkup(row_width=2)
-        if draft["operation"] == "add":
-            confirm_button = types.InlineKeyboardButton(
-                "✅ Применить", callback_data="xray:balancer:add:confirm"
-            )
-        else:
-            confirm_button = types.InlineKeyboardButton(
-                "✅ Применить", callback_data="xray:balancer:edit_confirm"
-            )
+        confirm_button = types.InlineKeyboardButton(
+            "✅ Применить",
+            callback_data=(
+                "xray:balancer:add:confirm"
+                if draft["operation"] == "add"
+                else "xray:balancer:edit_confirm"
+            ),
+        )
         keyboard.add(
             confirm_button,
-            types.InlineKeyboardButton("❌ Отмена", callback_data=CANCEL),
+            types.InlineKeyboardButton("❌ Отмена", callback_data="xray:balancer:cancel"),
         )
         selector_text = html.escape(", ".join(selectors))
         fallback_text = html.escape(item.get("fallbackTag") or "не задан")
@@ -329,7 +329,7 @@ def request_delete(bot, cid, call, data):
         types.InlineKeyboardButton(
             "🗑 Подтвердить", callback_data=f"xray:balancer:delete_confirm:{token}"
         ),
-        types.InlineKeyboardButton("❌ Отмена", callback_data=LIST),
+        types.InlineKeyboardButton("❌ Отмена", callback_data="xray:balancers"),
     )
     bot.edit_message_text(
         f"Удалить <code>{html.escape(tag)}</code>? "
