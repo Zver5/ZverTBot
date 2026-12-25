@@ -71,6 +71,9 @@ def save_node(node: dict) -> dict:
 
     if not isinstance(node, dict):
         raise ValueError("Данные узла должны быть объектом")
+    roles = node.get("roles", ("entry", "exit"))
+    if not isinstance(roles, (list, tuple)):
+        raise ValueError("Роли узла должны быть списком или кортежем")
     xray_managed = node.get("xray_managed", False)
     if not isinstance(xray_managed, bool):
         raise ValueError("xray_managed должен иметь логический тип")
@@ -80,7 +83,7 @@ def save_node(node: dict) -> dict:
         name=node["name"],
         host=node["host"],
         location=node.get("location", ""),
-        roles=tuple(node.get("roles", ("entry", "exit"))),
+        roles=tuple(roles),
         ssh_port=node.get("ssh_port", 22),
         ssh_user=node.get("ssh_user", "root"),
         xray_managed=xray_managed,

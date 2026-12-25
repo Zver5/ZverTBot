@@ -159,3 +159,20 @@ def test_cascade_server_rejects_invalid_location_type():
             host="node.example.net",
             location=None,
         )
+
+
+@pytest.mark.parametrize("roles", ["entry", None, 123])
+def test_save_node_rejects_invalid_roles_collection(tmp_path, monkeypatch, roles):
+    from services.cascade import repository
+
+    monkeypatch.setattr(repository, "CASCADE_REGISTRY", tmp_path / "registry.json")
+    with pytest.raises(ValueError, match="Роли узла"):
+        repository.save_node(
+            {
+                "id": "node-a",
+                "name": "Node",
+                "host": "node.example.net",
+                "roles": roles,
+            }
+        )
+    assert repository.load_registry()["nodes"] == {}
