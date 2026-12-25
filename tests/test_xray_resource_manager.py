@@ -297,6 +297,35 @@ def test_remove_inbound_preserves_shared_route_for_other_inbound(manager_env):
     assert result["dependencies"]["routing_rules"][0]["index"] == 0
 
 
+@pytest.mark.parametrize("operation", ["update_inbound", "remove_inbound"])
+def test_primary_vpn_inbound_is_protected_in_service_layer(
+    manager_env, operation
+):
+    original, applied = manager_env
+    primary = original["inbounds"][0]
+    primary.update(
+        {
+            "tag": "zvertbot-vless-in-2097",
+            "protocol": "vless",
+            "port": 2097,
+        }
+    )
+
+    with pytest.raises(ValueError, match="Основной VPN-вход на порту 2097"):
+        if operation == "update_inbound":
+            resource_manager.update_inbound(
+                primary["tag"],
+                {
+                    **primary,
+                    "settings": {"clients": [{"id": "replacement"}]},
+                },
+            )
+        else:
+            resource_manager.remove_inbound(primary["tag"])
+
+    assert applied == []
+
+
 def test_remove_inbound_refuses_api_inbound(manager_env):
     original, applied = manager_env
     original["inbounds"].append({
