@@ -210,6 +210,28 @@ def diagnose_xray_routing(config):
                     "message": "Балансировщик должен быть объектом",
                 })
                 continue
+            fallback_tag = balancer.get("fallbackTag")
+            if fallback_tag is not None:
+                if not isinstance(fallback_tag, str) or not fallback_tag.strip():
+                    issues.append({
+                        "severity": "error",
+                        "code": "invalid_fallback_outbound",
+                        "path": f"{path}.fallbackTag",
+                        "tag": fallback_tag,
+                        "message": "fallbackTag должен быть непустым тегом outbound",
+                    })
+                elif fallback_tag not in outbound_tags:
+                    issues.append({
+                        "severity": "error",
+                        "code": "missing_fallback_outbound",
+                        "path": f"{path}.fallbackTag",
+                        "tag": fallback_tag,
+                        "message": (
+                            "Балансировщик ссылается на отсутствующий fallback outbound "
+                            f"{fallback_tag!r}"
+                        ),
+                    })
+
             selector = balancer.get("selector", [])
             if not isinstance(selector, list) or not selector:
                 issues.append({
