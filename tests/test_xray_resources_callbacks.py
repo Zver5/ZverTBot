@@ -43,7 +43,8 @@ def test_xray_resource_callbacks_are_registered():
     assert all(
         route.access is callback_router.CallbackAccess.ADMIN
         for route in (
-            exact, inbounds, inbounds_delete, view, delete, confirm, edit, edit_field, edit_confirm,
+            exact, inbounds, inbounds_delete, view, delete, confirm, edit,
+            edit_field, edit_confirm,
             edit_cancel, add_inbound, add_inbound_template,
             add_inbound_confirm, add, add_type, add_confirm,
         )
