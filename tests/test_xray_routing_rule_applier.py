@@ -307,3 +307,60 @@ def test_update_owned_rule_rejects_duplicate_active_target(applier_env):
         )
 
     assert calls == []
+
+
+def test_move_owned_rule_changes_absolute_order_transactionally(applier_env):
+    original, calls = applier_env
+    owned = _rule("direct")
+    registry.register_rule(owned, "manual", rule_id="manual-rule")
+
+    result = applier.move_owned_routing_rule(
+        "manual-rule", 1, requester="manual", expected_config=original
+    )
+
+    candidate, kwargs = calls[0]
+    assert candidate["routing"]["rules"] == [_rule("proxy"), owned]
+    assert kwargs["expected_config"] == original
+    assert kwargs["require_active"] is True
+    assert result["operation"] == "move"
+    assert result["index"] == 1
+    assert registry.load_rule_registry()["rules"][0]["id"] == "manual-rule"
+
+
+def test_move_owned_rule_rejects_wrong_owner_and_invalid_position(applier_env):
+    _original, calls = applier_env
+    registry.register_rule(_rule("direct"), "other", rule_id="other-rule")
+
+    with pytest.raises(PermissionError):
+        applier.move_owned_routing_rule(
+            "other-rule", 1, requester="manual"
+        )
+    with pytest.raises(ValueError, match="Новая позиция"):
+        applier.move_owned_routing_rule(
+            "other-rule", 99, requester="other"
+        )
+    assert calls == []
+
+
+def test_owned_rule_operations_reject_stale_preview(applier_env):
+    _original, calls = applier_env
+    registry.register_rule(_rule("direct"), "manual", rule_id="manual-rule")
+
+    with pytest.raises(ValueError, match="изменилась"):
+        applier.update_owned_routing_rule(
+            "manual-rule", _rule("new"), requester="manual",
+            expected_config={},
+        )
+    with pytest.raises(ValueError, match="изменилась"):
+        applier.remove_owned_routing_rule(
+            "manual-rule", requester="manual", expected_config={},
+        )
+    with pytest.raises(ValueError, match="изменилась"):
+        applier.move_owned_routing_rule(
+            "manual-rule", 1, requester="manual", expected_config={},
+        )
+    with pytest.raises(ValueError, match="изменилась"):
+        applier.add_owned_routing_rule(
+            _rule("new"), requester="manual", expected_config={},
+        )
+    assert calls == []

@@ -113,7 +113,9 @@ def _validate_rule_references(config, rule):
 
 
 @client_operation_lock
-def add_owned_routing_rule(rule, *, requester, priority=100, index=None):
+def add_owned_routing_rule(
+    rule, *, requester, priority=100, index=None, expected_config=None
+):
     """Insert a new rule and register its owner only after Xray is healthy."""
     from services.xray.routing_rule_registry import register_rule, rule_fingerprint
 
@@ -126,6 +128,8 @@ def add_owned_routing_rule(rule, *, requester, priority=100, index=None):
         raise ValueError("Приоритет правила должен быть целым числом")
 
     original = config_manager.load_xray_config()
+    if expected_config is not None and original != expected_config:
+        raise ValueError("Конфигурация Xray изменилась после предпросмотра")
     routing = original.get("routing", {})
     if not isinstance(routing, dict):
         raise ValueError("Секция routing должна быть объектом")
@@ -169,9 +173,13 @@ def add_owned_routing_rule(rule, *, requester, priority=100, index=None):
 
 
 @client_operation_lock
-def update_owned_routing_rule(rule_id, replacement, *, requester):
+def update_owned_routing_rule(
+    rule_id, replacement, *, requester, expected_config=None
+):
     """Update exactly one active rule owned by requester, then commit metadata."""
     original = config_manager.load_xray_config()
+    if expected_config is not None and original != expected_config:
+        raise ValueError("Конфигурация Xray изменилась после предпросмотра")
     routing = original.get("routing", {})
     if not isinstance(routing, dict):
         raise ValueError("Секция routing должна быть объектом")
@@ -209,9 +217,11 @@ def update_owned_routing_rule(rule_id, replacement, *, requester):
 
 
 @client_operation_lock
-def remove_owned_routing_rule(rule_id, *, requester):
+def remove_owned_routing_rule(rule_id, *, requester, expected_config=None):
     """Remove exactly one active rule owned by requester, then unregister it."""
     original = config_manager.load_xray_config()
+    if expected_config is not None and original != expected_config:
+        raise ValueError("Конфигурация Xray изменилась после предпросмотра")
     routing = original.get("routing", {})
     if not isinstance(routing, dict):
         raise ValueError("Секция routing должна быть объектом")
@@ -235,6 +245,51 @@ def remove_owned_routing_rule(rule_id, *, requester):
         "rule_id": rule_id,
         "owner": plan["owner"],
         "index": plan["index"],
+        "changed": result["changed"],
+        "backup": result["backup"],
+    }
+
+    
+@client_operation_lock
+def move_owned_routing_rule(rule_id, new_index, *, requester, expected_config=None):
+    """Move one owned rule to an absolute final index without changing metadata."""
+    original = config_manager.load_xray_config()
+    if expected_config is not None and original != expected_config:
+        raise ValueError("Конфигурация Xray изменилась после предпросмотра")
+    routing = original.get("routing", {})
+    if not isinstance(routing, dict):
+        raise ValueError("Секция routing должна быть объектом")
+    rules = routing.get("rules", [])
+    if not isinstance(rules, list) or any(
+        not isinstance(item, dict) for item in rules
+    ):
+        raise ValueError("routing.rules должен быть списком объектов")
+    if type(new_index) is not int or not 0 <= new_index < len(rules):
+        raise ValueError("Новая позиция должна быть индексом существующего правила")
+
+    plan = plan_rule_removal(rules, rule_id, requester=requester)
+    moved_rule = deepcopy(rules[plan["index"]])
+    planned_rules = deepcopy(plan["rules"])
+    planned_rules.insert(new_index, moved_rule)
+    if planned_rules == rules:
+        return {
+            "operation": "move",
+            "rule_id": rule_id,
+            "owner": plan["owner"],
+            "index": new_index,
+            "changed": False,
+            "backup": None,
+        }
+
+    candidate = _build_candidate(original, planned_rules)
+    result = _apply_owned_plan(
+        original, candidate, commit_metadata=lambda: None
+    )
+    return {
+        "operation": "move",
+        "rule_id": rule_id,
+        "owner": plan["owner"],
+        "index": new_index,
         "changed": result["changed"],
         "backup": result["backup"],
     }
