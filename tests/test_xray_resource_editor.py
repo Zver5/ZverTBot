@@ -128,6 +128,25 @@ def test_editor_rejects_non_finite_float_values():
         editor._parse_value("inf", 1.5)
 
 
+def test_editor_rejects_api_owned_outbound(monkeypatch):
+    bot = FakeBot()
+    config = _config()
+    config["api"] = {"tag": "api"}
+    config["outbounds"].append(
+        {"tag": "api", "protocol": "freedom", "settings": {}}
+    )
+    monkeypatch.setattr(editor, "is_admin", lambda _cid: True)
+    monkeypatch.setattr(editor.config_manager, "load_xray_config", lambda: config)
+    token = xray_resources._register_resource_token(10, "outbound", "api")
+
+    result = editor.start_edit_resource(
+        bot, 10, _call(), f"xray:resource:edit:outbound:{token}"
+    )
+
+    assert result.show_alert is True
+    assert "Служебный API outbound" in result.text
+
+
 def test_editor_masks_secret_key_spellings_with_underscores():
     resource = {
         "tag": "vless-main",
