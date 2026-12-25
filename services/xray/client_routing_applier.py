@@ -26,6 +26,7 @@ def apply_client_outbound_route(
         outbound_tag,
         client_name,
         enabled=enabled,
+        allow_cascade=allow_cascade,
     )
     if not changed:
         return {
