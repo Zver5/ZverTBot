@@ -239,7 +239,7 @@ def _receive_port(bot, message):
         f"Tag: <code>{html.escape(draft['tag'])}</code>\n"
         f"Protocol: <code>{html.escape(str(resource.get('protocol')))}</code>\n"
         f"Listen: <code>{html.escape(str(listen))}</code> · Port: <code>{port}</code>\n"
-        "Клиентов: <b>0</b>\n\n"
+        "Списки clients/accounts очищены.\n\n"
         "Настройки протокола и транспорта будут скопированы из шаблона. "
         "Существующие правила маршрутизации не изменяются.",
         parse_mode="HTML",

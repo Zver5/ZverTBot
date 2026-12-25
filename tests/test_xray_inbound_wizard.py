@@ -165,6 +165,15 @@ def test_add_inbound_can_clone_socks_template_and_clear_accounts(monkeypatch):
         SimpleNamespace(chat=SimpleNamespace(id=10), text="1081")
     )
 
-    resource, expected = applied[0] if applied else (None, None)
-    assert resource is None
-    assert expected is None
+    result = wizard.confirm_add_inbound(
+        bot, 10, _call(), "xray:resource:add_inbound:confirm"
+    )
+
+    assert result.text is None
+    resource, expected = applied[0]
+    assert resource["tag"] == "socks-new"
+    assert resource["protocol"] == "socks"
+    assert resource["port"] == 1081
+    assert resource["settings"]["accounts"] == []
+    assert resource["settings"]["auth"] == "password"
+    assert expected == config
