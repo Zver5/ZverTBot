@@ -2118,3 +2118,41 @@ def test_cascade_delete_views_fail_closed_on_unreadable_registry(
 
     assert result.show_alert is True
     assert "Реестр каскадов недоступен" in result.text
+
+
+def test_outbound_delete_confirmation_explains_dependency_cleanup(
+    setup_cascade, monkeypatch
+):
+    _create_test_cascade()
+    tag = "zvertbot-cascade-chain-1"
+    config = {
+        "outbounds": [
+            {"tag": "other", "protocol": "freedom"},
+            {"tag": tag, "protocol": "vless"},
+        ],
+        "routing": {
+            "rules": [],
+            "balancers": [
+                {
+                    "tag": "shared",
+                    "selector": ["other", tag],
+                }
+            ],
+        },
+    }
+    monkeypatch.setattr(
+        cascade_module.config_manager, "load_xray_config", lambda: config
+    )
+    bot = Mock()
+    call = Mock()
+    call.message.message_id = 789
+
+    result = cascade_module.request_cascade_outbound_delete(
+        bot, 123, call, "cascade:outbound:delete:chain-1"
+    )
+
+    assert result.show_alert is False
+    text = bot.edit_message_text.call_args.args[0]
+    assert "selector балансировщиков" in text
+    assert "пустой балансировщик" in text
+    assert "fallbackTag, proxySettings, reverse и api" in text
