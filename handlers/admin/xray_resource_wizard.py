@@ -62,7 +62,8 @@ def start_add_outbound(bot, cid, call, data):
             raise ValueError("Секция outbounds должна быть списком")
         if not _outbound_templates(config):
             raise ValueError(
-                "Нет внешних исходящих подключений, которые можно использовать как шаблон"
+                "Нет внешних исходящих подключений, которые можно " 
+                "использовать как шаблон"
             )
     except Exception as error:
         message = f"Не удалось прочитать Xray: {type(error).__name__}"
