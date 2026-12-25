@@ -674,7 +674,10 @@ def test_query_xray_stat_keeps_real_grpc_errors_visible(monkeypatch):
     import grpc
 
     path = Path(__file__).resolve().parents[1] / "hass/traffic/xray-traffic-collect.py"
-    spec = importlib.util.spec_from_file_location("xray_traffic_collect_grpc_error", path)
+    spec = importlib.util.spec_from_file_location(
+        "xray_traffic_collect_grpc_error",
+        path,
+    )
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
 
