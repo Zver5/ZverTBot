@@ -79,8 +79,10 @@ def test_resource_inventory_lists_server_inbounds_and_outbounds(monkeypatch):
 
     text, kwargs = bot.edits[-1]
     assert result.text is None
-    assert "Inbound (2)" in text[0]
-    assert "Outbound (3)" in text[0]
+    assert "Входящие подключения (2)" in text[0]
+    assert "Исходящие подключения (2)" in text[0]
+    assert "Системные выходы (1)" in text[0]
+    assert "Подключения и служебные компоненты" in text[0]
     callbacks = [
         button.callback_data
         for row in kwargs["reply_markup"].keyboard
@@ -119,10 +121,10 @@ def test_outbound_detail_shows_all_dependency_categories(monkeypatch):
     rendered = bot.edits[-1][0][0]
     assert result.text is None
     assert "Карта зависимостей" in rendered
-    assert "прямых routing rules: 1" in rendered
-    assert "правил балансировщиков: 1" in rendered
+    assert "правил напрямую направляют трафик сюда" in rendered
+    assert "правил используют балансировщик" in rendered
     assert "selectors балансировщиков: 1" in rendered
-    assert "observatory selectors: 2" in rendered
+    assert "проверок доступности используют этот выход" in rendered
 
 
 def test_outbound_delete_confirmation_shows_dependency_impact(monkeypatch):
@@ -148,27 +150,54 @@ def test_outbound_delete_confirmation_shows_dependency_impact(monkeypatch):
     )
 
 
-def test_inbound_with_same_api_tag_can_be_deleted(monkeypatch):
+def test_api_inbound_is_read_only_and_cannot_be_deleted(monkeypatch):
     bot, config = _setup(monkeypatch)
     config["api"] = {"tag": "vless-main", "services": ["HandlerService"]}
-
     xray_resources.show_xray_resources(bot, 100, _call(), "xray:resources")
     token = _token(100, "inbound", "vless-main")
     result = xray_resources.show_xray_resource(
         bot, 100, _call(), f"xray:resource:view:inbound:{token}"
     )
-
-    text, kwargs = bot.edits[-1]
+    rendered, kwargs = bot.edits[-1][0][0], bot.edits[-1][1]
+    callbacks = [button.callback_data for row in kwargs["reply_markup"].keyboard for button in row]
     assert result.text is None
-    assert "Найдено зависимостей: 1" in text[0]
-    assert "будут обработаны вместе с ресурсом" in text[0]
-    callbacks = [
-        button.callback_data
-        for row in kwargs["reply_markup"].keyboard
-        for button in row
-    ]
-    assert f"xray:resource:delete:inbound:{token}" in callbacks
+    assert "Служебный вход Xray API" in rendered
+    assert not any("delete" in callback or "edit" in callback for callback in callbacks)
+    denied = xray_resources.request_xray_resource_delete(
+        bot, 100, _call(), f"xray:resource:delete:inbound:{token}"
+    )
+    assert denied.show_alert is True
+    assert "Служебный API нельзя удалять" in denied.text
 
+
+
+
+def test_cascade_outbound_is_routed_to_cascade_management(monkeypatch):
+    bot, config = _setup(monkeypatch)
+    tag = "zvertbot-cascade-chain123"
+    config["outbounds"].append({"tag": tag, "protocol": "vless"})
+    xray_resources.show_xray_resources(bot, 100, _call(), "xray:resources")
+    token = _token(100, "outbound", tag)
+    result = xray_resources.show_xray_resource(
+        bot, 100, _call(), f"xray:resource:view:outbound:{token}"
+    )
+    rendered, kwargs = bot.edits[-1][0][0], bot.edits[-1][1]
+    callbacks = [button.callback_data for row in kwargs["reply_markup"].keyboard for button in row]
+    assert result.text is None
+    assert "управляет VPN-каскад" in rendered
+    assert "cascade:chains" in callbacks
+    assert not any("delete" in callback or "edit" in callback for callback in callbacks)
+
+
+def test_system_outbound_cannot_be_deleted_from_resource_inventory(monkeypatch):
+    bot, _config_data = _setup(monkeypatch)
+    xray_resources.show_xray_resources(bot, 100, _call(), "xray:resources")
+    token = _token(100, "outbound", "direct")
+    result = xray_resources.request_xray_resource_delete(
+        bot, 100, _call(), f"xray:resource:delete:outbound:{token}"
+    )
+    assert result.show_alert is True
+    assert "Системный выход нельзя удалять" in result.text
 
 def test_confirm_removal_calls_server_wide_manager(monkeypatch):
     bot, _config_data = _setup(monkeypatch)
@@ -259,18 +288,17 @@ def test_confirm_rejects_when_config_changed_after_preview(monkeypatch):
     assert "не удалён" in result.text
 
 
-def test_delete_preview_allows_inbound_with_same_api_tag(monkeypatch):
+def test_delete_preview_rejects_api_inbound(monkeypatch):
     bot, config = _setup(monkeypatch)
     config["api"] = {"tag": "vless-main", "services": ["HandlerService"]}
     xray_resources.show_xray_resources(bot, 100, _call(), "xray:resources")
     token = _token(100, "inbound", "vless-main")
-
     result = xray_resources.request_xray_resource_delete(
         bot, 100, _call(), f"xray:resource:delete:inbound:{token}"
     )
-
-    assert result.text is None
-    assert token in xray_resources._DELETE_DRAFTS.get(100, {})
+    assert result.show_alert is True
+    assert "Служебный API нельзя удалять" in result.text
+    assert token not in xray_resources._DELETE_DRAFTS.get(100, {})
 
 
 def test_confirm_without_delete_preview_fails_closed(monkeypatch):
