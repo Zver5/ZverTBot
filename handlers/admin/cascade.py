@@ -72,6 +72,7 @@ from services.xray.dependencies import (
     inspect_outbound_dependencies,
     outbound_has_dependencies,
 )
+from utils.client_operation_lock import client_operation_lock
 from utils.helpers import safe_delete
 
 CASCADE_NODE_DRAFTS = {}
@@ -2010,6 +2011,7 @@ def request_cascade_chain_delete(bot, cid, call, data):
     return CallbackResponse()
 
 
+@client_operation_lock
 def confirm_cascade_chain_delete(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
@@ -2049,6 +2051,15 @@ def confirm_cascade_chain_delete(bot, cid, call, data):
                 save_connection_check(chain_id, connection_check)
             except Exception as rollback_exc:
                 rollback_errors.append(type(rollback_exc).__name__)
+        try:
+            # delete_chain may raise after its atomic replace (for example, if
+            # directory fsync fails). Restore it even when the write outcome
+            # is uncertain; save_chain is idempotent for the same chain ID.
+            save_chain(chain)
+        except Exception as rollback_exc:
+            rollback_errors.append(
+                f"реестр каскадов: {type(rollback_exc).__name__}"
+            )
 
         message = f"Не удалось удалить каскад: {type(exc).__name__}"
         if rollback_errors:

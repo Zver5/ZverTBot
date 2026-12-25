@@ -1964,3 +1964,28 @@ def test_show_cascade_outbounds_does_not_blame_routes_for_other_errors(
     assert "Удаление недоступно" in screen
     assert "Некорректный ID каскада" in screen
     assert "Сначала измените или отключите маршруты" not in screen
+
+
+def test_delete_chain_restores_registry_after_post_write_failure(
+    setup_cascade, monkeypatch
+):
+    _create_test_cascade()
+    original = cascade_module.parse_vless_reality_link(CASCADE_TEST_VLESS_LINK)
+    credentials.save_cascade_credentials("chain-1", original)
+    check = {"checked_at": "2026-12-14T20:00:00Z", "success": True, "message": "OK"}
+    connection_status.save_connection_check("chain-1", check)
+    real_delete_chain = repository.delete_chain
+
+    def delete_then_fail(chain_id):
+        real_delete_chain(chain_id)
+        raise OSError("directory fsync failed after replace")
+
+    monkeypatch.setattr(cascade_module, "delete_chain", delete_then_fail)
+    result = cascade_module.confirm_cascade_chain_delete(
+        Mock(), 123, Mock(), "cascade:chain:delete_confirm:chain-1"
+    )
+
+    assert result.show_alert is True
+    assert repository.load_registry()["chains"]["chain-1"]["name"] == "WAWA-DE"
+    assert credentials.get_cascade_credentials("chain-1") == original
+    assert connection_status.get_connection_check("chain-1") == check
