@@ -247,7 +247,8 @@ def _receive_name(bot, message):
     bot.send_message(
         cid,
         "🔎 <b>Предпросмотр входящего подключения</b>\n\n"
-        f"Tag: <code>{html.escape(tag)}</code>\n"
+        f"Название: <b>{html.escape(name)}</b>\n"
+        f"Tag: <code>{html.escape(tag)}</code> (автоматически)\n"
         f"Protocol: <code>{html.escape(str(resource.get('protocol')))}</code>\n"
         f"Listen: <code>{html.escape(str(listen))}</code> · "
         f"Port: <code>{port}</code> <i>(подобран автоматически)</i>\n"
@@ -273,13 +274,19 @@ def confirm_add_inbound(bot, cid, call, data):
         result = add_inbound(
             draft["resource"], expected_config=draft["config"]
         )
-        save_inbound_name(draft["tag"], draft["name"])
     except Exception as error:
         _DRAFTS[cid] = draft
         return CallbackResponse(
             f"Inbound не создан: {html.escape(type(error).__name__)}: "
             f"{html.escape(str(error))}",
             show_alert=True,
+        )
+    try:
+        save_inbound_name(draft["tag"], draft["name"])
+        metadata_notice = ""
+    except Exception:
+        metadata_notice = (
+            " Название не удалось сохранить; пока отображается технический Tag."
         )
     INPUT_REQUEST_MSGS.pop(cid, None)
     from handlers.admin.xray_resources import show_xray_inbounds
@@ -290,8 +297,9 @@ def confirm_add_inbound(bot, cid, call, data):
         call,
         XRAY_INBOUNDS_CALLBACK,
         notice=(
-            f"Inbound {draft['tag']} создан. "
-            f"Резервная копия: {result['backup'] or 'не потребовалась'}"
+            f"Inbound «{draft['name']}» создан. "
+            f"Резервная копия: {result['backup'] or 'не потребовалась'}."
+            f"{metadata_notice}"
         ),
     )
 
