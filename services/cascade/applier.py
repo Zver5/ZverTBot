@@ -385,7 +385,7 @@ def _apply_managed_outbound_candidate(candidate, original, operation, chain_id):
 
 @client_operation_lock
 def delete_cascade(chain_id):
-    """Delete a cascade, its Xray outbound and metadata as one compensating transaction."""
+    """Delete a cascade and its Xray resources with compensating rollback."""
     from services.cascade import credentials, repository
     from services.cascade.connection_status import (
         delete_connection_check,
