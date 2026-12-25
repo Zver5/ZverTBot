@@ -129,3 +129,85 @@ def test_owned_rule_applier_does_not_commit_metadata_when_config_apply_fails(
     assert registry.load_rule_registry()["rules"][0]["fingerprint"] == (
         registry.rule_fingerprint(old_rule)
     )
+
+
+def test_add_owned_rule_applies_config_then_registers_owner(applier_env):
+    original, calls = applier_env
+    new_rule = _rule("new")
+
+    result = applier.add_owned_routing_rule(
+        new_rule,
+        requester="manual",
+        priority=35,
+        index=1,
+    )
+
+    candidate, kwargs = calls[0]
+    assert candidate["routing"]["rules"] == [
+        _rule("direct"),
+        new_rule,
+        _rule("proxy"),
+    ]
+    assert candidate["dns"] == original["dns"]
+    assert kwargs["expected_config"] == original
+    assert kwargs["require_active"] is True
+    assert result["operation"] == "add"
+    assert result["owner"] == "manual"
+    assert result["priority"] == 35
+    assert result["index"] == 1
+    entry = registry.load_rule_registry()["rules"][0]
+    assert entry["id"] == result["rule_id"]
+    assert entry["owner"] == "manual"
+    assert entry["priority"] == 35
+    assert entry["fingerprint"] == registry.rule_fingerprint(new_rule)
+
+
+def test_add_owned_rule_rejects_duplicate_active_rule_before_apply(applier_env):
+    _original, calls = applier_env
+
+    with pytest.raises(ValueError, match="уже присутствует"):
+        applier.add_owned_routing_rule(
+            _rule("direct"),
+            requester="manual",
+        )
+
+    assert calls == []
+    assert registry.load_rule_registry()["rules"] == []
+
+
+def test_add_owned_rule_rejects_invalid_position_and_owner(applier_env):
+    _original, calls = applier_env
+
+    with pytest.raises(ValueError, match="Позиция правила"):
+        applier.add_owned_routing_rule(
+            _rule("new"),
+            requester="manual",
+            index=True,
+        )
+    with pytest.raises(ValueError, match="Инициатор"):
+        applier.add_owned_routing_rule(
+            _rule("new"),
+            requester=" manual ",
+        )
+
+    assert calls == []
+
+
+def test_add_owned_rule_does_not_register_when_config_apply_fails(
+    applier_env, monkeypatch
+):
+    _original, calls = applier_env
+
+    def fail_apply(candidate, **kwargs):
+        calls.append((candidate, kwargs))
+        raise RuntimeError("Xray transaction failed")
+
+    monkeypatch.setattr(applier, "apply_xray_config", fail_apply)
+
+    with pytest.raises(RuntimeError, match="transaction failed"):
+        applier.add_owned_routing_rule(
+            _rule("new"),
+            requester="manual",
+        )
+
+    assert registry.load_rule_registry()["rules"] == []
