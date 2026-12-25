@@ -93,7 +93,9 @@ def _validate_rule_references(config, rule):
             or not inbound_tags
             or any(not isinstance(tag, str) or not tag.strip() for tag in inbound_tags)
         ):
-            raise ValueError("inboundTag должен быть строкой или непустым списком тегов")
+            raise ValueError(
+                "inboundTag должен быть строкой или непустым списком тегов"
+            )
         inbounds = config.get("inbounds", [])
         if not isinstance(inbounds, list):
             raise ValueError("Секция inbounds должна быть списком")
