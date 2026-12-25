@@ -221,3 +221,21 @@ def test_server_inbound_inventory_is_informational_without_buttons(monkeypatch):
     assert all("xray:resource:view:inbound:" not in value for value in callbacks)
     assert "xray:inbounds" in callbacks
     assert "xray:resource:add_inbound" not in callbacks
+
+
+def test_generated_inbound_tag_retries_when_identifier_is_already_used(monkeypatch):
+    bot = FakeBot()
+    config = _config()
+    config["outbounds"].append({"tag": "in-11111-tcp", "protocol": "freedom"})
+    _start_wizard(bot, config, monkeypatch, chat_id=12)
+    monkeypatch.setattr(wizard, "_find_available_inbound_port", lambda *_args: 18444)
+    identifiers = iter([1111, 2222])
+    monkeypatch.setattr(wizard.secrets, "randbelow", lambda _limit: next(identifiers))
+
+    bot.steps[-1][1](
+        SimpleNamespace(chat=SimpleNamespace(id=12), text="Резервный вход")
+    )
+
+    preview = bot.sent[-1][0][1]
+    assert "in-11111-tcp" not in preview
+    assert "in-12222-tcp" in preview
