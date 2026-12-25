@@ -207,7 +207,8 @@ def show_routing_rules(bot, cid, call, data=None, notice=None):
         "📜 <b>Правила обработки трафика</b>",
         "",
         f"Активных правил: <b>{len(rules)}</b>",
-        "Показано условие каждого правила и действие Xray. Порядок важен: первое совпавшее правило имеет приоритет.",
+        "Показано условие каждого правила и действие Xray. Порядок важен: "
+        "первое совпавшее правило имеет приоритет.",
     ]
     if notice:
         lines.extend(["", html.escape(notice)])
@@ -224,7 +225,7 @@ def show_routing_rules(bot, cid, call, data=None, notice=None):
             continue
         owner = entry["owner"]
         if owner != _requester(call.from_user.id):
-            lines.append(f"🔐 #{index + 1} · {description} · владелец: {html.escape(owner)}")
+            lines.append(\n                f"🔐 #{index + 1} · {description} · владелец: {html.escape(owner)}"\n            )
             continue
 
         token = _token(cid, entry["id"])
