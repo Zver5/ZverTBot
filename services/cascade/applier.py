@@ -256,8 +256,7 @@ def build_cascade_removal_candidate(config: dict, chain_id: str):
 def _validate_managed_outbound_delta(candidate, original, operation, chain_id):
     if not isinstance(candidate, dict) or not isinstance(original, dict):
         raise ValueError("Некорректная конфигурация candidate")
-    if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,47}", str(chain_id)):
-        raise ValueError("Некорректный ID каскада")
+    _validate_chain_id(chain_id)
     tag = f"zvertbot-cascade-{chain_id}"
     expected = deepcopy(original)
     old, new = expected.get("outbounds"), candidate.get("outbounds")
