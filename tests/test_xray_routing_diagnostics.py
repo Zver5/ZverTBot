@@ -133,3 +133,98 @@ def test_reports_malformed_domain_strategy_without_crashing():
 
     assert any(issue["code"] == "invalid_domain_strategy" for issue in issues)
 
+
+def test_reverse_virtual_tags_are_valid_routing_targets():
+    config = sample_config()
+    config["reverse"] = {
+        "bridges": [{"tag": "reverse-bridge", "domain": "reverse.example"}],
+        "portals": [{"tag": "reverse-portal", "domain": "reverse.example"}],
+    }
+    config["routing"]["rules"].append(
+        {
+            "type": "field",
+            "inboundTag": ["reverse-bridge"],
+            "outboundTag": "reverse-portal",
+        }
+    )
+
+    codes = {issue["code"] for issue in diagnose_xray_routing(config)}
+
+    assert "missing_inbound" not in codes
+    assert "missing_outbound" not in codes
+
+
+def test_api_tag_is_recognized_as_generated_outbound():
+    config = sample_config()
+    config["api"] = {"tag": "api", "services": ["StatsService"]}
+    config["routing"]["rules"].append(
+        {"type": "field", "outboundTag": "api"}
+    )
+
+    issues = diagnose_xray_routing(config)
+
+    assert not any(
+        issue["code"] == "missing_outbound" and issue.get("tag") == "api"
+        for issue in issues
+    )
+
+
+def test_reports_api_tag_collision_with_explicit_outbound():
+    config = sample_config()
+    config["api"] = {"tag": "proxy", "services": ["StatsService"]}
+
+    issues = diagnose_xray_routing(config)
+
+    assert any(
+        issue["code"] == "duplicate_tag" and issue["path"] == "api.tag"
+        for issue in issues
+    )
+
+
+def test_reports_missing_proxy_settings_outbound():
+    config = sample_config()
+    config["outbounds"][1]["proxySettings"] = {"tag": "missing-hop"}
+
+    issues = diagnose_xray_routing(config)
+
+    assert any(
+        issue["code"] == "missing_proxy_outbound"
+        and issue["path"] == "outbounds[1].proxySettings.tag"
+        for issue in issues
+    )
+
+
+def test_reports_malformed_proxy_settings():
+    config = sample_config()
+    config["outbounds"][1]["proxySettings"] = []
+
+    issues = diagnose_xray_routing(config)
+
+    assert any(issue["code"] == "invalid_proxy_settings" for issue in issues)
+
+
+@pytest.mark.parametrize("section", ["observatory", "burstObservatory"])
+def test_reports_unmatched_observatory_selector(section):
+    config = sample_config()
+    config[section] = {"subjectSelector": ["missing-prefix"]}
+
+    issues = diagnose_xray_routing(config)
+
+    assert any(
+        issue["code"] == "unmatched_observatory_selector"
+        and issue["path"] == f"{section}.subjectSelector[0]"
+        for issue in issues
+    )
+
+
+def test_observatory_prefix_selector_matches_outbound_tags():
+    config = sample_config()
+    config["observatory"] = {"subjectSelector": ["pro"]}
+
+    issues = diagnose_xray_routing(config)
+
+    assert not any(
+        issue["code"] == "unmatched_observatory_selector"
+        for issue in issues
+    )
+
