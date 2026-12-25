@@ -26,7 +26,7 @@ def test_renaming_changes_only_display_metadata(tmp_path, monkeypatch):
     }
 
 
-@pytest.mark.parametrize("name", ["", "   ", "x" * 49])
+@pytest.mark.parametrize("name", ["", "   ", "x" * 49, "line\\nbreak"])
 def test_invalid_display_names_are_rejected(tmp_path, monkeypatch, name):
     monkeypatch.setattr(
         inbound_registry, "INBOUND_REGISTRY", tmp_path / "xray_inbound_registry.json"
