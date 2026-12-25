@@ -2051,3 +2051,38 @@ def test_confirm_delete_node_fails_closed_on_unreadable_registry(
 
     assert result.show_alert is True
     assert "Реестр каскадов недоступен" in result.text
+
+
+@pytest.mark.parametrize(
+    "delete_name",
+    ["delete_cascade_credentials", "delete_connection_check"],
+)
+def test_delete_chain_restores_metadata_after_post_write_failure(
+    setup_cascade, monkeypatch, delete_name
+):
+    _create_test_cascade()
+    original = cascade_module.parse_vless_reality_link(CASCADE_TEST_VLESS_LINK)
+    credentials.save_cascade_credentials("chain-1", original)
+    check = {
+        "checked_at": "2026-12-14T20:00:00Z",
+        "success": True,
+        "message": "OK",
+    }
+    connection_status.save_connection_check("chain-1", check)
+
+    real_delete = getattr(cascade_module, delete_name)
+
+    def delete_then_fail(chain_id):
+        real_delete(chain_id)
+        raise OSError("directory fsync failed after replace")
+
+    monkeypatch.setattr(cascade_module, delete_name, delete_then_fail)
+
+    result = cascade_module.confirm_cascade_chain_delete(
+        Mock(), 123, Mock(), "cascade:chain:delete_confirm:chain-1"
+    )
+
+    assert result.show_alert is True
+    assert credentials.get_cascade_credentials("chain-1") == original
+    assert connection_status.get_connection_check("chain-1") == check
+    assert repository.load_registry()["chains"]["chain-1"]["name"] == "WAWA-DE"
