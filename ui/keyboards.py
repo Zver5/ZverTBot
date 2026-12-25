@@ -854,13 +854,12 @@ def vpn_config_params_kb(protocol, existing=False):
         types.InlineKeyboardButton(
             button_text,
             callback_data=f"vpn_config:review:{protocol}",
-        )
-    )
-    kb.add(
+        ),
         types.InlineKeyboardButton(
             "↩️ Назад",
             callback_data=NAV_BACK_CALLBACK,
-        )
+        ),
+        row_width=2,
     )
     return kb
 
@@ -872,13 +871,12 @@ def vpn_config_confirm_kb(protocol, replacing=False):
         types.InlineKeyboardButton(
             "⚠️ Подтвердить перенастройку" if replacing else "✅ Создать конфиг",
             callback_data=f"vpn_config:confirm:{protocol}",
-        )
-    )
-    kb.add(
+        ),
         types.InlineKeyboardButton(
             "↩️ Назад",
             callback_data=NAV_BACK_CALLBACK,
-        )
+        ),
+        row_width=2,
     )
     return kb
 
