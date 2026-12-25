@@ -244,3 +244,31 @@ def test_save_check_if_current_skips_deleted_or_changed_cascade(
     assert not connection_status.save_connection_check_if_current(
         "chain-1", chain, credentials, result
     )
+
+
+def test_delete_refuses_to_modify_store_with_corrupt_existing_check(
+    tmp_path, monkeypatch
+):
+    path = tmp_path / "connection_status.json"
+    path.write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "checks": {
+                    "broken": {
+                        "checked_at": "not-a-date",
+                        "success": True,
+                        "message": "OK",
+                    }
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(connection_status, "CASCADE_CONNECTION_STATUS", path)
+    before = path.read_text(encoding="utf-8")
+
+    with pytest.raises(ValueError, match="Повреждена запись"):
+        connection_status.delete_connection_check("broken")
+
+    assert path.read_text(encoding="utf-8") == before

@@ -89,13 +89,8 @@ def delete_connection_check(chain_id: str) -> None:
         return
 
     def update(current):
-        if (
-            not isinstance(current, dict)
-            or current.get("schema_version") != 1
-            or not isinstance(current.get("checks"), dict)
-        ):
-            raise ValueError("Повреждено хранилище результатов проверки VPN-каскада")
-        current["checks"].pop(chain_id, None)
+        checks = _validate_store(current)
+        checks.pop(chain_id, None)
         return current
 
     update_json(CASCADE_CONNECTION_STATUS, _DEFAULT, update)
