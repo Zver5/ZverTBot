@@ -35,10 +35,7 @@ def _validate_check_record(record: object) -> dict:
     }
 
 
-def load_connection_checks() -> dict:
-    from data.storage import _load_json
-
-    data = _load_json(str(CASCADE_CONNECTION_STATUS), _DEFAULT)
+def _validate_store(data: object) -> dict:
     if (
         not isinstance(data, dict)
         or type(data.get("schema_version")) is not int
@@ -60,6 +57,12 @@ def load_connection_checks() -> dict:
     return checks
 
 
+def load_connection_checks() -> dict:
+    from data.storage import _load_json
+
+    return _validate_store(_load_json(str(CASCADE_CONNECTION_STATUS), _DEFAULT))
+
+
 def get_connection_check(chain_id: str) -> dict | None:
     if not isinstance(chain_id, str) or not chain_id:
         return None
@@ -72,14 +75,8 @@ def save_connection_check(chain_id: str, result: dict) -> None:
     record = _validate_check_record(result)
 
     def update(current):
-        if (
-            not isinstance(current, dict)
-            or type(current.get("schema_version")) is not int
-            or current["schema_version"] != 1
-            or not isinstance(current.get("checks"), dict)
-        ):
-            raise ValueError("Повреждено хранилище результатов проверки VPN-каскада")
-        current["checks"][chain_id] = record
+        checks = _validate_store(current)
+        checks[chain_id] = record
         return current
 
     update_json(CASCADE_CONNECTION_STATUS, _DEFAULT, update)

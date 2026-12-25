@@ -153,3 +153,47 @@ def test_rejects_invalid_reality_parameters(credentials_file, connection, field,
         )
 
     assert credentials.load_cascade_credentials() == {}
+
+
+def test_save_refuses_to_modify_store_with_corrupt_existing_connection(
+    credentials_file, connection
+):
+    import json
+
+    credentials_file.write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "connections": {"broken": {"address": "invalid"}},
+            }
+        ),
+        encoding="utf-8",
+    )
+    before = credentials_file.read_text(encoding="utf-8")
+
+    with pytest.raises(ValueError, match="Повреждено хранилище"):
+        credentials.save_cascade_credentials("chain-1", connection)
+
+    assert credentials_file.read_text(encoding="utf-8") == before
+
+
+def test_delete_refuses_to_modify_store_with_corrupt_existing_connection(
+    credentials_file
+):
+    import json
+
+    credentials_file.write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "connections": {"broken": {"address": "invalid"}},
+            }
+        ),
+        encoding="utf-8",
+    )
+    before = credentials_file.read_text(encoding="utf-8")
+
+    with pytest.raises(ValueError, match="Повреждено хранилище"):
+        credentials.delete_cascade_credentials("broken")
+
+    assert credentials_file.read_text(encoding="utf-8") == before

@@ -154,3 +154,38 @@ def test_save_rejects_invalid_check_timestamp_or_message(
 
     with pytest.raises(ValueError):
         connection_status.save_connection_check("chain-1", record)
+
+
+def test_save_refuses_to_modify_store_with_corrupt_existing_check(
+    tmp_path, monkeypatch
+):
+    path = tmp_path / "connection_status.json"
+    path.write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "checks": {
+                    "broken": {
+                        "checked_at": "not-a-date",
+                        "success": True,
+                        "message": "OK",
+                    }
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(connection_status, "CASCADE_CONNECTION_STATUS", path)
+    before = path.read_text(encoding="utf-8")
+
+    with pytest.raises(ValueError, match="Повреждена запись"):
+        connection_status.save_connection_check(
+            "chain-1",
+            {
+                "checked_at": "2026-12-25T12:00:00+00:00",
+                "success": True,
+                "message": "OK",
+            },
+        )
+
+    assert path.read_text(encoding="utf-8") == before

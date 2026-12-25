@@ -64,11 +64,7 @@ def _validate_connection(connection: dict) -> dict:
     return result
 
 
-def load_cascade_credentials() -> dict:
-    from data.storage import _load_json
-
-    data = _load_json(str(CASCADE_CREDENTIALS), _DEFAULT)
-
+def _validate_store(data: object) -> dict:
     if (
         not isinstance(data, dict)
         or type(data.get("schema_version")) is not int
@@ -88,6 +84,12 @@ def load_cascade_credentials() -> dict:
     return connections
 
 
+def load_cascade_credentials() -> dict:
+    from data.storage import _load_json
+
+    return _validate_store(_load_json(str(CASCADE_CREDENTIALS), _DEFAULT))
+
+
 def get_cascade_credentials(chain_id: str) -> dict | None:
     if not isinstance(chain_id, str) or not chain_id:
         return None
@@ -102,15 +104,8 @@ def save_cascade_credentials(chain_id: str, connection: dict) -> None:
     validated = _validate_connection(connection)
 
     def update(current):
-        if (
-            not isinstance(current, dict)
-            or type(current.get("schema_version")) is not int
-            or current["schema_version"] != 1
-            or not isinstance(current.get("connections"), dict)
-        ):
-            raise ValueError("Повреждено хранилище подключений VPN-каскада")
-
-        current["connections"][chain_id] = validated
+        connections = _validate_store(current)
+        connections[chain_id] = validated
         return current
 
     update_json(CASCADE_CREDENTIALS, _DEFAULT, update)
