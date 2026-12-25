@@ -81,7 +81,7 @@ def test_resource_inventory_lists_server_inbounds_and_outbounds(monkeypatch):
     assert result.text is None
     assert "Входящие подключения (2)" in text[0]
     assert "Исходящие подключения (2)" in text[0]
-    assert "Системные выходы (1)" in text[0]
+    assert "Встроенные функции Xray" in text[0]
     assert "Xray · управление" in text[0]
     assert "Маршруты связывают входы с выходами" in text[0]
     callbacks = [
