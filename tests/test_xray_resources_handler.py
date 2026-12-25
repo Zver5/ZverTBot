@@ -115,7 +115,7 @@ def test_primary_vpn_inbound_is_visible_and_not_editable(monkeypatch):
     ]
     assert result.text is None
     assert "Основной вход VPN-клиентов ZverTBot" in rendered
-    assert "редактирование основного VPN-входа отключено" in rendered
+    assert "Редактирование основного VPN-входа отключено" in rendered
     assert labels == ["⬅️ Назад"]
 
 
