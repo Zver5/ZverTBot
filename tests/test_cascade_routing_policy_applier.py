@@ -330,3 +330,43 @@ def test_failed_rollback_journal_write_recovers_after_config_rollback(
     assert not routing_policy_applier._POLICY_COMMIT_JOURNAL.exists()
     assert state["restarts"] == 2
 
+
+
+@pytest.mark.parametrize("schema_version", [True, 1.0, "1"])
+def test_policy_commit_journal_rejects_non_integer_schema_version(
+    apply_environment, monkeypatch, tmp_path, schema_version
+):
+    journal_path = tmp_path / "policy-commit-journal.json"
+    monkeypatch.setattr(
+        routing_policy_applier, "_POLICY_COMMIT_JOURNAL", journal_path
+    )
+    journal_path.write_text(
+        json.dumps(
+            {
+                "schema_version": schema_version,
+                "decision": "rollback",
+                "desired": {},
+                "registry_before": {},
+                "policy_before": {},
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(RuntimeError, match="повреждён"):
+        routing_policy_applier._read_commit_journal()
+
+
+def test_policy_commit_journal_rejects_symlink(
+    apply_environment, monkeypatch, tmp_path
+):
+    journal_path = tmp_path / "policy-commit-journal.json"
+    target = tmp_path / "target.json"
+    target.write_text("{}", encoding="utf-8")
+    journal_path.symlink_to(target)
+    monkeypatch.setattr(
+        routing_policy_applier, "_POLICY_COMMIT_JOURNAL", journal_path
+    )
+
+    with pytest.raises(RuntimeError, match="символьной ссылкой"):
+        routing_policy_applier._read_commit_journal()

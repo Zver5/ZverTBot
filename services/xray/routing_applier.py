@@ -37,13 +37,27 @@ def _remove_journal():
 
 
 def _read_commit_journal():
+    if _POLICY_COMMIT_JOURNAL.is_symlink():
+        raise RuntimeError(
+            "Журнал фиксации маршрутизации не может быть символьной ссылкой"
+        )
     if not _POLICY_COMMIT_JOURNAL.exists():
         return None
     journal = _load_json(str(_POLICY_COMMIT_JOURNAL), {})
     if (
         not isinstance(journal, dict)
-        or journal.get("schema_version") != _JOURNAL_SCHEMA_VERSION
-        or journal.get("decision") not in {"commit", "rollback"}
+        or set(journal)
+        != {
+            "schema_version",
+            "decision",
+            "desired",
+            "registry_before",
+            "policy_before",
+        }
+        or type(journal.get("schema_version")) is not int
+        or journal["schema_version"] != _JOURNAL_SCHEMA_VERSION
+        or not isinstance(journal.get("decision"), str)
+        or journal["decision"] not in {"commit", "rollback"}
         or not isinstance(journal.get("desired"), dict)
         or not isinstance(journal.get("registry_before"), dict)
         or not isinstance(journal.get("policy_before"), dict)
