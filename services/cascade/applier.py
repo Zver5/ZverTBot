@@ -383,6 +383,101 @@ def _apply_managed_outbound_candidate(candidate, original, operation, chain_id):
 
 
 @client_operation_lock
+def delete_cascade(chain_id):
+    """Delete a cascade, its Xray outbound and metadata as one compensating transaction."""
+    from services.cascade import credentials, repository
+    from services.cascade.connection_status import (
+        delete_connection_check,
+        get_connection_check,
+        save_connection_check,
+    )
+
+    _validate_chain_id(chain_id)
+    registry = repository.load_registry()
+    chain = registry["chains"].get(chain_id)
+    if chain is None:
+        raise ValueError("Каскад не найден в реестре")
+
+    credential_snapshot = credentials.get_cascade_credentials(chain_id)
+    check_snapshot = get_connection_check(chain_id)
+    original = config_manager.load_xray_config()
+    tag = f"zvertbot-cascade-{chain_id}"
+    outbounds = original.get("outbounds") if isinstance(original, dict) else None
+    if not isinstance(outbounds, list):
+        raise ValueError("Секция outbounds должна быть списком")
+
+    matches = [
+        item for item in outbounds
+        if isinstance(item, dict) and item.get("tag") == tag
+    ]
+    if len(matches) > 1:
+        raise ValueError("Outbound каскада имеет неоднозначный tag")
+
+    candidate = None
+    if matches:
+        inspect_cascade_outbound_removal(original, chain_id)
+        candidate, _ = build_cascade_removal_candidate(original, chain_id)
+        _validate_managed_outbound_delta(
+            candidate, original, "remove", chain_id
+        )
+    else:
+        dependencies = inspect_outbound_dependencies(original, tag)
+        if outbound_has_dependencies(dependencies):
+            raise ValueError(
+                "В конфигурации Xray остались ссылки на подключение или его "
+                "балансировщики. Удаление запрещено."
+            )
+
+    def remove_metadata():
+        try:
+            credentials.delete_cascade_credentials(chain_id)
+            delete_connection_check(chain_id)
+            repository.delete_chain(chain_id)
+        except Exception as original_error:
+            rollback_errors = []
+            try:
+                if credential_snapshot is not None:
+                    credentials.save_cascade_credentials(
+                        chain_id, credential_snapshot
+                    )
+            except Exception as rollback_error:
+                rollback_errors.append(
+                    f"параметры подключения: {type(rollback_error).__name__}"
+                )
+            try:
+                if check_snapshot is not None:
+                    save_connection_check(chain_id, check_snapshot)
+            except Exception as rollback_error:
+                rollback_errors.append(
+                    f"результат проверки: {type(rollback_error).__name__}"
+                )
+            try:
+                repository.save_chain(chain)
+            except Exception as rollback_error:
+                rollback_errors.append(
+                    f"реестр каскадов: {type(rollback_error).__name__}"
+                )
+            if rollback_errors:
+                raise RuntimeError(
+                    "Не удалось удалить каскад; ошибки восстановления: "
+                    + ", ".join(rollback_errors)
+                ) from original_error
+            raise
+
+    if candidate is None:
+        remove_metadata()
+        return None
+
+    result = apply_xray_config(
+        candidate,
+        expected_config=original,
+        require_active=True,
+        on_commit=remove_metadata,
+    )
+    return result["backup"]
+
+
+@client_operation_lock
 def remove_cascade_outbound(chain_id):
     """Remove a managed outbound and its owned client rules transactionally."""
     original = config_manager.load_xray_config()
