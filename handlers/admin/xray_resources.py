@@ -26,6 +26,10 @@ from services.xray.dependencies import (
     inspect_outbound_dependencies,
 )
 from services.xray.resource_manager import remove_inbound, remove_outbound
+from services.xray.inbound_registry import (
+    delete_inbound_name,
+    load_registry as load_inbound_registry,
+)
 from ui.keyboards import add_buttons_two_per_row
 
 _RESOURCE_TOKENS = {}
@@ -198,6 +202,12 @@ def _resource_label(resource, resource_type):
             if port
             else ""
         )
+        name = load_inbound_registry()["names"].get(str(resource.get("tag", "")))
+        if name:
+            return (
+                f"<b>{html.escape(name)}</b> · {protocol}{endpoint} "
+                f"· Tag: <code>{tag}</code>"
+            )
     else:
         endpoint = ""
     return f"<code>{tag}</code> · {protocol}{endpoint}"
@@ -276,9 +286,10 @@ def show_xray_resources(bot, cid, call, data, notice=None):
         listen = item.get("listen", "0.0.0.0")
         tag = item.get("tag")
         endpoint = f"{listen}:{port}" if port else str(listen)
-        details = f" · <code>{html.escape(str(tag))}</code>" if tag else ""
+        name = load_inbound_registry()["names"].get(str(tag), str(tag or "Без названия"))
         lines.append(
-            f"• {html.escape(protocol)} · {html.escape(endpoint)}{details}"
+            f"➜ <b>{html.escape(name)}</b> · {html.escape(protocol)} · "
+            f"{html.escape(endpoint)} · Tag: <code>{html.escape(str(tag))}</code>"
         )
     if not user_inbounds:
         lines.append("Пока нет входящих подключений.")
@@ -342,13 +353,32 @@ def show_xray_inbounds(bot, cid, call, data, notice=None):
             show_alert=True,
         )
     _RESOURCE_TOKENS[cid] = {}
+    try:
+        inbound_names = load_inbound_registry()["names"]
+    except Exception as error:
+        return CallbackResponse(
+            f"Не удалось прочитать названия входов: {html.escape(str(error))}",
+            show_alert=True,
+        )
     lines = [
         f"📥 <b>Входящие подключения ({len(inbounds)})</b>",
         "",
         "Входы, на которых сервер принимает подключения VPN-клиентов.",
         "",
     ]
-    lines.extend("• " + _resource_label(item, "inbound") for item in inbounds)
+    for item in inbounds:
+        tag = str(item.get("tag", "без tag"))
+        name = inbound_names.get(tag, tag)
+        protocol = html.escape(str(item.get("protocol", "не указан")).upper())
+        port = html.escape(str(item.get("port", "—")))
+        lines.extend([
+            f"➜ <b>{html.escape(name)}</b>",
+            f"  Протокол: {protocol} · Порт: <code>{port}</code>",
+            f"  Tag: <code>{html.escape(tag)}</code>",
+            "",
+        ])
+    if lines[-1] == "":
+        lines.pop()
     if not inbounds:
         lines.append("Пока нет входящих подключений.")
     if notice:
@@ -735,6 +765,10 @@ def confirm_xray_resource_delete(bot, cid, call, data):
         )
 
     if resource_type == "inbound":
+        try:
+            delete_inbound_name(tag)
+        except Exception:
+            pass
         return show_xray_inbounds(
             bot, cid, call, XRAY_INBOUNDS_CALLBACK,
             notice=(
