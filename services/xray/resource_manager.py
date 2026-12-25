@@ -57,11 +57,39 @@ def _ensure_reverse_tag_available(config, section, tag):
             )
 
 
+def _ensure_no_dormant_dependencies(config, section, tag):
+    """Do not activate previously dangling references as a side effect of add."""
+    if section == "inbounds":
+        report = inspect_inbound_dependencies(config, tag)
+        if report["routing_rules"]:
+            raise ValueError(
+                "Добавление inbound активирует существующие routing rules "
+                "с этим inboundTag; сначала проверьте и согласуйте маршруты"
+            )
+        return
+
+    report = inspect_outbound_dependencies(config, tag)
+    dependency_keys = (
+        "direct_rules",
+        "balancers",
+        "balancer_rules",
+        "balancer_fallbacks",
+        "proxy_settings",
+        "observatories",
+    )
+    if any(report[key] for key in dependency_keys):
+        raise ValueError(
+            "Добавление outbound активирует существующие routing/selector/"
+            "observatory зависимости; сначала проверьте и согласуйте маршруты"
+        )
+
+
 def _build_add_candidate(config, section, resource):
     tag, entries = _validate_resource(config, section, resource)
     _ensure_reverse_tag_available(config, section, tag)
     if any(isinstance(item, dict) and item.get("tag") == tag for item in entries):
         raise ValueError(f"Ресурс {section} с тегом {tag!r} уже существует")
+    _ensure_no_dormant_dependencies(config, section, tag)
 
     candidate = deepcopy(config)
     candidate.setdefault(section, []).append(deepcopy(resource))
