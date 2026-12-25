@@ -103,7 +103,7 @@ def _listen_addresses_overlap(left, right):
         if value.startswith("[") and value.endswith("]"):
             value = value[1:-1]
         try:
-            return ipaddress.ip_address(value)
+            return str(ipaddress.ip_address(value))
         except ValueError:
             return value.casefold()
 
@@ -114,12 +114,21 @@ def _listen_addresses_overlap(left, right):
     if left == "::" or right == "::":
         return True
     if left == "0.0.0.0":
-        return not hasattr(right, "version") or right.version == 4
+        try:
+            return ipaddress.ip_address(right).version == 4
+        except ValueError:
+            return True
     if right == "0.0.0.0":
-        return not hasattr(left, "version") or left.version == 4
-    if hasattr(left, "version") and hasattr(right, "version"):
-        return left.version == right.version and left == right
-    return False
+        try:
+            return ipaddress.ip_address(left).version == 4
+        except ValueError:
+            return True
+    try:
+        left_ip = ipaddress.ip_address(left)
+        right_ip = ipaddress.ip_address(right)
+    except ValueError:
+        return False
+    return left_ip.version == right_ip.version and left_ip == right_ip
 
 
 def find_inbound_port_conflict(config, inbound, *, exclude_tag=None):
