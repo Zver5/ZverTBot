@@ -125,6 +125,8 @@ from core.navigation import (
     XRAY_RESOURCE_EDIT_FIELD_PREFIX,
     XRAY_RESOURCE_VIEW_CALLBACK_PREFIX,
     XRAY_RESOURCES_CALLBACK,
+    XRAY_INBOUNDS_CALLBACK,
+    XRAY_INBOUNDS_DELETE_CALLBACK,
     XRAY_ROUTING_APPLY_CALLBACK,
     XRAY_ROUTING_CALLBACK,
     XRAY_ROUTING_TOGGLE_CALLBACK_PREFIX,
@@ -243,6 +245,8 @@ from handlers.admin.xray_resource_wizard import (
 from handlers.admin.xray_resources import (
     confirm_xray_resource_delete,
     request_xray_resource_delete,
+    show_xray_inbound_delete_list,
+    show_xray_inbounds,
     show_xray_resource,
     show_xray_resources,
 )
@@ -723,6 +727,16 @@ CALLBACK_ROUTES = (
     CallbackRoute(
         XRAY_RESOURCES_CALLBACK,
         show_xray_resources,
+        CallbackAccess.ADMIN,
+    ),
+    CallbackRoute(
+        XRAY_INBOUNDS_CALLBACK,
+        show_xray_inbounds,
+        CallbackAccess.ADMIN,
+    ),
+    CallbackRoute(
+        XRAY_INBOUNDS_DELETE_CALLBACK,
+        show_xray_inbound_delete_list,
         CallbackAccess.ADMIN,
     ),
     CallbackRoute(
