@@ -229,15 +229,18 @@ def show_client_route(bot, cid, call, data):
                 "↩️ Вернуть общий маршрут",
                 callback_data="xray:routes:set:" + token,
             ))
+        output_buttons.append(types.InlineKeyboardButton(
+            "⬅️ Назад", callback_data="xray:routes:clients"
+        ))
         add_buttons_two_per_row(keyboard, output_buttons)
     else:
         lines.extend([
             "",
             "Этот маршрут принадлежит каскаду. Изменяйте его через мастер каскадов.",
         ])
-    keyboard.add(
-        types.InlineKeyboardButton("⬅️ Назад", callback_data="xray:routes:clients")
-    )
+        keyboard.add(
+            types.InlineKeyboardButton("⬅️ Назад", callback_data="xray:routes:clients")
+        )
     bot.edit_message_text(
         "\n".join(lines), cid, call.message.message_id,
         parse_mode="HTML", reply_markup=keyboard,
