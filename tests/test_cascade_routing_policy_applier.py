@@ -269,3 +269,47 @@ def test_pending_rollback_journal_restores_both_metadata_stores(
     assert restored == policy_before
     assert rule_registry.load_rule_registry() == registry_before
     assert not journal_path.exists()
+
+def test_failed_rollback_journal_write_recovers_after_config_rollback(
+    apply_environment, monkeypatch
+):
+    state, config_path = apply_environment
+    before_config = config_path.read_text(encoding="utf-8")
+    before_registry = rule_registry.load_rule_registry()
+    before_policy = routing_policy.load_routing_policy()
+
+    from data import storage
+
+    real_save_json = storage._save_json
+
+    def fail_rollback_decision(path, data):
+        if (
+            path == str(routing_policy_applier._POLICY_COMMIT_JOURNAL)
+            and data.get("decision") == "rollback"
+        ):
+            raise OSError("simulated journal write failure")
+        return real_save_json(path, data)
+
+    monkeypatch.setattr(routing_policy_applier, "_save_json", fail_rollback_decision)
+    monkeypatch.setattr(
+        routing_policy_applier,
+        "mark_policy_applied",
+        lambda _desired: (_ for _ in ()).throw(
+            RuntimeError("simulated policy metadata failure")
+        ),
+    )
+
+    with pytest.raises(RuntimeError, match="исходная конфигурация восстановлена"):
+        routing_policy_applier.apply_routing_policy()
+
+    assert config_path.read_text(encoding="utf-8") == before_config
+    assert routing_policy_applier._POLICY_COMMIT_JOURNAL.exists()
+
+    # The durable commit intent must not replay against the restored config.
+    recovered = routing_policy.load_routing_policy()
+
+    assert recovered == before_policy
+    assert rule_registry.load_rule_registry() == before_registry
+    assert not routing_policy_applier._POLICY_COMMIT_JOURNAL.exists()
+    assert state["restarts"] == 2
+
