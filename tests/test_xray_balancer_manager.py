@@ -20,8 +20,14 @@ def env(monkeypatch):
         },
     }
     calls = []
-    monkeypatch.setattr(manager.config_manager, "load_xray_config", lambda: copy.deepcopy(config))
-    monkeypatch.setattr(manager.config_manager, "validate_xray_config", lambda value: True)
+    monkeypatch.setattr(
+        manager.config_manager,
+        "load_xray_config",
+        lambda: copy.deepcopy(config),
+    )
+    monkeypatch.setattr(
+        manager.config_manager, "validate_xray_config", lambda value: True
+    )
     monkeypatch.setattr(
         manager, "apply_xray_config",
         lambda candidate, **kwargs: calls.append((candidate, kwargs))
@@ -35,7 +41,10 @@ def test_add_balancer_appends_without_touching_other_sections(env):
     item = {"tag": "pool2", "selector": ["proxy-a"]}
     result = manager.add_balancer(item)
     candidate, kwargs = calls[0]
-    assert candidate["routing"]["balancers"] == [original["routing"]["balancers"][0], item]
+    assert candidate["routing"]["balancers"] == [
+        original["routing"]["balancers"][0],
+        item,
+    ]
     assert candidate["outbounds"] == original["outbounds"]
     assert kwargs["expected_config"] == original
     assert kwargs["require_active"] is True
@@ -82,7 +91,9 @@ def test_remove_unreferenced_balancer_is_transactional(env):
 
 def test_failed_config_validation_never_applies(env, monkeypatch):
     _original, calls = env
-    monkeypatch.setattr(manager.config_manager, "validate_xray_config", lambda _value: False)
+    monkeypatch.setattr(
+        manager.config_manager, "validate_xray_config", lambda _value: False
+    )
     with pytest.raises(ValueError, match="не прошёл проверку"):
         manager.add_balancer({"tag": "pool2", "selector": ["proxy-a"]})
     assert calls == []
