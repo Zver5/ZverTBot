@@ -10,10 +10,10 @@ from telebot import types
 from core.access import is_admin
 from core.callback_response import CallbackResponse
 from core.navigation import (
+    XRAY_INBOUNDS_CALLBACK,
     XRAY_RESOURCE_ADD_INBOUND_CANCEL_CALLBACK,
     XRAY_RESOURCE_ADD_INBOUND_CONFIRM_CALLBACK,
     XRAY_RESOURCE_ADD_INBOUND_TEMPLATE_PREFIX,
-    XRAY_INBOUNDS_CALLBACK,
 )
 from core.state import INPUT_REQUEST_MSGS
 from services.xray import config_manager
