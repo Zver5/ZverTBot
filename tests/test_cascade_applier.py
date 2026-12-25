@@ -445,3 +445,16 @@ def test_remove_outbound_reports_failed_connection_check_rollback(monkeypatch):
 
     with pytest.raises(RuntimeError, match="Не удалось восстановить результат"):
         applier._delete_connection_check_with_rollback(CHAIN_ID, check)
+
+
+@pytest.mark.parametrize("chain_id", [None, 123, ["chain"]])
+def test_build_candidate_rejects_non_string_chain_id(chain_id):
+    with pytest.raises(ValueError, match="ID каскада"):
+        applier.build_cascade_candidate(sample_config(), CONNECTION, chain_id)
+
+
+def test_build_candidate_rejects_explicit_null_outbounds():
+    with pytest.raises(ValueError, match="outbounds"):
+        applier.build_cascade_candidate(
+            {**sample_config(), "outbounds": None}, CONNECTION, CHAIN_ID
+        )

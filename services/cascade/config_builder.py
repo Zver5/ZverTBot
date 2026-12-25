@@ -92,11 +92,14 @@ def build_cascade_outbound(
 
 def build_cascade_routing_rule(*, inbound_tags: list[str], outbound_tag: str) -> dict:
     """Route only explicitly selected inbound tags to the cascade."""
-    if not inbound_tags or any(
-        not isinstance(tag, str) or not tag for tag in inbound_tags
+    if not isinstance(inbound_tags, list) or not inbound_tags or any(
+        not isinstance(tag, str) or not tag.strip() for tag in inbound_tags
     ):
-        raise ValueError("Нужно указать хотя бы один inboundTag")
-    if not outbound_tag.startswith("zvertbot-cascade-"):
+        raise ValueError("Нужно указать хотя бы один корректный inboundTag")
+    if (
+        not isinstance(outbound_tag, str)
+        or not outbound_tag.startswith("zvertbot-cascade-")
+    ):
         raise ValueError("Недопустимый тег каскадного outbound")
     return {
         "type": "field",
@@ -109,6 +112,11 @@ def merge_cascade_config(config: dict, outbound: dict, rule: dict) -> dict:
     """Return a copy with one managed outbound and rule, preserving other entries."""
     if not isinstance(config, dict):
         raise ValueError("Конфигурация Xray должна быть объектом")
+    if not isinstance(outbound, dict):
+        raise ValueError("Outbound должен быть объектом")
+    if not isinstance(rule, dict):
+        raise ValueError("Routing rule должен быть объектом")
+
     result = deepcopy(config)
     outbounds = result.setdefault("outbounds", [])
     routing = result.setdefault("routing", {})
@@ -127,8 +135,13 @@ def merge_cascade_config(config: dict, outbound: dict, rule: dict) -> dict:
     inbound_tags = rule.get("inboundTag")
     if not isinstance(inbound_tags, list) or not inbound_tags:
         raise ValueError("Каскадное правило должно ограничиваться inboundTag")
+    inbounds = result.get("inbounds", [])
+    if not isinstance(inbounds, list) or any(
+        not isinstance(item, dict) for item in inbounds
+    ):
+        raise ValueError("Секция inbounds должна быть списком объектов")
     existing_inbound_tags = {
-        item.get("tag") for item in result.get("inbounds", []) if isinstance(item, dict)
+        item.get("tag") for item in inbounds
     }
     if any(inbound_tag not in existing_inbound_tags for inbound_tag in inbound_tags):
         raise ValueError("Каскадное правило ссылается на отсутствующий inbound")

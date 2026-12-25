@@ -20,6 +20,13 @@ from services.xray.dependencies import (
 from utils.client_operation_lock import client_operation_lock
 
 
+def _validate_chain_id(chain_id):
+    if not isinstance(chain_id, str) or not re.fullmatch(
+        r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,47}", chain_id
+    ):
+        raise ValueError("Некорректный ID каскада")
+
+
 def build_cascade_candidate(
     config: dict,
     connection: dict,
@@ -28,14 +35,11 @@ def build_cascade_candidate(
     if not isinstance(config, dict):
         raise ValueError("Некорректная конфигурация Xray")
 
-    if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,47}", str(chain_id)):
-        raise ValueError("Некорректный ID каскада")
+    _validate_chain_id(chain_id)
 
     tag = f"zvertbot-cascade-{chain_id}"
 
-    outbounds = config.get("outbounds")
-    if outbounds is None:
-        outbounds = []
+    outbounds = config.get("outbounds", [])
     if not isinstance(outbounds, list):
         raise ValueError("Секция outbounds должна быть списком")
 
@@ -55,7 +59,8 @@ def build_cascade_candidate(
     )
 
     candidate = deepcopy(config)
-    candidate.setdefault("outbounds", []).append(outbound)
+    candidate["outbounds"] = deepcopy(outbounds)
+    candidate["outbounds"].append(outbound)
 
     return candidate, tag
 
@@ -188,8 +193,7 @@ def build_cascade_replacement_candidate(config: dict, connection: dict, chain_id
     """Replace exactly one ZverTBot-managed outbound, preserving its routing tag."""
     if not isinstance(config, dict):
         raise ValueError("Некорректная конфигурация Xray")
-    if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,47}", str(chain_id)):
-        raise ValueError("Некорректный ID каскада")
+    _validate_chain_id(chain_id)
     tag = f"zvertbot-cascade-{chain_id}"
     outbounds = config.get("outbounds")
     if not isinstance(outbounds, list):

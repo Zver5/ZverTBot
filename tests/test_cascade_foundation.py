@@ -92,3 +92,33 @@ def test_build_cascade_outbound_rejects_whitespace_around_host():
             public_key="A" * 43,
             short_id="e7d2a3e7a69d4cf0",
         )
+
+
+@pytest.mark.parametrize(
+    "inbound_tags,outbound_tag",
+    [
+        ("vless-in", "zvertbot-cascade-test"),
+        ([""], "zvertbot-cascade-test"),
+        (["vless-in"], None),
+    ],
+)
+def test_build_routing_rule_rejects_invalid_arguments(inbound_tags, outbound_tag):
+    with pytest.raises(ValueError):
+        build_cascade_routing_rule(
+            inbound_tags=inbound_tags,
+            outbound_tag=outbound_tag,
+        )
+
+
+def test_merge_cascade_config_rejects_malformed_inbounds():
+    config = {
+        "inbounds": [None],
+        "outbounds": [],
+        "routing": {"rules": []},
+    }
+    rule = build_cascade_routing_rule(
+        inbound_tags=["vless-in"],
+        outbound_tag="zvertbot-cascade-test",
+    )
+    with pytest.raises(ValueError, match="inbounds"):
+        merge_cascade_config(config, {"tag": "zvertbot-cascade-test"}, rule)
