@@ -79,6 +79,9 @@ def test_add_inbound_clones_template_and_automatically_assigns_free_port(monkeyp
     applied = []
     _start_wizard(bot, config, monkeypatch)
     monkeypatch.setattr(wizard, "_find_available_inbound_port", lambda *_args: 18443)
+    monkeypatch.setattr(wizard.secrets, "randbelow", lambda _limit: 48419)
+    saved_names = []
+    monkeypatch.setattr(wizard, "save_inbound_name", lambda tag, name: saved_names.append((tag, name)))
     monkeypatch.setattr(
         wizard,
         "add_inbound",
@@ -87,9 +90,10 @@ def test_add_inbound_clones_template_and_automatically_assigns_free_port(monkeyp
         ) or {"backup": "/backup/xray.json"},
     )
 
-    bot.steps[-1][1](_message("vless-extra"))
+    bot.steps[-1][1](_message("Основной VPN"))
     preview = bot.sent[-1][0][1]
-    assert "vless-extra" in preview
+    assert "Основной VPN" in preview
+    assert "in-58419-tcp" in preview
     assert "18443" in preview
     assert "подобран автоматически" in preview
 
@@ -99,19 +103,20 @@ def test_add_inbound_clones_template_and_automatically_assigns_free_port(monkeyp
 
     assert result.text is None
     resource, expected = applied[0]
-    assert resource["tag"] == "vless-extra"
+    assert resource["tag"] == "in-58419-tcp"
+    assert saved_names == [("in-58419-tcp", "Основной VPN")]
     assert resource["port"] == 18443
     assert resource["settings"]["clients"] == []
     assert resource["streamSettings"] == config["inbounds"][0]["streamSettings"]
     assert expected == config
 
 
-def test_add_inbound_rejects_invalid_tag(monkeypatch):
+def test_add_inbound_rejects_empty_or_too_long_name(monkeypatch):
     bot = FakeBot()
     config = _config()
     _start_wizard(bot, config, monkeypatch)
-    bot.steps[-1][1](_message("bad tag"))
-    assert "Некорректный tag" in bot.sent[-1][0][1]
+    bot.steps[-1][1](_message("x" * 49))
+    assert "от 1 до 48 символов" in bot.sent[-1][0][1]
 
 
 def test_add_inbound_can_clone_socks_template_and_clear_accounts(monkeypatch):
@@ -132,6 +137,8 @@ def test_add_inbound_can_clone_socks_template_and_clear_accounts(monkeypatch):
     applied = []
     _start_wizard(bot, config, monkeypatch, chat_id=10)
     monkeypatch.setattr(wizard, "_find_available_inbound_port", lambda *_args: 1081)
+    monkeypatch.setattr(wizard.secrets, "randbelow", lambda _limit: 123)
+    monkeypatch.setattr(wizard, "save_inbound_name", lambda *_args: None)
     monkeypatch.setattr(
         wizard,
         "add_inbound",
@@ -140,14 +147,14 @@ def test_add_inbound_can_clone_socks_template_and_clear_accounts(monkeypatch):
         ) or {"backup": "/backup/xray.json"},
     )
 
-    bot.steps[-1][1](SimpleNamespace(chat=SimpleNamespace(id=10), text="socks-new"))
+    bot.steps[-1][1](SimpleNamespace(chat=SimpleNamespace(id=10), text="SOCKS резерв"))
     result = wizard.confirm_add_inbound(
         bot, 10, _call(), "xray:resource:add_inbound:confirm"
     )
 
     assert result.text is None
     resource, expected = applied[0]
-    assert resource["tag"] == "socks-new"
+    assert resource["tag"] == "in-10123-tcp"
     assert resource["protocol"] == "socks"
     assert resource["port"] == 1081
     assert resource["settings"]["accounts"] == []
