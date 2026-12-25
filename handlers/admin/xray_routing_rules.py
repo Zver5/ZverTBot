@@ -345,7 +345,7 @@ def request_delete_rule(bot, cid, call, data):
     config = config_manager.load_xray_config()
     _DRAFTS[cid] = {
         "owner_id": draft_owner_id(call, cid),
-        "requester": _requester(cid),
+        "requester": _requester(call.from_user.id),
         "operation": "remove",
         "rule_id": entry["id"],
         "config": deepcopy(config),
@@ -403,7 +403,7 @@ def request_move_rule(bot, cid, call, data):
         return CallbackResponse("Недостаточно прав", show_alert=True)
     payload = data.removeprefix(MOVE_PREFIX)
     token, separator, index_text = payload.partition(":")
-    entry = _owned_entry(cid, token)
+    entry = _owned_entry(cid, token, call.from_user.id)
     if entry is None or not separator or not index_text.isdigit():
         return CallbackResponse(
             "Некорректная или устаревшая позиция правила.",
