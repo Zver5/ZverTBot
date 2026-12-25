@@ -4,7 +4,6 @@ Xray tags remain stable technical identifiers. Display names live in this
 bot-owned registry and never alter routing references in config.json.
 """
 
-import re
 from copy import deepcopy
 
 from config.paths import DATA_DIR
@@ -12,7 +11,6 @@ from data.storage import _load_json, update_json
 
 INBOUND_REGISTRY = DATA_DIR / "xray_inbound_registry.json"
 _DEFAULT = {"schema_version": 1, "names": {}}
-_NAME_RE = re.compile(r"[^\\s].{0,47}", re.DOTALL)
 
 
 def _validate_registry(data):
@@ -52,7 +50,7 @@ def save_inbound_name(tag, name):
     if not isinstance(name, str):
         raise ValueError("Название inbound должно быть строкой")
     name = name.strip()
-    if not name or len(name) > 48 or not _NAME_RE.fullmatch(name):
+    if not name or len(name) > 48:
         raise ValueError("Название должно содержать от 1 до 48 символов")
 
     def update(current):
