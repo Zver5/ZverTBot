@@ -199,17 +199,33 @@ jobs:
           set -euo pipefail
 
           VERSION="$(sed -n 's/^BOT_VERSION = "\([^"]*\)"$/\1/p' config/config.py)"
-          test -n "$VERSION"
+          if [[ -z "$VERSION" ]]; then
+            echo "ERROR: BOT_VERSION was not found in config/config.py." >&2
+            exit 1
+          fi
+          echo "Checking deployment package for version $VERSION."
+
           ARCHIVE="deploy/output/ZverTBot-deploy-${VERSION}.tar.gz"
-          test -s "$ARCHIVE"
-          test -s deploy/output/install.sh
-          grep -Eq "^## \\[\${VERSION}\\]( |$)" CHANGELOG.md
+          if [[ ! -s "$ARCHIVE" ]]; then
+            echo "ERROR: Deployment archive is missing or empty: $ARCHIVE" >&2
+            exit 1
+          fi
+          if [[ ! -s deploy/output/install.sh ]]; then
+            echo "ERROR: Deployment installer is missing or empty." >&2
+            exit 1
+          fi
+          if ! grep -Fq -- "## [$VERSION]" CHANGELOG.md; then
+            echo "ERROR: CHANGELOG.md has no heading for version $VERSION." >&2
+            exit 1
+          fi
+          echo "Verified version, changelog heading, archive and installer."
 
           ARCHIVE_FILE_LIST="$RUNNER_TEMP/deploy-archive-files.txt"
           if ! tar -tzf "$ARCHIVE" > "$ARCHIVE_FILE_LIST"; then
             echo "ERROR: Unable to read deployment archive file list." >&2
             exit 1
           fi
+          echo "Archive contains $(wc -l < "$ARCHIVE_FILE_LIST") entries."
 
           for required_path in \
             "ZverTBot/deploy/botinstaller/.env.example" \
@@ -218,6 +234,7 @@ jobs:
               echo "ERROR: Required deployment archive path is missing: $required_path" >&2
               exit 1
             fi
+            echo "Verified required path: $required_path"
           done
 
           DENIED_PATHS_FILE="$RUNNER_TEMP/deploy-archive-denied-paths.txt"
@@ -225,12 +242,20 @@ jobs:
             echo "ERROR: Deployment archive contains forbidden secret/runtime paths:" >&2
             cat "$DENIED_PATHS_FILE" >&2
             exit 1
+          else
+            GREP_STATUS=$?
+            if [[ "$GREP_STATUS" -ne 1 ]]; then
+              echo "ERROR: Failed to scan deployment archive paths (grep exit $GREP_STATUS)." >&2
+              exit 1
+            fi
           fi
+          echo "Verified archive contains no forbidden paths."
 
           if ! sha256sum "$ARCHIVE" deploy/output/install.sh > deploy/output/SHA256SUMS; then
             echo "ERROR: Failed to generate deployment package checksums." >&2
             exit 1
           fi
+          echo "Generated deployment package checksums."
       - name: Upload verified deployment package
         uses: actions/upload-artifact@v4
         with:
