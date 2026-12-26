@@ -817,7 +817,7 @@ def test_ai_routing_diagnosis_analyzes_xray_service_logs(monkeypatch):
         "ai_log_routing",
     )
 
-    assert calls == [("FACTS:xray\\n\\nLOGS:xray", "xray")]
+    assert calls == [("FACTS:xray\n\nLOGS:xray", "xray")]
 
 
 def test_ai_server_health_success(monkeypatch):
