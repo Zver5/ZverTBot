@@ -16,7 +16,7 @@ def test_status_reports_unconfigured_cascade(monkeypatch):
 
     assert "VPN-каскад" in text
     assert "Каскад не настроен" in text
-    assert "ВХОДНЫЕ СЕРВЕРЫ · 1" in text
+    assert "⬇️ ВХОДЯЩИЕ ПОДКЛЮЧЕНИЯ · 1" in text
     assert "🏷️ Тег: `vless-main`" in text
     assert "50837" in text
     assert "ВЫХОДНЫЕ ПОДКЛЮЧЕНИЯ · 0" in text
