@@ -316,10 +316,9 @@ def test_show_cascade_chains_displays_names_flags_and_active_status(
             "node_ids": ["entry-1", "exit-1"],
         }
     )
+    monkeypatch.setattr(cascade_module, "_cascade_outbound_state", lambda _id: True)
     monkeypatch.setattr(
-        cascade_module,
-        "_cascade_route_summary",
-        lambda chain_id: ("Настроена", "Каскадом пользуются 2 из 2 клиентов"),
+        cascade_module, "_cascade_assigned_clients", lambda _id: ["alice", "bob"]
     )
     bot = Mock()
     call = Mock()
@@ -334,7 +333,7 @@ def test_show_cascade_chains_displays_names_flags_and_active_status(
     assert "Входной сервер:" not in args[0]
     assert "Выходной сервер:" not in args[0]
     assert "Маршрутизация:" not in args[0]
-    assert "👥 Каскадом пользуются 2 из 2 клиентов" in args[0]
+    assert "👥 Используют: <code>alice</code>, <code>bob</code>" in args[0]
     assert kwargs["parse_mode"] == "HTML"
     buttons = [button for row in kwargs["reply_markup"].keyboard for button in row]
     assert not any(
