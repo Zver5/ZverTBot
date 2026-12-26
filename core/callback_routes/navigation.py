@@ -1,10 +1,7 @@
 """navigation routes declarations."""
 
 from core.callback_prefixes import XRAY_BALANCER_VIEW_PREFIX
-from core.callback_types import (
-    CallbackAccess,
-    CallbackRoute,
-)
+from core.callback_types import CallbackAccess, CallbackRoute
 from core.navigation import (
     CASCADE_ADD_CALLBACK,
     CASCADE_ADVANCED_CALLBACK,

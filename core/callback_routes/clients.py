@@ -28,10 +28,7 @@ from core.callback_prefixes import (
     UNBIND_CONFIRM_PREFIX,
     UNBIND_SELECT_PREFIX,
 )
-from core.callback_types import (
-    CallbackAccess,
-    CallbackRoute,
-)
+from core.callback_types import CallbackAccess, CallbackRoute
 from core.navigation import (
     CLIENT_CONF_CALLBACK_PREFIX,
     CLIENT_CONF_RU_CALLBACK_PREFIX,

@@ -1,9 +1,6 @@
 """system routes declarations."""
 
-from core.callback_types import (
-    CallbackAccess,
-    CallbackRoute,
-)
+from core.callback_types import CallbackAccess, CallbackRoute
 from core.navigation import (
     FAIL2BAN_LOGS_CALLBACK,
     FAIL2BAN_MENU_CALLBACK,

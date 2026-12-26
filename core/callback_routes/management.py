@@ -1,9 +1,6 @@
 """management routes declarations."""
 
-from core.callback_types import (
-    CallbackAccess,
-    CallbackRoute,
-)
+from core.callback_types import CallbackAccess, CallbackRoute
 from handlers.admin.management import (
     handle_ai_diagnosis_callback,
     handle_management_part1_callback,
