@@ -470,6 +470,11 @@ def test_empty_new_vless_port_set_is_allowed_for_last_inbound_removal(
         "_managed_active_rule_exists",
         lambda port: port in managed_active,
     )
+    monkeypatch.setattr(
+        firewall,
+        "_delete_managed_active_rule",
+        lambda port: (active.discard(port), managed_active.discard(port)),
+    )
 
     transaction = firewall.prepare_xray_ports_change({2096}, set(), path)
     transaction.commit()
