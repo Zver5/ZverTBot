@@ -530,9 +530,8 @@ def test_cascade_chain_exit_callback_creates_chain(setup_cascade):
     bot.edit_message_text.assert_called_once()
     screen = bot.edit_message_text.call_args.args[0]
     assert "✅ <b>Каскад создан</b>" in screen
-    assert "Germany to USA" in screen
-    assert "Germany" in screen
-    assert "USA" in screen
+    assert "🖥 Germany → 🖥 USA" in screen
+    assert "Клиенты:" not in screen
 
 
 def test_cascade_chain_exit_callback_rejects_missing_draft(setup_cascade):
