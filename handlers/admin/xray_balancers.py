@@ -86,11 +86,13 @@ def show_balancers(bot, cid, call, data=None, notice=None):
     lines = [
         "⚖️ <b>Балансировщики Xray</b>",
         "",
-        "Балансировщик распределяет трафик между несколькими исходящими "
-        "подключениями. Selector — префиксы тегов выходов, которые входят "
-        "в группу. Например, префикс <code>eu-</code> выбирает "
-        "<code>eu-main</code> и <code>eu-backup</code>. Fallback — "
-        "резервный выход, если основной выбор недоступен.",
+        "Группы исходящих подключений, между которыми Xray распределяет трафик.",
+        "",
+        "🎯 <b>Selector</b> — префиксы тегов, по которым выбираются выходы.",
+        "Например, <code>eu-</code> включает <code>eu-main</code> и "
+        "<code>eu-backup</code>.",
+        "↩️ <b>Fallback</b> — резервный outbound, заданный на случай, "
+        "когда основной выбор недоступен.",
     ]
     if notice:
         lines.extend(["", html.escape(notice)])
@@ -103,7 +105,13 @@ def show_balancers(bot, cid, call, data=None, notice=None):
             continue
         tag = item["tag"]
         selectors = _selector_label(item.get("selector", []))
-        lines.append(f"• <code>{html.escape(tag)}</code> — {selectors}")
+        fallback = html.escape(str(item.get("fallbackTag") or "не задан"))
+        lines.extend([
+            "",
+            f"{index + 1}. <b>⚖️ {html.escape(tag)}</b>",
+            f"   🎯 Выходы по префиксам: <code>{selectors}</code>",
+            f"   ↩️ Резервный выход: <code>{fallback}</code>",
+        ])
         token = _token(cid, tag)
         button = types.InlineKeyboardButton(
             f"⚖️ Пул · {tag[:24]}",
@@ -175,7 +183,7 @@ def show_balancer(bot, cid, call, data):
     selector = _selector_label(item.get("selector", []))
     fallback = html.escape(str(item.get("fallbackTag") or "не задан"))
     message = (
-        "⚖️ <b>Балансировщик</b>\n\n"
+        "⚖️ <b>Настройки балансировщика</b>\n\n"
         f"Tag: <code>{html.escape(tag)}</code>\n"
         f"Выходы по префиксам (selector): <code>{selector}</code>\n"
         f"Резервный выход (fallback): <code>{fallback}</code>\n"
