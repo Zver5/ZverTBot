@@ -199,26 +199,47 @@ jobs:
           set -euo pipefail
 
           VERSION="$(.venv/bin/python - <<'PY'
-          import ast
+          import re
           from pathlib import Path
 
-          tree = ast.parse(Path("config/config.py").read_text(encoding="utf-8"))
-          for node in tree.body:
-              targets = (
-                  node.targets
-                  if isinstance(node, ast.Assign)
-                  else [node.target]
-                  if isinstance(node, ast.AnnAssign)
-                  else []
-              )
-              if any(
-                  isinstance(target, ast.Name) and target.id == "BOT_VERSION"
-                  for target in targets
-              ):
-                  print(ast.literal_eval(node.value))
-                  break
-          else:
+          source = Path("config/config.py").read_text(encoding="utf-8")
+          match = re.search(
+              r'^\s*BOT_VERSION\s*=\s*"([^"]+)"\s*
+          PY
+          )"
+          ARCHIVE="deploy/output/ZverTBot-deploy-${VERSION}.tar.gz"
+          test -s "$ARCHIVE"
+          test -s deploy/output/install.sh
+          grep -Eq "^## \\[\${VERSION}\\]( |$)" CHANGELOG.md
+
+          tar -tzf "$ARCHIVE" > "$RUNNER_TEMP/deploy-archive-files.txt"
+          grep -Fxq "ZverTBot/deploy/botinstaller/.env.example" "$RUNNER_TEMP/deploy-archive-files.txt"
+          grep -Fxq "ZverTBot/data/__init__.py" "$RUNNER_TEMP/deploy-archive-files.txt"
+
+          if grep -E '(^|/)\.env$|(^|/)\.git(/|$)|(^|/)logs/|\.log$|\.(pem|key)$|\.bak(-[^/]*)?$|\.backup(_[^/]*)?$|^ZverTBot/hass/(stats|traffic|geo|backup)/.*\.json$' "$RUNNER_TEMP/deploy-archive-files.txt"; then
+            echo "Deployment archive contains a secret or runtime-only file." >&2
+            exit 1
+          fi
+
+          sha256sum "$ARCHIVE" deploy/output/install.sh > deploy/output/SHA256SUMS
+
+      - name: Upload verified deployment package
+        uses: actions/upload-artifact@v4
+        with:
+          name: zvertbot-deploy-package
+          path: |
+            deploy/output/install.sh
+            deploy/output/ZverTBot-deploy-*.tar.gz
+            deploy/output/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 7
+,
+              source,
+              re.MULTILINE,
+          )
+          if not match:
               raise SystemExit("BOT_VERSION not found in config/config.py")
+          print(match.group(1))
           PY
           )"
           ARCHIVE="deploy/output/ZverTBot-deploy-${VERSION}.tar.gz"
