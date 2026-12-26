@@ -1053,6 +1053,7 @@ def show_cascade_chains(bot, cid, call, data, notice=None):
                 if cascade_state in (
                     "Каскад не задействован",
                     "Нет клиентов, использующих каскад",
+                    "Нет назначенных клиентов",
                 )
                 else "👥"
             )
