@@ -11,17 +11,18 @@ import threading
 from telebot import types
 
 from config.paths import RU_GEO_CONF
+from core.access import is_admin
+from core.bot import bot
+
 from core.callback_prefixes import (
     ASK_DELETE_PREFIX,
+    CONF_PREFIX,
     CONFIRM_DELETE_PREFIX,
     CONFIRM_ROTATE_HYSTERIA_PREFIX,
-    CONF_PREFIX,
     QR_PREFIX,
     QR_SELECT_PREFIX,
     ROTATE_HYSTERIA_PREFIX,
 )
-from core.access import is_admin
-from core.bot import bot
 from core.callback_response import CallbackResponse
 from core.navigation import (
     NAV_BACK_CALLBACK,

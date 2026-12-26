@@ -12,12 +12,13 @@ from telebot import types
 
 from config.paths import RU_GEO_CONF
 from config.secrets import ADMIN_CHATS
+from core.access import is_admin, is_client
 from core.callback_prefixes import (
     APPROVE_BIND_PREFIX,
     CLIENT_ACCOUNT_PREFIX,
     REJECT_BIND_PREFIX,
 )
-from core.access import is_admin, is_client
+
 from core.callback_response import CallbackResponse
 from core.navigation import NAV_CLIENT_BACK_CALLBACK
 from services.bindings import (

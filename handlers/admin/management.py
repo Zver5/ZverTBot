@@ -20,10 +20,11 @@ from config.paths import (
     BACKUP_SCRIPT,
     RCLONE_STATUS_JSON,
 )
+from core.bot import bot
+
 from core.callback_prefixes import (
     STATS_PREFIX,
 )
-from core.bot import bot
 from core.callback_response import CallbackResponse
 from core.navigation import NAV_BACK_CALLBACK, navigation
 from core.state import LAST_STATUS_MSGS

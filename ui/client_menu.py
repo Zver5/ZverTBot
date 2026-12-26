@@ -2,7 +2,6 @@ from core.callback_prefixes import (
     CLIENT_ACCOUNT_PREFIX,
     CLIENT_STATS_PREFIX,
 )
-
 from data.storage import load_client_bindings
 from services.client_service import get_client_protocol, get_users_list
 from ui.keyboards import client_account_kb, client_accounts_kb

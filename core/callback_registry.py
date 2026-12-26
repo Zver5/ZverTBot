@@ -5,18 +5,18 @@ in dedicated modules to keep the public router small and stable.
 """
 
 from core.callback_prefixes import (
+    ADMIN_CLOSE_TICKET_PREFIX,
     ADMIN_CLOSED_PAGE_PREFIX,
     ADMIN_CLOSED_TICKET_PREFIX,
-    ADMIN_CLOSE_TICKET_PREFIX,
     ADMIN_REPLY_TICKET_PREFIX,
     APPROVE_BIND_PREFIX,
     ASK_DELETE_PREFIX,
     BIND_EXISTING_PREFIX,
     CLIENT_ACCOUNT_PREFIX,
     CLIENT_STATS_PREFIX,
+    CONF_PREFIX,
     CONFIRM_DELETE_PREFIX,
     CONFIRM_ROTATE_HYSTERIA_PREFIX,
-    CONF_PREFIX,
     DO_BIND_PREFIX,
     GET_PASSPORT_FILE_PREFIX,
     MTR_TARGET_PREFIX,
@@ -34,7 +34,6 @@ from core.callback_prefixes import (
     XRAY_BALANCER_VIEW_PREFIX,
 )
 from core.callback_types import CallbackAccess, CallbackRoute
-
 from core.navigation import (
     CASCADE_ADD_CALLBACK,
     CASCADE_ADVANCED_CALLBACK,

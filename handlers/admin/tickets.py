@@ -5,15 +5,16 @@
 
 from telebot import types
 
+from core.access import is_admin
+from core.bot import bot
+
 from core.callback_prefixes import (
+    ADMIN_CLOSE_TICKET_PREFIX,
     ADMIN_CLOSED_PAGE_PREFIX,
     ADMIN_CLOSED_TICKET_PREFIX,
-    ADMIN_CLOSE_TICKET_PREFIX,
     ADMIN_REPLY_TICKET_PREFIX,
     TICKET_REPLY_PREFIX,
 )
-from core.access import is_admin
-from core.bot import bot
 from core.callback_response import CallbackResponse
 from core.navigation import (
     NAV_ADMIN_TICKETS_CALLBACK,
