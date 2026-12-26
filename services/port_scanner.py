@@ -129,7 +129,7 @@ def _bind_description(address: str) -> str:
 
 def _parse_process(line: str) -> str:
     """Extract the process name from ss users metadata."""
-    match = re.search(r'users:\\(\\("([^"]+)"', line)
+    match = re.search(r'users:\(\("([^"]+)"', line)
     return match.group(1) if match else "не определён"
 
 
