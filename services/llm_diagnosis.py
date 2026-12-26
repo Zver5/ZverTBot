@@ -39,6 +39,30 @@ IMPORTANT_LOG_KEYWORDS = (
 MAX_ANALYSIS_CHARS = 3500
 LLM_REQUEST_TIMEOUT = 60
 
+
+def get_llm_configuration_error() -> str | None:
+    """Вернуть понятную ошибку, если AI-провайдер не готов к работе."""
+    missing = []
+    if not LLM_PROVIDER:
+        missing.append("провайдер")
+    if not LLM_API_KEY:
+        missing.append("API-токен")
+    if not LLM_API_URL:
+        missing.append("адрес API")
+    if not LLM_MODEL:
+        missing.append("модель")
+
+    if not missing:
+        return None
+
+    return (
+        "⚠️ AI-провайдер не настроен. "
+        f"Не указано: {', '.join(missing)}. "
+        f"Провайдер: {LLM_PROVIDER or 'не указан'}. "
+        f"Модель: {LLM_MODEL or 'не указана'}. "
+        "Настройте LLM_PROVIDER и LLM_API_KEY в .env."
+    )
+
 SERVER_SECTION_BUDGETS = {
     "SYSTEM": 700,
     "SERVICES": 700,
