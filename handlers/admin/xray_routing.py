@@ -53,7 +53,7 @@ def show_routing_policy(bot, cid, call, data, notice=None):
     desired = policy["desired"]
     applied = policy["applied"]
     lines = [
-        "🛡 <b>Общие правила обработки трафика</b>",
+        "🚦 <b>Политика фильтрации</b>",
         "",
         "Эти правила действуют для всех пользователей, если их трафик "
         "подходит под условие.",
