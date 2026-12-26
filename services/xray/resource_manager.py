@@ -7,8 +7,7 @@ service recovery to the shared Xray transaction.
 
 from copy import deepcopy
 
-from services.xray import config_manager
-from services.xray import firewall
+from services.xray import config_manager, firewall
 from services.xray.config_transaction import apply_xray_config
 from services.xray.dependencies import (
     build_inbound_removal_candidate,
