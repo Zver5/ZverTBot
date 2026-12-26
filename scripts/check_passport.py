@@ -31,7 +31,6 @@ import unicodedata  # noqa: E402
 
 from config.paths import (  # noqa: E402
     AWG_DEFAULT_CONF,
-    DATA_DIR,
     HYSTERIA_CERT,
     HYSTERIA_CONF,
     NAIVEPROXY_CONF,
@@ -61,7 +60,7 @@ from services.xray.config_manager import load_xray_config  # noqa: E402
 # - systemd-сервисы и таймеры;
 # - сетевые порты и политика доступа;
 # - SSH и системная безопасность;
-# - Xray / AmneziaWG / Hysteria 2;
+# - Xray / AmneziaWG / Hysteria 2 / NaiveProxy;
 # - HASS data pipeline;
 # - конфигурация облачного бэкапа.
 #
@@ -358,7 +357,11 @@ timers = [
 for t in timers:
     check_enabled_active_unit(t, "АКТИВЕН")
 
-if shutil.which("hysteria"):
+if (
+    shutil.which("hysteria")
+    or is_naiveproxy_installed()
+    or NAIVEPROXY_CONF.exists()
+):
     check_enabled_active_unit("zvertbot-hysteria-cert-renew.timer", "АКТИВЕН")
 
 # Сборщик статистики нужен, если установлен хотя бы один VPN-протокол.
