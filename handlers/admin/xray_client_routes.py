@@ -7,6 +7,7 @@ from telebot import types
 
 from core.access import is_admin
 from core.callback_response import CallbackResponse
+from services.cascade.formatting import format_registered_cascade_route
 from services.cascade.repository import load_registry as load_cascade_registry
 from services.xray import config_manager
 from services.xray.client_routing import (
@@ -44,11 +45,9 @@ def _outbound_label(item):
     if str(tag).startswith("zvertbot-cascade-"):
         chain_id = tag.removeprefix("zvertbot-cascade-")
         try:
-            chain = load_cascade_registry().get("chains", {}).get(chain_id)
-            name = chain.get("name") if isinstance(chain, dict) else None
+            return format_registered_cascade_route(load_cascade_registry(), chain_id)
         except Exception:
-            name = None
-        return f"🔗 Каскад · {name}" if name else "🔗 Каскад"
+            return "🔀 Каскад"
     protocol = str(item.get("protocol", "выход")).upper()
     settings = item.get("settings", {})
     servers = settings.get("servers", []) if isinstance(settings, dict) else []

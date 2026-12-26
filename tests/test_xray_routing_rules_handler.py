@@ -180,7 +180,18 @@ def test_rule_description_explains_conditions_and_destination():
 def test_rule_description_uses_cascade_name(monkeypatch):
     monkeypatch.setattr(
         handler, "load_cascade_registry",
-        lambda: {"chains": {"chain123": {"name": "Finland → WAWA"}}},
+        lambda: {
+            "chains": {
+                "chain123": {
+                    "name": "Legacy route",
+                    "node_ids": ["entry", "exit"],
+                }
+            },
+            "nodes": {
+                "entry": {"name": "F3DE", "location": "DE"},
+                "exit": {"name": "TR", "location": "TR"},
+            },
+        },
     )
     description = handler._describe_rule(
         0,
@@ -188,7 +199,7 @@ def test_rule_description_uses_cascade_name(monkeypatch):
         {"inbounds": [], "outbounds": []},
     )
 
-    assert "Finland → WAWA" in description
+    assert "🔀 🇩🇪 F3DE → 🇹🇷 TR" in description
 
 
 def test_rule_list_uses_short_human_readable_descriptions(monkeypatch):

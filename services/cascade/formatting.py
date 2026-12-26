@@ -33,3 +33,15 @@ def format_cascade_route_label(chain, nodes, *, include_icon=True):
         route = str(chain.get("name") or "Каскад без названия").strip()
 
     return f"🔀 {route}" if include_icon else route
+
+
+def format_registered_cascade_route(registry, chain_id):
+    """Format a cascade route from its registry entry using the canonical label."""
+    if not isinstance(registry, dict):
+        return "🔀 Каскад"
+    chains = registry.get("chains", {})
+    nodes = registry.get("nodes", {})
+    chain = chains.get(chain_id) if isinstance(chains, dict) else None
+    if not isinstance(chain, dict):
+        return "🔀 Каскад"
+    return format_cascade_route_label(chain, nodes if isinstance(nodes, dict) else {})

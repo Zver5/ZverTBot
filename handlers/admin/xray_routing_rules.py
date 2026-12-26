@@ -9,6 +9,7 @@ from telebot import types
 
 from core.access import is_admin
 from core.callback_response import CallbackResponse
+from services.cascade.formatting import format_registered_cascade_route
 from services.cascade.repository import load_registry as load_cascade_registry
 from services.xray import config_manager
 from services.xray.routing_manager import (
@@ -121,11 +122,11 @@ def _rule_target(rule, config):
         if str(tag).startswith("zvertbot-cascade-"):
             chain_id = tag.removeprefix("zvertbot-cascade-")
             try:
-                chain = load_cascade_registry().get("chains", {}).get(chain_id)
-                name = chain.get("name") if isinstance(chain, dict) else None
+                return format_registered_cascade_route(
+                    load_cascade_registry(), chain_id
+                )
             except Exception:
-                name = None
-            return str(name) if name else "каскад"
+                return "🔀 Каскад"
         return f"через выход «{tag}»"
     balancer = rule.get("balancerTag")
     return f"через группу «{balancer}»" if balancer else "назначение не указано"

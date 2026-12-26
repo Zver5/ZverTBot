@@ -167,9 +167,20 @@ def test_cascade_route_uses_registered_human_name(monkeypatch):
     })
     monkeypatch.setattr(
         handler, "load_cascade_registry",
-        lambda: {"chains": {"chain123": {"name": "Finland → WAWA"}}},
+        lambda: {
+            "chains": {
+                "chain123": {
+                    "name": "Legacy route",
+                    "node_ids": ["entry", "exit"],
+                }
+            },
+            "nodes": {
+                "entry": {"name": "F3DE", "location": "DE"},
+                "exit": {"name": "TR", "location": "TR"},
+            },
+        },
     )
 
     item = next(item for item in config["outbounds"] if item["tag"] == cascade_tag)
 
-    assert handler._outbound_label(item) == "🔗 Каскад · Finland → WAWA"
+    assert handler._outbound_label(item) == "🔀 🇩🇪 F3DE → 🇹🇷 TR"

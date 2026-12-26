@@ -1428,7 +1428,9 @@ def _render_cascade_chain(bot, cid, call, data, manage_clients=False):
     ids = chain.get("node_ids", [])
     entry = nodes.get(ids[0], {}) if len(ids) > 0 else {}
     exit_node = nodes.get(ids[1], {}) if len(ids) > 1 else {}
-    chain_name = html.escape(format_cascade_route_label(chain, nodes))
+    chain_name = html.escape(
+        format_cascade_route_label(chain, nodes, include_icon=False)
+    )
     outbound_state = _cascade_outbound_state(chain_id)
     keyboard = types.InlineKeyboardMarkup(row_width=2)
 
