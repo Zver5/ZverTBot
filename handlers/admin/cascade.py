@@ -1055,7 +1055,7 @@ def show_cascade_chains(bot, cid, call, data, notice=None):
                 + nl
                 + f"➜ Входной сервер: {entry_name}"
                 + nl
-                + f"📤 Выходной сервер: {exit_name}"
+                + f"➜ Выходной сервер: {exit_name}"
                 + nl
                 + nl
                 + f"{routing_icon} Маршрутизация: {routing}"
@@ -1593,7 +1593,7 @@ def _render_cascade_chain(bot, cid, call, data, manage_clients=False):
         f"➜ <b>ВХОД</b> · {entry_name} · {entry_location}\n"
         f"<code>{entry_host}</code>\n"
         "⬇️\n"
-        f"📤 <b>ВЫХОД</b> · {exit_name} · {exit_location}\n"
+        f"➜ <b>ВЫХОД</b> · {exit_name} · {exit_location}\n"
         f"<code>{exit_host}</code>\n\n"
         f"{connection_status}\n\n"
         f"<b>👥 Используют каскад</b>\n"
