@@ -52,11 +52,18 @@ SERVER_SECTION_BUDGETS = {
 _SECRET_PATTERNS = (
     re.compile(
         r"(?i)\b("
-        r"bot[_-]?token|token|api[_-]?key|apikey|secret|password|passwd"
+        r"bot[_-]?token|token|api[_-]?key|apikey|secret|password|passwd|"
+        r"private[_ -]?key|client[_-]?secret|uuid"
         r")\b(\s*[:=]\s*)([^\s,'\"`]+)"
     ),
     re.compile(r"(?i)(Authorization\s*:\s*Bearer\s+)([^\s,'\"`]+)"),
     re.compile(r"(?i)(Bearer\s+)([A-Za-z0-9._~+/=-]+)"),
+    re.compile(
+        r"(?is)-----BEGIN [^-]*PRIVATE KEY-----.*?-----END [^-]*PRIVATE KEY-----"
+    ),
+    re.compile(
+        r"(?i)\b(?:vless|vmess|trojan|naive\+https|hysteria2?|ss)://[^\s<>'\"]+"
+    ),
 )
 
 
