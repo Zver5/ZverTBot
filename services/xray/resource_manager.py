@@ -38,9 +38,7 @@ def _validate_resource(config, section, resource):
     return tag, entries
 
 
-def _assert_resource_is_user_managed(
-    config, section, tag, *, allow_primary_inbound_removal=False
-):
+def _assert_resource_is_user_managed(config, section, tag):
     """Keep system and cascade-owned resources out of the generic CRUD API."""
     if not isinstance(tag, str) or not tag.strip():
         raise ValueError("Тег ресурса должен быть непустой строкой")
@@ -62,14 +60,6 @@ def _assert_resource_is_user_managed(
         ):
             raise ValueError(
                 "Служебный API нельзя изменять или удалять "
-                "через общий менеджер ресурсов"
-            )
-        if not allow_primary_inbound_removal and any(
-            item.get("protocol") == "vless" and item.get("port") == 2097
-            for item in matches
-        ):
-            raise ValueError(
-                "Основной VPN-вход на порту 2097 нельзя изменять "
                 "через общий менеджер ресурсов"
             )
         return
@@ -387,9 +377,7 @@ def remove_inbound(tag, expected_config=None):
             "Конфигурация Xray изменилась после предпросмотра; "
             "повторите проверку зависимостей"
         )
-    _assert_resource_is_user_managed(
-        original, "inbounds", tag, allow_primary_inbound_removal=True
-    )
+    _assert_resource_is_user_managed(original, "inbounds", tag)
     candidate, report = build_inbound_removal_candidate(original, tag)
     return _apply_candidate(
         candidate, original, "remove", "inbounds", tag, report
