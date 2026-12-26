@@ -45,7 +45,7 @@ def test_scan_reports_configured_tcp_and_udp_listeners():
     assert "`443/tcp`" in result
     assert "`58352/udp`" in result
     assert "Службы по конфигурации VPN" in result
-    assert "Всего сокетов: 2" in result
+    assert "*Всего сокетов:* 2" in result
 
 
 def test_scan_distinguishes_loopback_from_public_bind():
@@ -60,7 +60,7 @@ def test_scan_distinguishes_loopback_from_public_bind():
     assert "127.0.0.1" in result
     assert "только localhost" in result
     assert "0.0.0.0" in result
-    assert "[::]" in result
+    assert "`::`" in result
     assert "все интерфейсы" in result
 
 
@@ -72,7 +72,7 @@ def test_scan_keeps_same_port_for_tcp_and_udp_separate():
 
     assert "`5353/tcp`" in result
     assert "`5353/udp`" in result
-    assert "Всего сокетов: 2" in result
+    assert "*Всего сокетов:* 2" in result
 
 
 def test_scan_deduplicates_same_protocol_port_and_address():
@@ -83,7 +83,7 @@ def test_scan_deduplicates_same_protocol_port_and_address():
 
     result = _run_scan(tcp)
 
-    assert "Всего сокетов: 1" in result
+    assert "*Всего сокетов:* 1" in result
     assert "Распознанные службы" in result
     assert "SSH" in result
 
@@ -103,13 +103,13 @@ def test_scan_skips_established_tcp_connections():
 
     result = _run_scan(tcp)
 
-    assert "Всего сокетов: 0" in result
+    assert "*Всего сокетов:* 0" in result
 
 
 def test_scan_includes_wildcard_udp_listener():
     udp = 'UNCONN 0 0 *:5353 *:* users:(("dns",pid=8))\n'
 
-    result = _run_scan(udp)
+    result = _run_scan(udp=udp)
 
     assert "`5353/udp`" in result
     assert "все интерфейсы" in result
@@ -118,7 +118,7 @@ def test_scan_includes_wildcard_udp_listener():
 def test_scan_includes_loopback_udp_listener():
     udp = 'UNCONN 0 0 127.0.0.1:5353 0.0.0.0:* users:(("dns",pid=10))\n'
 
-    result = _run_scan(udp)
+    result = _run_scan(udp=udp)
 
     assert "`5353/udp`" in result
     assert "только localhost" in result
@@ -204,7 +204,7 @@ def test_expected_ports_come_from_current_xray_and_awg_configuration():
         expected, warnings = _get_expected_ports()
 
     assert expected[("TCP", "2097")]["service"] == "Xray"
-    assert expected[("TCP", "10085")]["desc"] == "DOKODOOR · api"
+    assert expected[("TCP", "10085")]["desc"] == "DOKODEMO-DOOR · api"
     assert expected[("UDP", "58352")]["service"] == "AmneziaWG"
     assert len(expected) == 3
     assert warnings == []
