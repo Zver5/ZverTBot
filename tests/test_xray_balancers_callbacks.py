@@ -242,3 +242,42 @@ def test_balancer_delete_rejects_malformed_config_before_draft(monkeypatch):
     assert response.show_alert is True
     assert "routing.rules" in response.text
     assert cid not in xray_balancers._DRAFTS
+
+
+def test_balancer_list_has_clear_selector_and_fallback_layout(monkeypatch):
+    from types import SimpleNamespace
+
+    from handlers.admin import xray_balancers
+
+    class Bot:
+        def edit_message_text(self, text, *_args, **_kwargs):
+            self.text = text
+
+    bot = Bot()
+    call = SimpleNamespace(message=SimpleNamespace(message_id=1))
+    monkeypatch.setattr(xray_balancers, "is_admin", lambda _cid: True)
+    monkeypatch.setattr(
+        xray_balancers.config_manager,
+        "load_xray_config",
+        lambda: {
+            "routing": {
+                "rules": [],
+                "balancers": [
+                    {
+                        "tag": "eu-pool",
+                        "selector": ["eu-"],
+                        "fallbackTag": "direct",
+                    }
+                ],
+            }
+        },
+    )
+
+    response = xray_balancers.show_balancers(bot, 123, call)
+
+    assert response.show_alert is False
+    assert "🎯 <b>Selector</b>" in bot.text
+    assert "↩️ <b>Fallback</b>" in bot.text
+    assert "1. <b>⚖️ eu-pool</b>" in bot.text
+    assert "🎯 Выходы по префиксам: <code>eu-</code>" in bot.text
+    assert "↩️ Резервный выход: <code>direct</code>" in bot.text
