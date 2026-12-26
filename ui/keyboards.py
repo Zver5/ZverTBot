@@ -787,7 +787,7 @@ def client_account_kb(username, proto):
 
 
 def ai_diagnosis_menu_kb():
-    """Подменю: AI-диагностика логов (ZverTBot/AWG/Xray/Hysteria)."""
+    """Подменю AI-диагностики служб и маршрутизации."""
     kb = types.InlineKeyboardMarkup(row_width=2)
 
     kb.add(
@@ -801,7 +801,12 @@ def ai_diagnosis_menu_kb():
     )
 
     kb.add(
+        types.InlineKeyboardButton("🕶️ NaiveProxy", callback_data="ai_log_naiveproxy"),
         types.InlineKeyboardButton("🖥 Сервер", callback_data="ai_server_health"),
+    )
+
+    kb.add(
+        types.InlineKeyboardButton("🚦 Маршрутизация", callback_data=XRAY_RESOURCES_CALLBACK),
         types.InlineKeyboardButton("↩️ Назад", callback_data=NAV_BACK_CALLBACK),
     )
 
