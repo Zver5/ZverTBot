@@ -156,6 +156,61 @@ class TestHandleNavigationCallback:
         assert navigation.current(111222) == "clients_manage_menu"
         mock_bot.edit_message_text.assert_not_called()
 
+    def test_ai_diagnostics_rejects_missing_provider_configuration(
+        self, mock_bot, mock_call, monkeypatch
+    ):
+        from handlers.admin import navigation as navigation_handler
+
+        monkeypatch.setattr(
+            navigation_handler,
+            "get_llm_configuration_error",
+            lambda: (
+                "⚠️ AI-провайдер не настроен. Не указано: провайдер, API-токен. "
+                "Провайдер: не указан. Модель: не указана. "
+                "Настройте LLM_PROVIDER и LLM_API_KEY в .env."
+            ),
+        )
+
+        navigation.start(111222, "manage_menu")
+        response = handle_navigation_callback(
+            mock_bot,
+            111222,
+            mock_call,
+            "nav:ai_logs",
+        )
+
+        assert isinstance(response, CallbackResponse)
+        assert response.show_alert is True
+        assert "LLM_API_KEY" in response.text
+        assert navigation.current(111222) == "manage_menu"
+        mock_bot.edit_message_text.assert_not_called()
+
+    def test_ai_diagnostics_opens_when_provider_is_configured(
+        self, mock_bot, mock_call, monkeypatch
+    ):
+        from handlers.admin import navigation as navigation_handler
+
+        monkeypatch.setattr(
+            navigation_handler,
+            "get_llm_configuration_error",
+            lambda: None,
+        )
+        monkeypatch.setattr(
+            navigation_handler,
+            "render_navigation_screen",
+            lambda *args: True,
+        )
+
+        result = handle_navigation_callback(
+            mock_bot,
+            111222,
+            mock_call,
+            "nav:ai_logs",
+        )
+
+        assert result is True
+        assert navigation.current(111222) == "ai_logs_menu"
+
     def test_unknown_data_returns_false(self, mock_bot, mock_call):
         """Тест: неизвестный data возвращает False"""
         result = handle_navigation_callback(
