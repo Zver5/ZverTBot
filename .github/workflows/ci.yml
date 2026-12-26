@@ -220,7 +220,17 @@ jobs:
             fi
           done
 
-          DENYLIST_REGEX='(^|/)\.env$|(^|/)\.git(/|$)|(^|/)logs(/|$)|\.log$|\.(pem|key)$|\.bak(-[^/]*)?$|\.backup(_[^/]*)?$|^ZverTBot/hass/(stats|traffic|geo|backup)/.*\.json
+          DENIED_PATHS_FILE="$RUNNER_TEMP/deploy-archive-denied-paths.txt"
+          if grep -En '(^|/)\.env$|(^|/)\.git(/|$)|(^|/)logs(/|$)|\.log$|\.(pem|key)$|\.bak(-[^/]*)?$|\.backup(_[^/]*)?$|^ZverTBot/hass/(stats|traffic|geo|backup)/.*\.json$' "$ARCHIVE_FILE_LIST" > "$DENIED_PATHS_FILE"; then
+            echo "ERROR: Deployment archive contains forbidden secret/runtime paths:" >&2
+            cat "$DENIED_PATHS_FILE" >&2
+            exit 1
+          fi
+
+          if ! sha256sum "$ARCHIVE" deploy/output/install.sh > deploy/output/SHA256SUMS; then
+            echo "ERROR: Failed to generate deployment package checksums." >&2
+            exit 1
+          fi
       - name: Upload verified deployment package
         uses: actions/upload-artifact@v4
         with:
