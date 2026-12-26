@@ -118,7 +118,7 @@ def test_protocol_selection_creates_default_draft(monkeypatch):
     assert ("go", 501, handler.ADMIN_VPN_CONFIG_PARAMS) in nav.calls
 
 
-def test_xray_selection_uses_dynamic_port_from_installer_template(monkeypatch):
+def test_xray_selection_does_not_inherit_installer_template_port(monkeypatch):
     import json
     from pathlib import Path
 
@@ -138,7 +138,8 @@ def test_xray_selection_uses_dynamic_port_from_installer_template(monkeypatch):
 
     params = handler._initial_protocol_params("xray", True)
 
-    assert params["port"] == dynamic_port
+    assert params["port"] == handler.XRAY_DEFAULT_PORT
+    assert params["port"] != dynamic_port
     assert params["sni"] == handler.XRAY_DEFAULT_SNI
     assert params["dest"] == handler.XRAY_DEFAULT_DEST
     assert params["flow"] == "xtls-rprx-vision"
@@ -713,7 +714,7 @@ def test_xray_confirm_sends_qr_then_link_only_on_first_setup(monkeypatch):
     assert ("replace", 501, handler.ADMIN_VPN_CONFIG_RESULT) in nav.calls
 
 
-def test_xray_installer_template_is_treated_as_first_setup(monkeypatch):
+def test_xray_installer_template_first_setup_uses_automatic_port_sentinel(monkeypatch):
     import json
     from pathlib import Path
 
@@ -751,7 +752,8 @@ def test_xray_installer_template_is_treated_as_first_setup(monkeypatch):
     handler.handle_vpn_config_callback(bot, 501, make_call(), "vpn_config:confirm:xray")
 
     assert len(setup_calls) == 1
-    assert setup_calls[0]["port"] == dynamic_port
+    assert setup_calls[0]["port"] == handler.XRAY_DEFAULT_PORT
+    assert setup_calls[0]["inbound_port"] is None
     assert qr_calls == [
         ((bot, 501, "xray", "vless"), {}),
         ((bot, 501, "xray", "vless"), {"config_only": True}),
