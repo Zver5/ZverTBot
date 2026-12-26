@@ -1,182 +1,268 @@
 """
-services/port_scanner.py
-Модуль для сканирования открытых портов и классификации.
-Используется в Telegram-боте для аудита безопасности.
+Локальный аудит слушающих TCP/UDP-портов VPS.
+
+Сканирование использует ss и сопоставляет найденные сокеты с текущей
+конфигурацией Xray/AWG. Оно не проверяет доступность портов извне и не
+заменяет аудит firewall.
 """
 
+from __future__ import annotations
+
+import ipaddress
+import re
 import subprocess
 
 from services.awg.runtime import discover_awg_units, get_listening_port
-from services.xray.config_manager import get_vless_inbounds, load_xray_config
+from services.xray.config_manager import load_xray_config
 from utils.logger import logger
 
+_PROCESS_LABELS = {
+    "sshd": "SSH",
+    "xray": "Xray",
+    "awg": "AmneziaWG",
+    "hysteria": "Hysteria",
+    "naive": "NaiveProxy",
+    "naiveproxy": "NaiveProxy",
+    "nginx": "Nginx",
+    "caddy": "Caddy",
+    "docker-proxy": "Docker",
+    "mosquitto": "Mosquitto",
+}
 
-def _get_expected_ports() -> dict[str, dict[str, str]]:
-    """Build expected ports from static services and current VPN configuration."""
-    expected = {
-        # TCP
-        "22": {"proto": "TCP", "service": "sshd", "desc": "SSH управление"},
-        "8080": {"proto": "TCP", "service": "stats-http", "desc": "Метрики VPS -> HA"},
-        "10085": {"proto": "TCP", "service": "xray-api", "desc": "gRPC StatsService"},
-        "3001": {"proto": "TCP", "service": "uptime-kuma", "desc": "Веб-дашборд Kuma"},
-    }
+
+def _valid_port(value: object) -> str | None:
+    """Return a normalized TCP/UDP port or None for invalid values."""
+    try:
+        port = int(value)
+    except (TypeError, ValueError):
+        return None
+    return str(port) if 1 <= port <= 65535 else None
+
+
+def _get_expected_ports() -> tuple[dict[tuple[str, str], dict[str, str]], list[str]]:
+    """Discover expected VPN listeners from the live Xray and AWG configuration."""
+    expected: dict[tuple[str, str], dict[str, str]] = {}
+    warnings: list[str] = []
 
     try:
-        for index, inbound in enumerate(
-            get_vless_inbounds(load_xray_config()), start=1
-        ):
+        config = load_xray_config()
+        inbounds = config.get("inbounds", []) if isinstance(config, dict) else []
+        if not isinstance(inbounds, list):
+            raise ValueError("Некорректный список Xray inbounds")
+
+        for index, inbound in enumerate(inbounds, start=1):
             if not isinstance(inbound, dict):
                 continue
-
-            try:
-                port = str(int(inbound["port"]))
-            except (KeyError, TypeError, ValueError):
+            port = _valid_port(inbound.get("port"))
+            if port is None:
                 continue
 
-            tag = inbound.get("tag") or f"VLESS inbound #{index}"
-            expected[port] = {
-                "proto": "TCP",
-                "service": "xray",
-                "desc": f"VLESS+REALITY ({tag})",
+            protocol = str(inbound.get("protocol") or "unknown").upper()
+            tag = str(inbound.get("tag") or f"inbound #{index}")
+            expected[("TCP", port)] = {
+                "service": "Xray",
+                "desc": f"{protocol} · {tag}",
             }
-    except Exception as e:
-        logger.warning("port_scanner.xray_discovery.failed | error=%s", e)
+    except Exception as exc:
+        warnings.append("Не удалось прочитать конфигурацию Xray")
+        logger.warning("port_scanner.xray_discovery.failed | error=%s", exc)
 
-    awg_units = discover_awg_units()
+    try:
+        for unit in discover_awg_units():
+            interface = unit.split("@", 1)[1] if "@" in unit else unit
+            try:
+                port = _valid_port(get_listening_port(interface))
+            except Exception as exc:
+                logger.warning(
+                    "port_scanner.awg_discovery.failed | unit=%s error=%s",
+                    unit,
+                    exc,
+                )
+                warnings.append(f"Не удалось проверить AWG-интерфейс {interface}")
+                continue
 
-    for unit in awg_units:
-        interface = unit.split("@", 1)[1] if "@" in unit else unit
+            if port is not None:
+                expected[("UDP", port)] = {
+                    "service": "AmneziaWG",
+                    "desc": interface,
+                }
+    except Exception as exc:
+        warnings.append("Не удалось обнаружить интерфейсы AmneziaWG")
+        logger.warning("port_scanner.awg_discovery.failed | error=%s", exc)
 
-        try:
-            port = get_listening_port(interface)
-        except Exception as e:
-            logger.warning(
-                "port_scanner.awg_discovery.failed | unit=%s error=%s",
-                unit,
-                e,
-            )
+    return expected, warnings
+
+
+def _parse_local_endpoint(value: str) -> tuple[str, str] | None:
+    """Parse ss Local Address:Port into (address, port), including IPv6."""
+    host, separator, port_value = value.rpartition(":")
+    if not separator:
+        return None
+
+    port = _valid_port(port_value)
+    if port is None:
+        return None
+
+    host = host.strip()
+    if host.startswith("[") and host.endswith("]"):
+        host = host[1:-1]
+    if not host:
+        return None
+
+    return host, port
+
+
+def _bind_description(address: str) -> str:
+    """Describe whether a socket is bound to all, loopback, or one interface."""
+    if address in {"*", "0.0.0.0", "::"}:
+        return "все интерфейсы"
+
+    normalized = address.split("%", 1)[0]
+    try:
+        if ipaddress.ip_address(normalized).is_loopback:
+            return "только localhost"
+    except ValueError:
+        pass
+
+    return address
+
+
+def _parse_process(line: str) -> str:
+    """Extract the process name from ss users metadata."""
+    match = re.search(r'users:\\(\\("([^"]+)"', line)
+    return match.group(1) if match else "не определён"
+
+
+def _read_listeners(protocol: str) -> list[dict[str, str]]:
+    """Read listening sockets for one transport protocol."""
+    flag = "-t" if protocol == "TCP" else "-u"
+    result = subprocess.run(
+        ["ss", "-H", "-l", "-n", flag, "-p"],
+        capture_output=True,
+        text=True,
+        timeout=10,
+        check=False,
+    )
+    if result.returncode != 0:
+        detail = result.stderr.strip() or f"ss завершилась с кодом {result.returncode}"
+        raise RuntimeError(f"Не удалось получить {protocol}-сокеты: {detail}")
+
+    listeners: dict[tuple[str, str, str], dict[str, str]] = {}
+    for line in result.stdout.splitlines():
+        parts = line.split(maxsplit=5)
+        if len(parts) < 4:
             continue
 
-        if port is not None:
-            expected[str(port)] = {
-                "proto": "UDP",
-                "service": "amneziawg",
-                "desc": f"AmneziaWG ({interface})",
-            }
+        state = parts[0]
+        if protocol == "TCP" and state != "LISTEN":
+            continue
 
-    return expected
+        endpoint = _parse_local_endpoint(parts[3])
+        if endpoint is None:
+            continue
+        address, port = endpoint
+        process = _parse_process(parts[5]) if len(parts) > 5 else "не определён"
+
+        item = {
+            "port": port,
+            "proto": protocol,
+            "address": address,
+            "bind": _bind_description(address),
+            "proc": process,
+        }
+        listeners[(protocol, port, address)] = item
+
+    return list(listeners.values())
 
 
-def scan_open_ports():
-    """Сканирует открытые порты и классифицирует их"""
+def scan_open_ports() -> str:
+    """Build a local inventory of listening TCP/UDP sockets."""
     try:
-        # Сканируем TCP порты
-        tcp_result = subprocess.run(
-            ["ss", "-tlnp"],
-            capture_output=True,
-            text=True,
-            timeout=10,
-        )
-        tcp_lines = tcp_result.stdout.strip().split("\n")[1:]  # Пропускаем заголовок
+        listeners = _read_listeners("TCP") + _read_listeners("UDP")
+    except (FileNotFoundError, subprocess.TimeoutExpired, RuntimeError) as exc:
+        logger.error("port_scanner.scan.failed | error=%s", exc)
+        return f"❌ Не удалось выполнить аудит портов: {exc}"
+    except Exception as exc:
+        logger.exception("port_scanner.scan.unexpected | error=%s", exc)
+        return "❌ Во время аудита портов произошла непредвиденная ошибка."
 
-        # Сканируем UDP порты
-        udp_result = subprocess.run(
-            ["ss", "-ulnp"],
-            capture_output=True,
-            text=True,
-            timeout=10,
-        )
-        udp_lines = udp_result.stdout.strip().split("\n")[1:]  # Пропускаем заголовок
+    expected, warnings = _get_expected_ports()
+    configured: list[dict[str, str]] = []
+    recognized: list[dict[str, str]] = []
+    unknown: list[dict[str, str]] = []
 
-        # Парсим открытые порты
-        open_ports = []
+    for listener in listeners:
+        key = (listener["proto"], listener["port"])
+        configured_service = expected.get(key)
+        if configured_service:
+            configured.append({**listener, **configured_service})
+            continue
 
-        for line in tcp_lines:
-            parts = line.split()
-            if len(parts) >= 4:
-                state = parts[0] if parts else ""
-                if state != "LISTEN":
-                    continue  # Пропускаем established/исходящие соединения
-                addr = parts[3]
-                if ":" in addr:
-                    port = addr.split(":")[-1]
-                    proc = "unknown"
-                    if "users:" in line:
-                        proc_part = line.split("users:")[1].split(")")[0]
-                        if "((" in proc_part:
-                            proc = proc_part.split("((")[1].split(",")[0]
-                    open_ports.append({"port": port, "proto": "TCP", "proc": proc})
+        process_label = _PROCESS_LABELS.get(listener["proc"])
+        if process_label:
+            recognized.append({**listener, "service": process_label})
+        else:
+            unknown.append(listener)
 
-        for line in udp_lines:
-            parts = line.split()
-            if len(parts) >= 4:
-                addr = parts[3]
-                if ":" in addr:
-                    if addr.startswith("*:"):
-                        continue
-                    if not (addr.startswith("0.0.0.0:") or addr.startswith("[::]:")):
-                        continue
-                    port = addr.split(":")[-1]
-                    proc = "unknown"
-                    if "users:" in line:
-                        proc_part = line.split("users:")[1].split(")")[0]
-                        if "((" in proc_part:
-                            proc = proc_part.split("((")[1].split(",")[0]
-                    open_ports.append({"port": port, "proto": "UDP", "proc": proc})
+    def sort_key(item: dict[str, str]) -> tuple[int, str, str]:
+        return int(item["port"]), item["proto"], item["address"]
 
-        # Убираем дубликаты
-        unique_ports = {}
-        for p in open_ports:
-            key = (p["port"], p["proto"])
-            if key not in unique_ports:
-                unique_ports[key] = p
-        open_ports = list(unique_ports.values())
+    configured.sort(key=sort_key)
+    recognized.sort(key=sort_key)
+    unknown.sort(key=sort_key)
 
-        # Классифицируем порты
-        expected_ports = _get_expected_ports()
-        expected_found = []
-        suspicious = []
+    lines = [
+        "🔍 *Аудит сетевых портов*",
+        "",
+        f"📥 *TCP:* {sum(item['proto'] == 'TCP' for item in listeners)} слушающих сокетов",
+        f"📡 *UDP:* {sum(item['proto'] == 'UDP' for item in listeners)} слушающих сокетов",
+    ]
 
-        for p in open_ports:
-            port = p["port"]
-            if port in expected_ports and p["proto"] == expected_ports[port]["proto"]:
-                exp = expected_ports[port]
-                expected_found.append(
-                    {
-                        "port": port,
-                        "proto": p["proto"],
-                        "service": exp["service"],
-                        "desc": exp["desc"],
-                        "proc": p["proc"],
-                    }
-                )
-            else:
-                suspicious.append(
-                    {"port": port, "proto": p["proto"], "proc": p["proc"]}
-                )
-
-        # Формируем текст
-        text = "🔍 *Результат сканирования портов*\n"
-        text += "✅ *Открытые порты (ожидаемые):*\n"
-        for p in sorted(expected_found, key=lambda x: int(x["port"])):
-            text += (
-                f"• `{p['port']}/{p['proto'].lower()}` ({p['service']}) — {p['desc']}\n"
+    if configured:
+        lines.extend(["", "✅ *Службы по конфигурации VPN:*"])
+        for item in configured:
+            lines.append(
+                f"• `{item['port']}/{item['proto'].lower()}` · "
+                f"`{item['address']}` — {item['service']} ({item['desc']})"
             )
 
-        if suspicious:
-            text += "\n⚠️ *Подозрительные порты:*\n"
-            for p in sorted(suspicious, key=lambda x: int(x["port"])):
-                text += f"• `{p['port']}/{p['proto'].lower()}` — процесс: {p['proc']}\n"
-        else:
-            text += "\n✅ *Подозрительных портов не обнаружено*\n"
+    if recognized:
+        lines.extend(["", "ℹ️ *Распознанные службы:*"])
+        for item in recognized:
+            lines.append(
+                f"• `{item['port']}/{item['proto'].lower()}` · "
+                f"`{item['address']}` — {item['service']} "
+                f"({item['bind']}; процесс: {item['proc']})"
+            )
 
-        text += "\n━━━━━━━━━━━━━━━━━━━━━\n"
-        text += "📊 *Статистика:*\n"
-        text += f"• Всего открытых: {len(open_ports)}\n"
-        text += f"• Ожидаемых: {len(expected_found)}\n"
-        text += f"• Подозрительных: {len(suspicious)}\n"
+    if unknown:
+        lines.extend(["", "⚠️ *Неизвестные службы — требуется проверка:*"])
+        for item in unknown:
+            lines.append(
+                f"• `{item['port']}/{item['proto'].lower()}` · "
+                f"`{item['address']}` — процесс: {item['proc']} "
+                f"({item['bind']})"
+            )
 
-        return text
-    except Exception as e:
-        logger.error("port_scanner.scan.failed | error=%s", e)
-        return f"❌ Ошибка сканирования: {e}"
+    if not listeners:
+        lines.extend(["", "Слушающих TCP/UDP-портов не обнаружено."])
+
+    if warnings:
+        lines.extend(["", "⚠️ *Неполнота проверки конфигурации:*"])
+        lines.extend(f"• {warning}" for warning in warnings)
+        lines.append("Неизвестные порты нельзя считать безопасными или подозрительными только по этой проверке.")
+
+    lines.extend(
+        [
+            "",
+            "━━━━━━━━━━━━━━━━━━━━━",
+            f"📊 *Всего сокетов:* {len(listeners)}",
+            f"• По конфигурации VPN: {len(configured)}",
+            f"• Распознано по процессу: {len(recognized)}",
+            f"• Неизвестных: {len(unknown)}",
+            "",
+            "ℹ️ Проверка локальная: она показывает слушающие сокеты, "
+            "но не проверяет доступность извне и правила firewall.",
+        ]
+    )
+    return "\n".join(lines) + "\n"
