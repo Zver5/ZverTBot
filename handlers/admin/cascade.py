@@ -50,6 +50,7 @@ from services.cascade.connection_status import (
     save_connection_check_if_current,
 )
 from services.cascade.credentials import get_cascade_credentials
+from services.cascade.formatting import format_cascade_route_label
 from services.cascade.models import validate_cascade_host
 from services.cascade.repository import (
     delete_node,
@@ -1031,15 +1032,7 @@ def show_cascade_chains(bot, cid, call, data, notice=None):
             node_ids = chain.get("node_ids", [])
             entry = nodes.get(node_ids[0], {}) if len(node_ids) > 0 else {}
             exit_node = nodes.get(node_ids[1], {}) if len(node_ids) > 1 else {}
-            entry_name = html.escape(str(entry.get("name", "—")))
-            exit_name = html.escape(str(exit_node.get("name", "—")))
-            if entry and exit_node:
-                route_name = (
-                    f"{_cascade_node_flag(entry)} {entry_name} → "
-                    f"{_cascade_node_flag(exit_node)} {exit_name}"
-                )
-            else:
-                route_name = html.escape(str(chain.get("name", "Без названия")))
+            route_name = html.escape(format_cascade_route_label(chain, nodes))
 
             outbound_state = _cascade_outbound_state(chain["id"])
             assigned_clients = _cascade_assigned_clients(chain["id"])
@@ -1436,7 +1429,7 @@ def _render_cascade_chain(bot, cid, call, data, manage_clients=False):
     ids = chain.get("node_ids", [])
     entry = nodes.get(ids[0], {}) if len(ids) > 0 else {}
     exit_node = nodes.get(ids[1], {}) if len(ids) > 1 else {}
-    chain_name = html.escape(str(chain.get("name", "Без названия")))
+    chain_name = html.escape(format_cascade_route_label(chain, nodes))
     outbound_state = _cascade_outbound_state(chain_id)
     keyboard = types.InlineKeyboardMarkup(row_width=2)
 
