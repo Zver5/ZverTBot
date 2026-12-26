@@ -970,7 +970,9 @@ def handle_ai_diagnosis_callback(bot, cid, call, data):
         return CallbackResponse()
 
     if data.startswith("ai_log_"):
-        service_name = data.removeprefix("ai_log_")
+        service_name = (
+            "xray" if data == "ai_log_routing" else data.removeprefix("ai_log_")
+        )
 
         safe_edit_message(
             bot,
