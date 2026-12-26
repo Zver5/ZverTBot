@@ -872,36 +872,25 @@ def test_update_inbound_changes_firewall_port_transactionally(
     assert transaction.committed is True
 
 
-def test_remove_last_vless_inbound_removes_managed_firewall_port(
+def test_remove_last_vless_inbound_is_rejected_before_firewall_change(
     manager_env, monkeypatch
 ):
-    original, _applied = manager_env
+    original, applied = manager_env
     original["inbounds"] = [
         {"tag": "vless-main", "protocol": "vless", "port": 2097}
     ]
-    transaction = _FakeFirewallTransaction()
     prepared = []
-
-    def prepare(old_ports, new_ports):
-        prepared.append((old_ports, new_ports))
-        return transaction
-
     monkeypatch.setattr(
-        resource_manager.firewall, "prepare_xray_ports_change", prepare
-    )
-    monkeypatch.setattr(
-        resource_manager,
-        "build_inbound_removal_candidate",
-        lambda config, tag: (
-            {**copy.deepcopy(config), "inbounds": []},
-            {"removed": tag},
-        ),
+        resource_manager.firewall,
+        "prepare_xray_ports_change",
+        lambda *args: prepared.append(args),
     )
 
-    resource_manager.remove_inbound("vless-main")
+    with pytest.raises(ValueError, match="Нельзя удалить последнее входящее подключение VLESS"):
+        resource_manager.remove_inbound("vless-main")
 
-    assert prepared == [({2097}, set())]
-    assert transaction.committed is True
+    assert applied == []
+    assert prepared == []
 
 
 def test_inbound_firewall_rolls_back_when_xray_apply_fails(
