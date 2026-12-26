@@ -806,7 +806,10 @@ def ai_diagnosis_menu_kb():
     )
 
     kb.add(
-        types.InlineKeyboardButton("🚦 Маршрутизация", callback_data=XRAY_RESOURCES_CALLBACK),
+        types.InlineKeyboardButton(
+            "🚦 Маршрутизация",
+            callback_data=XRAY_RESOURCES_CALLBACK,
+        ),
         types.InlineKeyboardButton("↩️ Назад", callback_data=NAV_BACK_CALLBACK),
     )
 
