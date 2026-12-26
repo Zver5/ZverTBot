@@ -16,8 +16,6 @@ from services.passport_helpers import (
     is_awg_installed,
     is_xray_installed,
     traffic_timer_status,
-    validate_xray_routing,
-    validate_xray_routing_policy,
 )
 
 
