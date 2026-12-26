@@ -29,7 +29,13 @@ if str(INSTALL_DIR) not in sys.path:
 
 import unicodedata  # noqa: E402
 
-from config.paths import AWG_DEFAULT_CONF, HYSTERIA_CERT, HYSTERIA_CONF, XRAY_CONF  # noqa: E402
+from config.paths import (  # noqa: E402
+    AWG_DEFAULT_CONF,
+    DATA_DIR,
+    HYSTERIA_CERT,
+    HYSTERIA_CONF,
+    XRAY_CONF,
+)
 from config.secrets import HA_TUNNEL_IP, SERVER_IP  # noqa: E402
 from services.hysteria.certificate_manager import validate_ip_certificate  # noqa: E402
 from services.hysteria.config_manager import (  # noqa: E402
@@ -41,6 +47,8 @@ from services.passport_helpers import (  # noqa: E402
     is_awg_installed,
     is_xray_installed,
     traffic_timer_status,
+    validate_xray_routing,
+    validate_xray_routing_policy,
 )
 from services.xray.config_manager import load_xray_config  # noqa: E402
 
@@ -300,6 +308,58 @@ def load_xray_passport_config():
 
 
 XRAY_PASSPORT = load_xray_passport_config()
+
+
+def check_xray_routing_passport():
+    """Проверяет текущую маршрутизацию Xray без изменения конфигурации."""
+    try:
+        config = load_xray_config()
+    except (OSError, ValueError) as error:
+        fail(f"Xray routing              НЕ УДАЛОСЬ ПРОЧИТАТЬ: {error}")
+        return
+
+    issues = validate_xray_routing(config)
+    inbounds = config.get("inbounds", [])
+    outbounds = config.get("outbounds", [])
+    if issues:
+        fail("Xray routing              ОШИБКИ СТРУКТУРЫ И ССЫЛОК")
+        for issue in issues:
+            print(f"{RED}   • {issue}{RESET}")
+        print(
+            f"{YELLOW}💡 Проверьте Inbound, Outbound и правила "
+            f"маршрутизации в боте.{RESET}"
+        )
+    else:
+        ok(
+            "Xray routing              "
+            f"{len(inbounds)} inbound · {len(outbounds)} outbound · ссылки согласованы"
+        )
+
+    policy_path = DATA_DIR / "vpn_routing_policy.json"
+    if not policy_path.is_file():
+        info("Xray Routing              глобальная политика ещё не создана")
+        return
+
+    try:
+        policy = json.loads(policy_path.read_text(encoding="utf-8"))
+        policy_issues, pending = validate_xray_routing_policy(config, policy)
+    except (OSError, json.JSONDecodeError, ValueError) as error:
+        fail(f"Xray Routing              ОШИБКА ФАЙЛА ПОЛИТИКИ: {error}")
+        return
+
+    if policy_issues:
+        fail("Xray Routing              ПРИМЕНЁННАЯ ПОЛИТИКА НЕСОГЛАСОВАНА")
+        for issue in policy_issues:
+            print(f"{RED}   • {issue}{RESET}")
+        print(
+            f"{YELLOW}💡 Откройте «Маршрутизация → Правила» и "
+            f"проверьте применение.{RESET}"
+        )
+    elif pending:
+        warn("Xray Routing              ЖЕЛАЕМАЯ ПОЛИТИКА ОТЛИЧАЕТСЯ ОТ ПРИМЕНЁННОЙ")
+        print(f"{YELLOW}💡 Повторно примените глобальные правила маршрутизации.{RESET}")
+    else:
+        ok("Xray Routing              глобальные правила применены в штатном порядке")
 
 
 header("🐺 ZverTBot SERVER PASSPORT CHECK")
@@ -896,6 +956,8 @@ xray_installed = is_xray_installed(
 if not xray_installed:
     info("Xray                      НЕ УСТАНОВЛЕН")
 else:
+    check_xray_routing_passport()
+
     if XRAY_PASSPORT.get("error"):
         warn(f"Xray passport config: не удалось прочитать ({XRAY_PASSPORT['error']})")
         print(f"{YELLOW}💡 РЕКОМЕНДАЦИЯ{RESET}")

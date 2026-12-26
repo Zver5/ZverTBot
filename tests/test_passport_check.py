@@ -10,11 +10,14 @@ import pytest
 from handlers.features.passport_check import (
     handle_passport_check,
     strip_ansi,
+    resolve_report_path,
 )
 from services.passport_helpers import (
     is_awg_installed,
     is_xray_installed,
     traffic_timer_status,
+    validate_xray_routing,
+    validate_xray_routing_policy,
 )
 
 
@@ -108,7 +111,7 @@ class TestPassportCheck:
             ],
             capture_output=True,
             text=True,
-            timeout=30,
+            timeout=45,
             cwd=str(
                 __import__("config.paths", fromlist=["PROJECT_ROOT"]).PROJECT_ROOT
                 / "scripts"
@@ -189,7 +192,7 @@ class TestPassportCheck:
             "handlers.features.passport_check.subprocess.run",
             side_effect=__import__("subprocess").TimeoutExpired(
                 cmd=["python3"],
-                timeout=30,
+                timeout=45,
             ),
         ):
             result = handle_passport_check(
@@ -203,7 +206,7 @@ class TestPassportCheck:
         assert result.text == "Проверяю паспорт сервера..."
 
         mock_bot.edit_message_text.assert_called_once_with(
-            "⏱ Превышено время ожидания проверки (30с).",
+            "⏱ Превышено время ожидания проверки (45с).",
             111222,
             67890,
         )
@@ -229,7 +232,7 @@ class TestPassportCheck:
 
         text = mock_bot.edit_message_text.call_args.args[0]
 
-        assert "❌ Ошибка при проверке: boom" in text
+        assert "❌ Ошибка при проверке паспорта сервера." in text
 
     def test_send_existing_report(
         self,
@@ -430,3 +433,68 @@ class TestTrafficTimerStatus:
             )
             == expected
         )
+
+
+def test_report_path_rejects_traversal_and_unexpected_names(tmp_path):
+    with patch("handlers.features.passport_check.REPORT_DIR", str(tmp_path)):
+        assert resolve_report_path("../secret.txt") is None
+        assert resolve_report_path("passport_1_2.txt/../../secret") is None
+        assert resolve_report_path("other.txt") is None
+        assert resolve_report_path("passport_111222_123.txt") == str(
+            tmp_path / "passport_111222_123.txt"
+        )
+
+
+class TestXrayRoutingPassportHelpers:
+    def test_validates_inbound_outbound_and_balancer_references(self):
+        config = {
+            "inbounds": [{"tag": "client-in"}, {"tag": "api"}],
+            "outbounds": [{"tag": "direct"}],
+            "routing": {
+                "balancers": [{"tag": "pool"}],
+                "rules": [
+                    {"inboundTag": ["client-in"], "outboundTag": "direct"},
+                    {"balancerTag": "pool"},
+                    {"outboundTag": "api", "inboundTag": ["api"]},
+                ],
+            },
+        }
+        assert validate_xray_routing(config) == []
+
+    def test_reports_duplicate_tags_and_missing_references(self):
+        config = {
+            "inbounds": [{"tag": "client-in"}, {"tag": "client-in"}],
+            "outbounds": [{"tag": "direct"}],
+            "routing": {
+                "rules": [
+                    {
+                        "inboundTag": ["missing-in"],
+                        "outboundTag": "missing-out",
+                        "balancerTag": "missing-pool",
+                    }
+                ]
+            },
+        }
+        issues = validate_xray_routing(config)
+        assert any("повторяющийся tag" in issue for issue in issues)
+        assert any("inboundTag" in issue for issue in issues)
+        assert any("outboundTag" in issue for issue in issues)
+        assert any("balancerTag" in issue for issue in issues)
+
+    def test_checks_applied_policy_order_and_pending_state(self):
+        from services.xray.routing_manager import RULE_DEFAULTS, build_policy_rules
+
+        applied = dict(RULE_DEFAULTS)
+        rules = [rule for _key, rule in build_policy_rules(applied)]
+        config = {"routing": {"rules": rules}}
+        desired = dict(applied)
+        desired["ads_block"] = False
+        policy = {"schema_version": 1, "desired": desired, "applied": applied}
+        issues, pending = validate_xray_routing_policy(config, policy)
+        assert issues == []
+        assert pending is True
+
+        config["routing"]["rules"] = list(reversed(rules))
+        issues, pending = validate_xray_routing_policy(config, policy)
+        assert any("нарушен порядок" in issue for issue in issues)
+        assert pending is True
