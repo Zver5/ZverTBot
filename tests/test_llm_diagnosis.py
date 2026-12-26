@@ -985,8 +985,8 @@ def test_ai_prompt_covers_naiveproxy_cascades_xray_and_secret_safety():
     }
 
     report = (
-        "=== SERVICES ===\\nnaiveproxy.service: active\\nxray.service: active\\n"
-        "=== SYSTEM ERRORS ===\\nNo errors"
+        "=== SERVICES ===\nnaiveproxy.service: active\nxray.service: active\n"
+        "=== SYSTEM ERRORS ===\nNo errors"
     )
 
     with (
@@ -1015,3 +1015,18 @@ def test_ai_prompt_covers_naiveproxy_cascades_xray_and_secret_safety():
         "Не повторяй и не раскрывай пароли",
     ):
         assert expected in system_prompt
+
+
+def test_sanitize_logs_masks_vpn_credentials_and_share_links():
+    logs = (
+        "PrivateKey = private-key-value\n"
+        "uuid: 11111111-2222-3333-4444-555555555555\n"
+        "naive+https://vpn-user:share-password@example.com:8443?padding=true"
+    )
+
+    sanitized = llm_diagnosis.sanitize_logs(logs)
+
+    assert "private-key-value" not in sanitized
+    assert "11111111-2222-3333-4444-555555555555" not in sanitized
+    assert "share-password" not in sanitized
+    assert "naive+https://" not in sanitized
