@@ -1,5 +1,7 @@
 from unittest.mock import patch
 
+import pytest
+
 import services.xray.config_manager as cm
 
 
@@ -64,6 +66,67 @@ def test_add_client_to_all_inbounds():
     for inbound in cm.get_vless_inbounds(config):
         emails = [x["email"] for x in inbound["settings"]["clients"]]
         assert "user2" in emails
+
+
+
+
+
+def test_add_client_to_empty_inbound_uses_vision_flow():
+    config = {
+        "inbounds": [
+            {"protocol": "vless", "settings": {"clients": []}},
+        ]
+    }
+
+    assert cm.add_client_to_all_inbounds(config, "first", "uuid-first") == 1
+    assert config["inbounds"][0]["settings"]["clients"] == [
+        {
+            "id": "uuid-first",
+            "email": "first",
+            "level": 0,
+            "flow": "xtls-rprx-vision",
+        }
+    ]
+
+
+def test_add_client_preserves_explicit_none_flow():
+    config = {
+        "inbounds": [
+            {
+                "protocol": "vless",
+                "settings": {"clients": [{"id": "old", "email": "old", "flow": ""}]},
+            },
+        ]
+    }
+
+    cm.add_client_to_all_inbounds(config, "new", "uuid-new")
+
+    assert "flow" not in config["inbounds"][0]["settings"]["clients"][-1]
+
+
+def test_add_client_rejects_mixed_existing_flows_without_partial_changes():
+    config = {
+        "inbounds": [
+            {
+                "protocol": "vless",
+                "settings": {
+                    "clients": [
+                        {"id": "old-vision", "email": "old-vision", "flow": "xtls-rprx-vision"},
+                        {"id": "old-none", "email": "old-none"},
+                    ]
+                },
+            },
+            {"protocol": "vless", "settings": {"clients": []}},
+        ]
+    }
+
+    with pytest.raises(ValueError, match="разные значения Flow"):
+        cm.add_client_to_all_inbounds(config, "new", "uuid-new")
+
+    assert all(
+        all(client.get("email") != "new" for client in inbound["settings"]["clients"])
+        for inbound in config["inbounds"]
+    )
 
 
 def test_remove_client_from_all_inbounds():
