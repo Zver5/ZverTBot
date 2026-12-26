@@ -276,7 +276,7 @@ def show_routing_rules(bot, cid, call, data=None, notice=None):
     )
     keyboard.row(
         types.InlineKeyboardButton(
-            "⚙️ Политика фильтрации", callback_data="xray:routing"
+            "🚦 Политика фильтрации", callback_data="xray:routing"
         ),
         types.InlineKeyboardButton("⬅️ Назад", callback_data="xray:resources"),
     )
