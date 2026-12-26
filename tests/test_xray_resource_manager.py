@@ -865,7 +865,7 @@ def test_update_inbound_changes_firewall_port_transactionally(
         },
     )
 
-    assert prepared == [({2097}, {8443,})]
+    assert prepared == [({2097}, {8443})]
     assert transaction.committed is True
 
 

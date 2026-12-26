@@ -300,8 +300,14 @@ def _vless_inbound_ports(config):
         port = inbound.get("port")
         if port is None:
             continue
-        if isinstance(port, bool) or not isinstance(port, int) or not 1 <= port <= 65535:
-            raise ValueError("Порт VLESS inbound должен быть целым числом от 1 до 65535")
+        if (
+            isinstance(port, bool)
+            or not isinstance(port, int)
+            or not 1 <= port <= 65535
+        ):
+            raise ValueError(
+                "Порт VLESS inbound должен быть целым числом от 1 до 65535"
+            )
         if port in ports:
             raise ValueError(f"Порт VLESS inbound {port} используется повторно")
         ports.add(port)

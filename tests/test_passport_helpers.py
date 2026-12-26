@@ -3,6 +3,7 @@ import pytest
 from services.passport_helpers import (
     detect_input_policy,
     nft_input_port_accept,
+    nft_input_port_drop,
     traffic_timer_status,
 )
 

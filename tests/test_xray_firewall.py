@@ -459,7 +459,7 @@ def test_empty_new_vless_port_set_is_allowed_for_last_inbound_removal(
 ):
     path = tmp_path / "rules.v4"
     managed = firewall._managed_rule_line(2096)
-    original = make_rules() + managed + "\\n"
+    original = make_rules().replace("COMMIT\n", managed + "\nCOMMIT\n")
     path.write_text(original)
 
     active = {22, 2096}
