@@ -575,10 +575,11 @@ def test_cascade_outbound_inventory_links_to_flagged_cascade_card(monkeypatch):
     assert result.text is None
     assert "🇩🇪 F3DE → 🇹🇷 TR" in rendered
     assert any(
-        button.text == "🔀 Управлять каскадом · 🇩🇪 F3DE → 🇹🇷 TR"
+        button.text == "🔀 🇩🇪 F3DE → 🇹🇷 TR"
         and button.callback_data == "cascade:chain:view:chain123"
         for button in buttons
     )
+    assert not any("Управлять каскадом" in button.text for button in buttons)
 
 
 def test_outbound_inventory_hides_create_without_external_templates(monkeypatch):
