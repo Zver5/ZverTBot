@@ -1018,7 +1018,7 @@ def show_cascade_chains(bot, cid, call, data, notice=None):
 
     if not chains:
         text = (
-            "🔗 <b>Список каскадов</b>"
+            "🔀 <b>Список VPN-каскадов</b>"
             + nl
             + nl
             + "Создайте каскад с помощью мастера настроек.\n"
@@ -1037,17 +1037,14 @@ def show_cascade_chains(bot, cid, call, data, notice=None):
             routing, cascade_state = _cascade_route_summary(chain["id"])
             routing_icon = "🚦" if routing != "Не удалось определить" else "⚠️"
             state_icon = (
-                "✅"
-                if cascade_state == "Каскад задействован"
-                else (
-                    "⚠️"
-                    if cascade_state
-                    in (
-                        "Состояние не определено",
-                        "Нет VLESS-клиентов",
-                    )
-                    else "⚪"
+                "⚠️"
+                if cascade_state in (
+                    "Состояние не определено",
+                    "Не удалось прочитать маршруты каскада",
                 )
+                else "✅"
+                if routing == "Настроена"
+                else "⚪"
             )
             lines.append(
                 f"🔀 <b>{chain_name}</b>"
