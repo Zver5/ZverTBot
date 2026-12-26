@@ -2,6 +2,16 @@
 Обработчики работы с клиентами: списки, поиск, создание, QR, переименование.
 """
 
+
+from core.callback_prefixes import (
+    ASK_DELETE_PREFIX,
+    CONFIRM_DELETE_PREFIX,
+    CONFIRM_ROTATE_HYSTERIA_PREFIX,
+    CONF_PREFIX,
+    QR_PREFIX,
+    QR_SELECT_PREFIX,
+    ROTATE_HYSTERIA_PREFIX,
+)
 import html
 import os
 import subprocess
@@ -56,13 +66,13 @@ _DELETE_IN_PROGRESS_LOCK = threading.Lock()
 @handle_errors("Ошибка в handle_lists_delete_callback")
 def handle_lists_delete_callback(bot, cid, call, data):
     """Обрабатывает callbacks удаления клиентов."""
-    if data.startswith("ask_del:"):
-        payload = data[8:]
+    if data.startswith(ASK_DELETE_PREFIX):
+        payload = data.removeprefix(ASK_DELETE_PREFIX)
         proto, username = payload.split(":", 1)
         kb_confirm = types.InlineKeyboardMarkup(row_width=2)
         kb_confirm.add(
             types.InlineKeyboardButton(
-                "✅ Да, удалить", callback_data=f"confirm_del:{proto}:{username}"
+                "✅ Да, удалить", callback_data=f"{CONFIRM_DELETE_PREFIX}{proto}:{username}"
             )
         )
         kb_confirm.add(
@@ -84,7 +94,7 @@ def handle_lists_delete_callback(bot, cid, call, data):
             reply_markup=kb_confirm,
         )
         return CallbackResponse()
-    if data.startswith("confirm_del:"):
+    if data.startswith(CONFIRM_DELETE_PREFIX):
         callback_response = CallbackResponse("⏳ Удаляю...")
         payload = data[12:]
         proto, username = payload.split(":", 1)
@@ -153,8 +163,8 @@ def handle_lists_delete_callback(bot, cid, call, data):
 def handle_hysteria_rotate_callback(bot, cid, call, data):
     """Подтверждение и безопасная ротация учётных данных Hysteria."""
 
-    if data.startswith("rotate_hysteria:"):
-        username = data[len("rotate_hysteria:") :]
+    if data.startswith(ROTATE_HYSTERIA_PREFIX):
+        username = data[len(ROTATE_HYSTERIA_PREFIX) :]
 
         if not username or ":" in username:
             return CallbackResponse("❌ Некорректный клиент")
@@ -163,7 +173,7 @@ def handle_hysteria_rotate_callback(bot, cid, call, data):
         kb.add(
             types.InlineKeyboardButton(
                 "✅ Подтвердить ротацию",
-                callback_data=f"confirm_rotate_hysteria:{username}",
+                callback_data=f"{CONFIRM_ROTATE_HYSTERIA_PREFIX}{username}",
             )
         )
         kb.add(
@@ -186,8 +196,8 @@ def handle_hysteria_rotate_callback(bot, cid, call, data):
         )
         return CallbackResponse()
 
-    if data.startswith("confirm_rotate_hysteria:"):
-        username = data[len("confirm_rotate_hysteria:") :]
+    if data.startswith(CONFIRM_ROTATE_HYSTERIA_PREFIX):
+        username = data[len(CONFIRM_ROTATE_HYSTERIA_PREFIX) :]
 
         if not username or ":" in username:
             return CallbackResponse("❌ Некорректный клиент")
@@ -686,8 +696,8 @@ def handle_qr_config_callback(bot, cid, call, data):
     # qr_select_USERNAME_2096
     # qr_select_USERNAME_both
     # --------------------------------------------------------
-    if data.startswith("qr_select_"):
-        payload = data[len("qr_select_") :]
+    if data.startswith(QR_SELECT_PREFIX):
+        payload = data[len(QR_SELECT_PREFIX) :]
 
         if payload.endswith("_both"):
             username = payload[:-5]
@@ -754,7 +764,7 @@ def handle_qr_config_callback(bot, cid, call, data):
     # Единый QR callback
     # qr:proto:username
     # --------------------------------------------------------
-    if data.startswith("qr:"):
+    if data.startswith(QR_PREFIX):
         parts = data.split(":", 2)
 
         if len(parts) != 3:
@@ -811,7 +821,7 @@ def handle_qr_config_callback(bot, cid, call, data):
     # Единый CONF callback
     # conf:proto:username
     # --------------------------------------------------------
-    if data.startswith("conf:"):
+    if data.startswith(CONF_PREFIX):
         parts = data.split(":", 2)
 
         if len(parts) != 3:

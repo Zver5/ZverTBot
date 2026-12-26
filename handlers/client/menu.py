@@ -2,6 +2,12 @@
 Обработчики клиентских функций.
 """
 
+
+from core.callback_prefixes import (
+    APPROVE_BIND_PREFIX,
+    CLIENT_ACCOUNT_PREFIX,
+    REJECT_BIND_PREFIX,
+)
 import contextlib
 import os
 import threading
@@ -211,11 +217,11 @@ def handle_request_bind(bot, cid, call, data):
     kb.add(
         types.InlineKeyboardButton(
             f"✅ Привязать {user_info}",
-            callback_data=f"approve_bind_{cid}",
+            callback_data=f"{APPROVE_BIND_PREFIX}{cid}",
         ),
         types.InlineKeyboardButton(
             f"❌ Отклонить {user_info}",
-            callback_data=f"reject_bind_{cid}",
+            callback_data=f"{REJECT_BIND_PREFIX}{cid}",
         ),
     )
     msg = (
@@ -304,7 +310,7 @@ def handle_client_stats(bot, cid, call, data):
             kb = types.InlineKeyboardMarkup(row_width=2)
             kb.add(
                 types.InlineKeyboardButton(
-                    "↩️ Назад", callback_data=f"client:account:{username}"
+                    "↩️ Назад", callback_data=f"{CLIENT_ACCOUNT_PREFIX}{username}"
                 )
             )
             safe_edit_message(

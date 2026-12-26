@@ -1,5 +1,9 @@
 """Telegram UI for the read-only server passport."""
 
+
+from core.callback_prefixes import (
+    GET_PASSPORT_FILE_PREFIX,
+)
 import os
 import re
 import subprocess
@@ -88,7 +92,7 @@ def handle_passport_check(bot, cid, call, data):
             keyboard.add(
                 types.InlineKeyboardButton(
                     "📄 Скачать полный отчёт",
-                    callback_data=f"get_passport_file:{filename}",
+                    callback_data=f"{GET_PASSPORT_FILE_PREFIX}{filename}",
                 )
             )
             keyboard.add(
@@ -118,7 +122,7 @@ def handle_passport_check(bot, cid, call, data):
             )
         return CallbackResponse("Проверяю паспорт сервера...")
 
-    if data.startswith("get_passport_file:"):
+    if data.startswith(GET_PASSPORT_FILE_PREFIX):
         filename = data.split(":", 1)[1]
         filepath = resolve_report_path(filename)
         if filepath and os.path.isfile(filepath):

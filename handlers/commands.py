@@ -3,6 +3,11 @@
 /start, /rename, /bind, /unbind, /pending, /history, /my_id, /status
 """
 
+
+from core.callback_prefixes import (
+    APPROVE_BIND_PREFIX,
+    REJECT_BIND_PREFIX,
+)
 from datetime import datetime
 
 from telebot import types
@@ -148,7 +153,7 @@ def cmd_pending(message):
         kb.add(
             types.InlineKeyboardButton(
                 f"✅ Привязать {pending[cid]['name']}",
-                callback_data=f"approve_bind_{cid}",
+                callback_data=f"{APPROVE_BIND_PREFIX}{cid}",
             )
         )
     bot.reply_to(message, text, reply_markup=kb)
@@ -280,11 +285,11 @@ def cmd_my_id(message):
         kb.add(
             types.InlineKeyboardButton(
                 f"✅ Привязать {user_info}",
-                callback_data=f"approve_bind_{cid}",
+                callback_data=f"{APPROVE_BIND_PREFIX}{cid}",
             ),
             types.InlineKeyboardButton(
                 f"❌ Отклонить {user_info}",
-                callback_data=f"reject_bind_{cid}",
+                callback_data=f"{REJECT_BIND_PREFIX}{cid}",
             ),
         )
 

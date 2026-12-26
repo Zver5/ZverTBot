@@ -3,6 +3,10 @@
 Все долгие операции вынесены в потоки.
 """
 
+
+from core.callback_prefixes import (
+    STATS_PREFIX,
+)
 import html
 import json
 import queue
@@ -913,7 +917,7 @@ def handle_management_part4_callback(bot, cid, call, data):
         ).start()
         return CallbackResponse()
 
-    if data.startswith("stats_"):
+    if data.startswith(STATS_PREFIX):
         parts = data.split("_", 2)
         if len(parts) == 3:
             proto, username = parts[1], parts[2]

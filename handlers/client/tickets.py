@@ -2,6 +2,12 @@
 Клиентская часть системы тикетов поддержки.
 """
 
+
+from core.callback_prefixes import (
+    ADMIN_CLOSE_TICKET_PREFIX,
+    ADMIN_REPLY_TICKET_PREFIX,
+    TICKET_REPLY_CANCEL_PREFIX,
+)
 from telebot import types
 
 from config.secrets import ADMIN_CHATS
@@ -166,7 +172,7 @@ def handle_ticket_reply(bot, cid, call, data):
     kb.add(
         types.InlineKeyboardButton(
             "❌ Отмена",
-            callback_data=f"ticket_reply_cancel:{ticket_id}",
+            callback_data=f"{TICKET_REPLY_CANCEL_PREFIX}{ticket_id}",
         )
     )
 
@@ -312,13 +318,13 @@ def process_ticket_reply(message):
             kb.add(
                 types.InlineKeyboardButton(
                     "✏️ Ответить",
-                    callback_data=f"admin_reply_ticket:{ticket_id}",
+                    callback_data=f"{ADMIN_REPLY_TICKET_PREFIX}{ticket_id}",
                 )
             )
             kb.add(
                 types.InlineKeyboardButton(
                     "✅ Закрыть",
-                    callback_data=f"admin_close_ticket:{ticket_id}",
+                    callback_data=f"{ADMIN_CLOSE_TICKET_PREFIX}{ticket_id}",
                 )
             )
 
@@ -466,13 +472,13 @@ def process_ticket_description(message):
             kb.add(
                 types.InlineKeyboardButton(
                     "✏️ Ответить",
-                    callback_data=f"admin_reply_ticket:{ticket_id}",
+                    callback_data=f"{ADMIN_REPLY_TICKET_PREFIX}{ticket_id}",
                 )
             )
             kb.add(
                 types.InlineKeyboardButton(
                     "✅ Закрыть",
-                    callback_data=f"admin_close_ticket:{ticket_id}",
+                    callback_data=f"{ADMIN_CLOSE_TICKET_PREFIX}{ticket_id}",
                 )
             )
             safe_send_message(

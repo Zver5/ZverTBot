@@ -3,6 +3,10 @@
 Бизнес-логика: списки, переименование, отправка конфигов, история.
 """
 
+
+from core.callback_prefixes import (
+    QR_SELECT_PREFIX,
+)
 import os
 import subprocess
 import tempfile
@@ -708,7 +712,7 @@ def send_qr_or_conf(bot, chat_id, username, proto, config_only=False):
                     buttons.append(
                         types.InlineKeyboardButton(
                             title,
-                            callback_data=f"qr_select_{username}*{port}",
+                            callback_data=f"{QR_SELECT_PREFIX}{username}*{port}",
                         )
                     )
 
@@ -716,7 +720,7 @@ def send_qr_or_conf(bot, chat_id, username, proto, config_only=False):
                     buttons.append(
                         types.InlineKeyboardButton(
                             "📤 Оба QR-кода",
-                            callback_data=f"qr_select_{username}_both",
+                            callback_data=f"{QR_SELECT_PREFIX}{username}_both",
                         )
                     )
 

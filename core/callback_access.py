@@ -1,0 +1,66 @@
+"""Authorization policies for resolved Telegram callback routes."""
+
+from core.callback_prefixes import (
+    CLIENT_ACCOUNT_PREFIX,
+    CLIENT_STATS_PREFIX,
+    QR_SELECT_PREFIX,
+)
+from core.callback_types import CallbackAccess, CallbackRoute
+from core.navigation import CLIENT_CONF_CALLBACK_PREFIX, CLIENT_CONF_RU_CALLBACK_PREFIX
+
+
+def authorize(chat_id: int, route: CallbackRoute, data: str = "") -> bool:
+    """Проверить доступ к уже найденному callback-маршруту."""
+    if route.access is CallbackAccess.PUBLIC:
+        return True
+
+    from core.access import is_admin, is_client
+
+    if route.access is CallbackAccess.ADMIN:
+        return is_admin(chat_id)
+
+    if route.access is CallbackAccess.CLIENT_OR_ADMIN:
+        if is_admin(chat_id):
+            return True
+        if not is_client(chat_id):
+            return False
+
+        if route.prefix and route.pattern == QR_SELECT_PREFIX:
+            payload = data.removeprefix(QR_SELECT_PREFIX)
+            if payload.endswith("_both"):
+                username = payload[:-5]
+            elif "*" in payload:
+                username, _ = payload.rsplit("*", 1)
+            else:
+                username = payload
+
+            if not username:
+                return False
+
+            from ui.client_menu import get_client_list
+
+            return username in get_client_list(chat_id)
+
+        return True
+
+    if route.access is CallbackAccess.CLIENT:
+        if not is_client(chat_id):
+            return False
+
+        if route.prefix and route.pattern in {
+            CLIENT_ACCOUNT_PREFIX,
+            CLIENT_STATS_PREFIX,
+            CLIENT_CONF_CALLBACK_PREFIX,
+            CLIENT_CONF_RU_CALLBACK_PREFIX,
+        }:
+            username = data.removeprefix(route.pattern)
+            if not username:
+                return False
+
+            from ui.client_menu import get_client_list
+
+            return username in get_client_list(chat_id)
+
+        return True
+
+    return False

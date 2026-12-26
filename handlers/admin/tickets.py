@@ -2,6 +2,14 @@
 Админская часть системы тикетов поддержки.
 """
 
+
+from core.callback_prefixes import (
+    ADMIN_CLOSED_PAGE_PREFIX,
+    ADMIN_CLOSED_TICKET_PREFIX,
+    ADMIN_CLOSE_TICKET_PREFIX,
+    ADMIN_REPLY_TICKET_PREFIX,
+    TICKET_REPLY_PREFIX,
+)
 from telebot import types
 
 from core.access import is_admin
@@ -64,13 +72,13 @@ def cmd_admin_tickets(message):
         kb.add(
             types.InlineKeyboardButton(
                 "✏️ Ответить",
-                callback_data=f"admin_reply_ticket:{tid}",
+                callback_data=f"{ADMIN_REPLY_TICKET_PREFIX}{tid}",
             )
         )
         kb.add(
             types.InlineKeyboardButton(
                 "✅ Закрыть",
-                callback_data=f"admin_close_ticket:{tid}",
+                callback_data=f"{ADMIN_CLOSE_TICKET_PREFIX}{tid}",
             )
         )
 
@@ -186,13 +194,13 @@ def show_new_tickets(bot, cid, call=None, data=None):
         kb.add(
             types.InlineKeyboardButton(
                 "✏️ Ответить",
-                callback_data=f"admin_reply_ticket:{tid}",
+                callback_data=f"{ADMIN_REPLY_TICKET_PREFIX}{tid}",
             )
         )
         kb.add(
             types.InlineKeyboardButton(
                 "✅ Закрыть",
-                callback_data=f"admin_close_ticket:{tid}",
+                callback_data=f"{ADMIN_CLOSE_TICKET_PREFIX}{tid}",
             )
         )
         kb.add(
@@ -262,13 +270,13 @@ def show_working_tickets(bot, cid, call=None, data=None):
         kb.add(
             types.InlineKeyboardButton(
                 "✏️ Ответить ещё раз",
-                callback_data=f"admin_reply_ticket:{tid}",
+                callback_data=f"{ADMIN_REPLY_TICKET_PREFIX}{tid}",
             )
         )
         kb.add(
             types.InlineKeyboardButton(
                 "✅ Закрыть",
-                callback_data=f"admin_close_ticket:{tid}",
+                callback_data=f"{ADMIN_CLOSE_TICKET_PREFIX}{tid}",
             )
         )
         kb.add(
@@ -350,7 +358,7 @@ def show_closed_tickets(bot, cid, call=None, data=None):
         return CallbackResponse()
 
     page = 0
-    if isinstance(data, str) and data.startswith("admin_closed_page:"):
+    if isinstance(data, str) and data.startswith(ADMIN_CLOSED_PAGE_PREFIX):
         try:
             page = max(0, int(data.split(":", 1)[1]))
         except (TypeError, ValueError):
@@ -382,14 +390,14 @@ def show_closed_tickets(bot, cid, call=None, data=None):
         navigation_buttons.append(
             types.InlineKeyboardButton(
                 "◀️ Предыдущие",
-                callback_data=f"admin_closed_page:{page - 1}",
+                callback_data=f"{ADMIN_CLOSED_PAGE_PREFIX}{page - 1}",
             )
         )
     if page < total_pages - 1:
         navigation_buttons.append(
             types.InlineKeyboardButton(
                 "Следующие ▶️",
-                callback_data=f"admin_closed_page:{page + 1}",
+                callback_data=f"{ADMIN_CLOSED_PAGE_PREFIX}{page + 1}",
             )
         )
 
@@ -400,7 +408,7 @@ def show_closed_tickets(bot, cid, call=None, data=None):
         kb.add(
             types.InlineKeyboardButton(
                 f"👁 Открыть #{tid}",
-                callback_data=f"admin_closed_ticket:{tid}",
+                callback_data=f"{ADMIN_CLOSED_TICKET_PREFIX}{tid}",
             )
         )
 
@@ -446,7 +454,7 @@ def show_closed_ticket(bot, cid, call=None, data=None):
     if not is_admin(cid):
         return CallbackResponse("⛔ Доступ запрещён.")
 
-    if not isinstance(data, str) or not data.startswith("admin_closed_ticket:"):
+    if not isinstance(data, str) or not data.startswith(ADMIN_CLOSED_TICKET_PREFIX):
         return CallbackResponse("⛔ Некорректный тикет.")
 
     ticket_id = data.split(":", 1)[1]
@@ -581,7 +589,7 @@ def process_admin_reply(message):
         kb.add(
             types.InlineKeyboardButton(
                 "📝 Ответить в тикет",
-                callback_data=f"ticket_reply:{ticket_id}",
+                callback_data=f"{TICKET_REPLY_PREFIX}{ticket_id}",
             )
         )
         bot.send_message(

@@ -1,0 +1,33 @@
+"""Canonical prefixes for dynamic Telegram callback payloads.
+
+Navigation, cascade and Xray resource callbacks remain in core.navigation.
+This module owns the remaining legacy and feature-specific dynamic prefixes.
+"""
+
+QR_PREFIX = "qr:"
+QR_SELECT_PREFIX = "qr_select_"
+CONF_PREFIX = "conf:"
+ASK_DELETE_PREFIX = "ask_del:"
+CONFIRM_DELETE_PREFIX = "confirm_del:"
+ROTATE_HYSTERIA_PREFIX = "rotate_hysteria:"
+CONFIRM_ROTATE_HYSTERIA_PREFIX = "confirm_rotate_hysteria:"
+CLIENT_ACCOUNT_PREFIX = "client:account:"
+CLIENT_STATS_PREFIX = "client:stats:"
+XRAY_BALANCER_VIEW_PREFIX = "xray:balancer:view:"
+GET_PASSPORT_FILE_PREFIX = "get_passport_file:"
+ADMIN_REPLY_TICKET_PREFIX = "admin_reply_ticket:"
+ADMIN_CLOSE_TICKET_PREFIX = "admin_close_ticket:"
+TICKET_REPLY_PREFIX = "ticket_reply:"
+ADMIN_CLOSED_PAGE_PREFIX = "admin_closed_page:"
+ADMIN_CLOSED_TICKET_PREFIX = "admin_closed_ticket:"
+TICKET_REPLY_CANCEL_PREFIX = "ticket_reply_cancel:"
+APPROVE_BIND_PREFIX = "approve_bind_"
+REJECT_BIND_PREFIX = "reject_bind_"
+DO_BIND_PREFIX = "do_bind_"
+BIND_EXISTING_PREFIX = "bind_existing_"
+UNBIND_SELECT_PREFIX = "unbind_select_"
+UNBIND_CONFIRM_PREFIX = "unbind_confirm_"
+STATS_PREFIX = "stats_"
+MTR_TARGET_PREFIX = "mtr_target_"
+SSH_DELETE_CONFIRM_PREFIX = "ssh_delete_confirm_"
+SSH_DELETE_FINAL_PREFIX = "ssh_delete_final_"
