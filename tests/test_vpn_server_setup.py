@@ -1488,7 +1488,7 @@ def test_setup_xray_server_skips_transaction_when_config_is_unchanged(
     assert not list(tmp_path.glob("config.json.bak-*"))
 
 
-def test_get_available_xray_port_binds_configured_server_ip(monkeypatch):
+def test_get_available_xray_port_uses_managed_range_and_server_ip(monkeypatch):
     calls = []
 
     class FakeSocket:
@@ -1504,21 +1504,41 @@ def test_get_available_xray_port_binds_configured_server_ip(monkeypatch):
         def bind(self, address):
             calls.append(("bind", address))
 
-        def getsockname(self):
-            return ("198.51.100.10", 49152)
-
     monkeypatch.setattr(vpn_server_setup, "SERVER_IP", "198.51.100.10")
+    monkeypatch.setattr(vpn_server_setup.secrets, "randbelow", lambda _count: 0)
     monkeypatch.setattr(vpn_server_setup.socket, "socket", FakeSocket)
 
-    assert vpn_server_setup._get_available_xray_port() == 49152
+    assert vpn_server_setup._get_available_xray_port() == 20000
     assert calls == [
-        (
-            "socket",
-            vpn_server_setup.socket.AF_INET,
-            vpn_server_setup.socket.SOCK_STREAM,
-        ),
-        ("bind", ("198.51.100.10", 0)),
+        ("socket", vpn_server_setup.socket.AF_INET, vpn_server_setup.socket.SOCK_STREAM),
+        ("bind", ("198.51.100.10", 20000)),
     ]
+
+
+def test_get_available_xray_port_skips_ports_in_use(monkeypatch):
+    attempts = []
+
+    class FakeSocket:
+        def __init__(self, _family, _kind):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def bind(self, address):
+            attempts.append(address[1])
+            if address[1] == 20000:
+                raise OSError("address already in use")
+
+    monkeypatch.setattr(vpn_server_setup, "SERVER_IP", "198.51.100.10")
+    monkeypatch.setattr(vpn_server_setup.secrets, "randbelow", lambda _count: 0)
+    monkeypatch.setattr(vpn_server_setup.socket, "socket", FakeSocket)
+
+    assert vpn_server_setup._get_available_xray_port() == 20001
+    assert attempts == [20000, 20001]
 
 
 def test_xray_transaction_rolls_back_firewall_when_candidate_is_unchanged(
