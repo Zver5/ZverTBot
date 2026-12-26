@@ -778,7 +778,7 @@ def test_ai_naiveproxy_diagnosis_collects_and_analyzes_naiveproxy_logs(monkeypat
         "ai_log_naiveproxy",
     )
 
-    assert calls == [("FACTS:naiveproxy\\n\\nLOGS:naiveproxy", "naiveproxy")]
+    assert calls == [("FACTS:naiveproxy\n\nLOGS:naiveproxy", "naiveproxy")]
 
 
 def test_ai_server_health_success(monkeypatch):
