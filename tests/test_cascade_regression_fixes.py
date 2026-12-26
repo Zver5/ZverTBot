@@ -100,7 +100,9 @@ def test_cascade_list_uses_uniform_entry_exit_and_status_card(monkeypatch):
         },
     )
     monkeypatch.setattr(cascade_module, "_cascade_outbound_state", lambda _id: True)
-    monkeypatch.setattr(cascade_module, "_cascade_assigned_clients", lambda _id: ["alice"])
+    monkeypatch.setattr(
+        cascade_module, "_cascade_assigned_clients", lambda _id: ["alice"]
+    )
     bot = Mock()
     call = Mock()
     call.message.message_id = 321
