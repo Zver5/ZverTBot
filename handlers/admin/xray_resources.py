@@ -31,7 +31,11 @@ from services.xray.dependencies import (
 )
 from services.xray.inbound_registry import delete_inbound_name
 from services.xray.inbound_registry import load_registry as load_inbound_registry
-from services.xray.resource_manager import remove_inbound, remove_outbound
+from services.xray.resource_manager import (
+    ensure_vless_inbound_removable,
+    remove_inbound,
+    remove_outbound,
+)
 from ui.keyboards import add_buttons_two_per_row
 
 _RESOURCE_TOKENS = {}
@@ -763,6 +767,8 @@ def request_xray_resource_delete(bot, cid, call, data):
         resource = matches[0]
         if resource_type == "inbound" and _api_inbound(config, resource):
             raise ValueError("Служебный API нельзя удалять из общего списка ресурсов")
+        if resource_type == "inbound":
+            ensure_vless_inbound_removable(config, tag)
         if resource_type == "outbound" and _system_outbound(resource):
             raise ValueError("Системный выход нельзя удалять из общего списка ресурсов")
         if resource_type == "outbound" and _cascade_outbound(resource):
