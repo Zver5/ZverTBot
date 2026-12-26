@@ -165,9 +165,9 @@ def test_outbound_inventory_formats_system_exits_without_detail_buttons(monkeypa
         for button in row
     ]
     assert result.text is None
-    assert "➜ <b>Исходящие подключения (2)</b>" in rendered
-    assert "🔒 direct · freedom 🌐 Прямое подключение" in rendered
-    assert "🔒 block · blackhole 🚫 Блокировка трафика" in rendered
+    assert "⬆️ <b>Исходящие подключения (2)</b>" in rendered
+    assert "1. 🔒 ⬆️ direct · freedom 🌐 Прямое подключение" in rendered
+    assert "2. 🔒 ⬆️ block · blackhole 🚫 Блокировка трафика" in rendered
     assert labels == ["⬅️ Назад"]
     callbacks = [
         button.callback_data
