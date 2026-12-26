@@ -826,7 +826,7 @@ def vpn_config_menu_kb(protocols=None):
 
     buttons.append(
         types.InlineKeyboardButton(
-            "🔗 VPN-каскад",
+            "🔀 VPN-каскад",
             callback_data=NAV_CASCADE_CALLBACK,
         )
     )
