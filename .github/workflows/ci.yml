@@ -198,21 +198,8 @@ jobs:
         run: |
           set -euo pipefail
 
-          VERSION="$(.venv/bin/python - <<'PY'
-          import re
-          from pathlib import Path
-
-          source = Path("config/config.py").read_text(encoding="utf-8")
-          match = re.search(
-              r'^\s*BOT_VERSION\s*=\s*"([^"]+)"\s*$',
-              source,
-              re.MULTILINE,
-          )
-          if not match:
-              raise SystemExit("BOT_VERSION not found in config/config.py")
-          print(match.group(1))
-          PY
-          )"
+          VERSION="$(sed -n 's/^BOT_VERSION = "\([^"]*\)"$/\1/p' config/config.py)"
+          test -n "$VERSION"
           ARCHIVE="deploy/output/ZverTBot-deploy-${VERSION}.tar.gz"
           test -s "$ARCHIVE"
           test -s deploy/output/install.sh
