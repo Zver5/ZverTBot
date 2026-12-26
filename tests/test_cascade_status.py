@@ -67,7 +67,7 @@ def test_status_excludes_non_cascade_vless_outbound(monkeypatch):
 
     text = status.get_cascade_status_text()
 
-    assert "⬆️ ВЫХОДЯЩИЕ ПОДКЛЮЧЕНИЯ · 0" in text
+    assert "⬆️ *ВЫХОДЯЩИЕ ПОДКЛЮЧЕНИЯ · 0*" in text
     assert "other-vless" not in text
     assert "Каскад не настроен" in text
 
