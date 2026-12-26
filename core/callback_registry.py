@@ -4,25 +4,7 @@ This module owns route metadata only. Access checks and Telegram dispatch live
 in dedicated modules to keep the public router small and stable.
 """
 
-"""
-Центральный роутер callback-кнопок ZverTBot.
 
-Единый registry содержит:
-- точные callback-маршруты;
-- динамические prefix-маршруты;
-- обработчик;
-- политику доступа.
-
-Правила маршрутизации:
-1. exact callback имеет приоритет над prefix;
-2. среди prefix побеждает самый длинный;
-3. доступ определяется самим маршрутом;
-4. router не зависит от callback-логики в core.access.
-"""
-
-from collections.abc import Callable
-from dataclasses import dataclass
-from enum import Enum
 
 from core.navigation import (
     CASCADE_ADD_CALLBACK,
