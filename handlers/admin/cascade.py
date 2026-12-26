@@ -1039,29 +1039,25 @@ def show_cascade_chains(bot, cid, call, data, notice=None):
                     f"{_cascade_node_flag(exit_node)} {exit_name}"
                 )
             else:
-                route_name = html.escape(
-                    str(chain.get("name", "Без названия"))
+                route_name = html.escape(str(chain.get("name", "Без названия")))
+
+            outbound_state = _cascade_outbound_state(chain["id"])
+            assigned_clients = _cascade_assigned_clients(chain["id"])
+            if outbound_state is None or assigned_clients is None:
+                usage_line = "⚠️ Не удалось определить назначения"
+            elif outbound_state is False:
+                usage_line = "⚪ Выходное подключение не настроено"
+            elif assigned_clients:
+                names = ", ".join(
+                    f"<code>{html.escape(name)}</code>"
+                    for name in assigned_clients
                 )
-            _routing, cascade_state = _cascade_route_summary(chain["id"])
-            state_icon = (
-                "⚠️"
-                if cascade_state in (
-                    "Состояние не определено",
-                    "Не удалось прочитать маршруты каскада",
-                )
-                else "⚪"
-                if cascade_state in (
-                    "Каскад не задействован",
-                    "Нет клиентов, использующих каскад",
-                    "Каскадом не пользуется ни один клиент",
-                    "Нет назначенных клиентов",
-                )
-                else "👥"
-            )
+                usage_line = f"👥 Используют: {names}"
+            else:
+                usage_line = "⚪ Пока не назначен ни одному клиенту"
+
             lines.append(
-                f"{index}. <b>{route_name}</b>"
-                + nl
-                + f"{state_icon} {html.escape(cascade_state)}"
+                f"{index}. <b>{route_name}</b>" + nl + usage_line
             )
         text = (nl + nl).join(lines)
 
