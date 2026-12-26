@@ -371,15 +371,20 @@ def show_cascade_nodes(bot, cid, call, data, notice=None):
             "Сначала добавьте входной или выходной сервер."
         )
     else:
-        lines = ["🖥 <b>Серверы каскада</b>\n"]
-        for node in reversed(list(nodes.values())):
+        ordered_nodes = sorted(
+            reversed(list(nodes.values())),
+            key=lambda node: 0 if "exit" in node.get("roles", []) else 1,
+        )
+        lines = ["🖥 <b>Серверы каскада</b>"]
+        for index, node in enumerate(ordered_nodes, start=1):
             roles = format_cascade_node_roles(node.get("roles", []))
             location = format_cascade_location(node.get("location"))
             lines.append(
-                f"🖥 <b>{html.escape(str(node['name']))}</b>\n"
-                f"  Адрес: <code>{html.escape(str(node['host']))}</code>\n"
-                f"  Локация: {html.escape(str(location))}\n"
-                f"  Роль: {html.escape(roles or 'не назначена')}"
+                f"{index}. 🖥\n"
+                f"Имя: <b>{html.escape(str(node['name']))}</b>\n"
+                f"Адрес: <code>{html.escape(str(node['host']))}</code>\n"
+                f"Локация: {html.escape(str(location))}\n"
+                f"Роль: {html.escape(roles or 'не назначена')}"
             )
         text = "\n\n".join(lines)
         text += "\n\n🗑 Кнопки с корзиной удаляют запись сервера из списка, "

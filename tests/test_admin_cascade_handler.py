@@ -108,11 +108,51 @@ def test_role_callback_saves_node(setup_cascade, role, expected_roles):
     code_text.feed(screen)
     assert code_text.values == ["node.example.net"]
     expected_label = {
-        "entry": "Входной",
-        "exit": "Выходной",
-        "both": "Входной · Выходной",
+        "entry": "Входящий",
+        "exit": "Выходящий",
+        "both": "Входящий · Выходящий",
     }[role]
     assert f"Роль: {expected_label}" in screen
+
+
+
+def test_show_cascade_nodes_lists_exits_before_entries_with_numbered_details(
+    setup_cascade,
+):
+    repository.save_node(
+        {
+            "id": "entry-node",
+            "name": "F3DE",
+            "host": "48.102.249.129",
+            "location": "DE",
+            "roles": ["entry"],
+        }
+    )
+    repository.save_node(
+        {
+            "id": "exit-node",
+            "name": "TR",
+            "host": "185.39.204.43",
+            "location": "TR",
+            "roles": ["exit"],
+        }
+    )
+    bot = Mock()
+    call = Mock()
+    call.message.message_id = 456
+
+    cascade_module.show_cascade_nodes(bot, 123, call, "cascade:nodes")
+
+    screen = bot.edit_message_text.call_args.args[0]
+    assert screen.index("1. 🖥") < screen.index("Имя: <b>TR</b>")
+    assert screen.index("Имя: <b>TR</b>") < screen.index("2. 🖥")
+    assert screen.index("2. 🖥") < screen.index("Имя: <b>F3DE</b>")
+    assert "Адрес: <code>185.39.204.43</code>" in screen
+    assert "Локация: 🇹🇷 Турция" in screen
+    assert "Роль: Выходящий" in screen
+    assert "Адрес: <code>48.102.249.129</code>" in screen
+    assert "Локация: 🇩🇪 Германия" in screen
+    assert "Роль: Входящий" in screen
 
 
 def test_role_callback_rejects_duplicate_host(setup_cascade):
@@ -601,7 +641,7 @@ def test_cascade_chain_and_node_choice_buttons_are_two_per_row():
         if any(button.callback_data.startswith("cascade:chain:view:") for button in row)
     ]
     assert [len(row) for row in chain_button_rows] == [2, 2, 1]
-    assert [button.text for button in chain_rows[-2]] == [
+    assert [button.text for button in chain_rows[-1]] == [
         "➕ Создать каскад",
         "⬅️ Назад",
     ]
