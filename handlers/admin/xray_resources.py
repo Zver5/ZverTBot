@@ -424,7 +424,7 @@ def show_xray_outbounds(bot, cid, call, data, notice=None):
         )
         if _cascade_outbound(item):
             chain_id = tag.removeprefix("zvertbot-cascade-")
-            if chain_id in load_cascade_registry().get("chains", {}):
+            if tag in cascade_names:
                 cascade_buttons.append(types.InlineKeyboardButton(
                     f"🔗 Управлять каскадом · {label.removeprefix('⬆️ Каскад · ')[:32]}",
                     callback_data=CASCADE_CHAIN_VIEW_CALLBACK_PREFIX + chain_id,
