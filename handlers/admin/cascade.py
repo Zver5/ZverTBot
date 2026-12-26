@@ -603,7 +603,7 @@ def show_cascade_outbounds(bot, cid, call, data):
     chains = registry["chains"]
     nodes = registry["nodes"]
 
-    lines = ["📤 <b>Выходные подключения</b>", ""]
+    lines = ["➜ <b>Выходные подключения</b>", ""]
     delete_buttons = []
 
     if not outbounds:
@@ -1026,7 +1026,7 @@ def show_cascade_chains(bot, cid, call, data, notice=None):
             "в разделе «Серверы»."
         )
     else:
-        lines = ["🔗 <b>Список VPN-каскадов</b>"]
+        lines = ["🔀 <b>Список VPN-каскадов</b>"]
         for chain in reversed(list(chains.values())):
             node_ids = chain.get("node_ids", [])
             entry = nodes.get(node_ids[0], {}) if len(node_ids) > 0 else {}
@@ -1045,13 +1045,12 @@ def show_cascade_chains(bot, cid, call, data, notice=None):
                     in (
                         "Состояние не определено",
                         "Нет VLESS-клиентов",
-                        "Каскад частично задействован",
                     )
                     else "⚪"
                 )
             )
             lines.append(
-                f"🔗 <b>{chain_name}</b>"
+                f"🔀 <b>{chain_name}</b>"
                 + nl
                 + nl
                 + f"➜ Входной сервер: {entry_name}"
