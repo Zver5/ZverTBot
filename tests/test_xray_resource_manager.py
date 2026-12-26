@@ -2,7 +2,7 @@ import copy
 
 import pytest
 
-from services.xray import firewall, resource_manager
+from services.xray import resource_manager
 
 
 def _config():

@@ -689,7 +689,11 @@ def print_port_table(title, ports):
                 f"{ports_text}.{RESET}"
             )
 
-    if title == "🔴 ВНЕШНИЙ ДОСТУП" and input_policy == "ACCEPT" and not policy_warnings:
+    if (
+        title == "🔴 ВНЕШНИЙ ДОСТУП"
+        and input_policy == "ACCEPT"
+        and not policy_warnings
+    ):
         required_ports = [
             f"{port}/{proto}"
             for port, proto, _service, _policy, policy_type in ports

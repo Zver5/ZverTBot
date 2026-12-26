@@ -84,3 +84,16 @@ def test_nft_port_accept_in_forward_chain_does_not_count():
  }
 }"""
     assert nft_input_port_accept(rules, "tcp", "2097") is False
+
+
+def test_nft_input_port_drop_is_scoped_to_input_chain():
+    rules = """table inet filter {
+ chain forward {
+  tcp dport 2097 drop
+ }
+ chain input {
+  type filter hook input priority filter; policy accept;
+  tcp dport 2097 drop
+ }
+}"""
+    assert nft_input_port_drop(rules, "tcp", "2097") is True
