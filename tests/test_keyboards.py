@@ -435,7 +435,7 @@ def test_vpn_cascade_is_inside_vpn_config_menu(monkeypatch):
 
     cascade_buttons = [b for b in vpn_buttons if b.callback_data == "nav:cascade"]
     assert len(cascade_buttons) == 1
-    assert cascade_buttons[0].text == "🔗 VPN-каскад"
+    assert cascade_buttons[0].text == "🔀 VPN-каскад"
 
 
 def test_cascade_menu_copy_matches_setup_button_and_uses_short_labels():
