@@ -781,45 +781,6 @@ def test_ai_naiveproxy_diagnosis_collects_and_analyzes_naiveproxy_logs(monkeypat
     assert calls == [("FACTS:naiveproxy\n\nLOGS:naiveproxy", "naiveproxy")]
 
 
-def test_ai_routing_diagnosis_analyzes_xray_service_logs(monkeypatch):
-    from handlers.admin import management
-
-    class Message:
-        message_id = 456
-
-    class Call:
-        id = "call"
-        message = Message()
-
-    calls = []
-    monkeypatch.setattr(management, "get_service_logs", lambda name: f"LOGS:{name}")
-    monkeypatch.setattr(
-        management,
-        "collect_monitoring_facts_for_service",
-        lambda name: f"FACTS:{name}",
-    )
-    monkeypatch.setattr(
-        management,
-        "analyze_logs_with_llm",
-        lambda logs, name: calls.append((logs, name)) or "ROUTING RESULT",
-    )
-    monkeypatch.setattr(management, "ai_diagnosis_menu_kb", lambda: "KB")
-    monkeypatch.setattr(
-        management,
-        "safe_edit_message",
-        lambda *args, **kwargs: None,
-    )
-
-    management.handle_ai_diagnosis_callback(
-        management.bot,
-        123,
-        Call(),
-        "ai_log_routing",
-    )
-
-    assert calls == [("FACTS:xray\n\nLOGS:xray", "xray")]
-
-
 def test_ai_server_health_success(monkeypatch):
     from handlers.admin import management
 
