@@ -234,20 +234,9 @@ def _initial_protocol_params(protocol: str, config_exists: bool) -> dict:
     if protocol == "xray":
         config = load_xray_config()
         if is_xray_example_template(config):
-            # Штатный шаблон не является рабочим конфигом.
-            # Сохраняем назначенный установщиком порт второй VLESS-точки.
-            template_ports = [
-                inbound.get("port")
-                for inbound in get_vless_inbounds(config)
-                if type(inbound.get("port")) is int and inbound.get("port") != 443
-            ]
-            if len(template_ports) != 1:
-                raise ValueError(
-                    "В установочном Xray-шаблоне не найден уникальный порт."
-                )
-            params = parse_custom_parameters("xray", "")
-            params["port"] = template_ports[0]
-            return params
+            # Установочный шаблон не определяет рабочий порт.
+            # setup_xray_server выберет свободный порт из диапазона 20000–60000.
+            return parse_custom_parameters("xray", "")
 
         inbounds = get_vless_inbounds(config)
         if not inbounds:
