@@ -697,7 +697,7 @@ def test_inbound_menu_prefers_saved_names_and_keeps_technical_tag(monkeypatch):
 
     rendered = bot.edits[-1][0][0]
     assert result.text is None
-    assert "➜ <b>Основной VPN</b>" in rendered
+    assert "⬇️ <b>Основной VPN</b>" in rendered
     assert "Протокол: VLESS" in rendered
     assert "Порт: <code>443</code>" in rendered
     assert "Tag: <code>vless-main</code>" in rendered
@@ -781,4 +781,4 @@ def test_inbound_delete_menu_uses_saved_display_names(monkeypatch):
         for row in bot.edits[-1][1]["reply_markup"].keyboard
         for button in row
     ]
-    assert "➜ Основной VPN · VLESS · 443" in labels
+    assert "⬇️ Основной VPN · VLESS · 443" in labels
