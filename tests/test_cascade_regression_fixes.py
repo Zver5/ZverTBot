@@ -77,3 +77,49 @@ def test_xray_candidate_validation_logs_stdout_and_stderr(tmp_path, monkeypatch)
         "stdout diagnostic",
         "stderr diagnostic",
     )
+
+
+
+def test_cascade_list_uses_uniform_entry_exit_and_status_card(monkeypatch):
+    monkeypatch.setattr(cascade_module, "is_admin", lambda _cid: True)
+    monkeypatch.setattr(
+        cascade_module,
+        "load_registry",
+        lambda: {
+            "chains": {
+                "chain-1": {
+                    "id": "chain-1",
+                    "name": "F3DE → TR",
+                    "node_ids": ["entry-1", "exit-1"],
+                }
+            },
+            "nodes": {
+                "entry-1": {"id": "entry-1", "name": "F3DE"},
+                "exit-1": {"id": "exit-1", "name": "TR"},
+            },
+        },
+    )
+    monkeypatch.setattr(
+        cascade_module,
+        "_cascade_route_summary",
+        lambda _chain_id: (
+            "Частично включена",
+            "Каскадом пользуется 1 из 2 клиентов",
+        ),
+    )
+    bot = Mock()
+    call = Mock()
+    call.message.message_id = 321
+
+    result = cascade_module.show_cascade_chains(
+        bot, 123, call, "cascade:chains"
+    )
+
+    screen = bot.edit_message_text.call_args.args[0]
+    assert result.text is None
+    assert "🔀 <b>Список VPN-каскадов</b>" in screen
+    assert "🔀 <b>F3DE → TR</b>" in screen
+    assert "➜ Входной сервер: F3DE" in screen
+    assert "➜ Выходной сервер: TR" in screen
+    assert "🚦 Маршрутизация: Частично включена" in screen
+    assert "⚪ Состояние: Каскадом пользуется 1 из 2 клиентов" in screen
