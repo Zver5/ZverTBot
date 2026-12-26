@@ -1051,11 +1051,6 @@ CALLBACK_ROUTES = (
         CallbackAccess.ADMIN,
     ),
     CallbackRoute(
-        "ai_log_routing",
-        handle_ai_diagnosis_callback,
-        CallbackAccess.ADMIN,
-    ),
-    CallbackRoute(
         "ai_server_health",
         handle_ai_diagnosis_callback,
         CallbackAccess.ADMIN,
