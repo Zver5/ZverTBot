@@ -319,8 +319,9 @@ def show_xray_resources(bot, cid, call, data, notice=None):
         tag = str(item.get("tag", "без tag"))
         name = inbound_names.get(tag, tag)
         lines.extend([
-            f"{index}. <b>{html.escape(name)}</b>",
-            f"   Протокол: {protocol} · Порт: <code>{port}</code>",
+            f"{index}. Имя: <b>{html.escape(name)}</b>",
+            f"   Протокол: {protocol}",
+            f"   Порт: <code>{port}</code>",
             f"   Tag: <code>{html.escape(tag)}</code>",
             "",
         ])
@@ -331,9 +332,11 @@ def show_xray_resources(bot, cid, call, data, notice=None):
 
     lines.extend(["", f"🔗 <b>Каскады ({len(cascade_outbounds)})</b>"])
     if cascade_outbounds:
-        for item in cascade_outbounds:
+        for index, item in enumerate(cascade_outbounds, start=1):
             name = cascade_names.get(item.get("tag"))
-            lines.append(f"• {html.escape(name or 'Каскад без названия')}")
+            lines.append(
+                f"{index}. {html.escape(name or 'Каскад без названия')}"
+            )
     else:
         lines.append(
             "Пока каскадов нет. Создайте их в разделе VPN-каскады."
