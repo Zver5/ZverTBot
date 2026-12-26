@@ -368,6 +368,30 @@ def update_inbound(tag, replacement, expected_config=None):
     return _apply_candidate(candidate, original, "update", "inbounds", tag)
 
 
+def ensure_vless_inbound_removable(config, tag):
+    """Prevent removal of the final VLESS entry point on the server."""
+    inbounds = config.get("inbounds", [])
+    matches = [
+        item for item in inbounds
+        if isinstance(item, dict) and item.get("tag") == tag
+    ]
+    if len(matches) != 1:
+        raise ValueError("Ресурс не найден или tag неоднозначен")
+    if matches[0].get("protocol") != "vless":
+        return
+    vless_count = sum(
+        1 for item in inbounds
+        if isinstance(item, dict) and item.get("protocol") == "vless"
+    )
+    if vless_count <= 1:
+        raise ValueError(
+            "Нельзя удалить последнее входящее подключение VLESS. "
+            "Это единственный VLESS-вход сервера, через который создаются "
+            "VPN-подключения. Сначала создайте и проверьте другой VLESS inbound, "
+            "затем удалите этот."
+        )
+
+
 @client_operation_lock
 def remove_inbound(tag, expected_config=None):
     """Remove one inbound and prune only its own inboundTag references."""
@@ -378,6 +402,7 @@ def remove_inbound(tag, expected_config=None):
             "повторите проверку зависимостей"
         )
     _assert_resource_is_user_managed(original, "inbounds", tag)
+    ensure_vless_inbound_removable(original, tag)
     candidate, report = build_inbound_removal_candidate(original, tag)
     return _apply_candidate(
         candidate, original, "remove", "inbounds", tag, report
