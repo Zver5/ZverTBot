@@ -35,6 +35,14 @@ def manager_env(monkeypatch):
     original = _config()
     applied = []
 
+    # Resource-manager tests must not read or modify the host firewall.
+    # Dedicated firewall tests below install their own transaction doubles.
+    monkeypatch.setattr(
+        resource_manager.firewall,
+        "prepare_xray_ports_change",
+        lambda old_ports, new_ports: _FakeFirewallTransaction(),
+    )
+
     monkeypatch.setattr(
         resource_manager.config_manager,
         "load_xray_config",
