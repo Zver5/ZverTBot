@@ -301,7 +301,7 @@ def show_xray_resources(bot, cid, call, data, notice=None):
         "Здесь настраивается, как пользователи подключаются к серверу "
         "и куда направляется их трафик.",
         "",
-        f"➜ <b>Входящие подключения ({len(user_inbounds)})</b>",
+        f"⬇️ <b>Входящие подключения ({len(user_inbounds)})</b>",
     ]
     for index, item in enumerate(user_inbounds, start=1):
         protocol = html.escape(str(item.get("protocol", "не указан")).upper())
@@ -337,10 +337,10 @@ def show_xray_resources(bot, cid, call, data, notice=None):
     keyboard = types.InlineKeyboardMarkup(row_width=2)
     add_buttons_two_per_row(keyboard, [
         types.InlineKeyboardButton(
-            "➜ Входящие подключения", callback_data="xray:inbounds"
+            "⬇️ Входящие подключения", callback_data="xray:inbounds"
         ),
         types.InlineKeyboardButton(
-            "➜ Исходящие подключения", callback_data=XRAY_OUTBOUNDS_CALLBACK
+            "⬆️ Исходящие подключения", callback_data=XRAY_OUTBOUNDS_CALLBACK
         ),
         types.InlineKeyboardButton(
             "👥 Маршруты пользователей", callback_data="xray:routes:clients"
@@ -403,7 +403,7 @@ def show_xray_outbounds(bot, cid, call, data, notice=None):
         label = _resource_button_label(
             item, "outbound", config=config, cascade_names=cascade_names
         )
-        lines.extend(["", html.escape(label)])
+        lines.extend(["", f"{index + 1}. {html.escape(label)}"])
         api = config.get("api")
         api_tag = api.get("tag") if isinstance(api, dict) else None
         read_only = (
