@@ -281,5 +281,5 @@ def test_balancer_list_has_clear_selector_and_fallback_layout(monkeypatch):
     assert "eu-main" in bot.text
     assert "eu-backup" in bot.text
     assert "1. <b>⚖️ eu-pool</b>" in bot.text
-    assert "🎯 Выходы по префиксам: <code>eu-</code>" in bot.text
-    assert "↩️ Резервный выход: <code>direct</code>" in bot.text
+    assert "   🎯 Selector: <code>eu-</code>" in bot.text
+    assert "   🛟 Fallback: <code>direct</code>" in bot.text
