@@ -207,6 +207,24 @@ def test_outbound_detail_shows_all_dependency_categories(monkeypatch):
     assert "Проверок доступности, использующих этот выход: 2" in rendered
 
 
+
+
+def test_delete_preview_rejects_last_vless_inbound_with_clear_reason(monkeypatch):
+    bot, config = _setup(monkeypatch)
+    config["inbounds"] = [config["inbounds"][0]]
+    xray_resources.show_xray_resources(bot, 100, _call(), "xray:resources")
+    token = _token(100, "inbound", "vless-main")
+
+    result = xray_resources.request_xray_resource_delete(
+        bot, 100, _call(), f"xray:resource:delete:inbound:{token}"
+    )
+
+    assert result.show_alert is True
+    assert "Нельзя удалить последнее входящее подключение VLESS" in result.text
+    assert "Сначала создайте и проверьте другой VLESS inbound" in result.text
+    assert "Подтверждение удаления" not in bot.edits[-1][0][0]
+
+
 def test_outbound_delete_confirmation_shows_dependency_impact(monkeypatch):
     bot, _config_data = _setup(monkeypatch)
 
