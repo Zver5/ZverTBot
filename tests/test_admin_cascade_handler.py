@@ -830,7 +830,7 @@ def test_show_cascade_chain_displays_details(setup_cascade):
 
     assert result is not None
     text = bot.edit_message_text.call_args.args[0]
-    assert "🔀 🖥 WAWA → 🇩🇪 F3" in text
+    assert "🔗 <b>VPN-каскад · 🖥 WAWA → 🇩🇪 F3</b>" in text
     assert "203.0.113.10" in text
     assert "192.0.2.10" in text
     assert "🚦 Состояние каскада" not in text
