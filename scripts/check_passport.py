@@ -44,8 +44,10 @@ from services.hysteria.config_manager import (  # noqa: E402
     validate_hysteria_config,
 )
 from services.passport_helpers import (  # noqa: E402
+    detect_input_policy,
     is_awg_installed,
     is_xray_installed,
+    nft_input_port_accept,
     traffic_timer_status,
 )
 from services.naiveproxy.config_manager import load_naive_config  # noqa: E402
@@ -588,7 +590,7 @@ def print_port_table(title, ports):
 
     rules = run(["iptables-save"])
     nft_rules = run(["nft", "list", "ruleset"])
-    firewall = rules or nft_rules or ""
+    firewall = "\n".join(part for part in (rules, nft_rules) if part)
     docker_subnets = discover_docker_subnets()
     policy_warnings = []
 

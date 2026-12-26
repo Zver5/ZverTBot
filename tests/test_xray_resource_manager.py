@@ -2,7 +2,7 @@ import copy
 
 import pytest
 
-from services.xray import resource_manager
+from services.xray import firewall, resource_manager
 
 
 def _config():
@@ -46,7 +46,9 @@ def manager_env(monkeypatch):
         lambda candidate: isinstance(candidate, dict),
     )
 
-    def apply(candidate, *, expected_config, require_active):
+    def apply(
+        candidate, *, expected_config, require_active, on_commit=None
+    ):
         applied.append(
             {
                 "candidate": copy.deepcopy(candidate),
@@ -54,6 +56,8 @@ def manager_env(monkeypatch):
                 "require_active": require_active,
             }
         )
+        if on_commit is not None:
+            on_commit()
         return {"changed": candidate != expected_config, "backup": "/backup/config"}
 
     monkeypatch.setattr(resource_manager, "apply_xray_config", apply)
@@ -789,3 +793,155 @@ def test_inbound_add_rejects_invalid_explicit_port(manager_env, port):
         )
 
     assert applied == []
+
+
+class _FakeFirewallTransaction:
+    def __init__(self):
+        self.finished = False
+        self.committed = False
+        self.rolled_back = False
+
+    def commit(self):
+        self.committed = True
+        self.finished = True
+
+    def rollback(self):
+        self.rolled_back = True
+        self.finished = True
+
+
+def test_add_inbound_prepares_and_commits_firewall_with_config(
+    manager_env, monkeypatch
+):
+    original, _applied = manager_env
+    original["inbounds"][0]["port"] = 2097
+    inbound = {
+        "tag": "vless-extra",
+        "protocol": "vless",
+        "port": 443,
+        "settings": {"clients": []},
+    }
+    transaction = _FakeFirewallTransaction()
+    prepared = []
+
+    def prepare(old_ports, new_ports):
+        prepared.append((old_ports, new_ports))
+        return transaction
+
+    monkeypatch.setattr(
+        resource_manager.firewall, "prepare_xray_ports_change", prepare
+    )
+
+    resource_manager.add_inbound(inbound)
+
+    assert prepared == [({2097}, {2097, 443})]
+    assert transaction.committed is True
+    assert transaction.rolled_back is False
+
+
+def test_update_inbound_changes_firewall_port_transactionally(
+    manager_env, monkeypatch
+):
+    original, _applied = manager_env
+    original["inbounds"][0]["port"] = 2097
+    transaction = _FakeFirewallTransaction()
+    prepared = []
+
+    def prepare(old_ports, new_ports):
+        prepared.append((old_ports, new_ports))
+        return transaction
+
+    monkeypatch.setattr(
+        resource_manager.firewall, "prepare_xray_ports_change", prepare
+    )
+
+    resource_manager.update_inbound(
+        "vless-main",
+        {
+            "tag": "vless-main",
+            "protocol": "vless",
+            "port": 8443,
+            "settings": {"clients": []},
+        },
+    )
+
+    assert prepared == [({2097}, {8443,})]
+    assert transaction.committed is True
+
+
+def test_remove_last_vless_inbound_removes_managed_firewall_port(
+    manager_env, monkeypatch
+):
+    original, _applied = manager_env
+    original["inbounds"] = [
+        {"tag": "vless-main", "protocol": "vless", "port": 2097}
+    ]
+    transaction = _FakeFirewallTransaction()
+    prepared = []
+
+    def prepare(old_ports, new_ports):
+        prepared.append((old_ports, new_ports))
+        return transaction
+
+    monkeypatch.setattr(
+        resource_manager.firewall, "prepare_xray_ports_change", prepare
+    )
+    monkeypatch.setattr(
+        resource_manager,
+        "build_inbound_removal_candidate",
+        lambda config, tag: (
+            {**copy.deepcopy(config), "inbounds": []},
+            {"removed": tag},
+        ),
+    )
+
+    resource_manager.remove_inbound("vless-main")
+
+    assert prepared == [({2097}, set())]
+    assert transaction.committed is True
+
+
+def test_inbound_firewall_rolls_back_when_xray_apply_fails(
+    manager_env, monkeypatch
+):
+    original, _applied = manager_env
+    original["inbounds"][0]["port"] = 2097
+    transaction = _FakeFirewallTransaction()
+    monkeypatch.setattr(
+        resource_manager.firewall,
+        "prepare_xray_ports_change",
+        lambda old_ports, new_ports: transaction,
+    )
+
+    def fail_apply(*args, **kwargs):
+        raise RuntimeError("simulated Xray apply failure")
+
+    monkeypatch.setattr(resource_manager, "apply_xray_config", fail_apply)
+
+    with pytest.raises(RuntimeError, match="simulated Xray apply failure"):
+        resource_manager.add_inbound(
+            {
+                "tag": "vless-extra",
+                "protocol": "vless",
+                "port": 443,
+                "settings": {"clients": []},
+            }
+        )
+
+    assert transaction.committed is False
+    assert transaction.rolled_back is True
+
+
+def test_outbound_changes_do_not_touch_firewall(manager_env, monkeypatch):
+    called = []
+    monkeypatch.setattr(
+        resource_manager.firewall,
+        "prepare_xray_ports_change",
+        lambda *args: called.append(args),
+    )
+
+    resource_manager.add_outbound(
+        {"tag": "proxy-extra", "protocol": "freedom"}
+    )
+
+    assert called == []

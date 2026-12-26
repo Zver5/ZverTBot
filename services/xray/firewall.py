@@ -593,8 +593,7 @@ def prepare_xray_ports_change(
     """
     old_set = set(old_ports)
     new_set = set(new_ports)
-    if not new_set:
-        raise ValueError("Xray config must contain at least one VLESS inbound")
+    # Пустой набор допустим при удалении последнего VLESS inbound.
     for port in old_set | new_set:
         _valid_port(port)
 

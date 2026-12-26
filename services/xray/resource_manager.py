@@ -8,6 +8,7 @@ service recovery to the shared Xray transaction.
 from copy import deepcopy
 
 from services.xray import config_manager
+from services.xray import firewall
 from services.xray.config_transaction import apply_xray_config
 from services.xray.dependencies import (
     build_inbound_removal_candidate,
@@ -286,15 +287,56 @@ def _build_update_candidate(config, section, tag, replacement):
     return candidate, tag
 
 
+def _vless_inbound_ports(config):
+    """Return configured VLESS TCP ports managed by the Xray firewall adapter."""
+    inbounds = config.get("inbounds", [])
+    if not isinstance(inbounds, list):
+        raise ValueError("Секция inbounds должна быть списком")
+
+    ports = set()
+    for inbound in inbounds:
+        if not isinstance(inbound, dict) or inbound.get("protocol") != "vless":
+            continue
+        port = inbound.get("port")
+        if port is None:
+            continue
+        if isinstance(port, bool) or not isinstance(port, int) or not 1 <= port <= 65535:
+            raise ValueError("Порт VLESS inbound должен быть целым числом от 1 до 65535")
+        if port in ports:
+            raise ValueError(f"Порт VLESS inbound {port} используется повторно")
+        ports.add(port)
+    return ports
+
+
 def _apply_candidate(candidate, original, operation, section, tag, report=None):
     if not config_manager.validate_xray_config(candidate):
         raise ValueError("Изменение не прошло проверку конфигурации Xray")
 
-    result = apply_xray_config(
-        candidate,
-        expected_config=original,
-        require_active=True,
-    )
+    firewall_transaction = None
+    if section == "inbounds":
+        old_ports = _vless_inbound_ports(original)
+        new_ports = _vless_inbound_ports(candidate)
+        if old_ports != new_ports:
+            firewall_transaction = firewall.prepare_xray_ports_change(
+                old_ports, new_ports
+            )
+
+    def commit_firewall():
+        if firewall_transaction is not None:
+            firewall_transaction.commit()
+
+    try:
+        result = apply_xray_config(
+            candidate,
+            expected_config=original,
+            require_active=True,
+            on_commit=commit_firewall if firewall_transaction is not None else None,
+        )
+    except Exception:
+        if firewall_transaction is not None and not firewall_transaction.finished:
+            firewall_transaction.rollback()
+        raise
+
     return {
         "operation": operation,
         "resource_type": section.removesuffix("s"),
