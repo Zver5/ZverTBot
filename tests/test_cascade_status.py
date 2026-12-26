@@ -110,7 +110,7 @@ def test_status_shows_used_outbound(monkeypatch):
 
     assert "ВЫХОДНЫЕ ПОДКЛЮЧЕНИЯ · 1" in text
     assert tag in text
-    assert "🌐 Сервер: `203.0.113.10:443`" in text
+    assert "↗️ Сервер: `203.0.113.10:443`" in text
     assert "🚦 Маршрутизация настроена" in text
     assert "🏷️ Тег: `" + tag + "`" in text
     assert "Каскад задействован" in text
