@@ -7,7 +7,7 @@ from data.storage import load_awg_registry
 from services.awg.config_generator import get_awg_port
 from services.hysteria.config_manager import get_hysteria_port, load_hysteria_config
 from services.naiveproxy.config_manager import load_naive_config
-from services.xray.link_generator import xray_get_sni_by_port
+from services.xray.link_generator import xray_get_flow_by_username, xray_get_sni_by_port
 
 
 def build_client_card(username: str, proto: str) -> str:
@@ -55,19 +55,24 @@ def build_client_card(username: str, proto: str) -> str:
         )
 
         try:
+            flow = xray_get_flow_by_username(username)
+            flow_line = (
+                f"🔹 *Flow:* `{flow}`\n"
+                if flow
+                else "🔹 *Flow:* не задан\n"
+            )
+        except Exception:
+            flow_line = "⚠️ *Flow:* не удалось определить\n"
+
+        try:
             sni_by_port = xray_get_sni_by_port()
-
-            if not sni_by_port:
-                return header
-
             servers = "".join(
                 f"🌐 *Сервер {index}:* `{SERVER_IP}:{port}`\n🔹 SNI: `{sni}`\n"
                 for index, (port, sni) in enumerate(sorted(sni_by_port.items()), 1)
             )
-
-            return header + servers
+            return header + flow_line + servers
         except Exception:
-            return header
+            return header + flow_line
     else:
         ip = load_awg_registry().get(username, {}).get("ip", "N/A")
         return (
