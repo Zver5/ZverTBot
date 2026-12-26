@@ -172,7 +172,7 @@ def show_client_routes(bot, cid, call, data=None, notice=None):
         ])
         token = _new_token(cid, ("view", client["name"]))
         summaries_buttons.append(types.InlineKeyboardButton(
-            f"⚙️ {client['name'][:28]}",
+            f"👤 {client['name'][:28]}",
             callback_data="xray:routes:client:" + token,
         ))
 
@@ -247,7 +247,7 @@ def show_client_route(bot, cid, call, data):
         if assigned is not None:
             token = _new_token(cid, ("set", client_name, assigned["tag"], False))
             output_buttons.append(types.InlineKeyboardButton(
-                "↩️ Вернуть общий маршрут",
+                "↩️ Общий маршрут",
                 callback_data="xray:routes:set:" + token,
             ))
         output_buttons.append(types.InlineKeyboardButton(

@@ -58,6 +58,14 @@ def test_route_list_explains_individual_and_default_routes(monkeypatch):
     assert "выход по умолчанию" in rendered
     assert "общие правила маршрутизации не совпали" in rendered
     assert "Напрямую через этот сервер" in rendered
+    buttons = [
+        button.text
+        for row in bot.edits[-1][1]["reply_markup"].keyboard
+        for button in row
+    ]
+    assert "👤 alice" in buttons
+    assert "👤 bob" in buttons
+    assert not any(label.startswith("⚙️") for label in buttons)
 
 
 def test_client_route_screen_offers_only_real_external_destinations(monkeypatch):
@@ -184,3 +192,27 @@ def test_cascade_route_uses_registered_human_name(monkeypatch):
     item = next(item for item in config["outbounds"] if item["tag"] == cascade_tag)
 
     assert handler._outbound_label(item) == "🔀 🇩🇪 F3DE → 🇹🇷 TR"
+
+
+def test_assigned_route_has_short_reset_button_label(monkeypatch):
+    bot = FakeBot()
+    config = _config()
+    monkeypatch.setattr(handler, "is_admin", lambda _cid: True)
+    monkeypatch.setattr(handler.config_manager, "load_xray_config", lambda: config)
+
+    handler.show_client_routes(bot, 100, _call())
+    token = next(
+        token for token, value in handler._TOKENS[100].items()
+        if value == ("view", "alice")
+    )
+    handler.show_client_route(
+        bot, 100, _call(), handler.VIEW_PREFIX + token
+    )
+
+    labels = [
+        button.text
+        for row in bot.edits[-1][1]["reply_markup"].keyboard
+        for button in row
+    ]
+    assert "↩️ Общий маршрут" in labels
+    assert "↩️ Вернуть общий маршрут" not in labels
