@@ -197,21 +197,19 @@ sudo ./install.sh
 | `-all` | Устанавливает все четыре VPN-компонента, часовой пояс и вариант `-bashrc2` |
 
 
-**Код оформления приглашения root:**
+<strong>Пример внешнего вида приглашения root:</strong>
 
-- **`-bashrc1`** — имя пользователя жёлтым, имя сервера зелёным, загрузка системы синим, дата и время фиолетовым. Рабочий каталог выводится на следующей строке.
+- **`-bashrc1`**
 
-  ```bash
-  PS1="\[\e[1;33m\]\u\e[m@\e[0;32m\h,\e[m\e[0;94m load: `cat /proc/loadavg | awk '{ print $1; }'`\[\e[00m\]] (\[\e[00;35m\]\d - \t\[\e[00m\])\n\w \$ "
-  ```
+  <pre><code><span style="color:#c5c58a">root</span><span style="color:#c0c0c0">@</span><span style="color:#329b45">server,</span><span style="color:#6868a8"> load: 0.12</span><span style="color:#c0c0c0">] (</span><span style="color:#92278f">Fri Dec 26 - 20:15</span><span style="color:#c0c0c0">)
+  /root $</span></code></pre>
 
-- **`-bashrc2`** — время фиолетовым, имя пользователя и сервера белым на красном фоне, счётчики jobs/cmd бирюзовым, рабочий каталог зелёным. Символ приглашения выводится на следующей строке.
+- **`-bashrc2`**
 
-  ```bash
-  PS1='\[\e[0;35m\]\t \[\e[1;37;41m\]\u@\h\[\e[0;36m\] jobs:\j cmd:\! \[\e[0;32m\] $PWD\n\[\e[1;36m\]\$\[\e[00m\] '
-  ```
+  <pre><code><span style="color:#92278f">20:15 </span><span style="color:#ffffff;background-color:#b51d17">root@server</span><span style="color:#399b9b"> jobs:0 cmd:123 </span><span style="color:#329b45">/root</span>
+<span style="color:#399b9b">#</span></code></pre>
 
-Это реальные определения `PS1`, используемые установщиком. Цвета отображаются самим терминалом согласно его ANSI-палитре; GitHub показывает здесь исходный shell-код, а не графический макет.
+Цвета соответствуют ANSI-настройкам установщика; фактические оттенки могут немного зависеть от цветовой схемы терминала.
 
 **Примеры:**
 
