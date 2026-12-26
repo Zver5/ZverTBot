@@ -1030,3 +1030,32 @@ def test_sanitize_logs_masks_vpn_credentials_and_share_links():
     assert "11111111-2222-3333-4444-555555555555" not in sanitized
     assert "share-password" not in sanitized
     assert "naive+https://" not in sanitized
+
+
+def test_llm_configuration_error_requires_provider_and_token(monkeypatch):
+    monkeypatch.setattr(llm_diagnosis, "LLM_PROVIDER", "")
+    monkeypatch.setattr(llm_diagnosis, "LLM_API_KEY", "")
+    monkeypatch.setattr(llm_diagnosis, "LLM_API_URL", "")
+    monkeypatch.setattr(llm_diagnosis, "LLM_MODEL", "")
+
+    error = llm_diagnosis.get_llm_configuration_error()
+
+    assert "провайдер" in error
+    assert "API-токен" in error
+    assert "LLM_PROVIDER" in error
+    assert "LLM_API_KEY" in error
+
+
+def test_llm_configuration_error_is_none_when_configuration_is_complete(
+    monkeypatch,
+):
+    monkeypatch.setattr(llm_diagnosis, "LLM_PROVIDER", "openai")
+    monkeypatch.setattr(llm_diagnosis, "LLM_API_KEY", "test-key")
+    monkeypatch.setattr(
+        llm_diagnosis,
+        "LLM_API_URL",
+        "https://api.openai.com/v1/chat/completions",
+    )
+    monkeypatch.setattr(llm_diagnosis, "LLM_MODEL", "gpt-5")
+
+    assert llm_diagnosis.get_llm_configuration_error() is None
