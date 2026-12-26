@@ -9,6 +9,7 @@ from telebot import types
 from core.access import is_admin
 from core.callback_response import CallbackResponse
 from core.navigation import (
+    CASCADE_CHAIN_VIEW_CALLBACK_PREFIX,
     XRAY_INBOUNDS_CALLBACK,
     XRAY_OUTBOUNDS_CALLBACK,
     XRAY_RESOURCE_ADD_INBOUND_CALLBACK,
@@ -103,8 +104,16 @@ def _cascade_outbound(resource):
     return isinstance(tag, str) and tag.startswith("zvertbot-cascade-")
 
 
+def _cascade_country_flag(node):
+    """Return a flag for an ISO country code, or a neutral server marker."""
+    location = str(node.get("location", "")).strip().upper()
+    if len(location) == 2 and location.isalpha() and location.isascii():
+        return "".join(chr(127397 + ord(letter)) for letter in location)
+    return "🖥"
+
+
 def _cascade_display_names(resources):
-    """Resolve cascade IDs to their human-readable entry and exit servers."""
+    """Resolve cascade IDs to flagged entry and exit server names."""
     names = {}
     try:
         registry = load_cascade_registry()
@@ -123,11 +132,12 @@ def _cascade_display_names(resources):
                 entry = nodes.get(node_ids[0], {})
                 exit_node = nodes.get(node_ids[1], {})
                 entry_name = entry.get("name") if isinstance(entry, dict) else None
-                exit_name = (
-                    exit_node.get("name") if isinstance(exit_node, dict) else None
-                )
+                exit_name = exit_node.get("name") if isinstance(exit_node, dict) else None
                 if entry_name and exit_name:
-                    names[tag] = f"{entry_name} → {exit_name}"
+                    names[tag] = (
+                        f"{_cascade_country_flag(entry)} {entry_name} → "
+                        f"{_cascade_country_flag(exit_node)} {exit_name}"
+                    )
                     continue
             if isinstance(chain.get("name"), str):
                 names[tag] = chain["name"]
@@ -392,6 +402,7 @@ def show_xray_outbounds(bot, cid, call, data, notice=None):
 
     keyboard = types.InlineKeyboardMarkup(row_width=2)
     resource_buttons = []
+    cascade_buttons = []
     for index, item in enumerate(outbounds):
         tag = item.get("tag")
         if not isinstance(tag, str) or not tag.strip():
@@ -411,7 +422,14 @@ def show_xray_outbounds(bot, cid, call, data, notice=None):
             or _cascade_outbound(item)
             or tag == api_tag
         )
-        if not read_only:
+        if _cascade_outbound(item):
+            chain_id = tag.removeprefix("zvertbot-cascade-")
+            if chain_id in load_cascade_registry().get("chains", {}):
+                cascade_buttons.append(types.InlineKeyboardButton(
+                    f"🔗 Управлять каскадом · {label.removeprefix('⬆️ Каскад · ')[:32]}",
+                    callback_data=CASCADE_CHAIN_VIEW_CALLBACK_PREFIX + chain_id,
+                ))
+        elif not read_only:
             token = _register_resource_token(cid, "outbound", tag)
             resource_buttons.append(types.InlineKeyboardButton(
                 label[:60],
@@ -420,7 +438,7 @@ def show_xray_outbounds(bot, cid, call, data, notice=None):
 
     if not outbounds:
         lines.extend(["", "Пока нет исходящих подключений."])
-    actions = list(resource_buttons)
+    actions = [*resource_buttons, *cascade_buttons]
     if _has_external_outbound_templates(config):
         actions.append(types.InlineKeyboardButton(
             "➕ Добавить", callback_data=XRAY_RESOURCE_ADD_OUTBOUND_CALLBACK
@@ -652,8 +670,8 @@ def show_xray_resource(bot, cid, call, data):
         )
     elif is_cascade:
         lines.append(
-            "🔗 Управляется каскадом. Удаление здесь запрещено, чтобы не "
-            "рассинхронизировать каскад и конфигурацию Xray."
+            "🔗 Это подключение принадлежит VPN-каскаду. Его параметры и "
+            "маршруты пользователей изменяются в карточке каскада."
         )
     elif is_system:
         lines.append("🔒 Системный ресурс. Изменение и удаление здесь отключены.")
@@ -689,6 +707,13 @@ def show_xray_resource(bot, cid, call, data):
     keyboard = types.InlineKeyboardMarkup(row_width=2)
     token = payload.partition(":")[2]
     action_buttons = []
+    if resource_type == "outbound" and is_cascade:
+        chain_id = tag.removeprefix("zvertbot-cascade-")
+        if chain_id in load_cascade_registry().get("chains", {}):
+            action_buttons.append(types.InlineKeyboardButton(
+                "🔗 Управлять каскадом",
+                callback_data=CASCADE_CHAIN_VIEW_CALLBACK_PREFIX + chain_id,
+            ))
     if (
         resource_type == "outbound"
         and not is_cascade
