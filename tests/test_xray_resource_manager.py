@@ -886,7 +886,10 @@ def test_remove_last_vless_inbound_is_rejected_before_firewall_change(
         lambda *args: prepared.append(args),
     )
 
-    with pytest.raises(ValueError, match="Нельзя удалить последнее входящее подключение VLESS"):
+    with pytest.raises(
+        ValueError,
+        match="Нельзя удалить последнее входящее подключение VLESS",
+    ):
         resource_manager.remove_inbound("vless-main")
 
     assert applied == []
