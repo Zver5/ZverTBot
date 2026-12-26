@@ -843,7 +843,7 @@ def test_update_inbound_changes_firewall_port_transactionally(
     manager_env, monkeypatch
 ):
     original, _applied = manager_env
-    original["inbounds"][0]["port"] = 2098
+    original["inbounds"][0]["port"] = 2097
     transaction = _FakeFirewallTransaction()
     prepared = []
 
