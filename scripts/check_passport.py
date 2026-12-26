@@ -34,6 +34,7 @@ from config.paths import (  # noqa: E402
     DATA_DIR,
     HYSTERIA_CERT,
     HYSTERIA_CONF,
+    NAIVEPROXY_CONF,
     XRAY_CONF,
 )
 from config.secrets import HA_TUNNEL_IP, SERVER_IP  # noqa: E402
@@ -47,9 +48,9 @@ from services.passport_helpers import (  # noqa: E402
     is_awg_installed,
     is_xray_installed,
     traffic_timer_status,
-    validate_xray_routing,
-    validate_xray_routing_policy,
 )
+from services.naiveproxy.config_manager import load_naive_config  # noqa: E402
+from services.naiveproxy.runtime import is_naiveproxy_installed  # noqa: E402
 from services.xray.config_manager import load_xray_config  # noqa: E402
 
 # ============================================================
@@ -308,58 +309,6 @@ def load_xray_passport_config():
 
 
 XRAY_PASSPORT = load_xray_passport_config()
-
-
-def check_xray_routing_passport():
-    """Проверяет текущую маршрутизацию Xray без изменения конфигурации."""
-    try:
-        config = load_xray_config()
-    except (OSError, ValueError) as error:
-        fail(f"Xray routing              НЕ УДАЛОСЬ ПРОЧИТАТЬ: {error}")
-        return
-
-    issues = validate_xray_routing(config)
-    inbounds = config.get("inbounds", [])
-    outbounds = config.get("outbounds", [])
-    if issues:
-        fail("Xray routing              ОШИБКИ СТРУКТУРЫ И ССЫЛОК")
-        for issue in issues:
-            print(f"{RED}   • {issue}{RESET}")
-        print(
-            f"{YELLOW}💡 Проверьте Inbound, Outbound и правила "
-            f"маршрутизации в боте.{RESET}"
-        )
-    else:
-        ok(
-            "Xray routing              "
-            f"{len(inbounds)} inbound · {len(outbounds)} outbound · ссылки согласованы"
-        )
-
-    policy_path = DATA_DIR / "vpn_routing_policy.json"
-    if not policy_path.is_file():
-        info("Xray Routing              глобальная политика ещё не создана")
-        return
-
-    try:
-        policy = json.loads(policy_path.read_text(encoding="utf-8"))
-        policy_issues, pending = validate_xray_routing_policy(config, policy)
-    except (OSError, json.JSONDecodeError, ValueError) as error:
-        fail(f"Xray Routing              ОШИБКА ФАЙЛА ПОЛИТИКИ: {error}")
-        return
-
-    if policy_issues:
-        fail("Xray Routing              ПРИМЕНЁННАЯ ПОЛИТИКА НЕСОГЛАСОВАНА")
-        for issue in policy_issues:
-            print(f"{RED}   • {issue}{RESET}")
-        print(
-            f"{YELLOW}💡 Откройте «Маршрутизация → Правила» и "
-            f"проверьте применение.{RESET}"
-        )
-    elif pending:
-        warn("Xray Routing              ЖЕЛАЕМАЯ ПОЛИТИКА ОТЛИЧАЕТСЯ ОТ ПРИМЕНЁННОЙ")
-        print(f"{YELLOW}💡 Повторно примените глобальные правила маршрутизации.{RESET}")
-    else:
-        ok("Xray Routing              глобальные правила применены в штатном порядке")
 
 
 header("🐺 ZverTBot SERVER PASSPORT CHECK")
@@ -956,8 +905,6 @@ xray_installed = is_xray_installed(
 if not xray_installed:
     info("Xray                      НЕ УСТАНОВЛЕН")
 else:
-    check_xray_routing_passport()
-
     if XRAY_PASSPORT.get("error"):
         warn(f"Xray passport config: не удалось прочитать ({XRAY_PASSPORT['error']})")
         print(f"{YELLOW}💡 РЕКОМЕНДАЦИЯ{RESET}")
@@ -1130,6 +1077,51 @@ else:
         ok("Hysteria service           РАБОТАЕТ")
     else:
         warn(f"Hysteria service           {hysteria_service_state or 'НЕ АКТИВНА'}")
+
+
+section("🧭 NAIVEPROXY")
+
+naiveproxy_binary = shutil.which("caddy-naive") or (
+    "/usr/local/bin/caddy-naive"
+    if Path("/usr/local/bin/caddy-naive").is_file()
+    else None
+)
+naiveproxy_unit = run(["systemctl", "cat", "naiveproxy.service"])
+naiveproxy_installed = bool(
+    is_naiveproxy_installed() or naiveproxy_unit or NAIVEPROXY_CONF.exists()
+)
+
+if not naiveproxy_installed:
+    info("NaiveProxy                НЕ УСТАНОВЛЕН")
+else:
+    if naiveproxy_binary:
+        ok("NaiveProxy binary          НАЙДЕН")
+    else:
+        fail("NaiveProxy binary          НЕ НАЙДЕН")
+
+    if NAIVEPROXY_CONF.is_file():
+        try:
+            naiveproxy_config = load_naive_config(NAIVEPROXY_CONF)
+            ok(
+                f"NaiveProxy config          TCP/"
+                f"{naiveproxy_config['port']} · "
+                f"{len(naiveproxy_config['users'])} пользователей"
+            )
+        except (OSError, ValueError) as error:
+            fail(f"NaiveProxy config          НЕКОРРЕКТНА: {error}")
+    else:
+        warn(f"NaiveProxy config          НЕ НАЙДЕН: {NAIVEPROXY_CONF}")
+
+    naiveproxy_service_state = run(
+        ["systemctl", "is-active", "naiveproxy.service"]
+    )
+    if naiveproxy_service_state == "active":
+        ok("NaiveProxy service         РАБОТАЕТ")
+    else:
+        warn(
+            "NaiveProxy service         "
+            f"{naiveproxy_service_state or 'НЕ АКТИВНА'}"
+        )
 
 
 # ============================================================
