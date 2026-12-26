@@ -58,16 +58,20 @@ def start_add_outbound(bot, cid, call, data):
         return CallbackResponse("Недостаточно прав", show_alert=True)
     try:
         config = config_manager.load_xray_config()
+        if not isinstance(config, dict):
+            raise ValueError("Конфигурация Xray должна быть объектом")
         if not isinstance(config.get("outbounds"), list):
             raise ValueError("Секция outbounds должна быть списком")
-        if not _outbound_templates(config):
-            raise ValueError(
-                "Нет внешних исходящих подключений, которые можно " 
-                "использовать как шаблон"
-            )
+        templates_available = bool(_outbound_templates(config))
     except Exception as error:
         message = f"Не удалось прочитать Xray: {type(error).__name__}"
         return CallbackResponse(message, show_alert=True)
+
+    if not templates_available:
+        return CallbackResponse(
+            "Нет внешних исходящих подключений, которые можно использовать как шаблон",
+            show_alert=True,
+        )
 
     _DRAFTS[cid] = {"owner_id": draft_owner_id(call, cid), "config": deepcopy(config)}
     keyboard = types.InlineKeyboardMarkup(row_width=2)
