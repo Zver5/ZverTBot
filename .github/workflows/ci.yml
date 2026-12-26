@@ -205,16 +205,43 @@ jobs:
           test -s deploy/output/install.sh
           grep -Eq "^## \\[\${VERSION}\\]( |$)" CHANGELOG.md
 
-          tar -tzf "$ARCHIVE" > "$RUNNER_TEMP/deploy-archive-files.txt"
-          grep -Fxq "ZverTBot/deploy/botinstaller/.env.example" "$RUNNER_TEMP/deploy-archive-files.txt"
-          grep -Fxq "ZverTBot/data/__init__.py" "$RUNNER_TEMP/deploy-archive-files.txt"
-
-          if grep -E '(^|/)\.env$|(^|/)\.git(/|$)|(^|/)logs/|\.log$|\.(pem|key)$|\.bak(-[^/]*)?$|\.backup(_[^/]*)?$|^ZverTBot/hass/(stats|traffic|geo|backup)/.*\.json$' "$RUNNER_TEMP/deploy-archive-files.txt"; then
-            echo "Deployment archive contains a secret or runtime-only file." >&2
+          ARCHIVE_FILE_LIST="$RUNNER_TEMP/deploy-archive-files.txt"
+          if ! tar -tzf "$ARCHIVE" > "$ARCHIVE_FILE_LIST"; then
+            echo "ERROR: Unable to read deployment archive file list." >&2
             exit 1
           fi
 
-          sha256sum "$ARCHIVE" deploy/output/install.sh > deploy/output/SHA256SUMS
+          for required_path in \
+            "ZverTBot/deploy/botinstaller/.env.example" \
+            "ZverTBot/data/__init__.py"; do
+            if ! grep -Fx -- "$required_path" "$ARCHIVE_FILE_LIST" >/dev/null; then
+              echo "ERROR: Required deployment archive path is missing: $required_path" >&2
+              exit 1
+            fi
+          done
+
+          DENYLIST_REGEX='(^|/)\.env$|(^|/)\.git(/|$)|(^|/)logs(/|$)|\.log$|\.(pem|key)$|\.bak(-[^/]*)?$|\.backup(_[^/]*)?$|^ZverTBot/hass/(stats|traffic|geo|backup)/.*\.json
+      - name: Upload verified deployment package
+        uses: actions/upload-artifact@v4
+        with:
+          name: zvertbot-deploy-package
+          path: |
+            deploy/output/install.sh
+            deploy/output/ZverTBot-deploy-*.tar.gz
+            deploy/output/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 7
+
+          if DENIED_PATHS="$(grep -E "$DENYLIST_REGEX" "$ARCHIVE_FILE_LIST")" && [[ -n "$DENIED_PATHS" ]]; then
+            echo "ERROR: Deployment archive contains forbidden secret/runtime paths:" >&2
+            printf '%s\\n' "$DENIED_PATHS" >&2
+            exit 1
+          fi
+
+          if ! sha256sum "$ARCHIVE" deploy/output/install.sh > deploy/output/SHA256SUMS; then
+            echo "ERROR: Failed to generate deployment package checksums." >&2
+            exit 1
+          fi
 
       - name: Upload verified deployment package
         uses: actions/upload-artifact@v4
