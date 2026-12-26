@@ -43,6 +43,8 @@ from services.hysteria.config_manager import (  # noqa: E402
     load_hysteria_config,
     validate_hysteria_config,
 )
+from services.naiveproxy.config_manager import load_naive_config  # noqa: E402
+from services.naiveproxy.runtime import is_naiveproxy_installed  # noqa: E402
 from services.passport_helpers import (  # noqa: E402
     detect_input_policy,
     is_awg_installed,
@@ -51,8 +53,6 @@ from services.passport_helpers import (  # noqa: E402
     nft_input_port_drop,
     traffic_timer_status,
 )
-from services.naiveproxy.config_manager import load_naive_config  # noqa: E402
-from services.naiveproxy.runtime import is_naiveproxy_installed  # noqa: E402
 from services.xray.config_manager import load_xray_config  # noqa: E402
 
 # ============================================================
