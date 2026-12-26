@@ -46,7 +46,7 @@ def get_cascade_status_text() -> str:
     lines = [
         "🔗 *VPN-каскад*",
         "",
-        f"➜ *ВХОДНЫЕ СЕРВЕРЫ · {len(inbounds)}*",
+        f"⬇️ *ВХОДЯЩИЕ ПОДКЛЮЧЕНИЯ · {len(inbounds)}*",
     ]
 
     if not inbounds:
@@ -74,7 +74,7 @@ def get_cascade_status_text() -> str:
             "",
             "⬇️",
             "",
-            f"➜ *ВЫХОДНЫЕ ПОДКЛЮЧЕНИЯ · {len(outbounds)}*",
+            f"⬆️ *ВЫХОДЯЩИЕ ПОДКЛЮЧЕНИЯ · {len(outbounds)}*",
         ]
     )
 
@@ -110,7 +110,7 @@ def get_cascade_status_text() -> str:
 
         lines.extend(
             [
-                f"➜ Сервер: `{address}:{port}`",
+                f"↗️ Сервер: `{address}:{port}`",
                 "🚦 Маршрутизация настроена"
                 if is_used
                 else "⚪ Маршрутизация не настроена",
