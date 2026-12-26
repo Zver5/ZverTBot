@@ -109,6 +109,37 @@ def test_xray_empty_value_keeps_default():
     assert result["port"] == XRAY_DEFAULT_PORT
 
 
+
+def test_xray_first_setup_summary_explains_automatic_port_selection():
+    params = {
+        "port": XRAY_DEFAULT_PORT,
+        "sni": XRAY_DEFAULT_SNI,
+        "dest": XRAY_DEFAULT_DEST,
+        "flow": "xtls-rprx-vision",
+        "inbound_port": None,
+    }
+
+    assert "port=автоматически (свободный 20000–60000)" in _parameter_text(
+        "xray", params
+    )
+    assert "будет выбран автоматически" in _format_summary("xray", params)
+
+
+def test_xray_existing_inbound_summary_keeps_its_actual_port_visible():
+    params = {
+        "port": 2096,
+        "sni": XRAY_DEFAULT_SNI,
+        "dest": XRAY_DEFAULT_DEST,
+        "flow": "xtls-rprx-vision",
+        "inbound_port": 2096,
+    }
+
+    assert "port=2096" in _parameter_text("xray", params)
+    assert "Порт после настройки: <code>2096</code>" in _format_summary(
+        "xray", params
+    )
+
+
 def test_awg_custom_parser_uses_defaults():
     result = parse_custom_parameters("awg", "")
     assert result == {"port": AWG_DEFAULT_PORT, **AWG_DEFAULT_PARAMS}
