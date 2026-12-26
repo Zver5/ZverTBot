@@ -153,6 +153,7 @@ def test_vless_card_returns_fallback_on_exception(monkeypatch):
         raise RuntimeError("broken xray config")
 
     monkeypatch.setattr(messages, "xray_get_sni_by_port", fail_load)
+    monkeypatch.setattr(messages, "xray_get_flow_by_username", lambda username: "")
 
     result = messages.build_client_card("TestUser", "vless")
 
@@ -160,4 +161,5 @@ def test_vless_card_returns_fallback_on_exception(monkeypatch):
         "✅ *Клиент успешно создан*\n"
         "⚡ *Протокол:* VLESS (Reality)\n"
         "👤 *Имя:* `TestUser`\n"
+        "🔹 *Flow:* не задан\n"
     )
