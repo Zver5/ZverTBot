@@ -197,20 +197,6 @@ sudo ./install.sh
 | `-all` | Устанавливает все четыре VPN-компонента, часовой пояс и вариант `-bashrc2` |
 
 
-<strong>Пример внешнего вида приглашения root:</strong>
-
-- **`-bashrc1`**
-
-  <pre><code><span style="color:#c5c58a">root</span><span style="color:#c0c0c0">@</span><span style="color:#329b45">server,</span><span style="color:#6868a8"> load: 0.12</span><span style="color:#c0c0c0">] (</span><span style="color:#92278f">Fri Dec 26 - 20:15</span><span style="color:#c0c0c0">)
-  /root $</span></code></pre>
-
-- **`-bashrc2`**
-
-  <pre><code><span style="color:#92278f">20:15 </span><span style="color:#ffffff;background-color:#b51d17">root@server</span><span style="color:#399b9b"> jobs:0 cmd:123 </span><span style="color:#329b45">/root</span>
-<span style="color:#399b9b">#</span></code></pre>
-
-Цвета соответствуют ANSI-настройкам установщика; фактические оттенки могут немного зависеть от цветовой схемы терминала.
-
 **Примеры:**
 
 Установить только выбранные компоненты:
