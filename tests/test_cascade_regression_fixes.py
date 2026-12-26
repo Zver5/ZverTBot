@@ -114,7 +114,7 @@ def test_cascade_list_uses_uniform_entry_exit_and_status_card(monkeypatch):
     screen = bot.edit_message_text.call_args.args[0]
     assert result.text is None
     assert "🔀 <b>Список VPN-каскадов</b>" in screen
-    assert "🇩🇪 F3DE → 🇹🇷 TR" in screen
+    assert "1. <b>🇩🇪 F3DE → 🇹🇷 TR</b>" in screen
     assert "👥 Используют: <code>alice</code>" in screen
     assert "Входной сервер:" not in screen
     assert "Выходной сервер:" not in screen
