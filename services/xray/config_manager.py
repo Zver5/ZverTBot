@@ -588,13 +588,22 @@ def add_client_to_all_inbounds(config: dict, username: str, uuid: str) -> int:
         if not isinstance(clients, list):
             continue
 
-        # Flow является свойством клиента, а не всего inbound. Для нового
-        # клиента наследуем однозначный Flow существующих клиентов этого
-        # inbound; при смешанных/пустых настройках не навязываем Vision.
+        # Flow принадлежит клиенту. Для первого клиента используем
+        # стандартный Reality Flow; существующие однородные настройки
+        # наследуем без изменений (включая явно пустой Flow).
         existing_flows = {
             client.get("flow") or "" for client in clients if isinstance(client, dict)
         }
-        flow = next(iter(existing_flows)) if len(existing_flows) == 1 else ""
+        if not existing_flows:
+            flow = "xtls-rprx-vision"
+        elif len(existing_flows) == 1:
+            flow = next(iter(existing_flows))
+        else:
+            raise ValueError(
+                "Нельзя автоматически добавить клиента: в inbound "
+                "обнаружены разные значения Flow. Сначала приведите Flow "
+                "существующих клиентов к одному значению."
+            )
         new_client = {"id": uuid, "email": username, "level": 0}
         if flow:
             new_client["flow"] = flow
