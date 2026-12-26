@@ -1316,6 +1316,9 @@ def test_setup_xray_server_replaces_only_installer_template(
         ),
     )
     monkeypatch.setattr(
+        vpn_server_setup, "_get_available_xray_port", lambda: dynamic_port
+    )
+    monkeypatch.setattr(
         vpn_server_setup, "_build_xray_config", lambda **_kwargs: candidate
     )
     monkeypatch.setattr(vpn_server_setup, "validate_xray_config", lambda _config: True)
