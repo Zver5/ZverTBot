@@ -2,6 +2,7 @@ import pytest
 
 from handlers.admin.vpn_config import (
     _format_summary,
+    _initial_protocol_params,
     _parameter_text,
     parse_custom_parameters,
 )
@@ -108,6 +109,19 @@ def test_xray_empty_value_keeps_default():
     result = parse_custom_parameters("xray", "port=")
     assert result["port"] == XRAY_DEFAULT_PORT
 
+
+
+
+def test_xray_installer_template_does_not_supply_the_first_user_port(monkeypatch):
+    from handlers.admin import vpn_config
+
+    monkeypatch.setattr(vpn_config, "load_xray_config", lambda: {"inbounds": []})
+    monkeypatch.setattr(vpn_config, "is_xray_example_template", lambda _config: True)
+
+    params = _initial_protocol_params("xray", config_exists=True)
+
+    assert params["port"] == XRAY_DEFAULT_PORT
+    assert params["inbound_port"] is None
 
 
 def test_xray_first_setup_summary_explains_automatic_port_selection():
