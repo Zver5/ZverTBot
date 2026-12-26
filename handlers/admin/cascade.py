@@ -1031,9 +1031,6 @@ def show_cascade_chains(bot, cid, call, data, notice=None):
     else:
         lines = ["🔀 <b>Список VPN-каскадов</b>"]
         for index, chain in enumerate(reversed(list(chains.values())), start=1):
-            node_ids = chain.get("node_ids", [])
-            entry = nodes.get(node_ids[0], {}) if len(node_ids) > 0 else {}
-            exit_node = nodes.get(node_ids[1], {}) if len(node_ids) > 1 else {}
             route_name = html.escape(format_cascade_route_label(chain, nodes))
 
             outbound_state = _cascade_outbound_state(chain["id"])
