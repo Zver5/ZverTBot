@@ -198,7 +198,29 @@ jobs:
         run: |
           set -euo pipefail
 
-          VERSION="$(.venv/bin/python -c 'from config.config import BOT_VERSION; print(BOT_VERSION)')"
+          VERSION="$(.venv/bin/python - <<'PY'
+          import ast
+          from pathlib import Path
+
+          tree = ast.parse(Path("config/config.py").read_text(encoding="utf-8"))
+          for node in tree.body:
+              targets = (
+                  node.targets
+                  if isinstance(node, ast.Assign)
+                  else [node.target]
+                  if isinstance(node, ast.AnnAssign)
+                  else []
+              )
+              if any(
+                  isinstance(target, ast.Name) and target.id == "BOT_VERSION"
+                  for target in targets
+              ):
+                  print(ast.literal_eval(node.value))
+                  break
+          else:
+              raise SystemExit("BOT_VERSION not found in config/config.py")
+          PY
+          )"
           ARCHIVE="deploy/output/ZverTBot-deploy-${VERSION}.tar.gz"
           test -s "$ARCHIVE"
           test -s deploy/output/install.sh
