@@ -150,14 +150,14 @@ def _resource_button_label(
             return f"➜ {str(display_name)[:22]} · {protocol} · {port}"
         return f"➜ {str(display_name)[:28]}"
     if tag == "direct":
-        return "🌐 Прямое подключение"
+        return "🔒 direct · freedom 🌐 Прямое подключение"
     if tag == "block":
-        return "🚫 Блокировка трафика"
+        return "🔒 block · blackhole 🚫 Блокировка трафика"
     if _cascade_outbound(resource):
         name = (cascade_names or {}).get(tag)
         if name:
-            return f"🔗 Каскад · {name[:24]}"
-        return f"🔗 Каскад · {_short_tag(tag.removeprefix('zvertbot-cascade-'), 18)}"
+            return f"➜ Каскад · {name[:24]}"
+        return f"➜ Каскад · {_short_tag(tag.removeprefix('zvertbot-cascade-'), 18)}"
     settings = resource.get("settings", {})
     servers = settings.get("servers", []) if isinstance(settings, dict) else []
     vnext = settings.get("vnext", []) if isinstance(settings, dict) else []
@@ -170,8 +170,8 @@ def _resource_button_label(
         address = server["address"]
         port = server.get("port")
         endpoint = f"{address}:{port}" if port else address
-        return f"🌍 {protocol} · {_short_tag(endpoint, 22)}"
-    return f"🌍 {protocol} · {_short_tag(tag, 22)}"
+        return f"➜ {protocol} · {_short_tag(endpoint, 22)}"
+    return f"➜ {protocol} · {_short_tag(tag, 22)}"
 
 
 def _outbound_dependency_lines(report):
@@ -340,7 +340,7 @@ def show_xray_resources(bot, cid, call, data, notice=None):
             "➜ Входящие подключения", callback_data="xray:inbounds"
         ),
         types.InlineKeyboardButton(
-            "🌍 Исходящие подключения", callback_data=XRAY_OUTBOUNDS_CALLBACK
+            "➜ Исходящие подключения", callback_data=XRAY_OUTBOUNDS_CALLBACK
         ),
         types.InlineKeyboardButton(
             "👥 Маршруты пользователей", callback_data="xray:routes:clients"
@@ -382,7 +382,7 @@ def show_xray_outbounds(bot, cid, call, data, notice=None):
     _RESOURCE_TOKENS[cid] = {}
     cascade_names = _cascade_display_names(outbounds)
     lines = [
-        f"🌍 <b>Исходящие подключения ({len(outbounds)})</b>",
+        f"➜ <b>Исходящие подключения ({len(outbounds)})</b>",
         "",
         "Выходы, через которые Xray отправляет трафик. Системные и "
         "каскадные ресурсы доступны для просмотра, но управляются отдельно.",
@@ -403,12 +403,20 @@ def show_xray_outbounds(bot, cid, call, data, notice=None):
         label = _resource_button_label(
             item, "outbound", config=config, cascade_names=cascade_names
         )
-        lines.extend(["", f"• {html.escape(label)}"])
-        token = _register_resource_token(cid, "outbound", tag)
-        resource_buttons.append(types.InlineKeyboardButton(
-            label[:60],
-            callback_data=f"{XRAY_RESOURCE_VIEW_CALLBACK_PREFIX}outbound:{token}",
-        ))
+        lines.extend(["", html.escape(label)])
+        api = config.get("api")
+        api_tag = api.get("tag") if isinstance(api, dict) else None
+        read_only = (
+            _system_outbound(item)
+            or _cascade_outbound(item)
+            or tag == api_tag
+        )
+        if not read_only:
+            token = _register_resource_token(cid, "outbound", tag)
+            resource_buttons.append(types.InlineKeyboardButton(
+                label[:60],
+                callback_data=f"{XRAY_RESOURCE_VIEW_CALLBACK_PREFIX}outbound:{token}",
+            ))
 
     if not outbounds:
         lines.extend(["", "Пока нет исходящих подключений."])
