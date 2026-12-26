@@ -187,6 +187,7 @@ jobs:
           test -n "$APP_VERSION"
           test "$TAG_VERSION" = "$APP_VERSION"
           test -s "deploy/output/ZverTBot-deploy-$APP_VERSION.tar.gz"
+          sha256sum "deploy/output/ZverTBot-deploy-$APP_VERSION.tar.gz" deploy/output/install.sh > deploy/output/SHA256SUMS
 
       - name: Create GitHub Release
         env:
@@ -206,5 +207,6 @@ jobs:
           gh release create "$GITHUB_REF_NAME" \
             deploy/output/install.sh \
             deploy/output/*.tar.gz \
+            deploy/output/SHA256SUMS \
             --notes-file release-notes.md \
             --title "$GITHUB_REF_NAME"
