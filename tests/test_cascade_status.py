@@ -16,10 +16,10 @@ def test_status_reports_unconfigured_cascade(monkeypatch):
 
     assert "VPN-каскад" in text
     assert "Каскад не настроен" in text
-    assert "⬇️ ВХОДЯЩИЕ ПОДКЛЮЧЕНИЯ · 1" in text
+    assert "⬇️ *ВХОДЯЩИЕ ПОДКЛЮЧЕНИЯ · 1*" in text
     assert "🏷️ Тег: `vless-main`" in text
     assert "50837" in text
-    assert "⬆️ ВЫХОДЯЩИЕ ПОДКЛЮЧЕНИЯ · 0" in text
+    assert "⬆️ *ВЫХОДЯЩИЕ ПОДКЛЮЧЕНИЯ · 0*" in text
     assert "обычным правилам VPN" in text
     assert "⬇️" in text
     assert "ВХОДЯЩИЙ ПОТОК" not in text
@@ -108,7 +108,7 @@ def test_status_shows_used_outbound(monkeypatch):
 
     text = status.get_cascade_status_text()
 
-    assert "⬆️ ВЫХОДЯЩИЕ ПОДКЛЮЧЕНИЯ · 1" in text
+    assert "⬆️ *ВЫХОДЯЩИЕ ПОДКЛЮЧЕНИЯ · 1*" in text
     assert tag in text
     assert "↗️ Сервер: `203.0.113.10:443`" in text
     assert "🚦 Маршрутизация настроена" in text
