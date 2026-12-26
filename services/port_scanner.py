@@ -27,6 +27,8 @@ _PROCESS_LABELS = {
     "caddy": "Caddy",
     "docker-proxy": "Docker",
     "mosquitto": "Mosquitto",
+    "systemd-resolve": "Локальный DNS-resolver",
+    "caddy-naive": "Caddy / NaiveProxy",
 }
 
 
@@ -108,6 +110,16 @@ def _parse_local_endpoint(value: str) -> tuple[str, str] | None:
         host = host[1:-1]
     if not host:
         return None
+
+    # ss may append an interface zone to loopback addresses (e.g. 127.0.0.53%lo).
+    # It is redundant for loopback, but must be preserved for link-local IPv6.
+    if "%" in host:
+        base_host = host.split("%", 1)[0]
+        try:
+            if ipaddress.ip_address(base_host).is_loopback:
+                host = base_host
+        except ValueError:
+            pass
 
     return host, port
 
