@@ -329,7 +329,7 @@ def test_show_cascade_chains_displays_names_flags_and_active_status(
     bot.edit_message_text.assert_called_once()
     args, kwargs = bot.edit_message_text.call_args
     assert "🔀 <b>Список VPN-каскадов</b>" in args[0]
-    assert "1. <b>🇩🇪 Entry Germany → 🇹🇷 Exit Turkey</b>" in args[0]
+    assert "1. <b>🔀 🇩🇪 Entry Germany → 🇹🇷 Exit Turkey</b>" in args[0]
     assert "Входной сервер:" not in args[0]
     assert "Выходной сервер:" not in args[0]
     assert "Маршрутизация:" not in args[0]
@@ -412,8 +412,8 @@ def test_show_cascade_chains_displays_newest_first_and_orders_buttons(
 
     args, kwargs = bot.edit_message_text.call_args
     screen = args[0]
-    assert screen.index("1. <b>🖥 Entry → 🖥 Exit</b>") < screen.index(
-        "2. <b>🖥 Entry → 🖥 Exit</b>"
+    assert screen.index("1. <b>🔀 🖥 Entry → 🖥 Exit</b>") < screen.index(
+        "2. <b>🔀 🖥 Entry → 🖥 Exit</b>"
     )
 
     keyboard = kwargs["reply_markup"]
@@ -423,7 +423,10 @@ def test_show_cascade_chains_displays_newest_first_and_orders_buttons(
         for button in row
         if button.callback_data.startswith("cascade:chain:view:")
     ]
-    assert [button.text for button in chain_buttons] == ["New chain", "Old chain"]
+    assert [button.text for button in chain_buttons] == [
+        "🔀 🖥 Entry → 🖥 Exit",
+        "🔀 🖥 Entry → 🖥 Exit",
+    ]
 
 
 def test_cascade_chain_entry_callback_saves_entry_node(setup_cascade):
@@ -827,7 +830,7 @@ def test_show_cascade_chain_displays_details(setup_cascade):
 
     assert result is not None
     text = bot.edit_message_text.call_args.args[0]
-    assert "WAWA-DE" in text
+    assert "🔀 🖥 WAWA → 🇩🇪 F3" in text
     assert "203.0.113.10" in text
     assert "192.0.2.10" in text
     assert "🚦 Состояние каскада" not in text
