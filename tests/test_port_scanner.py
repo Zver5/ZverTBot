@@ -178,3 +178,73 @@ def test_bind_description_classifies_loopback_and_wildcard():
 def test_parse_process_extracts_ss_process_name():
     assert _parse_process('LISTEN 0 1 *:22 *:* users:(("sshd",pid=42,fd=3))') == "sshd"
     assert _parse_process("LISTEN 0 1 *:22 *:*") == "не определён"
+
+
+
+def test_expected_ports_come_from_current_xray_and_awg_configuration():
+    with (
+        patch(
+            "services.port_scanner.load_xray_config",
+            return_value={
+                "inbounds": [
+                    {"port": 2097, "protocol": "vless", "tag": "public-vless"},
+                    {"port": "10085", "protocol": "dokodemo-door", "tag": "api"},
+                    {"port": 0, "protocol": "vless", "tag": "invalid"},
+                    {"port": "not-a-port", "protocol": "vless"},
+                ]
+            },
+        ),
+        patch(
+            "services.port_scanner.discover_awg_units",
+            return_value=["awg-quick@awg0"],
+        ),
+        patch("services.port_scanner.get_listening_port", return_value=58352),
+    ):
+        expected, warnings = __import__(
+            "services.port_scanner", fromlist=["_get_expected_ports"]
+        )._get_expected_ports()
+
+    assert expected[("TCP", "2097")]["service"] == "Xray"
+    assert expected[("TCP", "10085")]["desc"] == "DOKODOOR · api"
+    assert expected[("UDP", "58352")]["service"] == "AmneziaWG"
+    assert len(expected) == 3
+    assert warnings == []
+
+
+def test_expected_ports_reports_xray_config_read_failure():
+    with (
+        patch(
+            "services.port_scanner.load_xray_config",
+            side_effect=OSError("config unavailable"),
+        ),
+        patch("services.port_scanner.discover_awg_units", return_value=[]),
+    ):
+        expected, warnings = __import__(
+            "services.port_scanner", fromlist=["_get_expected_ports"]
+        )._get_expected_ports()
+
+    assert expected == {}
+    assert warnings == ["Не удалось прочитать конфигурацию Xray"]
+
+
+def test_expected_ports_reports_awg_interface_lookup_failure():
+    with (
+        patch(
+            "services.port_scanner.load_xray_config",
+            return_value={"inbounds": []},
+        ),
+        patch(
+            "services.port_scanner.discover_awg_units",
+            return_value=["awg-quick@awg0"],
+        ),
+        patch(
+            "services.port_scanner.get_listening_port",
+            side_effect=RuntimeError("awg unavailable"),
+        ),
+    ):
+        expected, warnings = __import__(
+            "services.port_scanner", fromlist=["_get_expected_ports"]
+        )._get_expected_ports()
+
+    assert expected == {}
+    assert warnings == ["Не удалось проверить AWG-интерфейс awg0"]
