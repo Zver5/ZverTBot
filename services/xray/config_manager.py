@@ -579,37 +579,43 @@ def add_client_to_all_inbounds(config: dict, username: str, uuid: str) -> int:
     Returns:
         int: Количество inbound'ов, куда был добавлен клиент
     """
-    added_count = 0
-    for inb in get_vless_inbounds(config):
-        settings = inb.get("settings")
+    vless_inbounds = get_vless_inbounds(config)
+    valid_targets = []
+    existing_flows = set()
+    for inbound in vless_inbounds:
+        settings = inbound.get("settings")
         if not isinstance(settings, dict):
             continue
         clients = settings.get("clients")
         if not isinstance(clients, list):
             continue
+        valid_targets.append(clients)
+        existing_flows.update(
+            client.get("flow") or ""
+            for client in clients
+            if isinstance(client, dict)
+        )
 
-        # Flow принадлежит клиенту. Для первого клиента используем
-        # стандартный Reality Flow; существующие однородные настройки
-        # наследуем без изменений (включая явно пустой Flow).
-        existing_flows = {
-            client.get("flow") or "" for client in clients if isinstance(client, dict)
-        }
-        if not existing_flows:
-            flow = "xtls-rprx-vision"
-        elif len(existing_flows) == 1:
-            flow = next(iter(existing_flows))
-        else:
-            raise ValueError(
-                "Нельзя автоматически добавить клиента: в inbound "
-                "обнаружены разные значения Flow. Сначала приведите Flow "
-                "существующих клиентов к одному значению."
-            )
-        new_client = {"id": uuid, "email": username, "level": 0}
-        if flow:
-            new_client["flow"] = flow
-        clients.append(new_client)
-        added_count += 1
-    return added_count
+    # Flow должен быть одинаковым для одного UUID во всех VLESS inbound.
+    # Если клиентов ещё нет — используем стандартный Reality Flow. Если
+    # они есть, сохраняем их однозначный Flow, включая явно пустой.
+    if not existing_flows:
+        flow = "xtls-rprx-vision"
+    elif len(existing_flows) == 1:
+        flow = next(iter(existing_flows))
+    else:
+        raise ValueError(
+            "Нельзя автоматически добавить клиента: в VLESS inbound "
+            "обнаружены разные значения Flow. Сначала приведите Flow "
+            "существующих клиентов к одному значению."
+        )
+
+    new_client = {"id": uuid, "email": username, "level": 0}
+    if flow:
+        new_client["flow"] = flow
+    for clients in valid_targets:
+        clients.append(new_client.copy())
+    return len(valid_targets)
 
 
 def _sync_vless_client_routes(
