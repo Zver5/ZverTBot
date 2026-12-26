@@ -1715,7 +1715,7 @@ def test_routing_policy_screen_shows_global_rules_and_apply_button(
     xray_routing_module.show_routing_policy(bot, 123, call, "xray:routing")
 
     args, kwargs = bot.edit_message_text.call_args
-    assert "Общие правила обработки трафика" in args[0]
+    assert "🚦 <b>Политика фильтрации</b>" in args[0]
     assert (
         "DIRECT — пропустить трафик напрямую через текущий VPN-сервер."
         in args[0]
