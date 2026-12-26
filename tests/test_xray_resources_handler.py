@@ -634,8 +634,8 @@ def test_cascade_summary_shows_entry_and_exit_server_names(monkeypatch):
                 }
             },
             "nodes": {
-                "entry": {"name": "F3DE"},
-                "exit": {"name": "TR"},
+                "entry": {"name": "F3DE", "location": "DE"},
+                "exit": {"name": "TR", "location": "TR"},
             },
         },
     )
@@ -643,7 +643,7 @@ def test_cascade_summary_shows_entry_and_exit_server_names(monkeypatch):
     xray_resources.show_xray_resources(bot, 100, _call(), "xray:resources")
 
     rendered = bot.edits[-1][0][0]
-    assert "🖥 F3DE → 🖥 TR" in rendered
+    assert "1. 🇩🇪 F3DE → 🇹🇷 TR" in rendered
     assert "Old internal label" not in rendered
 
 
@@ -762,13 +762,15 @@ def test_routing_overview_uses_requested_inbound_format_and_two_columns(monkeypa
     rendered, kwargs = bot.edits[-1][0][0], bot.edits[-1][1]
     assert "⬇️ <b>Входящие подключения (2)</b>" in rendered
     assert (
-        "1. <b>zvertbot-vless-in-2097</b>\n"
-        "   Протокол: VLESS · Порт: <code>2097</code>\n"
+        "1. Имя: <b>zvertbot-vless-in-2097</b>\n"
+        "   Протокол: VLESS\n"
+        "   Порт: <code>2097</code>\n"
         "   Tag: <code>zvertbot-vless-in-2097</code>"
     ) in rendered
     assert (
-        "2. <b>ZverRU</b>\n"
-        "   Протокол: VLESS · Порт: <code>53243</code>\n"
+        "2. Имя: <b>ZverRU</b>\n"
+        "   Протокол: VLESS\n"
+        "   Порт: <code>53243</code>\n"
         "   Tag: <code>in-24167-tcp</code>"
     ) in rendered
     assert "0.0.0.0:2097" not in rendered
