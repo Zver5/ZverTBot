@@ -442,7 +442,14 @@ def _format_summary(protocol: str, params: dict) -> str:
             "⚡ <b>VLESS Reality — параметры настройки</b>\n\n"
             + inbound_line
             + available_line
-            + f"Порт после настройки: <code>{params['port']}</code>\n"
+            + (
+                "Порт после настройки: <code>будет выбран автоматически "
+                "(свободный 20000–60000)</code>\n"
+                if params["port"] == XRAY_DEFAULT_PORT
+                and params.get("inbound_port") is None
+                and not available_ports
+                else f"Порт после настройки: <code>{params['port']}</code>\n"
+            )
             + f"SNI: <code>{escape(str(params['sni']))}</code>\n"
             + f"Reality dest: <code>{escape(str(params['dest']))}</code>\n"
             + f"Flow: <code>{escape(str(params['flow'] or 'None'))}</code>\n"
@@ -530,11 +537,20 @@ def _parameter_text(protocol, params, error=None):
             + "Пользователи получают индивидуальные учётные данные."
         )
     elif protocol == "xray":
+        auto_port = (
+            params["port"] == XRAY_DEFAULT_PORT
+            and params.get("inbound_port") is None
+            and not params.get("available_inbound_ports")
+        )
         values = (
-            f"port={params['port']}\n"
-            f"sni={params['sni']}\n"
-            f"dest={params['dest']}\n"
-            f"flow={params['flow'] or 'none'}"
+            (
+                "port=автоматически (свободный 20000–60000)\n"
+                if auto_port
+                else f"port={params['port']}\n"
+            )
+            + f"sni={params['sni']}\n"
+            + f"dest={params['dest']}\n"
+            + f"flow={params['flow'] or 'none'}"
         )
         available_ports = params.get("available_inbound_ports", [])
         if len(available_ports) > 1:
