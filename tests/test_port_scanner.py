@@ -164,8 +164,27 @@ def test_parse_local_endpoint_supports_ipv4_ipv6_and_wildcard():
     assert _parse_local_endpoint("0.0.0.0:443") == ("0.0.0.0", "443")
     assert _parse_local_endpoint("[::]:443") == ("::", "443")
     assert _parse_local_endpoint("*:5353") == ("*", "5353")
+    assert _parse_local_endpoint("127.0.0.53%lo:53") == ("127.0.0.53", "53")
+    assert _parse_local_endpoint("[fe80::1%eth0]:53") == ("fe80::1%eth0", "53")
     assert _parse_local_endpoint("127.0.0.1:0") is None
     assert _parse_local_endpoint("not-an-endpoint") is None
+
+
+def test_scan_recognizes_local_dns_and_caddy_naive_processes():
+    tcp = (
+        'LISTEN 0 128 127.0.0.53%lo:53 0.0.0.0:* users:(("systemd-resolve",pid=1))\\n'
+        'LISTEN 0 128 127.0.0.1:2019 0.0.0.0:* users:(("caddy-naive",pid=2))\\n'
+    )
+    udp = (
+        'UNCONN 0 0 127.0.0.53%lo:53 0.0.0.0:* users:(("systemd-resolve",pid=1))\\n'
+    )
+
+    result = _run_scan(tcp, udp)
+
+    assert "127.0.0.53%lo" not in result
+    assert "Локальный DNS-resolver" in result
+    assert "Caddy / NaiveProxy" in result
+    assert "Неизвестных: 0" in result
 
 
 def test_bind_description_classifies_loopback_and_wildcard():
