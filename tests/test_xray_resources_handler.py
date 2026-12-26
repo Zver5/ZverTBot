@@ -332,7 +332,8 @@ def test_cascade_outbound_detail_links_to_cascade_management(monkeypatch):
         for button in row
     ]
     assert result.text is None
-    assert labels == ["⬅️ Назад"]
+    assert labels == ["🔗 Управлять каскадом", "⬅️ Назад"]
+    assert any("Управлять каскадом" in label for label in labels)
     assert not any("Управление каскадами" in label for label in labels)
 
 
@@ -574,7 +575,7 @@ def test_cascade_outbound_inventory_links_to_flagged_cascade_card(monkeypatch):
     assert result.text is None
     assert "🇩🇪 F3DE → 🇹🇷 TR" in rendered
     assert any(
-        button.text == "🔗 Управлять каскадом · 🇩🇪 F3DE → 🇹🇷 TR"
+        button.text == "🔀 Управлять каскадом · 🇩🇪 F3DE → 🇹🇷 TR"
         and button.callback_data == "cascade:chain:view:chain123"
         for button in buttons
     )
@@ -643,7 +644,7 @@ def test_cascade_summary_shows_entry_and_exit_server_names(monkeypatch):
     xray_resources.show_xray_resources(bot, 100, _call(), "xray:resources")
 
     rendered = bot.edits[-1][0][0]
-    assert "1. 🇩🇪 F3DE → 🇹🇷 TR" in rendered
+    assert "1. 🔀 🇩🇪 F3DE → 🇹🇷 TR" in rendered
     assert "Old internal label" not in rendered
 
 
