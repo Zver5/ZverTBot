@@ -210,9 +210,9 @@ systemctl status zvertbot.service zvertbot-vps-monitor.service stats-http.servic
 
 Устанавливается параметром `-naiveproxy`; также входит в `-all`. Компонент разворачивается отдельно от системного Caddy и Xray: собирается выделенный бинарник `/usr/local/bin/caddy-naive` с модулем Naive `forward_proxy`, устанавливается systemd-служба `naiveproxy.service` и создаётся конфигурация в `/etc/naiveproxy/`.
 
-Для TLS используется управляемый IP-сертификат Let's Encrypt. TCP/80 необходим для HTTP-01 выпуска и продления сертификата; основной порт NaiveProxy — TCP/8443, при занятости выбирается свободный порт из настроенного диапазона. Сетевое правило помечается маркером `ZverTBot-NaiveProxy`, чтобы управление не затрагивало чужие правила.
+Для TLS используется управляемый IP-сертификат Let's Encrypt. TCP/80 необходим для HTTP-01 выпуска и продления сертификата; основной порт NaiveProxy — TCP/8443, при занятости выбирается свободный порт из настроенного диапазона. Сетевое правило помечается маркер `ZverTBot-NaiveProxy`, чтобы управление не затрагивало чужие правила. Если Hysteria 2 уже установлен, используется его механизм продления сертификата; иначе для NaiveProxy включается собственный Certbot timer.
 
-Серверная конфигурация и учётные записи создаются через Telegram-мастер VPN. Каждому клиенту назначается отдельный пароль; ссылка имеет формат `naive+https://USER:PASSWORD@SERVER:PORT?padding=true#NaiveProxy`. Подробности, включая архитектуру TLS, systemd, firewall и ограничения, приведены в [руководстве NaiveProxy](NAIVEPROXY.md).
+Конфигурация хранится в `/etc/naiveproxy/`, сертификат — в `/etc/hysteria/certs/current`. Отдельная служба `naiveproxy.service` запускает `/usr/local/bin/caddy-naive` от пользователя `caddy`; Admin API Caddy доступен только на loopback `127.0.0.1:2019`. Системный Caddy не перезаписывается. Серверная конфигурация и учётные записи создаются через Telegram-мастер VPN. Каждому клиенту назначается отдельный пароль; ссылка имеет формат `naive+https://USER:PASSWORD@SERVER:PORT?padding=true#NaiveProxy`. Конфигурация с паролями доступна только root; пароли не публикуются в VPS Status API.
 
 ## 6. Системные службы и обслуживание
 
