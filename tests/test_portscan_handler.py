@@ -97,7 +97,7 @@ class TestRenderPortScan:
         assert args[1] == 111222
         assert args[2] == 67890
 
-    def test_render_places_each_button_on_its_own_row(self, mock_bot):
+    def test_render_places_two_buttons_in_one_row(self, mock_bot):
         with patch(
             "handlers.features.portscan.scan_open_ports",
             return_value="📊 Результаты",
@@ -105,7 +105,11 @@ class TestRenderPortScan:
             render_port_scan(mock_bot, 111222, 67890)
 
         markup = mock_bot.edit_message_text.call_args.kwargs["reply_markup"]
-        assert [len(row) for row in markup.keyboard] == [1, 1]
+        assert [len(row) for row in markup.keyboard] == [2]
+        assert [button.callback_data for button in markup.keyboard[0]] == [
+            "port_scan",
+            "nav:back",
+        ]
 
     def test_render_handles_message_not_modified(self, mock_bot):
         mock_bot.edit_message_text.side_effect = Exception("message is not modified")
