@@ -319,7 +319,7 @@ def test_show_cascade_chains_displays_names_flags_and_active_status(
     monkeypatch.setattr(
         cascade_module,
         "_cascade_route_summary",
-        lambda chain_id: ("Настроена", "Каскадом пользуются все клиенты (2)"),
+        lambda chain_id: ("Настроена", "Каскадом пользуются 2 из 2 клиентов"),
     )
     bot = Mock()
     call = Mock()
