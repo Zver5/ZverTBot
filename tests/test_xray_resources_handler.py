@@ -147,6 +147,36 @@ def test_primary_vpn_inbound_can_be_selected_for_deletion(monkeypatch):
     assert len([callback for callback in callbacks if "inbound:" in callback]) == 2
 
 
+def test_outbound_inventory_formats_system_exits_without_detail_buttons(monkeypatch):
+    bot, config = _setup(monkeypatch)
+    config["outbounds"] = [
+        {"tag": "direct", "protocol": "freedom"},
+        {"tag": "block", "protocol": "blackhole"},
+    ]
+
+    result = xray_resources.show_xray_outbounds(
+        bot, 100, _call(), "xray:outbounds"
+    )
+
+    rendered, kwargs = bot.edits[-1][0][0], bot.edits[-1][1]
+    labels = [
+        button.text
+        for row in kwargs["reply_markup"].keyboard
+        for button in row
+    ]
+    assert result.text is None
+    assert "➜ <b>Исходящие подключения (2)</b>" in rendered
+    assert "🔒 direct · freedom 🌐 Прямое подключение" in rendered
+    assert "🔒 block · blackhole 🚫 Блокировка трафика" in rendered
+    assert labels == ["⬅️ Назад"]
+    callbacks = [
+        button.callback_data
+        for row in kwargs["reply_markup"].keyboard
+        for button in row
+    ]
+    assert not any("xray:resource:view:outbound:" in value for value in callbacks)
+
+
 def test_outbound_detail_shows_all_dependency_categories(monkeypatch):
     bot, config = _setup(monkeypatch)
     config["routing"]["balancers"] = [
