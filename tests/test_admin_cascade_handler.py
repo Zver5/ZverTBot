@@ -366,8 +366,8 @@ def test_show_cascade_nodes_displays_newest_first_and_russian_roles(setup_cascad
 
     screen = bot.edit_message_text.call_args.args[0]
     assert screen.index("New node") < screen.index("Old node")
-    assert "Роль: Входной · Выходной" in screen
-    assert "Роль: Входной" in screen
+    assert "Роль: Входящий · Выходящий" in screen
+    assert "Роль: Входящий" in screen
     assert "Роли:" not in screen
 
 
@@ -600,7 +600,20 @@ def test_cascade_chain_and_node_choice_buttons_are_two_per_row():
         for row in chain_rows
         if any(button.callback_data.startswith("cascade:chain:view:") for button in row)
     ]
-    assert [len(row) for row in chain_button_rows] == [2, 2, 2]
+    assert [len(row) for row in chain_button_rows] == [2, 2, 1]
+    assert [button.text for button in chain_rows[-2]] == [
+        "➕ Создать каскад",
+        "⬅️ Назад",
+    ]
+
+    single_chain_keyboard = cascade_module.cascade_chains_kb(chains[:1])
+    single_rows = single_chain_keyboard.keyboard
+    assert len(single_rows[0]) == 1
+    assert single_rows[0][0].callback_data == "cascade:chain:view:chain-0"
+    assert [button.text for button in single_rows[-1]] == [
+        "➕ Создать каскад",
+        "⬅️ Назад",
+    ]
 
     nodes = [{"id": f"node-{index}", "name": f"Node {index}"} for index in range(5)]
     for keyboard in (

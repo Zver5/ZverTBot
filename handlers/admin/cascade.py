@@ -353,7 +353,7 @@ def cascade_nodes_kb(nodes=None):
 
 
 def format_cascade_node_roles(roles):
-    labels = {"entry": "Входной", "exit": "Выходной"}
+    labels = {"entry": "Входящий", "exit": "Выходящий"}
     return " · ".join(labels[role] for role in ("entry", "exit") if role in roles)
 
 
@@ -550,8 +550,9 @@ def cascade_chains_kb(chains=None, nodes=None):
         )
         for chain in reversed(chain_items)
     ]
+    # Keep cascade choices in their own rows; action buttons start a new row.
+    add_buttons_two_per_row(kb, chain_buttons)
     add_buttons_two_per_row(kb, [
-        *chain_buttons,
         types.InlineKeyboardButton(
             "➕ Создать каскад", callback_data="cascade:wizard:start"
         ),
