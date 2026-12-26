@@ -337,7 +337,7 @@ def show_xray_resources(bot, cid, call, data, notice=None):
         for index, item in enumerate(cascade_outbounds, start=1):
             name = cascade_names.get(item.get("tag"))
             lines.append(
-                f"{index}. {html.escape(name or 'Каскад без названия')}"
+                f"{index}. 🔀 {html.escape(name or 'Каскад без названия')}"
             )
     else:
         lines.append(
@@ -430,11 +430,10 @@ def show_xray_outbounds(bot, cid, call, data, notice=None):
         )
         if _cascade_outbound(item):
             chain_id = tag.removeprefix("zvertbot-cascade-")
-            if tag in cascade_names:
-                cascade_buttons.append(types.InlineKeyboardButton(
-                    f"🔗 Управлять каскадом · {label.removeprefix('⬆️ Каскад · ')[:32]}",
-                    callback_data=CASCADE_CHAIN_VIEW_CALLBACK_PREFIX + chain_id,
-                ))
+            cascade_buttons.append(types.InlineKeyboardButton(
+                f"🔀 Управлять каскадом · {label.removeprefix('⬆️ Каскад · ')[:32]}",
+                callback_data=CASCADE_CHAIN_VIEW_CALLBACK_PREFIX + chain_id,
+            ))
         elif not read_only:
             token = _register_resource_token(cid, "outbound", tag)
             resource_buttons.append(types.InlineKeyboardButton(
