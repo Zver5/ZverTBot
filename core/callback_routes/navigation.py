@@ -190,8 +190,12 @@ from handlers.admin.xray_routing import (
 from handlers.admin.xray_routing_rules import ADD as ROUTING_RULE_ADD
 from handlers.admin.xray_routing_rules import ADD_CONFIRM as ROUTING_RULE_ADD_CONFIRM
 from handlers.admin.xray_routing_rules import CANCEL as ROUTING_RULE_CANCEL
-from handlers.admin.xray_routing_rules import DELETE_CONFIRM as ROUTING_RULE_DELETE_CONFIRM
-from handlers.admin.xray_routing_rules import DELETE_PREFIX as ROUTING_RULE_DELETE_PREFIX
+from handlers.admin.xray_routing_rules import (
+    DELETE_CONFIRM as ROUTING_RULE_DELETE_CONFIRM,
+)
+from handlers.admin.xray_routing_rules import (
+    DELETE_PREFIX as ROUTING_RULE_DELETE_PREFIX,
+)
 from handlers.admin.xray_routing_rules import EDIT_CONFIRM as ROUTING_RULE_EDIT_CONFIRM
 from handlers.admin.xray_routing_rules import EDIT_PREFIX as ROUTING_RULE_EDIT_PREFIX
 from handlers.admin.xray_routing_rules import LIST as ROUTING_RULES_LIST

@@ -6,6 +6,7 @@ from core.callback_routes.management import MANAGEMENT_ROUTES
 from core.callback_routes.navigation import NAVIGATION_ROUTES
 from core.callback_routes.system import SYSTEM_ROUTES
 from core.callback_types import CallbackRoute
+
 CALLBACK_ROUTES = (
     *NAVIGATION_ROUTES,
     *SYSTEM_ROUTES,
