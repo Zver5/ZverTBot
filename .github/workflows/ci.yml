@@ -241,25 +241,3 @@ jobs:
             deploy/output/SHA256SUMS
           if-no-files-found: error
           retention-days: 7
-
-          if DENIED_PATHS="$(grep -E "$DENYLIST_REGEX" "$ARCHIVE_FILE_LIST")" && [[ -n "$DENIED_PATHS" ]]; then
-            echo "ERROR: Deployment archive contains forbidden secret/runtime paths:" >&2
-            printf '%s\\n' "$DENIED_PATHS" >&2
-            exit 1
-          fi
-
-          if ! sha256sum "$ARCHIVE" deploy/output/install.sh > deploy/output/SHA256SUMS; then
-            echo "ERROR: Failed to generate deployment package checksums." >&2
-            exit 1
-          fi
-
-      - name: Upload verified deployment package
-        uses: actions/upload-artifact@v4
-        with:
-          name: zvertbot-deploy-package
-          path: |
-            deploy/output/install.sh
-            deploy/output/ZverTBot-deploy-*.tar.gz
-            deploy/output/SHA256SUMS
-          if-no-files-found: error
-          retention-days: 7
