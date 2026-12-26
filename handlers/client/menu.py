@@ -18,7 +18,6 @@ from core.callback_prefixes import (
     CLIENT_ACCOUNT_PREFIX,
     REJECT_BIND_PREFIX,
 )
-
 from core.callback_response import CallbackResponse
 from core.navigation import NAV_CLIENT_BACK_CALLBACK
 from services.bindings import (

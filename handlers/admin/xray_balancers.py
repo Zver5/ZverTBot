@@ -11,7 +11,6 @@ from core.access import is_admin
 from core.callback_prefixes import (
     XRAY_BALANCER_VIEW_PREFIX,
 )
-
 from core.callback_response import CallbackResponse
 from services.xray import config_manager
 from services.xray.balancer_manager import (

@@ -7,7 +7,6 @@ from telebot import types
 
 from config.secrets import ADMIN_CHATS
 from core.bot import bot
-
 from core.callback_prefixes import (
     ADMIN_CLOSE_TICKET_PREFIX,
     ADMIN_REPLY_TICKET_PREFIX,

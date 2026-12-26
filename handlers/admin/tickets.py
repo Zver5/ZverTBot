@@ -7,7 +7,6 @@ from telebot import types
 
 from core.access import is_admin
 from core.bot import bot
-
 from core.callback_prefixes import (
     ADMIN_CLOSE_TICKET_PREFIX,
     ADMIN_CLOSED_PAGE_PREFIX,

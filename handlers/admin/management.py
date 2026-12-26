@@ -21,7 +21,6 @@ from config.paths import (
     RCLONE_STATUS_JSON,
 )
 from core.bot import bot
-
 from core.callback_prefixes import (
     STATS_PREFIX,
 )

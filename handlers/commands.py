@@ -11,7 +11,6 @@ from telebot import types
 from config.secrets import ADMIN_CHATS
 from core.access import is_admin, is_client
 from core.bot import bot
-
 from core.callback_prefixes import (
     APPROVE_BIND_PREFIX,
     REJECT_BIND_PREFIX,

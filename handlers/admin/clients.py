@@ -13,7 +13,6 @@ from telebot import types
 from config.paths import RU_GEO_CONF
 from core.access import is_admin
 from core.bot import bot
-
 from core.callback_prefixes import (
     ASK_DELETE_PREFIX,
     CONF_PREFIX,
