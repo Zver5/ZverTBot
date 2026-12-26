@@ -743,9 +743,10 @@ def show_cascade_outbounds(bot, cid, call, data):
                         entry_name = html.escape(
                             str(entry_node.get("name", "входной сервер"))
                         )
-                        chain_name = html.escape(
-                            format_cascade_route_label(chain, registry.get("nodes", {}))
+                        route_label = format_cascade_route_label(
+                            chain, registry.get("nodes", {})
                         )
+                        chain_name = html.escape(route_label)
                         lines.append(
                             f"Откройте карточку каскада «{chain_name}», "
                             "перейдите в раздел «Клиенты» и используйте действие "
@@ -2108,9 +2109,12 @@ def request_cascade_chain_delete(bot, cid, call, data):
             callback_data=CASCADE_CHAIN_VIEW_CALLBACK_PREFIX + chain_id,
         ),
     )
+    chain_label = html.escape(
+        format_cascade_route_label(chain, registry["nodes"])
+    )
     bot.edit_message_text(
         f"⚠️ <b>Удаление каскада</b>\n\n"
-        f"Каскад: <b>{html.escape(format_cascade_route_label(chain, registry["nodes"]))}</b>\n"
+        f"Каскад: <b>{chain_label}</b>\n"
         f"ID: <code>{chain_id}</code>\n\n"
         "Будут удалены каскад, сохранённые параметры подключения "
         "и результаты проверок. Если выходное подключение есть в Xray, "
