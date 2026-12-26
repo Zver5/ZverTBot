@@ -307,8 +307,8 @@ def _vless_inbound_ports(config):
             raise ValueError(
                 "Порт VLESS inbound должен быть целым числом от 1 до 65535"
             )
-        if port in ports:
-            raise ValueError(f"Порт VLESS inbound {port} используется повторно")
+        # Несколько VLESS inbound могут законно слушать один TCP-порт
+        # на разных адресах. Для firewall достаточно уникального набора портов.
         ports.add(port)
     return ports
 
