@@ -214,8 +214,14 @@ def scan_open_ports() -> str:
     lines = [
         "🔍 *Аудит сетевых портов*",
         "",
-        f"📥 *TCP:* {sum(item['proto'] == 'TCP' for item in listeners)} слушающих сокетов",
-        f"📡 *UDP:* {sum(item['proto'] == 'UDP' for item in listeners)} слушающих сокетов",
+        (
+            f"📥 *TCP:* "
+            f"{sum(item['proto'] == 'TCP' for item in listeners)} слушающих сокетов"
+        ),
+        (
+            f"📡 *UDP:* "
+            f"{sum(item['proto'] == 'UDP' for item in listeners)} слушающих сокетов"
+        ),
     ]
 
     if configured:
@@ -250,7 +256,10 @@ def scan_open_ports() -> str:
     if warnings:
         lines.extend(["", "⚠️ *Неполнота проверки конфигурации:*"])
         lines.extend(f"• {warning}" for warning in warnings)
-        lines.append("Неизвестные порты нельзя считать безопасными или подозрительными только по этой проверке.")
+        lines.append(
+            "Неизвестные порты нельзя считать безопасными или подозрительными "
+            "только по этой проверке."
+        )
 
     lines.extend(
         [
