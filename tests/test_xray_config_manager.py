@@ -111,7 +111,11 @@ def test_add_client_rejects_mixed_existing_flows_without_partial_changes():
                 "protocol": "vless",
                 "settings": {
                     "clients": [
-                        {"id": "old-vision", "email": "old-vision", "flow": "xtls-rprx-vision"},
+                        {
+                            "id": "old-vision",
+                            "email": "old-vision",
+                            "flow": "xtls-rprx-vision",
+                        },
                         {"id": "old-none", "email": "old-none"},
                     ]
                 },
