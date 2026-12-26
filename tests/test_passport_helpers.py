@@ -64,7 +64,11 @@ def test_hysteria_clients_legacy_schema():
         ),
         (
             ":INPUT ACCEPT [0:0]",
-            "table inet filter {\n chain input {\n  type filter hook input priority filter; policy drop;\n }\n}",
+            """table inet filter {
+ chain input {
+  type filter hook input priority filter; policy drop;
+ }
+}""",
             "MIXED",
         ),
     ],
