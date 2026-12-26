@@ -301,7 +301,7 @@ def test_remove_inbound_preserves_shared_route_for_other_inbound(manager_env):
     assert result["dependencies"]["routing_rules"][0]["index"] == 0
 
 
-def test_primary_vpn_inbound_update_remains_protected(manager_env):
+def test_primary_vpn_inbound_can_be_updated_by_tag(manager_env):
     original, applied = manager_env
     primary = original["inbounds"][0]
     primary.update(
@@ -312,16 +312,19 @@ def test_primary_vpn_inbound_update_remains_protected(manager_env):
         }
     )
 
-    with pytest.raises(ValueError, match="Основной VPN-вход на порту 2097"):
-        resource_manager.update_inbound(
-            primary["tag"],
-            {
-                **primary,
-                "settings": {"clients": [{"id": "replacement"}]},
-            },
-        )
+    result = resource_manager.update_inbound(
+        primary["tag"],
+        {
+            **primary,
+            "settings": {"clients": [{"id": "replacement"}]},
+        },
+    )
 
-    assert applied == []
+    assert len(applied) == 1
+    updated = applied[0]["candidate"]["inbounds"][0]
+    assert updated["tag"] == "zvertbot-vless-in-2097"
+    assert updated["settings"]["clients"] == [{"id": "replacement"}]
+    assert result["tag"] == "zvertbot-vless-in-2097"
 
 
 def test_primary_vpn_inbound_can_be_removed_transactionally(manager_env):
@@ -865,7 +868,7 @@ def test_update_inbound_changes_firewall_port_transactionally(
         },
     )
 
-    assert prepared == [({2098}, {8443})]
+    assert prepared == [({2097}, {8443})]
     assert transaction.committed is True
 
 
