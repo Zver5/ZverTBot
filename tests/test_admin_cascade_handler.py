@@ -413,7 +413,9 @@ def test_show_cascade_chains_displays_newest_first_and_orders_buttons(
 
     args, kwargs = bot.edit_message_text.call_args
     screen = args[0]
-    assert screen.index("New chain") < screen.index("Old chain")
+    assert screen.index("1. <b>🖥 Entry → 🖥 Exit</b>") < screen.index(
+        "2. <b>🖥 Entry → 🖥 Exit</b>"
+    )
 
     keyboard = kwargs["reply_markup"]
     chain_buttons = [
