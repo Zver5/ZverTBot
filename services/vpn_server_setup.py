@@ -5,6 +5,7 @@ from __future__ import annotations
 import ipaddress
 import os
 import re
+import secrets
 import shutil
 import socket
 import subprocess
@@ -780,8 +781,10 @@ def _apply_awg_transaction(candidate: str, *, existed: bool) -> str | None:
     return str(backup) if backup else None
 
 
-def _get_available_xray_port() -> int:
-    """Return an ephemeral TCP port available on the configured server IP."""
+def _get_available_xray_port(start: int = 20000, end: int = 60000) -> int:
+    """Choose a free TCP port from the same managed range used by NaiveProxy."""
+    if type(start) is not int or type(end) is not int or not 1 <= start <= end <= 65535:
+        raise ValueError("Некорректный диапазон TCP-портов Xray")
     if not SERVER_IP:
         raise ValueError("SERVER_IP не задан в .env; нельзя выбрать порт Xray")
 
@@ -791,9 +794,20 @@ def _get_available_xray_port() -> int:
         raise ValueError("SERVER_IP должен содержать корректный IP-адрес") from exc
 
     family = socket.AF_INET if address.version == 4 else socket.AF_INET6
-    with socket.socket(family, socket.SOCK_STREAM) as sock:
-        sock.bind((str(address), 0))
-        return int(sock.getsockname()[1])
+    count = end - start + 1
+    first_offset = secrets.randbelow(count)
+    for offset in range(count):
+        port = start + ((first_offset + offset) % count)
+        with socket.socket(family, socket.SOCK_STREAM) as sock:
+            try:
+                sock.bind((str(address), port))
+            except OSError:
+                continue
+        return port
+
+    raise RuntimeError(
+        f"Не найден свободный TCP-порт Xray в диапазоне {start}–{end}"
+    )
 
 
 @client_operation_lock
@@ -838,8 +852,12 @@ def setup_xray_server(
                     for inbound in get_vless_inbounds(current)
                     if type(inbound.get("port")) is int
                 }
-                # Это единственный известный шаблон установщика. Его можно
-                # заменить безопасно, не затрагивая произвольные конфиги.
+                # Шаблон установщика не задаёт рабочий порт сервера.
+                # При значении по умолчанию выбираем свободный порт из общего
+                # диапазона; явно заданный администратором порт сохраняем.
+                if port == XRAY_DEFAULT_PORT:
+                    port = _get_available_xray_port()
+                    _validate_xray_parameters(port, sni, dest, flow)
                 candidate = _build_xray_config(port=port, sni=sni, dest=dest, flow=flow)
                 start_if_inactive = True
             else:
