@@ -26,10 +26,10 @@ def _run_scan(tcp="", udp="", expected=None):
 
 def test_scan_reports_configured_tcp_and_udp_listeners():
     tcp = (
-        'LISTEN 0 128 0.0.0.0:443 0.0.0.0:* users:(("xray",pid=2,fd=3))\\n'
+        'LISTEN 0 128 0.0.0.0:443 0.0.0.0:* users:(("xray",pid=2,fd=3))\n'
     )
     udp = (
-        'UNCONN 0 0 0.0.0.0:58352 0.0.0.0:* users:(("awg",pid=7,fd=4))\\n'
+        'UNCONN 0 0 0.0.0.0:58352 0.0.0.0:* users:(("awg",pid=7,fd=4))\n'
     )
     expected = (
         {
@@ -49,9 +49,9 @@ def test_scan_reports_configured_tcp_and_udp_listeners():
 
 def test_scan_distinguishes_loopback_from_public_bind():
     tcp = (
-        'LISTEN 0 128 127.0.0.1:8080 0.0.0.0:* users:(("python",pid=2))\\n'
-        'LISTEN 0 128 0.0.0.0:9090 0.0.0.0:* users:(("python",pid=3))\\n'
-        'LISTEN 0 128 [::]:9443 [::]:* users:(("python",pid=4))\\n'
+        'LISTEN 0 128 127.0.0.1:8080 0.0.0.0:* users:(("python",pid=2))\n'
+        'LISTEN 0 128 0.0.0.0:9090 0.0.0.0:* users:(("python",pid=3))\n'
+        'LISTEN 0 128 [::]:9443 [::]:* users:(("python",pid=4))\n'
     )
 
     result = _run_scan(tcp)
@@ -64,8 +64,8 @@ def test_scan_distinguishes_loopback_from_public_bind():
 
 
 def test_scan_keeps_same_port_for_tcp_and_udp_separate():
-    tcp = 'LISTEN 0 128 0.0.0.0:5353 0.0.0.0:* users:(("dns",pid=1))\\n'
-    udp = 'UNCONN 0 0 0.0.0.0:5353 0.0.0.0:* users:(("dns",pid=1))\\n'
+    tcp = 'LISTEN 0 128 0.0.0.0:5353 0.0.0.0:* users:(("dns",pid=1))\n'
+    udp = 'UNCONN 0 0 0.0.0.0:5353 0.0.0.0:* users:(("dns",pid=1))\n'
 
     result = _run_scan(tcp, udp)
 
@@ -76,8 +76,8 @@ def test_scan_keeps_same_port_for_tcp_and_udp_separate():
 
 def test_scan_deduplicates_same_protocol_port_and_address():
     tcp = (
-        'LISTEN 0 128 0.0.0.0:22 0.0.0.0:* users:(("sshd",pid=1))\\n'
-        'LISTEN 0 128 0.0.0.0:22 0.0.0.0:* users:(("sshd",pid=2))\\n'
+        'LISTEN 0 128 0.0.0.0:22 0.0.0.0:* users:(("sshd",pid=1))\n'
+        'LISTEN 0 128 0.0.0.0:22 0.0.0.0:* users:(("sshd",pid=2))\n'
     )
 
     result = _run_scan(tcp)
@@ -88,7 +88,7 @@ def test_scan_deduplicates_same_protocol_port_and_address():
 
 
 def test_scan_does_not_call_unknown_listener_suspicious():
-    tcp = 'LISTEN 0 128 0.0.0.0:9999 0.0.0.0:* users:(("custom",pid=5))\\n'
+    tcp = 'LISTEN 0 128 0.0.0.0:9999 0.0.0.0:* users:(("custom",pid=5))\n'
 
     result = _run_scan(tcp)
 
@@ -98,7 +98,7 @@ def test_scan_does_not_call_unknown_listener_suspicious():
 
 
 def test_scan_skips_established_tcp_connections():
-    tcp = 'ESTAB 0 0 1.1.1.1:22 2.2.2.2:3333 users:(("sshd",pid=1))\\n'
+    tcp = 'ESTAB 0 0 1.1.1.1:22 2.2.2.2:3333 users:(("sshd",pid=1))\n'
 
     result = _run_scan(tcp)
 
@@ -106,7 +106,7 @@ def test_scan_skips_established_tcp_connections():
 
 
 def test_scan_includes_wildcard_udp_listener():
-    udp = 'UNCONN 0 0 *:5353 *:* users:(("dns",pid=8))\\n'
+    udp = 'UNCONN 0 0 *:5353 *:* users:(("dns",pid=8))\n'
 
     result = _run_scan(udp)
 
@@ -115,7 +115,7 @@ def test_scan_includes_wildcard_udp_listener():
 
 
 def test_scan_includes_loopback_udp_listener():
-    udp = 'UNCONN 0 0 127.0.0.1:5353 0.0.0.0:* users:(("dns",pid=10))\\n'
+    udp = 'UNCONN 0 0 127.0.0.1:5353 0.0.0.0:* users:(("dns",pid=10))\n'
 
     result = _run_scan(udp)
 
@@ -124,7 +124,7 @@ def test_scan_includes_loopback_udp_listener():
 
 
 def test_scan_reports_incomplete_configuration_discovery():
-    tcp = 'LISTEN 0 128 0.0.0.0:9999 0.0.0.0:* users:(("custom",pid=5))\\n'
+    tcp = 'LISTEN 0 128 0.0.0.0:9999 0.0.0.0:* users:(("custom",pid=5))\n'
 
     result = _run_scan(tcp, expected=({}, ["Не удалось прочитать конфигурацию Xray"]))
 
