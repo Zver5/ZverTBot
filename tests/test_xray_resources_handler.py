@@ -740,6 +740,14 @@ def test_routing_overview_uses_requested_inbound_format_and_two_columns(monkeypa
         if button.callback_data == "xray:inbounds"
     )
     assert inbound_button.text == "⬇️ Входящие подключения"
+    outbound_button = next(
+        button
+        for row in kwargs["reply_markup"].keyboard
+        for button in row
+        if button.callback_data == "xray:outbounds"
+    )
+    assert outbound_button.text == "⬆️ Исходящие подключения"
+    assert outbound_button.text != inbound_button.text
     assert "📥" not in rendered
     assert "⬇️" in rendered
     assert all(len(row) <= 2 for row in kwargs["reply_markup"].keyboard)
