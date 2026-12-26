@@ -110,3 +110,41 @@ def test_install_issued_certificate_switches_current_symlink_atomically(
     assert (cert_root / "current").is_symlink()
     assert cert_path.read_text(encoding="utf-8") == "certificate"
     assert key_path.read_text(encoding="utf-8") == "private-key"
+
+
+
+def test_http_challenge_port_binds_only_the_challenge_address(monkeypatch):
+    calls = []
+
+    class FakeSocket:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def bind(self, address):
+            calls.append(address)
+
+    monkeypatch.setattr(cm.socket, "socket", lambda family, kind: FakeSocket())
+
+    cm.check_http_challenge_port("198.51.100.10")
+
+    assert calls == [("198.51.100.10", 80)]
+
+
+def test_http_challenge_port_reports_address_bind_failure(monkeypatch):
+    class FakeSocket:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def bind(self, _address):
+            raise OSError("address already in use")
+
+    monkeypatch.setattr(cm.socket, "socket", lambda *_args: FakeSocket())
+
+    with pytest.raises(RuntimeError, match="TCP/80 занят"):
+        cm.check_http_challenge_port("198.51.100.10")

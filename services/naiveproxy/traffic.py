@@ -6,7 +6,39 @@ import json
 from pathlib import Path
 from typing import Any
 
+from config.paths import DATA_DIR
 from utils.atomic import atomic_write
+
+NAIVEPROXY_TRAFFIC_STATE = DATA_DIR / "naiveproxy_traffic_state.json"
+
+
+def load_naiveproxy_traffic_state(
+    state_path: Path | str = NAIVEPROXY_TRAFFIC_STATE,
+) -> dict:
+    """Load NaiveProxy counters without masking corruption."""
+    path = Path(state_path)
+    if not path.exists():
+        return {}
+    state = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(state, dict):
+        raise ValueError(f"Некорректное состояние NaiveProxy traffic: {path}")
+    clients = state.get("clients", {})
+    if not isinstance(clients, dict):
+        raise ValueError(f"Некорректный clients в NaiveProxy traffic: {path}")
+    return state
+
+
+def save_naiveproxy_traffic_state(
+    state: dict,
+    state_path: Path | str = NAIVEPROXY_TRAFFIC_STATE,
+) -> None:
+    """Persist NaiveProxy counters atomically."""
+    if not isinstance(state, dict):
+        raise TypeError("NaiveProxy traffic state must be a dictionary")
+    atomic_write(
+        state_path,
+        json.dumps(state, indent=2, ensure_ascii=False),
+    )
 
 
 def _counter(value: Any) -> int:
@@ -28,28 +60,43 @@ def collect_access_log_traffic(
     """
     log_file = Path(log_path)
     state_file = Path(state_path)
-    try:
-        state = json.loads(state_file.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError, TypeError):
+    if state_file.exists():
+        try:
+            state = json.loads(state_file.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError, UnicodeDecodeError) as exc:
+            raise ValueError(
+                f"Не удалось прочитать состояние NaiveProxy traffic: {state_file}"
+            ) from exc
+    else:
         state = {}
+
     if not isinstance(state, dict):
-        state = {}
+        raise ValueError(
+            f"Некорректная структура состояния NaiveProxy traffic: {state_file}"
+        )
 
     clients = state.get("clients", {})
     if not isinstance(clients, dict):
-        clients = {}
-    clients = {
-        name: {
+        raise ValueError(
+            f"Некорректный раздел clients в NaiveProxy traffic: {state_file}"
+        )
+    normalized_clients = {}
+    for name, value in clients.items():
+        if not isinstance(name, str) or not name or not isinstance(value, dict):
+            raise ValueError(
+                f"Некорректная запись клиента в NaiveProxy traffic: {name!r}"
+            )
+        normalized_clients[name] = {
             "uplink": _counter(value.get("uplink", 0)),
             "downlink": _counter(value.get("downlink", 0)),
         }
-        for name, value in clients.items()
-        if isinstance(name, str) and isinstance(value, dict)
-    }
+    clients = normalized_clients
 
     file_offsets = state.get("files", {})
     if not isinstance(file_offsets, dict):
-        file_offsets = {}
+        raise ValueError(
+            f"Некорректный раздел files в NaiveProxy traffic: {state_file}"
+        )
     # Migrate state written by the original single-file collector.
     if state.get("inode") is not None:
         file_offsets.setdefault(str(state["inode"]), _counter(state.get("offset", 0)))

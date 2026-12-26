@@ -39,31 +39,55 @@ def _validate_connection(connection: dict) -> dict:
     ):
         raise ValueError("Некорректные параметры подключения")
 
-    if not isinstance(result["port"], int) or not 1 <= result["port"] <= 65535:
+    if type(result["port"]) is not int or not 1 <= result["port"] <= 65535:
         raise ValueError("Некорректный порт подключения")
 
     if not result["address"] or not result["uuid"]:
         raise ValueError("Не указан адрес или UUID подключения")
-    if "spider_x" in result and (
-        not isinstance(result["spider_x"], str)
-        or not result["spider_x"].startswith("/")
-        or len(result["spider_x"]) > 256
-        or any(ord(char) < 32 or char.isspace() for char in result["spider_x"])
-    ):
-        raise ValueError("Некорректный Reality SpiderX")
+    try:
+        from services.cascade.config_builder import build_cascade_outbound
+
+        build_cascade_outbound(
+            tag="zvertbot-cascade-validation",
+            address=result["address"],
+            port=result["port"],
+            uuid=result["uuid"],
+            flow=result["flow"],
+            server_name=result["server_name"],
+            public_key=result["public_key"],
+            short_id=result["short_id"],
+            spider_x=result.get("spider_x", ""),
+        )
+    except (TypeError, ValueError) as exc:
+        raise ValueError("Некорректные параметры подключения VPN-каскада") from exc
 
     return result
+
+
+def _validate_store(data: object) -> dict:
+    if (
+        not isinstance(data, dict)
+        or type(data.get("schema_version")) is not int
+        or data["schema_version"] != 1
+        or not isinstance(data.get("connections"), dict)
+    ):
+        raise ValueError("Повреждено хранилище подключений VPN-каскада")
+
+    connections = data["connections"]
+    try:
+        for chain_id, connection in connections.items():
+            if not isinstance(chain_id, str) or not chain_id:
+                raise ValueError("Некорректный ID цепочки в хранилище подключений")
+            _validate_connection(connection)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("Повреждено хранилище подключений VPN-каскада") from exc
+    return connections
 
 
 def load_cascade_credentials() -> dict:
     from data.storage import _load_json
 
-    data = _load_json(str(CASCADE_CREDENTIALS), _DEFAULT)
-
-    if data.get("schema_version") != 1 or not isinstance(data.get("connections"), dict):
-        raise ValueError("Повреждено хранилище подключений VPN-каскада")
-
-    return data["connections"]
+    return _validate_store(_load_json(str(CASCADE_CREDENTIALS), _DEFAULT))
 
 
 def get_cascade_credentials(chain_id: str) -> dict | None:
@@ -80,14 +104,8 @@ def save_cascade_credentials(chain_id: str, connection: dict) -> None:
     validated = _validate_connection(connection)
 
     def update(current):
-        if (
-            not isinstance(current, dict)
-            or current.get("schema_version") != 1
-            or not isinstance(current.get("connections"), dict)
-        ):
-            raise ValueError("Повреждено хранилище подключений VPN-каскада")
-
-        current["connections"][chain_id] = validated
+        connections = _validate_store(current)
+        connections[chain_id] = validated
         return current
 
     update_json(CASCADE_CREDENTIALS, _DEFAULT, update)
@@ -99,14 +117,8 @@ def delete_cascade_credentials(chain_id: str) -> None:
         return
 
     def update(current):
-        if (
-            not isinstance(current, dict)
-            or current.get("schema_version") != 1
-            or not isinstance(current.get("connections"), dict)
-        ):
-            raise ValueError("Повреждено хранилище подключений VPN-каскада")
-
-        current["connections"].pop(chain_id, None)
+        connections = _validate_store(current)
+        connections.pop(chain_id, None)
         return current
 
     update_json(CASCADE_CREDENTIALS, _DEFAULT, update)

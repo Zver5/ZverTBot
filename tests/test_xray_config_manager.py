@@ -1,5 +1,7 @@
 from unittest.mock import patch
 
+import pytest
+
 import services.xray.config_manager as cm
 
 
@@ -66,6 +68,71 @@ def test_add_client_to_all_inbounds():
         assert "user2" in emails
 
 
+
+
+
+def test_add_client_to_empty_inbound_uses_vision_flow():
+    config = {
+        "inbounds": [
+            {"protocol": "vless", "settings": {"clients": []}},
+        ]
+    }
+
+    assert cm.add_client_to_all_inbounds(config, "first", "uuid-first") == 1
+    assert config["inbounds"][0]["settings"]["clients"] == [
+        {
+            "id": "uuid-first",
+            "email": "first",
+            "level": 0,
+            "flow": "xtls-rprx-vision",
+        }
+    ]
+
+
+def test_add_client_preserves_explicit_none_flow():
+    config = {
+        "inbounds": [
+            {
+                "protocol": "vless",
+                "settings": {"clients": [{"id": "old", "email": "old", "flow": ""}]},
+            },
+        ]
+    }
+
+    cm.add_client_to_all_inbounds(config, "new", "uuid-new")
+
+    assert "flow" not in config["inbounds"][0]["settings"]["clients"][-1]
+
+
+def test_add_client_rejects_mixed_existing_flows_without_partial_changes():
+    config = {
+        "inbounds": [
+            {
+                "protocol": "vless",
+                "settings": {
+                    "clients": [
+                        {
+                            "id": "old-vision",
+                            "email": "old-vision",
+                            "flow": "xtls-rprx-vision",
+                        },
+                        {"id": "old-none", "email": "old-none"},
+                    ]
+                },
+            },
+            {"protocol": "vless", "settings": {"clients": []}},
+        ]
+    }
+
+    with pytest.raises(ValueError, match="разные значения Flow"):
+        cm.add_client_to_all_inbounds(config, "new", "uuid-new")
+
+    assert all(
+        all(client.get("email") != "new" for client in inbound["settings"]["clients"])
+        for inbound in config["inbounds"]
+    )
+
+
 def test_remove_client_from_all_inbounds():
     config = sample_config()
 
@@ -130,6 +197,24 @@ def test_validate_xray_config_invalid_empty():
 
 def test_validate_xray_config_invalid_inbounds_type():
     config = {"inbounds": {}}
+
+    assert cm.validate_xray_config_structure(config) is False
+
+
+def test_validate_xray_config_rejects_duplicate_inbound_tags():
+    config = sample_config()
+    config["inbounds"][0]["tag"] = "duplicate"
+    config["inbounds"][1]["tag"] = "duplicate"
+
+    assert cm.validate_xray_config_structure(config) is False
+
+
+def test_validate_xray_config_rejects_duplicate_outbound_tags():
+    config = sample_config()
+    config["outbounds"] = [
+        {"tag": "duplicate", "protocol": "freedom"},
+        {"tag": "duplicate", "protocol": "blackhole"},
+    ]
 
     assert cm.validate_xray_config_structure(config) is False
 
@@ -755,3 +840,165 @@ def test_normalize_xray_api_config_is_idempotent():
     first = cm.normalize_xray_api_config(sample_config())
     second = cm.normalize_xray_api_config(first)
     assert second == first
+
+
+
+def test_rename_vless_client_updates_only_matching_routing_selectors():
+    config = {
+        "inbounds": [
+            {
+                "protocol": "vless",
+                "tag": "vless-in",
+                "settings": {
+                    "clients": [{"id": "uuid-1", "email": "old-user"}],
+                },
+            },
+            {
+                "protocol": "vmess",
+                "tag": "vmess-in",
+                "settings": {"clients": [{"id": "vmess-1", "email": "old-user"}]},
+            },
+        ],
+        "routing": {
+            "rules": [
+                {
+                    "type": "field",
+                    "inboundTag": ["vless-in"],
+                    "user": ["old-user"],
+                    "outboundTag": "proxy",
+                },
+                {
+                    "type": "field",
+                    "inboundTag": ["vless-in"],
+                    "user": ["old-user", "other-user"],
+                    "outboundTag": "direct",
+                },
+                {
+                    "type": "field",
+                    "inboundTag": ["vmess-in"],
+                    "user": ["old-user"],
+                    "outboundTag": "block",
+                },
+            ],
+        },
+    }
+
+    assert cm.rename_client_in_config(config, "old-user", "new-user") is True
+
+    rules = config["routing"]["rules"]
+    assert rules[0]["user"] == ["new-user"]
+    assert rules[1]["user"] == ["new-user", "other-user"]
+    assert rules[2]["user"] == ["old-user"]
+
+
+def test_remove_vless_client_cleans_routing_without_widening_shared_rules():
+    config = {
+        "inbounds": [
+            {
+                "protocol": "vless",
+                "tag": "vless-in",
+                "settings": {
+                    "clients": [{"id": "uuid-1", "email": "target-user"}],
+                },
+            },
+            {
+                "protocol": "vmess",
+                "tag": "vmess-in",
+                "settings": {"clients": [{"id": "vmess-1", "email": "target-user"}]},
+            },
+        ],
+        "routing": {
+            "rules": [
+                {
+                    "type": "field",
+                    "user": ["target-user"],
+                    "outboundTag": "proxy",
+                },
+                {
+                    "type": "field",
+                    "inboundTag": ["vless-in"],
+                    "user": ["target-user"],
+                    "outboundTag": "proxy",
+                },
+                {
+                    "type": "field",
+                    "inboundTag": ["vless-in"],
+                    "user": ["target-user", "other-user"],
+                    "outboundTag": "direct",
+                },
+                {
+                    "type": "field",
+                    "inboundTag": ["vmess-in"],
+                    "user": ["target-user"],
+                    "outboundTag": "block",
+                },
+                {
+                    "type": "field",
+                    "domain": ["example.com"],
+                    "outboundTag": "direct",
+                },
+            ],
+        },
+    }
+
+    assert cm.remove_client_from_all_inbounds(config, "target-user") == 1
+
+    rules = config["routing"]["rules"]
+    assert len(rules) == 4
+    # The unscoped selector is ambiguous because another protocol has the
+    # same email; leave it untouched instead of changing that client's route.
+    assert rules[0]["user"] == ["target-user"]
+    # The VLESS-only selector is removed, and shared selectors retain others.
+    assert rules[1]["user"] == ["other-user"]
+    assert rules[2]["user"] == ["target-user"]
+    assert rules[3]["domain"] == ["example.com"]
+    assert config["inbounds"][1]["settings"]["clients"][0]["email"] == "target-user"
+
+
+def test_vless_route_sync_preserves_scalar_user_shape_on_rename():
+    config = {
+        "inbounds": [
+            {
+                "protocol": "vless",
+                "tag": "vless-in",
+                "settings": {"clients": [{"id": "uuid-1", "email": "old-user"}]},
+            }
+        ],
+        "routing": {
+            "rules": [
+                {
+                    "type": "field",
+                    "user": "old-user",
+                    "outboundTag": "proxy",
+                }
+            ]
+        },
+    }
+
+    assert cm.rename_client_in_config(config, "old-user", "new-user") is True
+    assert config["routing"]["rules"][0]["user"] == "new-user"
+
+
+
+def test_remove_vless_client_removes_unscoped_selector_when_identity_is_unique():
+    config = {
+        "inbounds": [
+            {
+                "protocol": "vless",
+                "tag": "vless-in",
+                "settings": {"clients": [{"id": "uuid-1", "email": "target-user"}]},
+            }
+        ],
+        "routing": {
+            "rules": [
+                {
+                    "type": "field",
+                    "user": ["target-user"],
+                    "outboundTag": "proxy",
+                }
+            ]
+        },
+    }
+
+    assert cm.remove_client_from_all_inbounds(config, "target-user") == 1
+    assert config["routing"]["rules"] == []

@@ -78,8 +78,6 @@ def test_rename_client_success(monkeypatch, tmp_path):
     monkeypatch.setattr(cs, "rename_client_in_usage", lambda old, new: True)
     monkeypatch.setattr(cs, "load_xray_config", lambda: {"inbounds": []})
     monkeypatch.setattr(cs, "rename_client_in_config", lambda cfg, old, new: False)
-    monkeypatch.setattr(cs, "save_xray_config", lambda cfg: None)
-    monkeypatch.setattr(cs, "reload_xray", lambda: None)
     monkeypatch.setattr(
         cs, "load_awg_registry", lambda: {"old_name": {"ip": "10.0.0.1"}}
     )
@@ -104,8 +102,6 @@ def test_rename_client_not_in_usage(monkeypatch, tmp_path):
     monkeypatch.setattr(cs, "rename_client_in_usage", lambda old, new: False)
     monkeypatch.setattr(cs, "load_xray_config", lambda: {"inbounds": []})
     monkeypatch.setattr(cs, "rename_client_in_config", lambda cfg, old, new: False)
-    monkeypatch.setattr(cs, "save_xray_config", lambda cfg: None)
-    monkeypatch.setattr(cs, "reload_xray", lambda: None)
     monkeypatch.setattr(cs, "load_awg_registry", dict)
     monkeypatch.setattr(cs, "save_awg_registry", lambda reg: None)
     monkeypatch.setattr(cs, "load_client_bindings", dict)
@@ -124,8 +120,6 @@ def test_rename_client_updates_bindings(monkeypatch, tmp_path):
     monkeypatch.setattr(cs, "rename_client_in_usage", lambda old, new: True)
     monkeypatch.setattr(cs, "load_xray_config", lambda: {"inbounds": []})
     monkeypatch.setattr(cs, "rename_client_in_config", lambda cfg, old, new: False)
-    monkeypatch.setattr(cs, "save_xray_config", lambda cfg: None)
-    monkeypatch.setattr(cs, "reload_xray", lambda: None)
     monkeypatch.setattr(cs, "load_awg_registry", dict)
     monkeypatch.setattr(cs, "save_awg_registry", lambda reg: None)
     monkeypatch.setattr(cs, "rename_peer_in_config", lambda old, new: None)
@@ -547,9 +541,9 @@ def test_rename_client_xray_exception():
         patch("services.client_service.get_all_vless_clients", return_value=[]),
         patch("services.client_service.load_xray_config", return_value={}),
         patch("services.client_service.rename_client_in_config", return_value=True),
-        patch("services.client_service.save_xray_config"),
         patch(
-            "services.client_service.reload_xray", side_effect=Exception("xray fail")
+            "services.client_service.apply_xray_config",
+            side_effect=Exception("xray fail"),
         ),
     ):
         result = cs.rename_client("old", "new")
@@ -566,9 +560,9 @@ def test_rename_client_xray_reload_exception_path():
         patch("services.client_service.get_all_vless_clients", return_value=["old"]),
         patch("services.client_service.load_xray_config", return_value={}),
         patch("services.client_service.rename_client_in_config", return_value=True),
-        patch("services.client_service.save_xray_config"),
         patch(
-            "services.client_service.reload_xray", side_effect=Exception("reload fail")
+            "services.client_service.apply_xray_config",
+            side_effect=Exception("reload fail"),
         ),
         patch("services.client_service.load_awg_registry", return_value={}),
         patch("services.client_service.rename_client_in_usage", return_value=False),
@@ -587,14 +581,13 @@ def test_rename_client_xray_reload_success():
         patch("services.client_service.get_all_vless_clients", return_value=["old"]),
         patch("services.client_service.load_xray_config", return_value={}),
         patch("services.client_service.rename_client_in_config", return_value=True),
-        patch("services.client_service.save_xray_config"),
-        patch("services.client_service.reload_xray") as reload_mock,
+        patch("services.client_service.apply_xray_config") as apply_mock,
         patch("services.client_service.load_awg_registry", return_value={}),
         patch("services.client_service.rename_client_in_usage", return_value=False),
     ):
         cs.rename_client("old", "new")
 
-    reload_mock.assert_called_once()
+    apply_mock.assert_called_once()
 
 
 def test_rename_client_awg_config_returns_false_rolls_back_registry():
@@ -820,63 +813,142 @@ def test_rename_client_xray_check_exception():
     assert any("не найден" in x or "Xray" in x for x in result)
 
 
-def test_delete_client_vless_cleans_usage_and_bindings(monkeypatch):
+def test_delete_client_vless_commits_metadata_inside_xray_transaction(
+    monkeypatch,
+):
     calls = []
+    record = {"operation_id": "operation-1"}
 
     monkeypatch.setattr(cs, "load_xray_config", lambda: {"inbounds": []})
     monkeypatch.setattr(
         cs,
         "remove_client_from_all_inbounds",
-        lambda config, username: calls.append(("xray", username)),
-    )
-    monkeypatch.setattr(cs, "save_xray_config", lambda config: None)
-    monkeypatch.setattr(cs, "reload_xray", lambda: None)
-    monkeypatch.setattr(
-        cs,
-        "remove_client_from_usage",
-        lambda username: calls.append(("usage", username)),
+        lambda config, username: calls.append(("xray", username)) or 1,
     )
     monkeypatch.setattr(
         cs,
-        "remove_client_from_all_bindings",
-        lambda username: calls.append(("bindings", username)),
+        "prepare_delete",
+        lambda proto, username, **kwargs: (
+            calls.append(("prepare", proto, username)) or record
+        ),
     )
+    monkeypatch.setattr(
+        cs,
+        "set_delete_phase",
+        lambda operation_id, phase: calls.append(("phase", phase)),
+    )
+    monkeypatch.setattr(
+        cs,
+        "clear_pending_delete",
+        lambda operation_id: calls.append(("clear", operation_id)),
+    )
+    monkeypatch.setattr(
+        cs,
+        "_remove_client_metadata",
+        lambda username, proto=None: calls.append(("metadata", username, proto)),
+    )
+
+    def fake_apply(config, **kwargs):
+        calls.append(("apply", kwargs["expected_config"]))
+        calls.append(("service_policy", kwargs["service_policy"]))
+        kwargs["on_commit"]()
+
+    monkeypatch.setattr(cs, "apply_xray_config", fake_apply)
 
     cs.delete_client("client1", "vless")
 
     assert calls == [
         ("xray", "client1"),
-        ("usage", "client1"),
-        ("bindings", "client1"),
+        ("prepare", "vless", "client1"),
+        ("apply", {"inbounds": []}),
+        ("service_policy", "preserve"),
+        ("metadata", "client1", "vless"),
+        ("phase", "metadata_applied"),
+        ("phase", "committed"),
+        ("clear", "operation-1"),
     ]
 
 
-def test_delete_client_awg_cleans_usage_and_bindings(monkeypatch):
-    calls = []
+def _mock_awg_delete_preflight(monkeypatch):
+    from services.awg import config_manager
 
     monkeypatch.setattr(
         cs,
-        "awg_del_user",
-        lambda username: calls.append(("awg", username)) or (True, "Удалён"),
+        "load_awg_registry",
+        lambda: {"client1": {"pubkey": "PUBLIC_KEY", "ip": "10.66.66.10"}},
+    )
+    monkeypatch.setattr(config_manager, "load_awg_config", lambda: "[Interface]")
+    monkeypatch.setattr(config_manager, "parse_awg_peers", lambda _config: [])
+
+
+def test_delete_client_awg_commits_metadata_inside_awg_transaction(monkeypatch):
+    calls = []
+    record = {"operation_id": "operation-2"}
+    _mock_awg_delete_preflight(monkeypatch)
+    monkeypatch.setattr(
+        cs,
+        "prepare_delete",
+        lambda proto, username, **kwargs: (
+            calls.append(("prepare", proto, username, kwargs)) or record
+        ),
     )
     monkeypatch.setattr(
         cs,
-        "remove_client_from_usage",
-        lambda username: calls.append(("usage", username)),
+        "set_delete_phase",
+        lambda operation_id, phase: calls.append(("phase", phase)),
     )
     monkeypatch.setattr(
         cs,
-        "remove_client_from_all_bindings",
-        lambda username: calls.append(("bindings", username)),
+        "clear_pending_delete",
+        lambda operation_id: calls.append(("clear", operation_id)),
     )
+    monkeypatch.setattr(
+        cs,
+        "_remove_client_metadata",
+        lambda username, proto=None: calls.append(("metadata", username, proto)),
+    )
+
+    def fake_delete(username, *, on_commit=None):
+        calls.append(("awg", username))
+        on_commit()
+        return True, "Удалён"
+
+    monkeypatch.setattr(cs, "awg_del_user", fake_delete)
 
     cs.delete_client("client1", "awg")
 
     assert calls == [
+        (
+            "prepare",
+            "awg",
+            "client1",
+            {"public_key": "PUBLIC_KEY", "ip": "10.66.66.10"},
+        ),
         ("awg", "client1"),
-        ("usage", "client1"),
-        ("bindings", "client1"),
+        ("metadata", "client1", "awg"),
+        ("phase", "metadata_applied"),
+        ("phase", "committed"),
+        ("clear", "operation-2"),
     ]
+
+
+def test_delete_client_awg_failure_keeps_journal_when_recovery_fails(monkeypatch):
+    _mock_awg_delete_preflight(monkeypatch)
+    record = {"operation_id": "operation-3"}
+    monkeypatch.setattr(cs, "prepare_delete", lambda *args, **kwargs: record)
+    monkeypatch.setattr(
+        cs,
+        "awg_del_user",
+        lambda username, **kwargs: (False, "AWG runtime delete failed"),
+    )
+    monkeypatch.setattr(
+        cs,
+        "recover_pending_client_delete",
+        lambda: (_ for _ in ()).throw(RuntimeError("recovery failed")),
+    )
+
+    with pytest.raises(RuntimeError, match="recovery failed"):
+        cs.delete_client("client1", "awg")
 
 
 def test_get_client_protocol_in_both(monkeypatch):
@@ -896,33 +968,186 @@ def test_get_client_protocol_in_neither(monkeypatch):
     assert cs.get_client_protocol("user1") is None
 
 
-def test_delete_client_awg_failure_does_not_clean_related_data(monkeypatch):
-    calls = []
+def test_remove_client_metadata_updates_both_stores(monkeypatch):
+    usage = {
+        "clients": {"Alice": {"total": 100}, "other": {"total": 200}},
+        "updated": "keep",
+    }
+    bindings = {"1": ["Alice", "other"], "2": "alice", "3": ["other"]}
+    saved_usage = []
+    saved_bindings = []
+
+    monkeypatch.setattr(cs, "load_usage_strict", lambda: usage.copy() | {
+        "clients": usage["clients"].copy()
+    })
+    monkeypatch.setattr(cs, "load_client_bindings", lambda: bindings.copy())
+    monkeypatch.setattr(
+        cs,
+        "save_usage_strict",
+        lambda data: (saved_usage.append(data), usage.update(data)),
+    )
+    def save_bindings(data):
+        saved_bindings.append(data)
+        bindings.clear()
+        bindings.update(data)
+
+    monkeypatch.setattr(cs, "save_client_bindings", save_bindings)
+
+    cs._remove_client_metadata("alice")
+
+    assert "alice" not in usage["clients"]
+    assert usage["clients"]["other"] == {"total": 200}
+    assert bindings == {"1": ["other"], "3": ["other"]}
+    assert len(saved_usage) == 1
+    assert len(saved_bindings) == 1
+
+
+def test_remove_client_metadata_restores_usage_if_bindings_save_fails(monkeypatch):
+    original_usage = {"clients": {"alice": {"total": 100}, "other": {}}}
+    usage = {"clients": original_usage["clients"].copy()}
+    original_bindings = {"1": ["alice", "other"]}
+    bindings = {"1": ["alice", "other"]}
+    binding_calls = 0
 
     monkeypatch.setattr(
         cs,
-        "awg_del_user",
-        lambda username: (False, "❌ Ошибка AWG runtime: delete failed"),
+        "load_usage_strict",
+        lambda: {"clients": usage["clients"].copy()},
+    )
+    monkeypatch.setattr(cs, "load_client_bindings", lambda: bindings.copy())
+
+    def save_usage(data):
+        usage.clear()
+        usage.update({"clients": data["clients"].copy()})
+
+    def save_bindings(data):
+        nonlocal binding_calls
+        binding_calls += 1
+        if binding_calls == 1:
+            raise OSError("bindings disk full")
+        bindings.clear()
+        bindings.update(data)
+
+    monkeypatch.setattr(cs, "save_usage_strict", save_usage)
+    monkeypatch.setattr(cs, "save_client_bindings", save_bindings)
+
+    with pytest.raises(OSError, match="bindings disk full"):
+        cs._remove_client_metadata("alice")
+
+    assert usage == original_usage
+    assert bindings == original_bindings
+    assert binding_calls == 2
+
+
+
+def test_remove_client_metadata_cleans_naiveproxy_counters_and_keeps_offsets(
+    monkeypatch,
+):
+    usage = {"clients": {}}
+    bindings = {}
+    state = {
+        "files": {"12345": 9876},
+        "clients": {
+            "Alice": {"uplink": 100, "downlink": 200},
+            "other": {"uplink": 300, "downlink": 400},
+        },
+    }
+    saved_state = []
+
+    monkeypatch.setattr(cs, "load_usage_strict", lambda: usage.copy())
+    monkeypatch.setattr(cs, "load_client_bindings", lambda: bindings.copy())
+    monkeypatch.setattr(cs, "load_naiveproxy_traffic_state", lambda: {
+        "files": state["files"].copy(),
+        "clients": state["clients"].copy(),
+    })
+
+    def save_state(data):
+        saved_state.append(data)
+        state.clear()
+        state.update(data)
+
+    monkeypatch.setattr(cs, "save_naiveproxy_traffic_state", save_state)
+
+    cs._remove_client_metadata("alice", proto="naiveproxy")
+
+    assert state["files"] == {"12345": 9876}
+    assert state["clients"] == {"other": {"uplink": 300, "downlink": 400}}
+    assert len(saved_state) == 1
+
+
+def test_remove_client_metadata_restores_naiveproxy_state_if_write_fails(
+    monkeypatch,
+):
+    original = {
+        "files": {"12345": 9876},
+        "clients": {"alice": {"uplink": 100, "downlink": 200}},
+    }
+    state = {
+        "files": original["files"].copy(),
+        "clients": original["clients"].copy(),
+    }
+    writes = 0
+
+    monkeypatch.setattr(cs, "load_usage_strict", lambda: {})
+    monkeypatch.setattr(cs, "load_client_bindings", lambda: {})
+    monkeypatch.setattr(
+        cs,
+        "load_naiveproxy_traffic_state",
+        lambda: {
+            "files": state["files"].copy(),
+            "clients": state["clients"].copy(),
+        },
+    )
+
+    def save_state(data):
+        nonlocal writes
+        writes += 1
+        state.clear()
+        state.update(data)
+        if writes == 1:
+            raise OSError("traffic state disk full")
+
+    monkeypatch.setattr(cs, "save_naiveproxy_traffic_state", save_state)
+
+    with pytest.raises(OSError, match="traffic state disk full"):
+        cs._remove_client_metadata("alice", proto="naiveproxy")
+
+    assert state == original
+    assert writes == 2
+
+
+
+def test_remove_client_metadata_fails_closed_on_naive_state_read_error(monkeypatch):
+    monkeypatch.setattr(cs, "load_usage_strict", lambda: {})
+    monkeypatch.setattr(cs, "load_client_bindings", lambda: {})
+    monkeypatch.setattr(
+        cs,
+        "load_naiveproxy_traffic_state",
+        lambda: (_ for _ in ()).throw(ValueError("corrupt NaiveProxy state")),
     )
     monkeypatch.setattr(
         cs,
-        "remove_client_from_usage",
-        lambda username: calls.append(("usage", username)),
+        "save_naiveproxy_traffic_state",
+        lambda _state: pytest.fail("corrupt state must not be overwritten"),
+    )
+
+    with pytest.raises(ValueError, match="corrupt NaiveProxy state"):
+        cs._remove_client_metadata("alice", proto="naiveproxy")
+
+def test_remove_client_metadata_fails_closed_on_usage_read_error(monkeypatch):
+    monkeypatch.setattr(
+        cs,
+        "load_usage_strict",
+        lambda: (_ for _ in ()).throw(ValueError("corrupt usage")),
     )
     monkeypatch.setattr(
         cs,
-        "remove_client_from_all_bindings",
-        lambda username: calls.append(("bindings", username)),
+        "load_client_bindings",
+        lambda: pytest.fail("bindings must not be changed after usage read fails"),
     )
 
-    try:
-        cs.delete_client("client1", "awg")
-        assert False, "Expected RuntimeError"
-    except RuntimeError as exc:
-        assert "Ошибка AWG runtime" in str(exc)
-
-    assert calls == []
-
+    with pytest.raises(ValueError, match="corrupt usage"):
+        cs._remove_client_metadata("alice")
 
 def test_delete_client_unknown_proto():
     import pytest
@@ -1201,11 +1426,12 @@ def test_rename_client_rolls_back_previous_changes_on_failure(monkeypatch):
         "rename_client_in_config",
         lambda config, old, new: True,
     )
-    monkeypatch.setattr(cs, "save_xray_config", lambda config: None)
     monkeypatch.setattr(
         cs,
-        "reload_xray",
-        lambda: (_ for _ in ()).throw(RuntimeError("xray reload failed")),
+        "apply_xray_config",
+        lambda config, **kwargs: (_ for _ in ()).throw(
+            RuntimeError("xray reload failed")
+        ),
     )
 
     monkeypatch.setattr(cs, "load_awg_registry", lambda: awg)

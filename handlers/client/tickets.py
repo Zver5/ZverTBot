@@ -308,7 +308,7 @@ def process_ticket_reply(message):
 
     for admin_id in ADMIN_CHATS:
         try:
-            kb = types.InlineKeyboardMarkup()
+            kb = types.InlineKeyboardMarkup(row_width=2)
             kb.add(
                 types.InlineKeyboardButton(
                     "✏️ Ответить",
@@ -462,7 +462,7 @@ def process_ticket_description(message):
     for admin_id in ADMIN_CHATS:
         try:
             # Добавляем инлайн-кнопки для быстрого ответа админу
-            kb = types.InlineKeyboardMarkup()
+            kb = types.InlineKeyboardMarkup(row_width=2)
             kb.add(
                 types.InlineKeyboardButton(
                     "✏️ Ответить",

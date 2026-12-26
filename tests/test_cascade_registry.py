@@ -1,3 +1,5 @@
+import pytest
+
 from services.cascade.models import Cascade, CascadeServer
 
 
@@ -74,3 +76,103 @@ def test_repository_saves_both_roles_and_ssh_defaults(tmp_path, monkeypatch):
     assert node["ssh_port"] == 22
     assert node["ssh_user"] == "root"
     assert node["xray_managed"] is False
+
+
+def test_registry_rejects_boolean_schema_version_and_malformed_nested_records(
+    tmp_path, monkeypatch
+):
+    import json
+
+    from services.cascade import repository
+
+    path = tmp_path / "registry.json"
+    monkeypatch.setattr(repository, "CASCADE_REGISTRY", path)
+
+    for payload in (
+        {"schema_version": True, "nodes": {}, "chains": {}},
+        {"schema_version": 1, "nodes": {"node": {"id": "node"}}, "chains": {}},
+        {
+            "schema_version": 1,
+            "nodes": {},
+            "chains": {
+                "chain": {
+                    "id": "chain",
+                    "name": "Broken",
+                    "node_ids": ["missing-a", "missing-b"],
+                    "enabled": False,
+                    "status": "draft",
+                }
+            },
+        },
+    ):
+        path.write_text(json.dumps(payload))
+        with pytest.raises(ValueError):
+            repository.load_registry()
+
+
+def test_registry_rejects_mismatched_record_keys(tmp_path, monkeypatch):
+    import json
+
+    from services.cascade import repository
+
+    path = tmp_path / "registry.json"
+    monkeypatch.setattr(repository, "CASCADE_REGISTRY", path)
+    path.write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "nodes": {
+                    "different-key": {
+                        "id": "node-a",
+                        "name": "Node",
+                        "host": "node.example.net",
+                        "location": "",
+                        "roles": ["entry"],
+                        "ssh_port": 22,
+                        "ssh_user": "root",
+                        "xray_managed": False,
+                    }
+                },
+                "chains": {},
+            }
+        )
+    )
+    with pytest.raises(ValueError, match="запись узла"):
+        repository.load_registry()
+
+
+@pytest.mark.parametrize("node_ids", [("bad id", "exit-a"), ("entry-a", "exit!a")])
+def test_cascade_model_rejects_invalid_node_ids(node_ids):
+    import pytest
+
+    with pytest.raises(ValueError, match="ровно два узла"):
+        Cascade(id="chain-a", name="Chain", node_ids=node_ids)
+
+
+def test_cascade_server_rejects_invalid_location_type():
+    import pytest
+
+    with pytest.raises(ValueError, match="Местоположение"):
+        CascadeServer(
+            id="node-a",
+            name="Node",
+            host="node.example.net",
+            location=None,
+        )
+
+
+@pytest.mark.parametrize("roles", ["entry", None, 123])
+def test_save_node_rejects_invalid_roles_collection(tmp_path, monkeypatch, roles):
+    from services.cascade import repository
+
+    monkeypatch.setattr(repository, "CASCADE_REGISTRY", tmp_path / "registry.json")
+    with pytest.raises(ValueError, match="Роли узла"):
+        repository.save_node(
+            {
+                "id": "node-a",
+                "name": "Node",
+                "host": "node.example.net",
+                "roles": roles,
+            }
+        )
+    assert repository.load_registry()["nodes"] == {}

@@ -203,12 +203,12 @@ def test_setup_xray_server_creates_config_and_starts_new_service(
     )
     monkeypatch.setattr(vpn_server_setup, "validate_xray_config", lambda config: True)
     monkeypatch.setattr(
-        vpn_server_setup,
+        vpn_server_setup.config_transaction,
         "get_service_state",
         lambda service: "inactive" if not config_path.exists() else "active",
     )
     monkeypatch.setattr(
-        vpn_server_setup,
+        vpn_server_setup.config_transaction,
         "run_systemctl",
         lambda *args, **kwargs: None,
     )
@@ -218,7 +218,7 @@ def test_setup_xray_server_creates_config_and_starts_new_service(
         lambda port: port == 8443,
     )
     monkeypatch.setattr(
-        vpn_server_setup,
+        xray_config_manager,
         "save_xray_config",
         lambda config: (
             config_path.write_text(json.dumps(config), encoding="utf-8"),
@@ -245,19 +245,20 @@ def test_xray_new_config_rolls_back_when_port_is_not_listening(
     candidate = {"inbounds": [{"protocol": "vless", "port": 54321}]}
 
     monkeypatch.setattr(vpn_server_setup, "XRAY_CONF", config_path)
+    monkeypatch.setattr(xray_config_manager, "XRAY_CONF", config_path)
     monkeypatch.setattr(vpn_server_setup, "validate_xray_config", lambda config: True)
     monkeypatch.setattr(
-        vpn_server_setup,
+        vpn_server_setup.config_transaction,
         "get_service_state",
         lambda service: "active",
     )
     monkeypatch.setattr(
-        vpn_server_setup,
+        xray_config_manager,
         "save_xray_config",
         lambda config: config_path.write_text(json.dumps(config), encoding="utf-8"),
     )
     monkeypatch.setattr(
-        vpn_server_setup,
+        vpn_server_setup.config_transaction,
         "run_systemctl",
         lambda *args, **kwargs: None,
     )
@@ -267,7 +268,7 @@ def test_xray_new_config_rolls_back_when_port_is_not_listening(
         lambda port: False,
     )
     monkeypatch.setattr(
-        vpn_server_setup,
+        vpn_server_setup.config_transaction,
         "restart_service",
         lambda service: None,
     )
@@ -608,10 +609,12 @@ def test_setup_xray_server_reconfigures_reality_without_losing_identity(
     )
     monkeypatch.setattr(vpn_server_setup, "validate_xray_config", lambda config: True)
     monkeypatch.setattr(
-        vpn_server_setup, "get_service_state", lambda service: "inactive"
+        vpn_server_setup.config_transaction,
+        "get_service_state",
+        lambda service: "inactive",
     )
     monkeypatch.setattr(
-        vpn_server_setup,
+        xray_config_manager,
         "save_xray_config",
         lambda config: config_path.write_text(json.dumps(config), encoding="utf-8"),
     )
@@ -799,7 +802,7 @@ def test_xray_reconfigure_rolls_back_config_when_restart_fails(
         lambda _config: True,
     )
     monkeypatch.setattr(
-        vpn_server_setup,
+        vpn_server_setup.config_transaction,
         "get_service_state",
         lambda _service: "active",
     )
@@ -807,7 +810,7 @@ def test_xray_reconfigure_rolls_back_config_when_restart_fails(
     def save_config(config):
         config_path.write_text(json.dumps(config), encoding="utf-8")
 
-    monkeypatch.setattr(vpn_server_setup, "save_xray_config", save_config)
+    monkeypatch.setattr(xray_config_manager, "save_xray_config", save_config)
 
     restart_calls = []
 
@@ -816,7 +819,11 @@ def test_xray_reconfigure_rolls_back_config_when_restart_fails(
         if len(restart_calls) == 1:
             raise RuntimeError("simulated restart failure")
 
-    monkeypatch.setattr(vpn_server_setup, "restart_service", fail_first_restart)
+    monkeypatch.setattr(
+        vpn_server_setup.config_transaction,
+        "restart_service",
+        fail_first_restart,
+    )
 
     result = vpn_server_setup.setup_xray_server(
         port=8443,
@@ -1309,19 +1316,28 @@ def test_setup_xray_server_replaces_only_installer_template(
         ),
     )
     monkeypatch.setattr(
+        vpn_server_setup, "_get_available_xray_port", lambda: dynamic_port
+    )
+    monkeypatch.setattr(
         vpn_server_setup, "_build_xray_config", lambda **_kwargs: candidate
     )
     monkeypatch.setattr(vpn_server_setup, "validate_xray_config", lambda _config: True)
     states = iter(("inactive", "active"))
     monkeypatch.setattr(
-        vpn_server_setup, "get_service_state", lambda _service: next(states)
+        vpn_server_setup.config_transaction,
+        "get_service_state",
+        lambda _service: next(states),
     )
-    monkeypatch.setattr(vpn_server_setup, "run_systemctl", lambda *args, **kwargs: None)
+    monkeypatch.setattr(
+        vpn_server_setup.config_transaction,
+        "run_systemctl",
+        lambda *args, **kwargs: None,
+    )
     monkeypatch.setattr(
         vpn_server_setup, "_is_tcp_port_listening", lambda port: port == dynamic_port
     )
     monkeypatch.setattr(
-        vpn_server_setup,
+        xray_config_manager,
         "save_xray_config",
         lambda config: config_path.write_text(json.dumps(config), encoding="utf-8"),
     )
@@ -1367,7 +1383,9 @@ def test_setup_xray_server_reconfigures_only_selected_multi_inbound(
     )
     monkeypatch.setattr(vpn_server_setup, "validate_xray_config", lambda _config: True)
     monkeypatch.setattr(
-        vpn_server_setup, "get_service_state", lambda _service: "inactive"
+        vpn_server_setup.config_transaction,
+        "get_service_state",
+        lambda _service: "inactive",
     )
     monkeypatch.setattr(
         vpn_server_setup.xray_firewall,
@@ -1377,7 +1395,7 @@ def test_setup_xray_server_reconfigures_only_selected_multi_inbound(
         ),
     )
     monkeypatch.setattr(
-        vpn_server_setup,
+        xray_config_manager,
         "save_xray_config",
         lambda config: config_path.write_text(json.dumps(config), encoding="utf-8"),
     )
@@ -1471,3 +1489,99 @@ def test_setup_xray_server_skips_transaction_when_config_is_unchanged(
     assert "уже содержит указанные параметры" in result.message
     assert config_path.read_text(encoding="utf-8") == original_text
     assert not list(tmp_path.glob("config.json.bak-*"))
+
+
+def test_get_available_xray_port_uses_managed_range_and_server_ip(monkeypatch):
+    calls = []
+
+    class FakeSocket:
+        def __init__(self, family, kind):
+            calls.append(("socket", family, kind))
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def bind(self, address):
+            calls.append(("bind", address))
+
+    monkeypatch.setattr(vpn_server_setup, "SERVER_IP", "198.51.100.10")
+    monkeypatch.setattr(vpn_server_setup.secrets, "randbelow", lambda _count: 0)
+    monkeypatch.setattr(vpn_server_setup.socket, "socket", FakeSocket)
+
+    assert vpn_server_setup._get_available_xray_port() == 20000
+    assert calls == [
+        (
+            "socket",
+            vpn_server_setup.socket.AF_INET,
+            vpn_server_setup.socket.SOCK_STREAM,
+        ),
+        ("bind", ("198.51.100.10", 20000)),
+    ]
+
+
+def test_get_available_xray_port_skips_ports_in_use(monkeypatch):
+    attempts = []
+
+    class FakeSocket:
+        def __init__(self, _family, _kind):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def bind(self, address):
+            attempts.append(address[1])
+            if address[1] == 20000:
+                raise OSError("address already in use")
+
+    monkeypatch.setattr(vpn_server_setup, "SERVER_IP", "198.51.100.10")
+    monkeypatch.setattr(vpn_server_setup.secrets, "randbelow", lambda _count: 0)
+    monkeypatch.setattr(vpn_server_setup.socket, "socket", FakeSocket)
+
+    assert vpn_server_setup._get_available_xray_port() == 20001
+    assert attempts == [20000, 20001]
+
+
+def test_xray_transaction_rolls_back_firewall_when_candidate_is_unchanged(
+    monkeypatch, tmp_path, mock_xray_firewall_transaction
+):
+    import json
+
+    config_path = tmp_path / "config.json"
+    candidate = {"inbounds": [{"protocol": "vless", "port": 54321}]}
+    config_path.write_text(json.dumps(candidate), encoding="utf-8")
+
+    monkeypatch.setattr(vpn_server_setup, "XRAY_CONF", config_path)
+    monkeypatch.setattr(xray_config_manager, "XRAY_CONF", config_path)
+    monkeypatch.setattr(vpn_server_setup, "validate_xray_config", lambda _config: True)
+    monkeypatch.setattr(
+        vpn_server_setup.config_transaction,
+        "get_service_state",
+        lambda _service: "active",
+    )
+
+    result = vpn_server_setup._apply_xray_transaction(
+        candidate,
+        existed=True,
+        expected_config=candidate,
+    )
+
+    assert result is None
+    assert mock_xray_firewall_transaction.commit_calls == 0
+    assert mock_xray_firewall_transaction.rollback_calls == 1
+
+
+@pytest.mark.parametrize("server_ip", [None, "not-an-ip"])
+def test_get_available_xray_port_rejects_missing_or_invalid_server_ip(
+    monkeypatch, server_ip
+):
+    monkeypatch.setattr(vpn_server_setup, "SERVER_IP", server_ip)
+
+    with pytest.raises(ValueError, match="SERVER_IP"):
+        vpn_server_setup._get_available_xray_port()

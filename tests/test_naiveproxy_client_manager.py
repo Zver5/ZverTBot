@@ -165,13 +165,21 @@ def test_delete_user_removes_selected_account(monkeypatch):
     config = sample_config({"alice": "p" * 32, "bob": "q" * 32})
     applied = []
     monkeypatch.setattr(manager, "load_naive_config", lambda: deepcopy(config))
-    monkeypatch.setattr(manager, "_apply", lambda new, old: applied.append((new, old)))
+    monkeypatch.setattr(
+        manager,
+        "_apply",
+        lambda new, old, **kwargs: applied.append((new, old, kwargs)),
+    )
 
     ok, message = manager.naiveproxy_delete_user("ALICE")
 
     assert ok is True
     assert message == "Клиент удалён"
     assert applied[0][0]["users"] == {"bob": "q" * 32}
+    assert applied[0][2] == {
+        "on_commit": None,
+        "start_if_inactive": False,
+    }
 
 
 
@@ -290,3 +298,185 @@ def test_restart_service_timeout_covers_graceful_stop_and_start(monkeypatch):
             },
         )
     ]
+
+
+
+def test_delete_user_rolls_back_when_metadata_commit_fails(monkeypatch, tmp_path):
+    config = sample_config({"alice": "p" * 32, "bob": "q" * 32})
+    state = {"config": deepcopy(config)}
+    caddyfile = tmp_path / "Caddyfile"
+    caddyfile.write_text("old-config", encoding="utf-8")
+    reload_calls = []
+
+    monkeypatch.setattr(manager, "CADDYFILE", caddyfile)
+    monkeypatch.setattr(manager, "load_naive_config", lambda: deepcopy(state["config"]))
+    monkeypatch.setattr(
+        manager,
+        "save_naive_config",
+        lambda new: state.update(config=deepcopy(new)),
+    )
+    monkeypatch.setattr(manager, "build_caddyfile", lambda new: "new-config")
+    monkeypatch.setattr(manager, "_service_is_active", lambda: True)
+
+    def atomic_write(path, content):
+        path.write_text(content, encoding="utf-8")
+
+    def reload_service():
+        reload_calls.append(caddyfile.read_text(encoding="utf-8"))
+
+    monkeypatch.setattr(manager, "atomic_write", atomic_write)
+    monkeypatch.setattr(manager, "_reload_service", reload_service)
+
+    ok, message = manager.naiveproxy_delete_user(
+        "alice",
+        on_commit=lambda: (_ for _ in ()).throw(RuntimeError("metadata failed")),
+    )
+
+    assert ok is False
+    assert "metadata failed" in message
+    assert state["config"] == config
+    assert caddyfile.read_text(encoding="utf-8") == "old-config"
+    assert reload_calls == ["new-config", "old-config"]
+
+
+
+def test_delete_user_keeps_inactive_service_stopped_after_metadata_failure(
+    monkeypatch,
+    tmp_path,
+):
+    config = sample_config({"alice": "p" * 32, "bob": "q" * 32})
+    state = {"config": deepcopy(config), "active": False, "stops": 0}
+    caddyfile = tmp_path / "Caddyfile"
+    caddyfile.write_text("old-config", encoding="utf-8")
+
+    monkeypatch.setattr(manager, "CADDYFILE", caddyfile)
+    monkeypatch.setattr(manager, "load_naive_config", lambda: deepcopy(state["config"]))
+    monkeypatch.setattr(
+        manager,
+        "save_naive_config",
+        lambda new: state.update(config=deepcopy(new)),
+    )
+    monkeypatch.setattr(manager, "build_caddyfile", lambda new: "new-config")
+    monkeypatch.setattr(manager, "_service_is_active", lambda: state["active"])
+
+    def atomic_write(path, content):
+        path.write_text(content, encoding="utf-8")
+
+    def start_service():
+        state["active"] = True
+
+    def stop_service():
+        state["stops"] += 1
+        state["active"] = False
+
+    monkeypatch.setattr(manager, "atomic_write", atomic_write)
+    monkeypatch.setattr(manager, "_start_service", start_service)
+    monkeypatch.setattr(manager, "_stop_service", stop_service)
+
+    ok, message = manager.naiveproxy_delete_user(
+        "alice",
+        on_commit=lambda: (_ for _ in ()).throw(RuntimeError("metadata failed")),
+    )
+
+    assert ok is False
+    assert "metadata failed" in message
+    assert state["config"] == config
+    assert state["active"] is False
+    assert state["stops"] == 0
+    assert caddyfile.read_text(encoding="utf-8") == "old-config"
+
+
+
+def test_delete_user_rolls_back_after_successful_legacy_admin_migration(
+    monkeypatch,
+    tmp_path,
+):
+    config = sample_config({"alice": "p" * 32, "bob": "q" * 32})
+    state = {"config": deepcopy(config), "restarts": 0}
+    caddyfile = tmp_path / "Caddyfile"
+    old_caddyfile = "{\n    admin off\n}\n"
+    caddyfile.write_text(old_caddyfile, encoding="utf-8")
+
+    monkeypatch.setattr(manager, "CADDYFILE", caddyfile)
+    monkeypatch.setattr(manager, "load_naive_config", lambda: deepcopy(state["config"]))
+    monkeypatch.setattr(
+        manager,
+        "save_naive_config",
+        lambda new: state.update(config=deepcopy(new)),
+    )
+    monkeypatch.setattr(manager, "build_caddyfile", lambda new: "new-config")
+    monkeypatch.setattr(manager, "_service_is_active", lambda: True)
+
+    def atomic_write(path, content):
+        path.write_text(content, encoding="utf-8")
+
+    def restart_service():
+        state["restarts"] += 1
+
+    monkeypatch.setattr(manager, "atomic_write", atomic_write)
+    monkeypatch.setattr(manager, "_restart_service", restart_service)
+
+    ok, message = manager.naiveproxy_delete_user(
+        "alice",
+        on_commit=lambda: (_ for _ in ()).throw(RuntimeError("metadata failed")),
+    )
+
+    assert ok is False
+    assert "metadata failed" in message
+    assert state["config"] == config
+    assert caddyfile.read_text(encoding="utf-8") == old_caddyfile
+    assert state["restarts"] == 2
+
+
+
+def test_delete_user_rejects_case_insensitive_duplicate_names(monkeypatch):
+    config = sample_config({"Alice": "p" * 32, "alice": "q" * 32})
+    monkeypatch.setattr(manager, "load_naive_config", lambda: deepcopy(config))
+
+    def unexpected_apply(*_args, **_kwargs):
+        raise AssertionError("ambiguous client identity must not be applied")
+
+    monkeypatch.setattr(manager, "_apply", unexpected_apply)
+
+    ok, message = manager.naiveproxy_delete_user("ALICE")
+
+    assert ok is False
+    assert "Несколько клиентов" in message
+
+
+def test_delete_user_does_not_start_inactive_naiveproxy_service(
+    monkeypatch,
+    tmp_path,
+):
+    config = sample_config({"alice": "p" * 32, "bob": "q" * 32})
+    state = {"config": deepcopy(config), "active": False, "starts": 0}
+    caddyfile = tmp_path / "Caddyfile"
+    caddyfile.write_text("old-config", encoding="utf-8")
+
+    monkeypatch.setattr(manager, "CADDYFILE", caddyfile)
+    monkeypatch.setattr(manager, "load_naive_config", lambda: deepcopy(state["config"]))
+    monkeypatch.setattr(
+        manager,
+        "save_naive_config",
+        lambda new: state.update(config=deepcopy(new)),
+    )
+    monkeypatch.setattr(manager, "build_caddyfile", lambda _new: "new-config")
+    monkeypatch.setattr(manager, "_service_is_active", lambda: state["active"])
+
+    def atomic_write(path, content):
+        path.write_text(content, encoding="utf-8")
+
+    def start_service():
+        state["starts"] += 1
+        state["active"] = True
+
+    monkeypatch.setattr(manager, "atomic_write", atomic_write)
+    monkeypatch.setattr(manager, "_start_service", start_service)
+
+    ok, message = manager.naiveproxy_delete_user("alice")
+
+    assert ok is True
+    assert message == "Клиент удалён"
+    assert state["config"]["users"] == {"bob": "q" * 32}
+    assert state["active"] is False
+    assert state["starts"] == 0

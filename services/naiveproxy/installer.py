@@ -66,14 +66,16 @@ def _run(*args: str, timeout: int = 30) -> str:
 def choose_tcp_port(start: int = 20000, end: int = 60000) -> int:
     if not 1 <= start <= end <= 65535:
         raise ValueError("Invalid TCP port range")
+    address = ipaddress.ip_address(SERVER_IP)
+    family = socket.AF_INET if address.version == 4 else socket.AF_INET6
     preferred = 8443
     candidates = [preferred, *range(start, end + 1)]
     for port in candidates:
         if not start <= port <= end and port != preferred:
             continue
-        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        with socket.socket(family, socket.SOCK_STREAM) as sock:
             try:
-                sock.bind(("0.0.0.0", port))
+                sock.bind((str(address), port))
             except OSError:
                 continue
         return port
@@ -96,7 +98,7 @@ def _initial_username() -> str:
 def _preflight_http01_if_needed(ip: str) -> None:
     certificate_valid, _ = validate_ip_certificate(HYSTERIA_CERT, ip)
     if not certificate_valid:
-        check_http_challenge_port()
+        check_http_challenge_port(ip)
 
 
 def _ensure_service_accounts() -> None:

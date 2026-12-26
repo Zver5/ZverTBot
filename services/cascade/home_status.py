@@ -8,8 +8,11 @@ from services.cascade.connection_status import get_connection_check
 from services.cascade.credentials import get_cascade_credentials
 from services.cascade.location import format_cascade_location
 from services.cascade.repository import load_registry
-from services.cascade.routing import discover_cascade_clients, inspect_client_route
+from services.cascade.routing import inspect_client_route
 from services.xray import config_manager
+from services.xray.client_routing import (
+    discover_vless_clients as discover_cascade_clients,
+)
 
 CHAIN_ID_RE = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,47}")
 CHECK_MAX_AGE = timedelta(minutes=60)
@@ -202,7 +205,7 @@ def _chain_is_healthy(chain_id, chain, registry, config, now):
 
 
 def _chain_route(chain, registry):
-    """Build a readable route even when the chain is currently disabled."""
+    """Build a readable route using the configured node names."""
     node_ids = chain.get("node_ids") if isinstance(chain, dict) else None
     nodes = registry.get("nodes") if isinstance(registry, dict) else None
     if (
@@ -211,13 +214,18 @@ def _chain_route(chain, registry):
         or not isinstance(nodes, dict)
     ):
         return "🖥 Входящий → 🖥 Выходящий"
+
     entry = nodes.get(node_ids[0])
     exit_node = nodes.get(node_ids[1])
     if not isinstance(entry, dict) or not isinstance(exit_node, dict):
         return "🖥 Входящий → 🖥 Выходящий"
+
     entry_flag = _country_flag(entry.get("location")) or "🖥"
     exit_flag = _country_flag(exit_node.get("location")) or "🖥"
-    return f"{entry_flag} Входящий → {exit_flag} Выходящий"
+    entry_name = str(entry.get("name") or "Входящий")
+    exit_name = str(exit_node.get("name") or "Выходящий")
+    return f"{entry_flag} {entry_name} → {exit_flag} {exit_name}"
+
 
 
 def _chain_block(chain_id, chain, registry, config, now):
@@ -227,18 +235,30 @@ def _chain_block(chain_id, chain, registry, config, now):
         or not isinstance(chain, dict)
     ):
         return None
+
     route = _chain_route(chain, registry)
     if chain.get("enabled") is not True:
-        status = "⚪️"
+        status = "⚪ Не используется"
     elif _chain_is_healthy(chain_id, chain, registry, config, now):
-        status = "🟢"
+        status = "✅ Работает"
     else:
-        status = "🔴"
-    return f"{route} {status}"
+        status = "⚠️ Требует внимания"
+    return route, status
+
+
+def _active_count_label(count):
+    last_two = count % 100
+    last_digit = count % 10
+    if last_digit == 1 and not 11 <= last_two <= 14:
+        return f"{count} активен"
+    if 2 <= last_digit <= 4 and not 12 <= last_two <= 14:
+        return f"{count} активны"
+    return f"{count} активных"
+
 
 
 def get_home_cascade_block():
-    """Return a grouped summary of configured cascade chains and their status."""
+    """Return a compact cascade summary for the administrator home screen."""
     try:
         registry = load_registry()
         if not isinstance(registry, dict):
@@ -254,30 +274,23 @@ def get_home_cascade_block():
 
         now = datetime.now(timezone.utc)
         blocks = []
-        counts = {"🟢": 0, "🔴": 0, "⚪️": 0}
+        active_count = 0
 
         for chain_id, chain in chains.items():
             if not isinstance(chain_id, str) or not chain_id:
                 continue
-
             block = _chain_block(chain_id, chain, registry, config, now)
             if block:
-                status = block.rsplit(" ", 1)[-1]
-                counts[status] += 1
-                blocks.append(block)
+                route, status = block
+                if status == "✅ Работает":
+                    active_count += 1
+                blocks.append(f"{route} {status}")
 
         if not blocks:
             return None
 
-        summary = ["🔀 VPN-каскады"]
-        if counts["🟢"]:
-            summary.append(f"🟢 Работают: {counts['🟢']}")
-        if counts["🔴"]:
-            summary.append(f"🔴 Требуют внимания: {counts['🔴']}")
-        if counts["⚪️"]:
-            summary.append(f"⚪️ Не активированы: {counts['⚪️']}")
-
-        return "\n".join(summary + [""] + blocks)
+        heading = f"🔀 Каскады · {_active_count_label(active_count)}"
+        return "\n".join([heading, *blocks])
 
     except Exception:
         # Ошибка чтения статуса не должна ломать главное меню.

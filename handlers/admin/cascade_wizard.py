@@ -35,10 +35,12 @@ from services.cascade.repository import (
     delete_node,
     load_registry,
 )
-from services.cascade.routing import discover_cascade_clients
 from services.cascade.wizard import apply_cascade_setup
 from services.vpn_config_status import get_xray_status
 from services.xray import config_manager
+from services.xray.client_routing import (
+    discover_vless_clients as discover_cascade_clients,
+)
 from utils.helpers import safe_delete
 
 CASCADE_WIZARD_DRAFTS = {}
@@ -62,7 +64,7 @@ def _resume_wizard(bot, cid, call):
         return False
 
     if draft.get("rollback_failed") or draft.get("cleanup_failed"):
-        keyboard = types.InlineKeyboardMarkup()
+        keyboard = types.InlineKeyboardMarkup(row_width=2)
         keyboard.add(
             types.InlineKeyboardButton(
                 "✖️ Закрыть мастер",
@@ -200,7 +202,7 @@ def _resume_wizard(bot, cid, call):
 
 
 def _cancel_keyboard():
-    keyboard = types.InlineKeyboardMarkup()
+    keyboard = types.InlineKeyboardMarkup(row_width=2)
     keyboard.add(
         types.InlineKeyboardButton(
             "✖️ Отменить настройку", callback_data=CASCADE_WIZARD_CANCEL_CALLBACK
@@ -312,7 +314,7 @@ def start_cascade_wizard(bot, cid, call, data):
     keyboard = types.InlineKeyboardMarkup(row_width=2)
     entry_buttons = [
         types.InlineKeyboardButton(
-            f"📥 {str(node['name'])[:48]}",
+            f"➜ {str(node['name'])[:48]}",
             callback_data=CASCADE_WIZARD_ENTRY_PREFIX + node["id"],
         )
         for node in sorted(entries, key=lambda item: item["name"].lower())
@@ -518,7 +520,7 @@ def _show_exit_choice(cid, bot=None, call=None):
         + (
             "\nℹ️ Входной сервер уже зарегистрирован — поэтому первый этап "
             "пропущен. Если вам нужен другой входной сервер, добавьте его "
-            "в раздел «Ещё» → Серверы.\n"
+            "в раздел «Серверы».\n"
             if draft.get("entry_step_skipped")
             else ""
         )
@@ -1038,8 +1040,8 @@ def _show_wizard_preview(bot, cid, call):
         cid,
         call,
         "🧾 <b>Шаг 5 из 5 · Проверка и подтверждение</b>\n\n"
-        f"📥 Вход: <b>{html.escape(entry['name'])}</b>\n"
-        f"📤 Выход: <b>{html.escape(exit_node['name'])}</b>\n"
+        f"➜ Вход: <b>{html.escape(entry['name'])}</b>\n"
+        f"➜ Выход: <b>{html.escape(exit_node['name'])}</b>\n"
         f"🌐 Адрес: <code>{html.escape(exit_node['host'])}</code>\n"
         "🔐 VLESS Reality: <b>проверено</b>\n"
         "📡 HTTPS-трафик: <b>проверен</b>\n\n"
@@ -1096,7 +1098,7 @@ def handle_wizard_confirm(bot, cid, call, data):
             "⏳ <b>Применяю каскад</b>\n\n"
             "Повторно проверяю подключение, регистрирую новые ресурсы "
             "и применяю конфигурацию Xray. При ошибке будет выполнен откат.",
-            types.InlineKeyboardMarkup(),
+            types.InlineKeyboardMarkup(row_width=2),
         )
         chain_id = draft["chain_id"]
         entry = draft["entry_node"]
@@ -1322,7 +1324,7 @@ def handle_wizard_confirm(bot, cid, call, data):
         cid,
         call,
         "✅ <b>VPN-каскад настроен и включён</b>\n\n"
-        f"📥 {entry_name} → 📤 {exit_name}\n"
+        f"➜ {entry_name} → ➜ {exit_name}\n"
         f"👥 Клиенты: {names}\n"
         f"💾 Резервная копия: <code>{backup}</code>\n\n"
         "Xray работает, выбранные клиенты подключены к каскаду." + warning_text,
@@ -1371,7 +1373,7 @@ def cancel_cascade_wizard(bot, cid, call, data):
         )
         return CallbackResponse("Настройка отменена")
 
-    keyboard = types.InlineKeyboardMarkup()
+    keyboard = types.InlineKeyboardMarkup(row_width=2)
     keyboard.add(
         types.InlineKeyboardButton("⬅️ Назад", callback_data="nav:cascade")
     )
@@ -1425,8 +1427,7 @@ def show_cascade_advanced(bot, cid, call, data):
         cid,
         call,
         "⚙️ <b>Настройки VPN-каскада</b>\n\n"
-        "Управление серверами каскада и глобальными правилами "
-        "маршрутизации Xray.",
+        "Управление серверами и подключениями VPN-каскада.",
         cascade_advanced_kb(),
     )
     return CallbackResponse()

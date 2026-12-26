@@ -4,29 +4,22 @@
 
 import shutil
 import subprocess
+from copy import deepcopy
 
 from config.paths import XRAY_CONF
 from services.xray.config_manager import (
     add_client_to_all_inbounds,
     get_xray_readiness,
     load_xray_config,
-    save_xray_config,
 )
+from services.xray.config_transaction import apply_xray_config
 from utils.client_operation_lock import client_operation_lock
 from utils.logger import logger
-from utils.perf import profile
-from utils.service_control import restart_service
 from utils.validators import (
     is_username_unique_awg,
     is_username_unique_vless,
     validate_username,
 )
-
-
-@profile()
-def reload_xray():
-    """Перезапускает службу Xray после изменения конфигурации."""
-    restart_service("xray")
 
 
 @client_operation_lock
@@ -51,6 +44,7 @@ def xray_add_user(username: str) -> tuple[bool, str]:
             return False, "❌ Только латиница, цифры, _ -"
 
         config = load_xray_config()
+        original_config = deepcopy(config)
 
         ready, problems = get_xray_readiness(config)
         if not ready:
@@ -80,12 +74,9 @@ def xray_add_user(username: str) -> tuple[bool, str]:
         if added_count == 0:
             return False, "🚫 VLESS inbound не найден"
 
-        # save_xray_config сначала проверяет candidate-конфиг,
-        # и только после успешной проверки заменяет рабочий config.
-        save_xray_config(config)
-
-        # Перезапуск Xray
-        reload_xray()
+        # Общая транзакция проверяет candidate, сохраняет конфиг и
+        # откатывает его, если Xray не поднимается после перезапуска.
+        apply_xray_config(config, expected_config=original_config)
 
         return True, uuid
 

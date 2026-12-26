@@ -468,3 +468,50 @@ def test_sni_by_port_skips_malformed_reality_settings(monkeypatch):
     monkeypatch.setattr(lg, "load_xray_config", lambda: config)
 
     assert lg.xray_get_sni_by_port() == {2096: "valid.example.com"}
+
+
+def test_xray_get_flow_by_username_returns_actual_flow(monkeypatch):
+    config = {
+        "inbounds": [
+            make_inbound(
+                443,
+                "one.example.com",
+                [{"id": "uuid-1", "email": "user1", "flow": "xtls-rprx-vision"}],
+            ),
+            make_inbound(
+                2096,
+                "two.example.com",
+                [{"id": "uuid-1", "email": "user1", "flow": "xtls-rprx-vision"}],
+            ),
+        ]
+    }
+    monkeypatch.setattr(lg, "load_xray_config", lambda: config)
+
+    assert lg.xray_get_flow_by_username("user1") == "xtls-rprx-vision"
+
+
+def test_xray_get_flow_by_username_returns_empty_for_unset_flow(monkeypatch):
+    config = sample_config()
+    monkeypatch.setattr(lg, "load_xray_config", lambda: config)
+
+    assert lg.xray_get_flow_by_username("user1") == ""
+
+
+def test_xray_get_flow_by_username_rejects_inconsistent_values(monkeypatch):
+    config = sample_config()
+    config["inbounds"][1]["settings"]["clients"][0]["flow"] = "xtls-rprx-vision"
+    monkeypatch.setattr(lg, "load_xray_config", lambda: config)
+
+    import pytest
+
+    with pytest.raises(ValueError, match="inconsistent Flow"):
+        lg.xray_get_flow_by_username("user1")
+
+
+def test_xray_get_flow_by_username_rejects_missing_user(monkeypatch):
+    monkeypatch.setattr(lg, "load_xray_config", lambda: sample_config())
+
+    import pytest
+
+    with pytest.raises(LookupError, match="client not found"):
+        lg.xray_get_flow_by_username("unknown")

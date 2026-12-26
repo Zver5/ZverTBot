@@ -118,7 +118,7 @@ def test_protocol_selection_creates_default_draft(monkeypatch):
     assert ("go", 501, handler.ADMIN_VPN_CONFIG_PARAMS) in nav.calls
 
 
-def test_xray_selection_uses_dynamic_port_from_installer_template(monkeypatch):
+def test_xray_selection_does_not_inherit_installer_template_port(monkeypatch):
     import json
     from pathlib import Path
 
@@ -138,7 +138,8 @@ def test_xray_selection_uses_dynamic_port_from_installer_template(monkeypatch):
 
     params = handler._initial_protocol_params("xray", True)
 
-    assert params["port"] == dynamic_port
+    assert params["port"] == handler.XRAY_DEFAULT_PORT
+    assert params["port"] != dynamic_port
     assert params["sni"] == handler.XRAY_DEFAULT_SNI
     assert params["dest"] == handler.XRAY_DEFAULT_DEST
     assert params["flow"] == "xtls-rprx-vision"
@@ -713,7 +714,7 @@ def test_xray_confirm_sends_qr_then_link_only_on_first_setup(monkeypatch):
     assert ("replace", 501, handler.ADMIN_VPN_CONFIG_RESULT) in nav.calls
 
 
-def test_xray_installer_template_is_treated_as_first_setup(monkeypatch):
+def test_xray_installer_template_first_setup_uses_automatic_port_sentinel(monkeypatch):
     import json
     from pathlib import Path
 
@@ -751,7 +752,8 @@ def test_xray_installer_template_is_treated_as_first_setup(monkeypatch):
     handler.handle_vpn_config_callback(bot, 501, make_call(), "vpn_config:confirm:xray")
 
     assert len(setup_calls) == 1
-    assert setup_calls[0]["port"] == dynamic_port
+    assert setup_calls[0]["port"] == handler.XRAY_DEFAULT_PORT
+    assert setup_calls[0]["inbound_port"] is None
     assert qr_calls == [
         ((bot, 501, "xray", "vless"), {}),
         ((bot, 501, "xray", "vless"), {"config_only": True}),
@@ -1042,3 +1044,71 @@ def test_naiveproxy_first_setup_sends_qr_and_link_once(monkeypatch):
 )
 def test_protocol_name_uses_canonical_icon(protocol, expected):
     assert handler._protocol_name(protocol) == expected
+
+
+
+def test_review_requires_explicit_inbound_selection_when_multiple_exist(monkeypatch):
+    nav = setup_admin(monkeypatch, exists=True)
+    bot = FakeBot()
+    handler._DRAFTS[("501", "77")] = {
+        "protocol": "xray",
+        "config_exists": True,
+        "params": {
+            "port": 2097,
+            "sni": "speed.cloudflare.com",
+            "dest": "speed.cloudflare.com:443",
+            "flow": "xtls-rprx-vision",
+            "inbound_port": None,
+            "available_inbound_ports": [2097, 55327],
+        },
+    }
+
+    handler.handle_vpn_config_callback(
+        bot, 501, make_call(), "vpn_config:review:xray"
+    )
+
+    assert bot.answers[-1][1]["show_alert"] is True
+    assert "выбери существующий inbound" in bot.answers[-1][0][1].lower()
+    assert not any(call[0] == "go" for call in nav.calls)
+
+
+def test_review_allows_navigation_after_inbound_is_selected(monkeypatch):
+    nav = setup_admin(monkeypatch, exists=True)
+    bot = FakeBot()
+    handler._DRAFTS[("501", "77")] = {
+        "protocol": "xray",
+        "config_exists": True,
+        "params": {
+            "port": 2097,
+            "sni": "speed.cloudflare.com",
+            "dest": "speed.cloudflare.com:443",
+            "flow": "xtls-rprx-vision",
+            "inbound_port": 55327,
+            "available_inbound_ports": [2097, 55327],
+        },
+    }
+
+    handler.handle_vpn_config_callback(
+        bot, 501, make_call(), "vpn_config:review:xray"
+    )
+
+    assert ("go", 501, handler.ADMIN_VPN_CONFIG_CONFIRM) in nav.calls
+
+
+
+def test_naiveproxy_reconfiguration_loads_and_displays_existing_port(monkeypatch):
+    setup_admin(monkeypatch, exists=True)
+    monkeypatch.setattr(
+        "services.naiveproxy.config_manager.load_naive_config",
+        lambda: {"port": 28443, "users": {"alice": "secret"}},
+    )
+
+    params = handler._initial_protocol_params("naiveproxy", True)
+
+    assert params == {"port": 28443}
+    parameter_text = handler._parameter_text("naiveproxy", params)
+    summary = handler._format_summary("naiveproxy", params)
+
+    assert "TCP-порт=28443 (сохраняется при перенастройке)" in parameter_text
+    assert "текущий TCP-порт сохраняется" in parameter_text
+    assert "TCP-порт: <code>28443 (сохраняется при перенастройке)</code>" in summary

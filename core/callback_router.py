@@ -109,6 +109,28 @@ from core.navigation import (
     SYSTEM_SERVICE_XRAY_CALLBACK,
     SYSTEM_SERVICES_CALLBACK,
     VPN_CONFIG_CALLBACK_PREFIX,
+    XRAY_INBOUNDS_CALLBACK,
+    XRAY_INBOUNDS_DELETE_CALLBACK,
+    XRAY_OUTBOUNDS_CALLBACK,
+    XRAY_RESOURCE_ADD_INBOUND_CALLBACK,
+    XRAY_RESOURCE_ADD_INBOUND_CANCEL_CALLBACK,
+    XRAY_RESOURCE_ADD_INBOUND_CONFIRM_CALLBACK,
+    XRAY_RESOURCE_ADD_INBOUND_TEMPLATE_PREFIX,
+    XRAY_RESOURCE_ADD_OUTBOUND_CALLBACK,
+    XRAY_RESOURCE_ADD_OUTBOUND_CANCEL_CALLBACK,
+    XRAY_RESOURCE_ADD_OUTBOUND_CONFIRM_CALLBACK,
+    XRAY_RESOURCE_ADD_OUTBOUND_TYPE_PREFIX,
+    XRAY_RESOURCE_DELETE_CALLBACK_PREFIX,
+    XRAY_RESOURCE_DELETE_CONFIRM_CALLBACK_PREFIX,
+    XRAY_RESOURCE_EDIT_CALLBACK_PREFIX,
+    XRAY_RESOURCE_EDIT_CANCEL_CALLBACK,
+    XRAY_RESOURCE_EDIT_CONFIRM_CALLBACK,
+    XRAY_RESOURCE_EDIT_FIELD_PREFIX,
+    XRAY_RESOURCE_VIEW_CALLBACK_PREFIX,
+    XRAY_RESOURCES_CALLBACK,
+    XRAY_ROUTING_APPLY_CALLBACK,
+    XRAY_ROUTING_CALLBACK,
+    XRAY_ROUTING_TOGGLE_CALLBACK_PREFIX,
 )
 from data.storage import record_stat_action
 from handlers.admin.bindings import (
@@ -128,8 +150,6 @@ from handlers.admin.cascade import (
     handle_cascade_chain_exit_callback,
     handle_cascade_role_callback,
     handle_cascade_route_callback,
-    handle_routing_policy_apply,
-    handle_routing_policy_toggle,
     request_cascade_chain_delete,
     request_cascade_node_delete,
     request_cascade_outbound_delete,
@@ -138,7 +158,6 @@ from handlers.admin.cascade import (
     show_cascade_chains,
     show_cascade_nodes,
     show_cascade_outbounds,
-    show_routing_policy,
     start_add_cascade_chain,
     start_add_cascade_node,
     start_configure_cascade_connection,
@@ -183,6 +202,86 @@ from handlers.admin.tickets import (
 )
 from handlers.admin.update import handle_update_confirm_callback
 from handlers.admin.vpn_config import handle_vpn_config_callback
+from handlers.admin.xray_balancers import ADD as BALANCER_ADD
+from handlers.admin.xray_balancers import ADD_OK as BALANCER_ADD_OK
+from handlers.admin.xray_balancers import CANCEL as BALANCER_CANCEL
+from handlers.admin.xray_balancers import DELETE as BALANCER_DELETE
+from handlers.admin.xray_balancers import DELETE_OK as BALANCER_DELETE_OK
+from handlers.admin.xray_balancers import EDIT as BALANCER_EDIT
+from handlers.admin.xray_balancers import EDIT_OK as BALANCER_EDIT_OK
+from handlers.admin.xray_balancers import LIST as BALANCERS_LIST
+from handlers.admin.xray_balancers import cancel as cancel_balancer
+from handlers.admin.xray_balancers import confirm_change as confirm_balancer_change
+from handlers.admin.xray_balancers import confirm_delete as confirm_balancer_delete
+from handlers.admin.xray_balancers import request_delete as request_balancer_delete
+from handlers.admin.xray_balancers import show_balancer, show_balancers
+from handlers.admin.xray_balancers import start_add as start_add_balancer
+from handlers.admin.xray_balancers import start_edit as start_edit_balancer
+from handlers.admin.xray_client_routes import LIST as XRAY_CLIENT_ROUTES_LIST
+from handlers.admin.xray_client_routes import SET_PREFIX as XRAY_CLIENT_ROUTE_SET
+from handlers.admin.xray_client_routes import VIEW_PREFIX as XRAY_CLIENT_ROUTE_VIEW
+from handlers.admin.xray_client_routes import (
+    set_client_route,
+    show_client_route,
+    show_client_routes,
+)
+from handlers.admin.xray_inbound_wizard import (
+    cancel_add_inbound,
+    confirm_add_inbound,
+    handle_add_inbound_template,
+    start_add_inbound,
+)
+from handlers.admin.xray_resource_editor import (
+    cancel_edit_resource,
+    confirm_edit_resource,
+    handle_edit_resource_field,
+    start_edit_resource,
+)
+from handlers.admin.xray_resource_wizard import (
+    cancel_add_outbound,
+    confirm_add_outbound,
+    handle_add_outbound_type,
+    start_add_outbound,
+)
+from handlers.admin.xray_resources import (
+    confirm_xray_resource_delete,
+    request_xray_resource_delete,
+    show_xray_inbound_delete_list,
+    show_xray_inbounds,
+    show_xray_outbounds,
+    show_xray_resource,
+    show_xray_resources,
+)
+from handlers.admin.xray_routing import (
+    handle_routing_policy_apply,
+    handle_routing_policy_toggle,
+    show_routing_policy,
+)
+from handlers.admin.xray_routing_rules import ADD as ROUTING_RULE_ADD
+from handlers.admin.xray_routing_rules import ADD_CONFIRM as ROUTING_RULE_ADD_CONFIRM
+from handlers.admin.xray_routing_rules import CANCEL as ROUTING_RULE_CANCEL
+from handlers.admin.xray_routing_rules import (
+    DELETE_CONFIRM as ROUTING_RULE_DELETE_CONFIRM,
+)
+from handlers.admin.xray_routing_rules import (
+    DELETE_PREFIX as ROUTING_RULE_DELETE_PREFIX,
+)
+from handlers.admin.xray_routing_rules import EDIT_CONFIRM as ROUTING_RULE_EDIT_CONFIRM
+from handlers.admin.xray_routing_rules import EDIT_PREFIX as ROUTING_RULE_EDIT_PREFIX
+from handlers.admin.xray_routing_rules import LIST as ROUTING_RULES_LIST
+from handlers.admin.xray_routing_rules import MOVE_CONFIRM as ROUTING_RULE_MOVE_CONFIRM
+from handlers.admin.xray_routing_rules import MOVE_PREFIX as ROUTING_RULE_MOVE_PREFIX
+from handlers.admin.xray_routing_rules import (
+    cancel_rule_operation,
+    confirm_delete_rule,
+    confirm_move_rule,
+    confirm_rule_change,
+    request_delete_rule,
+    request_move_rule,
+    show_routing_rules,
+    start_add_rule,
+    start_edit_rule,
+)
 from handlers.client.menu import handle_request_bind
 from handlers.client.navigation import handle_client_navigation_callback
 from handlers.client.tickets import (
@@ -490,6 +589,182 @@ CALLBACK_ROUTES = (
         CallbackAccess.ADMIN,
     ),
     CallbackRoute(
+        XRAY_ROUTING_CALLBACK,
+        show_routing_policy,
+        CallbackAccess.ADMIN,
+    ),
+    CallbackRoute(
+        XRAY_CLIENT_ROUTES_LIST, show_client_routes, CallbackAccess.ADMIN
+    ),
+    CallbackRoute(
+        XRAY_CLIENT_ROUTE_VIEW, show_client_route, CallbackAccess.ADMIN,
+        prefix=True,
+    ),
+    CallbackRoute(
+        XRAY_CLIENT_ROUTE_SET, set_client_route, CallbackAccess.ADMIN,
+        prefix=True,
+    ),
+    CallbackRoute(
+        XRAY_ROUTING_TOGGLE_CALLBACK_PREFIX,
+        handle_routing_policy_toggle,
+        CallbackAccess.ADMIN,
+        prefix=True,
+    ),
+    CallbackRoute(
+        XRAY_ROUTING_APPLY_CALLBACK,
+        handle_routing_policy_apply,
+        CallbackAccess.ADMIN,
+    ),
+    CallbackRoute(
+        ROUTING_RULES_LIST, show_routing_rules, CallbackAccess.ADMIN
+    ),
+    CallbackRoute(ROUTING_RULE_ADD, start_add_rule, CallbackAccess.ADMIN),
+    CallbackRoute(
+        ROUTING_RULE_ADD_CONFIRM, confirm_rule_change, CallbackAccess.ADMIN
+    ),
+    CallbackRoute(
+        ROUTING_RULE_EDIT_CONFIRM, confirm_rule_change, CallbackAccess.ADMIN
+    ),
+    CallbackRoute(
+        ROUTING_RULE_DELETE_CONFIRM, confirm_delete_rule, CallbackAccess.ADMIN
+    ),
+    CallbackRoute(
+        ROUTING_RULE_MOVE_CONFIRM, confirm_move_rule, CallbackAccess.ADMIN
+    ),
+    CallbackRoute(ROUTING_RULE_CANCEL, cancel_rule_operation, CallbackAccess.ADMIN),
+    CallbackRoute(
+        ROUTING_RULE_EDIT_PREFIX, start_edit_rule,
+        CallbackAccess.ADMIN, prefix=True,
+    ),
+    CallbackRoute(
+        ROUTING_RULE_DELETE_PREFIX, request_delete_rule,
+        CallbackAccess.ADMIN, prefix=True,
+    ),
+    CallbackRoute(
+        ROUTING_RULE_MOVE_PREFIX, request_move_rule,
+        CallbackAccess.ADMIN, prefix=True,
+    ),
+    CallbackRoute(BALANCERS_LIST, show_balancers, CallbackAccess.ADMIN),
+    CallbackRoute(BALANCER_ADD, start_add_balancer, CallbackAccess.ADMIN),
+    CallbackRoute(BALANCER_ADD_OK, confirm_balancer_change, CallbackAccess.ADMIN),
+    CallbackRoute(BALANCER_EDIT_OK, confirm_balancer_change, CallbackAccess.ADMIN),
+    CallbackRoute(BALANCER_CANCEL, cancel_balancer, CallbackAccess.ADMIN),
+    CallbackRoute(
+        "xray:balancer:view:", show_balancer, CallbackAccess.ADMIN, prefix=True
+    ),
+    CallbackRoute(
+        BALANCER_EDIT, start_edit_balancer, CallbackAccess.ADMIN, prefix=True
+    ),
+    CallbackRoute(
+        BALANCER_DELETE, request_balancer_delete, CallbackAccess.ADMIN, prefix=True
+    ),
+    CallbackRoute(
+        BALANCER_DELETE_OK, confirm_balancer_delete, CallbackAccess.ADMIN,
+        prefix=True,
+    ),
+    CallbackRoute(
+        XRAY_RESOURCE_EDIT_CALLBACK_PREFIX,
+        start_edit_resource,
+        CallbackAccess.ADMIN,
+        prefix=True,
+    ),
+    CallbackRoute(
+        XRAY_RESOURCE_EDIT_FIELD_PREFIX,
+        handle_edit_resource_field,
+        CallbackAccess.ADMIN,
+        prefix=True,
+    ),
+    CallbackRoute(
+        XRAY_RESOURCE_EDIT_CONFIRM_CALLBACK,
+        confirm_edit_resource,
+        CallbackAccess.ADMIN,
+    ),
+    CallbackRoute(
+        XRAY_RESOURCE_EDIT_CANCEL_CALLBACK,
+        cancel_edit_resource,
+        CallbackAccess.ADMIN,
+    ),
+    CallbackRoute(
+        XRAY_RESOURCE_ADD_INBOUND_CALLBACK,
+        start_add_inbound,
+        CallbackAccess.ADMIN,
+    ),
+    CallbackRoute(
+        XRAY_RESOURCE_ADD_INBOUND_TEMPLATE_PREFIX,
+        handle_add_inbound_template,
+        CallbackAccess.ADMIN,
+        prefix=True,
+    ),
+    CallbackRoute(
+        XRAY_RESOURCE_ADD_INBOUND_CONFIRM_CALLBACK,
+        confirm_add_inbound,
+        CallbackAccess.ADMIN,
+    ),
+    CallbackRoute(
+        XRAY_RESOURCE_ADD_INBOUND_CANCEL_CALLBACK,
+        cancel_add_inbound,
+        CallbackAccess.ADMIN,
+    ),
+    CallbackRoute(
+        XRAY_RESOURCE_ADD_OUTBOUND_CALLBACK,
+        start_add_outbound,
+        CallbackAccess.ADMIN,
+    ),
+    CallbackRoute(
+        XRAY_RESOURCE_ADD_OUTBOUND_TYPE_PREFIX,
+        handle_add_outbound_type,
+        CallbackAccess.ADMIN,
+        prefix=True,
+    ),
+    CallbackRoute(
+        XRAY_RESOURCE_ADD_OUTBOUND_CONFIRM_CALLBACK,
+        confirm_add_outbound,
+        CallbackAccess.ADMIN,
+    ),
+    CallbackRoute(
+        XRAY_RESOURCE_ADD_OUTBOUND_CANCEL_CALLBACK,
+        cancel_add_outbound,
+        CallbackAccess.ADMIN,
+    ),
+    CallbackRoute(
+        XRAY_RESOURCES_CALLBACK,
+        show_xray_resources,
+        CallbackAccess.ADMIN,
+    ),
+    CallbackRoute(
+        XRAY_INBOUNDS_CALLBACK,
+        show_xray_inbounds,
+        CallbackAccess.ADMIN,
+    ),
+    CallbackRoute(
+        XRAY_OUTBOUNDS_CALLBACK,
+        show_xray_outbounds,
+        CallbackAccess.ADMIN,
+    ),
+    CallbackRoute(
+        XRAY_INBOUNDS_DELETE_CALLBACK,
+        show_xray_inbound_delete_list,
+        CallbackAccess.ADMIN,
+    ),
+    CallbackRoute(
+        XRAY_RESOURCE_VIEW_CALLBACK_PREFIX,
+        show_xray_resource,
+        CallbackAccess.ADMIN,
+        prefix=True,
+    ),
+    CallbackRoute(
+        XRAY_RESOURCE_DELETE_CALLBACK_PREFIX,
+        request_xray_resource_delete,
+        CallbackAccess.ADMIN,
+        prefix=True,
+    ),
+    CallbackRoute(
+        XRAY_RESOURCE_DELETE_CONFIRM_CALLBACK_PREFIX,
+        confirm_xray_resource_delete,
+        CallbackAccess.ADMIN,
+        prefix=True,
+    ),
+    CallbackRoute(
         SYSTEM_SERVICES_CALLBACK,
         handle_navigation_callback,
         CallbackAccess.ADMIN,
@@ -767,6 +1042,11 @@ CALLBACK_ROUTES = (
     ),
     CallbackRoute(
         "ai_log_hysteria",
+        handle_ai_diagnosis_callback,
+        CallbackAccess.ADMIN,
+    ),
+    CallbackRoute(
+        "ai_log_naiveproxy",
         handle_ai_diagnosis_callback,
         CallbackAccess.ADMIN,
     ),

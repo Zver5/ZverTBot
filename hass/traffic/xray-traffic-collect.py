@@ -9,6 +9,7 @@ from pathlib import Path
 import grpc
 
 from utils.atomic import atomic_write
+from utils.client_operation_lock import client_operation_lock
 from utils.logger import logger
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -50,11 +51,16 @@ def get_xray_clients_from_config(cfg):
 def get_naiveproxy_raw_stats():
     """Return cumulative per-user byte counters from Caddy access-log events."""
     from config.paths import NAIVEPROXY_ACCESS_LOG
-    from services.naiveproxy.traffic import collect_access_log_traffic
-
-    state_file = DATA_DIR / "naiveproxy_traffic_state.json"
     try:
-        return collect_access_log_traffic(NAIVEPROXY_ACCESS_LOG, state_file)
+        from services.naiveproxy.traffic import (
+            NAIVEPROXY_TRAFFIC_STATE,
+            collect_access_log_traffic,
+        )
+
+        return collect_access_log_traffic(
+            NAIVEPROXY_ACCESS_LOG,
+            NAIVEPROXY_TRAFFIC_STATE,
+        )
     except Exception as exc:
         logger.warning("naiveproxy_traffic.collect_failed | error=%s", exc)
         return {}
@@ -322,7 +328,23 @@ def query_xray_stat(name: str) -> int | None:
             response_deserializer=_deserialize_get_stats_response,
         )
         return call({"name": name, "reset": False}, timeout=3)
-    except (grpc.RpcError, OSError, ValueError) as exc:
+    except grpc.RpcError as exc:
+        # Xray creates per-user counters lazily, after the first traffic.
+        # A missing counter is therefore a normal zero baseline (also after
+        # an Xray restart), not a failed StatsService request.
+        if exc.code() == grpc.StatusCode.NOT_FOUND:
+            logger.debug(
+                "xray_traffic.stats.counter_not_initialized | name=%s",
+                name,
+            )
+            return 0
+        logger.warning(
+            "xray_traffic.stats.query_failed | name=%s | error=%s",
+            name,
+            exc,
+        )
+        return None
+    except (OSError, ValueError) as exc:
         logger.warning(
             "xray_traffic.stats.query_failed | name=%s | error=%s",
             name,
@@ -341,7 +363,9 @@ def get_xray_last_ips():
         return {}
 
 
+@client_operation_lock
 def collect():
+    """Collect and persist traffic while serialized with client mutations."""
     old = {}
     if os.path.exists(OUT):
         try:

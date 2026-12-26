@@ -14,12 +14,49 @@ _DEFAULT = {"schema_version": 1, "nodes": {}, "chains": {}}
 
 
 def _validate_registry(data: dict) -> dict:
-    if not isinstance(data, dict) or data.get("schema_version") != 1:
-        raise ValueError("Неподдерживаемый формат реестра VPN-каскада")
-    if not isinstance(data.get("nodes"), dict) or not isinstance(
-        data.get("chains"), dict
+    if (
+        not isinstance(data, dict)
+        or type(data.get("schema_version")) is not int
+        or data["schema_version"] != 1
     ):
+        raise ValueError("Неподдерживаемый формат реестра VPN-каскада")
+    nodes = data.get("nodes")
+    chains = data.get("chains")
+    if not isinstance(nodes, dict) or not isinstance(chains, dict):
         raise ValueError("Повреждена структура реестра VPN-каскада")
+
+    from services.cascade.models import Cascade, CascadeServer
+
+    validated_nodes = {}
+    for node_id, record in nodes.items():
+        if not isinstance(record, dict) or node_id != record.get("id"):
+            raise ValueError("Повреждена запись узла VPN-каскада")
+        try:
+            validated = CascadeServer(**record).to_dict()
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ValueError("Повреждена запись узла VPN-каскада") from exc
+        if validated["id"] != node_id:
+            raise ValueError("ID узла не совпадает с ключом реестра")
+        validated_nodes[node_id] = validated
+
+    for chain_id, record in chains.items():
+        if not isinstance(record, dict) or chain_id != record.get("id"):
+            raise ValueError("Повреждена запись цепочки VPN-каскада")
+        try:
+            chain = Cascade(**record)
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ValueError("Повреждена запись цепочки VPN-каскада") from exc
+        if chain.id != chain_id:
+            raise ValueError("ID цепочки не совпадает с ключом реестра")
+        entry = validated_nodes.get(chain.entry_node_id)
+        exit_node = validated_nodes.get(chain.exit_node_id)
+        if (
+            entry is None
+            or exit_node is None
+            or "entry" not in entry["roles"]
+            or "exit" not in exit_node["roles"]
+        ):
+            raise ValueError("Цепочка ссылается на отсутствующие или неподходящие узлы")
     return data
 
 
@@ -32,15 +69,24 @@ def load_registry() -> dict:
 def save_node(node: dict) -> dict:
     from services.cascade.models import CascadeServer
 
+    if not isinstance(node, dict):
+        raise ValueError("Данные узла должны быть объектом")
+    roles = node.get("roles", ("entry", "exit"))
+    if not isinstance(roles, (list, tuple)):
+        raise ValueError("Роли узла должны быть списком или кортежем")
+    xray_managed = node.get("xray_managed", False)
+    if not isinstance(xray_managed, bool):
+        raise ValueError("xray_managed должен иметь логический тип")
+
     validated = CascadeServer(
         id=node["id"],
         name=node["name"],
         host=node["host"],
         location=node.get("location", ""),
-        roles=tuple(node.get("roles", ("entry", "exit"))),
+        roles=tuple(roles),
         ssh_port=node.get("ssh_port", 22),
         ssh_user=node.get("ssh_user", "root"),
-        xray_managed=bool(node.get("xray_managed", False)),
+        xray_managed=xray_managed,
     ).to_dict()
 
     def update(current):
@@ -68,11 +114,21 @@ def delete_node(node_id: str) -> dict:
 def save_chain(chain: dict) -> dict:
     from services.cascade.models import Cascade
 
+    if not isinstance(chain, dict):
+        raise ValueError("Данные цепочки должны быть объектом")
+    enabled = chain.get("enabled", False)
+    if not isinstance(enabled, bool):
+        raise ValueError("enabled должен иметь логический тип")
+
+    node_ids = chain.get("node_ids")
+    if not isinstance(node_ids, (list, tuple)):
+        raise ValueError("Состав цепочки должен быть списком или кортежем")
+
     validated = Cascade(
         id=chain["id"],
         name=chain["name"],
-        node_ids=tuple(chain["node_ids"]),
-        enabled=bool(chain.get("enabled", False)),
+        node_ids=tuple(node_ids),
+        enabled=enabled,
         status=chain.get("status", "draft"),
     ).to_dict()
 

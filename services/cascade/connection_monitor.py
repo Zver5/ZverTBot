@@ -1,17 +1,17 @@
 """Background connectivity monitor for active VPN cascades."""
 
 import threading
-from datetime import datetime, timezone
 
 from services.cascade.config_builder import build_cascade_outbound
 from services.cascade.connection_check import check_cascade_outbound
 from services.cascade.connection_status import (
     delete_connection_check,
-    save_connection_check,
+    save_connection_check_if_current,
 )
 from services.cascade.credentials import get_cascade_credentials
 from services.cascade.repository import load_registry
 from services.xray import config_manager
+from utils.client_operation_lock import client_operation_lock
 from utils.logger import logger
 
 INITIAL_DELAY = 30
@@ -30,15 +30,47 @@ def _is_active_chain(chain):
     )
 
 
-def _invalidate_connection_check(chain_id):
-    """Invalidate stale status without aborting checks for other chains."""
+@client_operation_lock
+def _invalidate_connection_check(
+    chain_id, expected_chain, expected_credentials, expected_outbound=None
+):
+    """Invalidate stale status only while the observed invalid state is current."""
     try:
+        registry = load_registry()
+        if registry["chains"].get(chain_id) != expected_chain:
+            return
+        if get_cascade_credentials(chain_id) != expected_credentials:
+            return
+        if expected_outbound is not None:
+            config = config_manager.load_xray_config()
+            outbounds = config.get("outbounds") if isinstance(config, dict) else None
+            if isinstance(outbounds, list):
+                matching = [
+                    item
+                    for item in outbounds
+                    if isinstance(item, dict)
+                    and item.get("tag") == expected_outbound["tag"]
+                ]
+                if len(matching) == 1 and matching[0] == expected_outbound:
+                    return
         delete_connection_check(chain_id)
     except Exception:
         logger.exception(
             "cascade_monitor.result_invalidation_failed | chain=%s",
             chain_id,
         )
+
+
+def _save_check_if_current(chain_id, expected_chain, credentials, outbound, result):
+    """Persist a result only while the tested cascade configuration is current."""
+    return save_connection_check_if_current(
+        chain_id,
+        expected_chain,
+        credentials,
+        result,
+        expected_outbound=outbound,
+        require_active=True,
+    )
 
 
 def run_connection_checks():
@@ -94,7 +126,7 @@ def run_connection_checks():
             continue
 
         if not isinstance(credentials, dict):
-            _invalidate_connection_check(chain_id)
+            _invalidate_connection_check(chain_id, chain, credentials)
             logger.warning(
                 "cascade_monitor.credentials_missing | chain=%s",
                 chain_id,
@@ -116,7 +148,7 @@ def run_connection_checks():
                 spider_x=credentials.get("spider_x", ""),
             )
         except (KeyError, TypeError, ValueError):
-            _invalidate_connection_check(chain_id)
+            _invalidate_connection_check(chain_id, chain, credentials)
             logger.warning(
                 "cascade_monitor.invalid_credentials | chain=%s",
                 chain_id,
@@ -130,7 +162,9 @@ def run_connection_checks():
 
         if len(matching) != 1 or matching[0] != expected_outbound:
             # Старый результат не может подтверждать другую конфигурацию.
-            _invalidate_connection_check(chain_id)
+            _invalidate_connection_check(
+                chain_id, chain, credentials, expected_outbound
+            )
             logger.warning(
                 "cascade_monitor.outbound_mismatch | chain=%s",
                 chain_id,
@@ -139,51 +173,48 @@ def run_connection_checks():
 
         try:
             result = check_cascade_outbound(expected_outbound)
-
             if not isinstance(result, dict) or type(
                 result.get("success")
             ) is not bool:
                 raise ValueError("Некорректный результат проверки")
-
             message = result.get("message")
             if not isinstance(message, str):
                 message = "Проверка завершилась без описания результата."
-
-            save_connection_check(
-                chain_id,
-                {
-                    "checked_at": datetime.now(timezone.utc).isoformat(),
-                    "success": result["success"],
-                    "message": message,
-                },
-            )
-
-            logger.info(
-                "cascade_monitor.checked | chain=%s | success=%s",
-                chain_id,
-                result["success"],
-            )
-
+            result = {"success": result["success"], "message": message}
         except Exception:
             logger.exception(
                 "cascade_monitor.check_failed | chain=%s",
                 chain_id,
             )
-            # Не оставляем старый зелёный результат после ошибки проверки.
-            try:
-                save_connection_check(
+            result = {
+                "success": False,
+                "message": "Не удалось выполнить фоновую проверку каскада.",
+            }
+
+        try:
+            saved = _save_check_if_current(
+                chain_id,
+                chain,
+                credentials,
+                expected_outbound,
+                result,
+            )
+            if saved:
+                logger.info(
+                    "cascade_monitor.checked | chain=%s | success=%s",
                     chain_id,
-                    {
-                        "checked_at": datetime.now(timezone.utc).isoformat(),
-                        "success": False,
-                        "message": "Не удалось выполнить фоновую проверку каскада.",
-                    },
+                    result["success"],
                 )
-            except Exception:
-                logger.exception(
-                    "cascade_monitor.result_save_failed | chain=%s",
+            else:
+                logger.info(
+                    "cascade_monitor.stale_result_discarded | chain=%s",
                     chain_id,
                 )
+        except Exception:
+            logger.exception(
+                "cascade_monitor.result_save_failed | chain=%s",
+                chain_id,
+            )
 
 
 def _monitor_loop():

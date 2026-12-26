@@ -7,7 +7,6 @@ from telebot import types
 from core.navigation import (
     CASCADE_CHAINS_CALLBACK,
     CASCADE_NODES_CALLBACK,
-    CASCADE_POLICY_CALLBACK,
     CASCADE_WIZARD_START_CALLBACK,
     CLIENT_CONF_CALLBACK_PREFIX,
     CLIENT_CONF_RU_CALLBACK_PREFIX,
@@ -52,6 +51,7 @@ from core.navigation import (
     SYSTEM_SERVICE_VPS_MONITOR_CALLBACK,
     SYSTEM_SERVICE_XRAY_CALLBACK,
     SYSTEM_SERVICES_CALLBACK,
+    XRAY_RESOURCES_CALLBACK,
 )
 from services.client_service import get_users_list
 from services.update_checker import get_update_info
@@ -61,6 +61,13 @@ from services.vpn_config_status import (
 )
 from services.vpn_protocols import protocol_label
 from services.xray.link_generator import xray_get_ports
+
+
+def add_buttons_two_per_row(keyboard, buttons):
+    """Append buttons in stable two-column rows, including a final singleton."""
+    buttons = list(buttons)
+    for index in range(0, len(buttons), 2):
+        keyboard.row(*buttons[index : index + 2])
 
 
 def main_menu_kb():
@@ -97,11 +104,32 @@ def main_menu_kb():
         types.InlineKeyboardButton("💾 Бэкапы", callback_data=NAV_BACKUPS_CALLBACK),
     )
 
-    if get_configurable_protocols():
+    configurable_protocols = get_configurable_protocols()
+    xray_installed = "xray" in set(get_installed_protocols())
+
+    if configurable_protocols and xray_installed:
         kb.add(
             types.InlineKeyboardButton(
-                "⚙️ НАСТРОЙКА VPN",
+                "⚙️ Настройка VPN",
                 callback_data=NAV_VPN_CONFIG_CALLBACK,
+            ),
+            types.InlineKeyboardButton(
+                "🚦 Маршрутизация",
+                callback_data=XRAY_RESOURCES_CALLBACK,
+            ),
+        )
+    elif configurable_protocols:
+        kb.add(
+            types.InlineKeyboardButton(
+                "⚙️ Настройка VPN",
+                callback_data=NAV_VPN_CONFIG_CALLBACK,
+            )
+        )
+    elif xray_installed:
+        kb.add(
+            types.InlineKeyboardButton(
+                "🚦 Маршрутизация",
+                callback_data=XRAY_RESOURCES_CALLBACK,
             )
         )
 
@@ -120,7 +148,7 @@ def main_menu_kb():
 def cascade_home_text():
     """Единое описание главного экрана VPN-каскада."""
     return (
-        "🔗 VPN-каскад\n\n"
+        "🔀 VPN-каскад\n\n"
         "Создайте каскад: выберите входной и выходной серверы, затем "
         "VLESS-клиентов, чей трафик нужно направить через выходной сервер.\n\n"
         "Бот проверит соединение и покажет маршрут до применения. "
@@ -131,7 +159,7 @@ def cascade_home_text():
 
 
 def cascade_menu_kb():
-    """Главный экран каскада с быстрым доступом к серверам и маршрутизации."""
+    """Главный экран управления VPN-каскадами."""
     kb = types.InlineKeyboardMarkup(row_width=2)
     kb.add(
         types.InlineKeyboardButton(
@@ -145,12 +173,7 @@ def cascade_menu_kb():
         types.InlineKeyboardButton(
             "🖥 Серверы", callback_data=CASCADE_NODES_CALLBACK
         ),
-        types.InlineKeyboardButton(
-            "🚦 Маршрутизация", callback_data=CASCADE_POLICY_CALLBACK
-        ),
-    )
-    kb.add(
-        types.InlineKeyboardButton("⬅️ Назад", callback_data=NAV_BACK_CALLBACK)
+        types.InlineKeyboardButton("⬅️ Назад", callback_data=NAV_BACK_CALLBACK),
     )
     return kb
 
@@ -161,10 +184,7 @@ def cascade_advanced_kb():
     kb.add(
         types.InlineKeyboardButton(
             "🖥 Серверы", callback_data=CASCADE_NODES_CALLBACK
-        ),
-        types.InlineKeyboardButton(
-            "🚦 Маршрутизация", callback_data=CASCADE_POLICY_CALLBACK
-        ),
+        )
     )
     kb.add(
         types.InlineKeyboardButton(
@@ -523,11 +543,7 @@ def log_close_kb():
 
 
 def protocol_list_kb(proto, users):
-    """Клавиатура списка клиентов протокола.
-
-    VLESS: 3 кнопки (🗑 | 📤 QR + ссылка | 📊 Статистика).
-    AWG и Hysteria: без изменений.
-    """
+    """Клавиатура управления клиентами: до трёх кнопок в строке."""
     kb = types.InlineKeyboardMarkup(row_width=3)
 
     for u in users:
@@ -771,7 +787,7 @@ def client_account_kb(username, proto):
 
 
 def ai_diagnosis_menu_kb():
-    """Подменю: AI-диагностика логов (ZverTBot/AWG/Xray/Hysteria)."""
+    """Подменю AI-диагностики логов установленных служб."""
     kb = types.InlineKeyboardMarkup(row_width=2)
 
     kb.add(
@@ -785,8 +801,12 @@ def ai_diagnosis_menu_kb():
     )
 
     kb.add(
+        types.InlineKeyboardButton("🕶️ NaiveProxy", callback_data="ai_log_naiveproxy"),
         types.InlineKeyboardButton("🖥 Сервер", callback_data="ai_server_health"),
-        types.InlineKeyboardButton("↩️ Назад", callback_data=NAV_BACK_CALLBACK),
+    )
+
+    kb.add(
+        types.InlineKeyboardButton("↩️ Назад", callback_data=NAV_BACK_CALLBACK)
     )
 
     return kb
@@ -810,7 +830,7 @@ def vpn_config_menu_kb(protocols=None):
 
     buttons.append(
         types.InlineKeyboardButton(
-            "🔗 VPN-каскад",
+            "🔀 VPN-каскад",
             callback_data=NAV_CASCADE_CALLBACK,
         )
     )
@@ -825,49 +845,47 @@ def vpn_config_menu_kb(protocols=None):
 
 
 def vpn_config_params_kb(protocol, existing=False):
-    """Клавиатура экрана параметров VPN."""
-    kb = types.InlineKeyboardMarkup(row_width=1)
+    """Клавиатура экрана параметров VPN: действие и возврат в одной строке."""
+    kb = types.InlineKeyboardMarkup(row_width=2)
     button_text = (
         "⚙️ Перенастроить Hysteria 2"
         if protocol == "hysteria" and existing
-        else "➡️ Далее — проверить параметры"
+        else "➡️ Далее"
     )
     kb.add(
         types.InlineKeyboardButton(
             button_text,
             callback_data=f"vpn_config:review:{protocol}",
-        )
-    )
-    kb.add(
+        ),
         types.InlineKeyboardButton(
             "↩️ Назад",
             callback_data=NAV_BACK_CALLBACK,
-        )
+        ),
+        row_width=2,
     )
     return kb
 
 
 def vpn_config_confirm_kb(protocol, replacing=False):
-    """Подтверждение создания или перенастройки VPN-конфигурации."""
-    kb = types.InlineKeyboardMarkup(row_width=1)
+    """Подтверждение VPN-конфигурации: действие и возврат в одной строке."""
+    kb = types.InlineKeyboardMarkup(row_width=2)
     kb.add(
         types.InlineKeyboardButton(
             "⚠️ Подтвердить перенастройку" if replacing else "✅ Создать конфиг",
             callback_data=f"vpn_config:confirm:{protocol}",
-        )
-    )
-    kb.add(
+        ),
         types.InlineKeyboardButton(
             "↩️ Назад",
             callback_data=NAV_BACK_CALLBACK,
-        )
+        ),
+        row_width=2,
     )
     return kb
 
 
 def vpn_config_result_kb():
-    """Клавиатура экрана результата."""
-    kb = types.InlineKeyboardMarkup(row_width=1)
+    """Клавиатура результата VPN-настройки (одна доступная команда)."""
+    kb = types.InlineKeyboardMarkup(row_width=2)
     kb.add(
         types.InlineKeyboardButton(
             "↩️ Назад",

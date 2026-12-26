@@ -111,7 +111,7 @@ rsync -a \
 --exclude="hass/traffic/*.json" \
 --exclude="hass/geo/*.json" \
 --exclude="hass/backup/*.json" \
---exclude="logs/*" \
+--exclude="logs" \
 --exclude="*.log" \
 --exclude="*.bak" \
 --exclude="*.bak-*" \
@@ -149,14 +149,20 @@ ARCHIVE="$OUTPUT_DIR/${APP_NAME}-deploy-${VERSION}.tar.gz"
 
 tar -czf "$ARCHIVE" "$APP_NAME"
 
-if ! tar -tzf "$ARCHIVE" | grep -Fxq "$APP_NAME/data/__init__.py"; then
+ARCHIVE_FILE_LIST="$BUILD_DIR/archive-files.txt"
+if ! tar -tzf "$ARCHIVE" > "$ARCHIVE_FILE_LIST"; then
+    echo "ERROR: Unable to read deployment archive file list." >&2
+    exit 1
+fi
+
+if ! grep -Fx -- "$APP_NAME/data/__init__.py" "$ARCHIVE_FILE_LIST" >/dev/null; then
     echo "ERROR: data/__init__.py missing from deploy archive" >&2
     exit 1
 fi
 
 echo "Verified data/__init__.py inside deploy archive."
 
-if ! tar -tzf "$ARCHIVE" | grep -Fxq "$APP_NAME/deploy/botinstaller/.env.example"; then
+if ! grep -Fx -- "$APP_NAME/deploy/botinstaller/.env.example" "$ARCHIVE_FILE_LIST" >/dev/null; then
     echo "ERROR: .env.example is missing from deploy archive" >&2
     exit 1
 fi

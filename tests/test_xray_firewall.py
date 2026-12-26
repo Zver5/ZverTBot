@@ -452,3 +452,47 @@ def test_input_accept_policy_allows_multiple_ports_without_ssh_rules(
 
     assert active == {2096}
     assert path.read_text() == original
+
+
+def test_empty_new_vless_port_set_is_allowed_for_last_inbound_removal(
+    tmp_path, monkeypatch
+):
+    path = tmp_path / "rules.v4"
+    managed = firewall._managed_rule_line(2096)
+    original = make_rules().replace("COMMIT\n", managed + "\nCOMMIT\n")
+    path.write_text(original)
+
+    active = {22, 2096}
+    managed_active = {2096}
+    mock_firewall(monkeypatch, active)
+    monkeypatch.setattr(
+        firewall,
+        "_managed_active_rule_exists",
+        lambda port: port in managed_active,
+    )
+    monkeypatch.setattr(
+        firewall,
+        "_delete_managed_active_rule",
+        lambda port: (active.discard(port), managed_active.discard(port)),
+    )
+
+    transaction = firewall.prepare_xray_ports_change({2096}, set(), path)
+    transaction.commit()
+
+    assert active == {22}
+    assert managed_active == set()
+    assert managed not in path.read_text()
+
+
+def test_empty_vless_port_set_is_a_valid_noop(tmp_path, monkeypatch):
+    path = tmp_path / "rules.v4"
+    original = make_rules()
+    path.write_text(original)
+    active = {22}
+    mock_firewall(monkeypatch, active)
+
+    transaction = firewall.prepare_xray_ports_change(set(), set(), path)
+    transaction.commit()
+
+    assert active == {22}
+    assert path.read_text() == original

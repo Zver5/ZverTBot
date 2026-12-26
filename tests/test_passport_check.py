@@ -9,6 +9,7 @@ import pytest
 
 from handlers.features.passport_check import (
     handle_passport_check,
+    resolve_report_path,
     strip_ansi,
 )
 from services.passport_helpers import (
@@ -108,7 +109,7 @@ class TestPassportCheck:
             ],
             capture_output=True,
             text=True,
-            timeout=30,
+            timeout=45,
             cwd=str(
                 __import__("config.paths", fromlist=["PROJECT_ROOT"]).PROJECT_ROOT
                 / "scripts"
@@ -189,7 +190,7 @@ class TestPassportCheck:
             "handlers.features.passport_check.subprocess.run",
             side_effect=__import__("subprocess").TimeoutExpired(
                 cmd=["python3"],
-                timeout=30,
+                timeout=45,
             ),
         ):
             result = handle_passport_check(
@@ -203,7 +204,7 @@ class TestPassportCheck:
         assert result.text == "Проверяю паспорт сервера..."
 
         mock_bot.edit_message_text.assert_called_once_with(
-            "⏱ Превышено время ожидания проверки (30с).",
+            "⏱ Превышено время ожидания проверки (45с).",
             111222,
             67890,
         )
@@ -229,7 +230,7 @@ class TestPassportCheck:
 
         text = mock_bot.edit_message_text.call_args.args[0]
 
-        assert "❌ Ошибка при проверке: boom" in text
+        assert "❌ Ошибка при проверке паспорта сервера." in text
 
     def test_send_existing_report(
         self,
@@ -429,4 +430,14 @@ class TestTrafficTimerStatus:
                 timer_active,
             )
             == expected
+        )
+
+
+def test_report_path_rejects_traversal_and_unexpected_names(tmp_path):
+    with patch("handlers.features.passport_check.REPORT_DIR", str(tmp_path)):
+        assert resolve_report_path("../secret.txt") is None
+        assert resolve_report_path("passport_1_2.txt/../../secret") is None
+        assert resolve_report_path("other.txt") is None
+        assert resolve_report_path("passport_111222_123.txt") == str(
+            tmp_path / "passport_111222_123.txt"
         )

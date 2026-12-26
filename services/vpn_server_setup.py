@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import ipaddress
 import os
 import re
+import secrets
 import shutil
 import socket
 import subprocess
@@ -12,6 +14,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
+from config import SERVER_IP
 from config.paths import AWG_CONF, XRAY_ACCESS_LOG, XRAY_CONF
 from services.awg.config_manager import (
     get_awg_readiness,
@@ -22,16 +25,15 @@ from services.awg.network import (
     build_awg_input_firewall_hooks,
     build_awg_network_hooks,
 )
+from services.xray import config_transaction
 from services.xray import firewall as xray_firewall
 from services.xray.config_manager import (
     get_vless_inbounds,
     get_xray_readiness,
     is_xray_example_template,
     load_xray_config,
-    save_xray_config,
     validate_xray_config,
 )
-from utils.atomic import atomic_write
 from utils.client_operation_lock import client_operation_lock
 from utils.service_control import (
     get_service_state,
@@ -686,8 +688,11 @@ def _apply_xray_transaction(
     old_port: int | None = None,
     old_ports: set[int] | None = None,
     start_if_inactive: bool = False,
+    expected_config: dict | None = None,
 ) -> str | None:
-    """Атомарно применяет конфиг, проверяет каждый listener и откатывает изменения."""
+    """Prepare firewall changes and delegate Xray lifecycle to the shared core."""
+    if existed and expected_config is None:
+        raise ValueError("Для перенастройки Xray требуется исходная конфигурация")
     if not validate_xray_config(candidate):
         raise ValueError("Candidate Xray не прошёл xray run -test")
 
@@ -705,76 +710,41 @@ def _apply_xray_transaction(
     if len(new_ports) != len(set(new_ports)):
         raise ValueError("Порты VLESS inbound должны быть уникальными")
 
-    backup = _backup_path(XRAY_CONF) if existed else None
-    old_state = get_service_state("xray")
     previous_ports = set(old_ports or ())
     if old_port is not None:
         previous_ports.add(old_port)
     firewall_transaction = xray_firewall.prepare_xray_ports_change(
         previous_ports, set(new_ports)
     )
-    service_started = False
 
+    service_policy = (
+        "start-if-inactive" if not existed or start_if_inactive else "preserve"
+    )
     try:
-        save_xray_config(candidate)
-        verify_listeners = False
-        if old_state == "active":
-            restart_service("xray")
-            verify_listeners = True
-        elif not existed or start_if_inactive:
-            run_systemctl("start", "xray", timeout=15, check=True)
-            if get_service_state("xray") != "active":
-                raise RuntimeError("Xray не перешёл в active после запуска")
-            service_started = True
-            verify_listeners = True
-
-        if verify_listeners:
-            missing_ports = [
-                port for port in new_ports if not _is_tcp_port_listening(port)
-            ]
-            if missing_ports:
-                if len(missing_ports) == 1:
-                    raise RuntimeError(
-                        f"Xray не открыл TCP/{missing_ports[0]} "
-                        "после применения конфигурации"
-                    )
-                ports_text = ", ".join(str(port) for port in missing_ports)
-                raise RuntimeError(
-                    "Xray не открыл TCP-порты после применения "
-                    f"конфигурации: {ports_text}"
-                )
-
-        firewall_transaction.commit()
-
+        result = config_transaction.apply_xray_config(
+            candidate,
+            expected_config=expected_config,
+            allow_create=True,
+            expect_missing=not existed,
+            service_policy=service_policy,
+            verify_ports=new_ports,
+            listener_check=_is_tcp_port_listening,
+            on_commit=firewall_transaction.commit,
+        )
     except Exception as original_error:
-        rollback_errors = []
-
-        try:
-            if backup:
-                original_content = backup.read_text(encoding="utf-8")
-                atomic_write(XRAY_CONF, original_content)
-                if old_state == "active":
-                    restart_service("xray")
-                elif service_started:
-                    run_systemctl("stop", "xray", timeout=15)
-            else:
-                XRAY_CONF.unlink(missing_ok=True)
-                run_systemctl("stop", "xray", timeout=15)
-        except Exception as exc:
-            rollback_errors.append(f"откат Xray: {exc}")
-
         try:
             firewall_transaction.rollback()
-        except Exception as exc:
-            rollback_errors.append(f"откат firewall: {exc}")
-
-        if rollback_errors:
+        except Exception as rollback_error:
             raise RuntimeError(
-                f"{original_error}; " + "; ".join(rollback_errors)
+                f"{original_error}; откат firewall также завершился ошибкой: "
+                f"{rollback_error}"
             ) from original_error
         raise
 
-    return str(backup) if backup else None
+    if not result["changed"]:
+        firewall_transaction.rollback()
+
+    return result["backup"]
 
 
 def _apply_awg_transaction(candidate: str, *, existed: bool) -> str | None:
@@ -811,11 +781,33 @@ def _apply_awg_transaction(candidate: str, *, existed: bool) -> str | None:
     return str(backup) if backup else None
 
 
-def _get_available_xray_port() -> int:
-    """Возвращает свободный TCP-порт, выбранный ОС."""
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
-        sock.bind(("0.0.0.0", 0))
-        return int(sock.getsockname()[1])
+def _get_available_xray_port(start: int = 20000, end: int = 60000) -> int:
+    """Choose a free TCP port from the same managed range used by NaiveProxy."""
+    if type(start) is not int or type(end) is not int or not 1 <= start <= end <= 65535:
+        raise ValueError("Некорректный диапазон TCP-портов Xray")
+    if not SERVER_IP:
+        raise ValueError("SERVER_IP не задан в .env; нельзя выбрать порт Xray")
+
+    try:
+        address = ipaddress.ip_address(SERVER_IP)
+    except ValueError as exc:
+        raise ValueError("SERVER_IP должен содержать корректный IP-адрес") from exc
+
+    family = socket.AF_INET if address.version == 4 else socket.AF_INET6
+    count = end - start + 1
+    first_offset = secrets.randbelow(count)
+    for offset in range(count):
+        port = start + ((first_offset + offset) % count)
+        with socket.socket(family, socket.SOCK_STREAM) as sock:
+            try:
+                sock.bind((str(address), port))
+            except OSError:
+                continue
+        return port
+
+    raise RuntimeError(
+        f"Не найден свободный TCP-порт Xray в диапазоне {start}–{end}"
+    )
 
 
 @client_operation_lock
@@ -850,16 +842,22 @@ def setup_xray_server(
 
         start_if_inactive = False
         old_ports: set[int] = set()
+        original_config = None
         if existed:
             current = load_xray_config()
+            original_config = current
             if is_xray_example_template(current):
                 old_ports = {
                     inbound.get("port")
                     for inbound in get_vless_inbounds(current)
                     if type(inbound.get("port")) is int
                 }
-                # Это единственный известный шаблон установщика. Его можно
-                # заменить безопасно, не затрагивая произвольные конфиги.
+                # Шаблон установщика не задаёт рабочий порт сервера.
+                # При значении по умолчанию выбираем свободный порт из общего
+                # диапазона; явно заданный администратором порт сохраняем.
+                if port == XRAY_DEFAULT_PORT:
+                    port = _get_available_xray_port()
+                    _validate_xray_parameters(port, sni, dest, flow)
                 candidate = _build_xray_config(port=port, sni=sni, dest=dest, flow=flow)
                 start_if_inactive = True
             else:
@@ -903,6 +901,7 @@ def setup_xray_server(
             existed=existed,
             old_ports=old_ports,
             start_if_inactive=start_if_inactive,
+            expected_config=original_config,
         )
         action = "перенастроен" if existed else "создан"
         message = f"Xray config {action}: {XRAY_CONF}"

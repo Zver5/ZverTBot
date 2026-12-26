@@ -83,6 +83,34 @@ def get_client_traffic(username: str, usage_path: str = USAGE_JSON) -> dict:
     return {"uplink": 0, "downlink": 0, "total": 0}
 
 
+def load_usage_strict(usage_path: str = USAGE_JSON) -> dict:
+    """Load usage data without hiding corruption or I/O errors.
+
+    Destructive multi-store operations must never interpret an unreadable
+    usage file as an empty store.
+    """
+    if not os.path.exists(usage_path):
+        return {}
+    with open(usage_path, encoding="utf-8") as file:
+        data = json.load(file)
+    if not isinstance(data, dict):
+        raise ValueError(f"Некорректная структура usage.json: {usage_path}")
+    clients = data.get("clients", {})
+    if not isinstance(clients, dict):
+        raise ValueError(f"Некорректный раздел clients в usage.json: {usage_path}")
+    return data
+
+
+def save_usage_strict(data: dict, usage_path: str = USAGE_JSON) -> None:
+    """Persist usage data and propagate every write failure to the caller."""
+    if not isinstance(data, dict):
+        raise TypeError("usage data must be a dictionary")
+    atomic_write(
+        usage_path,
+        json.dumps(data, indent=2, ensure_ascii=False),
+    )
+
+
 @client_operation_lock
 def remove_client_from_usage(
     username: str,

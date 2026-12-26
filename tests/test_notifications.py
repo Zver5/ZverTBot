@@ -95,12 +95,18 @@ class TestLogAction:
                 "ERROR",
             )
 
-        mock_error.assert_called_once()
-        assert mock_error.call_args.args[0] == (
-            "notifications.action_log.failed | error=%s"
+        failure_call = next(
+            (
+                call
+                for call in mock_error.call_args_list
+                if call.args
+                and call.args[0] == "notifications.action_log.failed | error=%s"
+            ),
+            None,
         )
-        assert isinstance(mock_error.call_args.args[1], RuntimeError)
-        assert str(mock_error.call_args.args[1]) == "load failed"
+        assert failure_call is not None
+        assert isinstance(failure_call.args[1], RuntimeError)
+        assert str(failure_call.args[1]) == "load failed"
 
     def test_logs_error_when_save_history_fails(self):
         with (

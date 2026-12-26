@@ -1,8 +1,10 @@
 import json
+from pathlib import Path
 
 import pytest
 
 from services.cascade import routing_applier
+from services.xray import client_routing_applier, config_transaction
 
 CHAIN_ID = "bbe323723f324cf2b0dbbde9bad3eeed"
 TAG = f"zvertbot-cascade-{CHAIN_ID}"
@@ -36,30 +38,35 @@ def setup_apply(tmp_path, monkeypatch):
     )
 
     monkeypatch.setattr(
-        routing_applier.config_manager,
+        client_routing_applier.config_manager,
         "XRAY_CONF",
         config_path,
     )
     monkeypatch.setattr(
-        routing_applier.config_manager,
+        client_routing_applier.config_manager,
         "load_xray_config",
         lambda: json.loads(config_path.read_text(encoding="utf-8")),
     )
     monkeypatch.setattr(
-        routing_applier.config_manager,
+        client_routing_applier.config_manager,
         "validate_xray_config",
         lambda config: True,
     )
-    monkeypatch.setattr(
-        routing_applier.config_manager,
-        "save_xray_config",
-        lambda config: config_path.write_text(
+    def save_config(config):
+        if not client_routing_applier.config_manager.validate_xray_config(config):
+            raise ValueError("Новая конфигурация не прошла проверку Xray")
+        config_path.write_text(
             json.dumps(config, ensure_ascii=False),
             encoding="utf-8",
-        ),
+        )
+
+    monkeypatch.setattr(
+        client_routing_applier.config_manager,
+        "save_xray_config",
+        save_config,
     )
     monkeypatch.setattr(
-        routing_applier,
+        config_transaction,
         "get_service_state",
         lambda service: "active",
     )
@@ -71,7 +78,7 @@ def setup_apply(tmp_path, monkeypatch):
 
     restarts = []
     monkeypatch.setattr(
-        routing_applier,
+        config_transaction,
         "restart_service",
         lambda service: restarts.append(service),
     )
@@ -222,7 +229,7 @@ def test_inactive_xray_rejects_operation_without_changes(
 ):
     path, original, restarts = setup_apply
     monkeypatch.setattr(
-        routing_applier,
+        config_transaction,
         "get_service_state",
         lambda service: "inactive",
     )
@@ -241,7 +248,7 @@ def test_inactive_xray_rejects_operation_without_changes(
 def test_invalid_candidate_is_not_saved(setup_apply, monkeypatch):
     path, original, restarts = setup_apply
     monkeypatch.setattr(
-        routing_applier.config_manager,
+        client_routing_applier.config_manager,
         "validate_xray_config",
         lambda config: False,
     )
@@ -270,7 +277,7 @@ def test_restart_failure_restores_original_config(
             raise RuntimeError("restart failed")
 
     monkeypatch.setattr(
-        routing_applier,
+        config_transaction,
         "restart_service",
         fail_first_restart,
     )
@@ -295,7 +302,7 @@ def test_save_failure_restores_backup(setup_apply, monkeypatch):
         raise RuntimeError("save failed")
 
     monkeypatch.setattr(
-        routing_applier.config_manager,
+        client_routing_applier.config_manager,
         "save_xray_config",
         fail_save,
     )
@@ -320,4 +327,4 @@ def test_backup_has_restricted_permissions(setup_apply):
 
     backup = result["backup"]
     assert backup
-    assert (routing_applier.Path(backup).stat().st_mode & 0o777) == 0o600
+    assert (Path(backup).stat().st_mode & 0o777) == 0o600

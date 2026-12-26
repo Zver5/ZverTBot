@@ -34,7 +34,13 @@ def _service_is_active() -> bool:
         check=False,
         timeout=10,
     )
-    return result.returncode == 0 and result.stdout.strip() == "active"
+    if result.returncode == 0 and result.stdout.strip() == "active":
+        return True
+    if result.returncode in {3, 4}:
+        return False
+    raise RuntimeError(
+        result.stderr.strip() or "Не удалось определить состояние NaiveProxy"
+    )
 
 
 def _reload_service() -> None:
@@ -85,6 +91,24 @@ def _admin_api_disabled(caddyfile: str) -> bool:
     return bool(re.search(r"(?m)^\s*admin\s+off\s*(?:#.*)?$", caddyfile))
 
 
+def _stop_service() -> None:
+    result = subprocess.run(
+        ["systemctl", "stop", SERVICE_NAME],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=45,
+    )
+    if result.returncode and _service_is_active():
+        raise RuntimeError(
+            result.stderr.strip()
+            or result.stdout.strip()
+            or "Не удалось остановить NaiveProxy после отката"
+        )
+    if _service_is_active():
+        raise RuntimeError("NaiveProxy остался активен после отката")
+
+
 def _start_service() -> None:
     result = subprocess.run(
         ["systemctl", "start", SERVICE_NAME],
@@ -101,7 +125,13 @@ def _start_service() -> None:
         )
 
 
-def _apply(config: dict, previous: dict) -> None:
+def _apply(
+    config: dict,
+    previous: dict,
+    *,
+    on_commit=None,
+    start_if_inactive: bool = True,
+) -> None:
     previous_caddyfile = CADDYFILE.read_text(encoding="utf-8")
     was_active = _service_is_active()
     # Caddy cannot enable its Admin API through that same API. Existing
@@ -110,15 +140,21 @@ def _apply(config: dict, previous: dict) -> None:
     needs_admin_api_migration = was_active and _admin_api_disabled(
         previous_caddyfile
     )
+    migration_restart_succeeded = False
     try:
         save_naive_config(config)
         atomic_write(CADDYFILE, build_caddyfile(config))
         if needs_admin_api_migration:
             _restart_service()
+            migration_restart_succeeded = True
         elif was_active:
             _reload_service()
-        else:
+        elif start_if_inactive:
             _start_service()
+        if (was_active or start_if_inactive) and not _service_is_active():
+            raise RuntimeError("NaiveProxy не активен после применения конфигурации")
+        if on_commit is not None:
+            on_commit()
     except Exception as original_error:
         rollback_errors = []
         try:
@@ -131,18 +167,37 @@ def _apply(config: dict, previous: dict) -> None:
         # transition. Do not issue a second restart or reload against an Admin
         # API that was disabled in the original process.
         if was_active and needs_admin_api_migration:
-            rollback_errors.append(
-                "service state requires inspection after Admin API migration restart"
-            )
+            if migration_restart_succeeded:
+                try:
+                    _restart_service()
+                    if not _service_is_active():
+                        raise RuntimeError("NaiveProxy не активен после отката")
+                except Exception as exc:
+                    rollback_errors.append(
+                        f"service config restore after Admin API migration: {exc}"
+                    )
+            else:
+                rollback_errors.append(
+                    "service state requires inspection after "
+                    "Admin API migration restart"
+                )
         elif was_active:
             try:
                 _reload_service()
+                if not _service_is_active():
+                    raise RuntimeError("NaiveProxy не активен после отката")
             except Exception as exc:
                 rollback_errors.append(f"service config restore: {exc}")
-        elif isinstance(original_error, subprocess.TimeoutExpired):
-            rollback_errors.append(
-                "service start timed out; service state requires inspection"
-            )
+        else:
+            try:
+                if _service_is_active():
+                    _stop_service()
+            except Exception as exc:
+                rollback_errors.append(f"service state restore: {exc}")
+            if isinstance(original_error, subprocess.TimeoutExpired):
+                rollback_errors.append(
+                    "service start timed out; service state requires inspection"
+                )
 
         if rollback_errors:
             raise RuntimeError(
@@ -184,24 +239,37 @@ def naiveproxy_add_user(username: str) -> tuple[bool, str]:
         return False, str(exc)
 
 @client_operation_lock
-def naiveproxy_delete_user(username: str) -> tuple[bool, str]:
+def naiveproxy_delete_user(
+    username: str,
+    *,
+    on_commit=None,
+) -> tuple[bool, str]:
     try:
         config = load_naive_config()
         previous = deepcopy(config)
-        actual = next(
-            (
-                name
-                for name in config["users"]
-                if name.casefold() == username.casefold()
-            ),
-            None,
-        )
-        if actual is None:
+        matches = [
+            name
+            for name in config["users"]
+            if name.casefold() == username.casefold()
+        ]
+        if len(matches) > 1:
+            return (
+                False,
+                f"Несколько клиентов NaiveProxy "
+                f"соответствуют имени {username}",
+            )
+        if not matches:
             return False, f"Клиент {username} не найден"
+        actual = matches[0]
         del config["users"][actual]
         if not config["users"]:
             return False, "Нельзя удалить последнего пользователя NaiveProxy"
-        _apply(config, previous)
+        _apply(
+            config,
+            previous,
+            on_commit=on_commit,
+            start_if_inactive=False,
+        )
         return True, "Клиент удалён"
     except Exception as exc:
         return False, str(exc)

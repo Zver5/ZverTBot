@@ -38,8 +38,8 @@ def _valid_data():
 
     registry = {
         "nodes": {
-            "entry": {"location": "DE"},
-            "exit": {"location": "FI"},
+            "entry": {"name": "F3DE", "location": "DE"},
+            "exit": {"name": "TR", "location": "TR"},
         },
         "chains": {
             chain_id: {
@@ -96,10 +96,8 @@ def test_home_cascade_block_shows_verified_active_chain(monkeypatch):
     result = home.get_home_cascade_block()
 
     assert result == (
-        "🔀 VPN-каскады\n"
-        "🟢 Работают: 1\n"
-        "\n"
-        "🇩🇪 Входящий → 🇫🇮 Выходящий 🟢"
+        "🔀 Каскады · 1 активен\n"
+        "🇩🇪 F3DE → 🇹🇷 TR ✅ Работает"
     )
 
 def test_home_cascade_block_accepts_additional_supported_outbound_fields(monkeypatch):
@@ -109,7 +107,7 @@ def test_home_cascade_block_accepts_additional_supported_outbound_fields(monkeyp
     result = home.get_home_cascade_block()
 
     assert result is not None
-    assert result.endswith("🟢")
+    assert result.endswith("✅ Работает")
 
 
 def test_home_cascade_block_hides_invalid_chain_id(monkeypatch):
@@ -136,36 +134,36 @@ def test_home_cascade_block_hides_disabled_chain(monkeypatch):
     registry["chains"]["11111111111111111111111111111111"]["enabled"] = False
 
     result = home.get_home_cascade_block()
-    assert result.endswith("⚪️")
-    assert not result.endswith("🔴")
+    assert result.endswith("⚪ Не используется")
+    assert not result.endswith("⚠️ Требует внимания")
 
 
 def test_home_cascade_block_hides_non_active_chain(monkeypatch):
     _, _, _, registry, _ = _patch_valid(monkeypatch)
     registry["chains"]["11111111111111111111111111111111"]["status"] = "degraded"
 
-    assert home.get_home_cascade_block().endswith("🔴")
+    assert home.get_home_cascade_block().endswith("⚠️ Требует внимания")
 
 
 def test_home_cascade_block_hides_missing_outbound(monkeypatch):
     _, _, config, _, _ = _patch_valid(monkeypatch)
     config["outbounds"] = []
 
-    assert home.get_home_cascade_block().endswith("🔴")
+    assert home.get_home_cascade_block().endswith("⚠️ Требует внимания")
 
 
 def test_home_cascade_block_hides_outbound_mismatch(monkeypatch):
     _, _, config, _, _ = _patch_valid(monkeypatch)
     config["outbounds"][0]["settings"]["vnext"][0]["address"] = "198.51.100.5"
 
-    assert home.get_home_cascade_block().endswith("🔴")
+    assert home.get_home_cascade_block().endswith("⚠️ Требует внимания")
 
 
 def test_home_cascade_block_requires_real_client_route(monkeypatch):
     _, _, config, _, _ = _patch_valid(monkeypatch)
     config["routing"]["rules"] = []
 
-    assert home.get_home_cascade_block().endswith("🔴")
+    assert home.get_home_cascade_block().endswith("⚠️ Требует внимания")
 
 
 def test_home_cascade_block_hides_route_intercepted_by_earlier_global_rule(
@@ -181,7 +179,7 @@ def test_home_cascade_block_hides_route_intercepted_by_earlier_global_rule(
         },
     )
 
-    assert home.get_home_cascade_block().endswith("🔴")
+    assert home.get_home_cascade_block().endswith("⚠️ Требует внимания")
 
 
 def test_home_cascade_block_allows_earlier_global_policy_rule(monkeypatch):
@@ -242,7 +240,7 @@ def test_home_cascade_block_hides_route_after_broad_inbound_rule(monkeypatch):
         },
     )
 
-    assert home.get_home_cascade_block().endswith("🔴")
+    assert home.get_home_cascade_block().endswith("⚠️ Требует внимания")
 
 
 def test_home_cascade_block_hides_failed_connection_check(monkeypatch):
@@ -256,7 +254,7 @@ def test_home_cascade_block_hides_failed_connection_check(monkeypatch):
         },
     )
 
-    assert home.get_home_cascade_block().endswith("🔴")
+    assert home.get_home_cascade_block().endswith("⚠️ Требует внимания")
 
 
 def test_home_cascade_block_hides_old_connection_check(monkeypatch):
@@ -275,7 +273,7 @@ def test_home_cascade_block_hides_old_connection_check(monkeypatch):
         },
     )
 
-    assert home.get_home_cascade_block().endswith("🔴")
+    assert home.get_home_cascade_block().endswith("⚠️ Требует внимания")
 
 
 def test_home_cascade_block_hides_timezone_naive_check(monkeypatch):
@@ -289,7 +287,7 @@ def test_home_cascade_block_hides_timezone_naive_check(monkeypatch):
         },
     )
 
-    assert home.get_home_cascade_block().endswith("🔴")
+    assert home.get_home_cascade_block().endswith("⚠️ Требует внимания")
 
 
 def test_home_cascade_block_does_not_run_network_check(monkeypatch):
@@ -331,11 +329,11 @@ def test_home_cascade_block_displays_multiple_verified_chains(monkeypatch):
     result = home.get_home_cascade_block()
 
     assert result is not None
-    assert "🟢 Работают: 2" in result
+    assert "🔀 Каскады · 2 активны" in result
     assert "🔴 Требуют внимания:" not in result
     assert "Не активированы:" not in result
-    assert result.count("🇩🇪 Входящий → 🇫🇮 Выходящий") == 2
-    assert result.count(" 🟢") == 2
+    assert result.count("🇩🇪 F3DE → 🇹🇷 TR ✅ Работает") == 2
+    assert result.count(" ✅ Работает") == 2
 
 
 def test_home_cascade_block_distinguishes_disabled_chain(monkeypatch):
@@ -344,7 +342,7 @@ def test_home_cascade_block_distinguishes_disabled_chain(monkeypatch):
     registry["chains"]["11111111111111111111111111111111"]["enabled"] = False
     monkeypatch.setattr(home, "load_registry", lambda: registry)
     result = home.get_home_cascade_block()
-    assert result.endswith("⚪️")
+    assert result.endswith("⚪ Не используется")
 
 
 def test_home_cascade_block_accepts_registry_model_chain_ids(monkeypatch):
@@ -360,4 +358,4 @@ def test_home_cascade_block_accepts_registry_model_chain_ids(monkeypatch):
     result = home.get_home_cascade_block()
 
     assert result is not None
-    assert result.endswith("🟢")
+    assert result.endswith("✅ Работает")

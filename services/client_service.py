@@ -6,6 +6,7 @@
 import os
 import subprocess
 import tempfile
+from copy import deepcopy
 from io import BytesIO
 from pathlib import Path  # noqa: F401
 from urllib.parse import urlsplit
@@ -22,8 +23,9 @@ from data.storage import (
     save_client_bindings,
 )
 from data.traffic import (
-    remove_client_from_usage,
+    load_usage_strict,
     rename_client_in_usage,
+    save_usage_strict,
 )
 from services.awg.client_manager import awg_del_user
 from services.awg.config_generator import awg_get_config
@@ -31,7 +33,12 @@ from services.awg.config_manager import (
     get_awg_listen_port,
     rename_peer_in_config,
 )
-from services.bindings import remove_client_from_all_bindings
+from services.client_delete_journal import (
+    clear_pending_delete,
+    prepare_delete,
+    recover_pending_client_delete,
+    set_delete_phase,
+)
 from services.hysteria.client_manager import (
     hysteria_delete_user,
     hysteria_rename_user,
@@ -44,15 +51,18 @@ from services.naiveproxy.client_manager import (
 )
 from services.naiveproxy.config_manager import load_naive_config
 from services.naiveproxy.link_generator import naiveproxy_get_link
-from services.xray.client_manager import reload_xray
+from services.naiveproxy.traffic import (
+    load_naiveproxy_traffic_state,
+    save_naiveproxy_traffic_state,
+)
 from services.xray.config_manager import (
     get_all_vless_clients,
     get_vless_inbounds,
     load_xray_config,
     remove_client_from_all_inbounds,
     rename_client_in_config,
-    save_xray_config,
 )
+from services.xray.config_transaction import apply_xray_config
 from services.xray.link_generator import xray_get_link
 from utils.client_operation_lock import client_operation_lock
 from utils.helpers import escape_md
@@ -234,9 +244,8 @@ def rename_client(old_name, new_name):
             try:
                 xray = copy.deepcopy(original_xray)
                 if rename_client_in_config(xray, old_name, new_name):
-                    save_xray_config(xray)
+                    apply_xray_config(xray, expected_config=original_xray)
                     xray_changed = True
-                    reload_xray()
                     success = True
             except Exception as e:
                 errors.append(f"Xray: {e}")
@@ -345,8 +354,7 @@ def rename_client(old_name, new_name):
 
         if xray_changed:
             try:
-                save_xray_config(copy.deepcopy(original_xray))
-                reload_xray()
+                apply_xray_config(original_xray, expected_config=xray)
             except Exception as rollback_error:
                 errors.append(f"rollback Xray: {rollback_error}")
 
@@ -372,33 +380,237 @@ def rename_client(old_name, new_name):
     return errors
 
 
+def _remove_client_metadata(username: str, proto: str | None = None) -> None:
+    """Remove usage and Telegram bindings as one compensating transaction.
+
+    Protocol configuration is changed first. This callback is then executed
+    inside that protocol's apply/rollback boundary. If any metadata store
+    fails, every store already attempted is restored before propagating.
+    """
+    original_usage = load_usage_strict()
+    original_bindings = load_client_bindings()
+    original_naive_state = (
+        load_naiveproxy_traffic_state() if proto == "naiveproxy" else None
+    )
+    updated_usage = deepcopy(original_usage)
+    updated_bindings = deepcopy(original_bindings)
+    updated_naive_state = deepcopy(original_naive_state)
+
+    usage_clients = updated_usage.get("clients", {})
+    usage_names = [
+        name
+        for name in usage_clients
+        if isinstance(name, str) and name.casefold() == username.casefold()
+    ]
+    usage_changed = bool(usage_names)
+    for name in usage_names:
+        del usage_clients[name]
+
+    naive_state_changed = False
+    if updated_naive_state is not None:
+        naive_clients = updated_naive_state.get("clients", {})
+        naive_names = [
+            name
+            for name in naive_clients
+            if isinstance(name, str) and name.casefold() == username.casefold()
+        ]
+        for name in naive_names:
+            del naive_clients[name]
+        naive_state_changed = bool(naive_names)
+
+    bindings_changed = False
+    for chat_id, value in list(updated_bindings.items()):
+        clients = value if isinstance(value, list) else ([value] if value else [])
+        filtered = [
+            client
+            for client in clients
+            if not (
+                isinstance(client, str)
+                and client.casefold() == username.casefold()
+            )
+        ]
+        if len(filtered) != len(clients):
+            bindings_changed = True
+            if filtered:
+                updated_bindings[chat_id] = filtered
+            else:
+                del updated_bindings[chat_id]
+
+    usage_write_attempted = False
+    bindings_write_attempted = False
+    naive_state_write_attempted = False
+    try:
+        if usage_changed:
+            usage_write_attempted = True
+            save_usage_strict(updated_usage)
+        if bindings_changed:
+            bindings_write_attempted = True
+            save_client_bindings(updated_bindings)
+        if naive_state_changed:
+            naive_state_write_attempted = True
+            save_naiveproxy_traffic_state(updated_naive_state)
+    except Exception as original_error:
+        rollback_errors = []
+        if bindings_write_attempted:
+            try:
+                save_client_bindings(original_bindings)
+            except Exception as rollback_error:
+                rollback_errors.append(f"client_bindings.json: {rollback_error}")
+        if usage_write_attempted:
+            try:
+                save_usage_strict(original_usage)
+            except Exception as rollback_error:
+                rollback_errors.append(f"usage.json: {rollback_error}")
+        if naive_state_write_attempted:
+            try:
+                save_naiveproxy_traffic_state(original_naive_state)
+            except Exception as rollback_error:
+                rollback_errors.append(
+                    f"naiveproxy_traffic_state.json: {rollback_error}"
+                )
+        if rollback_errors:
+            raise RuntimeError(
+                f"Не удалось удалить связанные данные клиента: {original_error}; "
+                f"ошибка восстановления: {'; '.join(rollback_errors)}"
+            ) from original_error
+        raise
+
+
 @profile()
 @client_operation_lock
 def delete_client(username: str, proto: str) -> None:
-    """Удалить клиента из конфигурации и связанных хранилищ."""
-    if proto == "vless":
-        config = load_xray_config()
-        remove_client_from_all_inbounds(config, username)
-        save_xray_config(config)
-        reload_xray()
-    elif proto == "awg":
-        ok, message = awg_del_user(username)
-        if not ok:
-            raise RuntimeError(message)
-    elif proto == "hysteria":
-        ok, message = hysteria_delete_user(username)
-        if not ok:
-            raise RuntimeError(message)
-    elif proto == "naiveproxy":
-        ok, message = naiveproxy_delete_user(username)
-        if not ok:
-            raise RuntimeError(message)
-    else:
+    """Delete a client with a durable journal and protocol-specific recovery."""
+    if not username or not isinstance(username, str):
+        raise ValueError("Некорректное имя клиента")
+    if not isinstance(proto, str) or proto not in {
+        "vless",
+        "awg",
+        "hysteria",
+        "naiveproxy",
+    }:
         raise ValueError(f"Unknown protocol: {proto}")
 
-    remove_client_from_usage(username)
-    remove_client_from_all_bindings(username)
+    awg_identity = {}
+    if proto == "vless":
+        original_config = load_xray_config()
+        config = deepcopy(original_config)
+        if not remove_client_from_all_inbounds(config, username):
+            raise ValueError(f"VLESS-клиент {username!r} не найден")
+    elif proto == "awg":
+        registry = load_awg_registry()
+        matches = [
+            name for name in registry
+            if isinstance(name, str) and name.casefold() == username.casefold()
+        ]
+        if len(matches) > 1:
+            raise ValueError("В реестре AWG найдено несколько одноимённых клиентов")
+        if not matches:
+            raise ValueError(f"AWG-клиент {username!r} не найден")
+        peer = registry[matches[0]]
+        if not isinstance(peer, dict) or not isinstance(peer.get("pubkey"), str):
+            raise ValueError("В реестре AWG отсутствует корректный PublicKey")
+        public_key = peer["pubkey"]
+        from services.awg.config_manager import load_awg_config, parse_awg_peers
 
+        configured = [
+            item for item in parse_awg_peers(load_awg_config())
+            if item.public_key == public_key
+        ]
+        if len(configured) > 1:
+            raise ValueError("В awg0.conf найдено несколько peer с этим PublicKey")
+        ip = (
+            configured[0].allowed_ip
+            if configured and configured[0].allowed_ip
+            else peer.get("ip")
+        )
+        if not isinstance(ip, str) or not ip:
+            raise ValueError("Для AWG-клиента не найден IP")
+        ip = ip.split("/", 1)[0]
+        awg_identity = {"public_key": public_key, "ip": ip}
+    elif proto == "hysteria":
+        from services.hysteria.config_manager import (
+            get_hysteria_users,
+            load_hysteria_config,
+        )
+
+        users = get_hysteria_users(load_hysteria_config())
+        matches = [
+            name for name in users if name.casefold() == username.casefold()
+        ]
+        if len(matches) > 1:
+            raise ValueError("В Hysteria 2 найдено несколько одноимённых клиентов")
+        if not matches:
+            raise ValueError(f"Hysteria 2-клиент {username!r} не найден")
+    else:
+        from services.naiveproxy.config_manager import load_naive_config
+
+        users = load_naive_config().get("users")
+        if not isinstance(users, dict):
+            raise ValueError("Некорректный список пользователей NaiveProxy")
+        matches = [
+            name for name in users
+            if isinstance(name, str) and name.casefold() == username.casefold()
+        ]
+        if len(matches) > 1:
+            raise ValueError("В NaiveProxy найдено несколько одноимённых клиентов")
+        if not matches:
+            raise ValueError(f"NaiveProxy-клиент {username!r} не найден")
+        if len(users) <= 1:
+            raise ValueError("Нельзя удалить последнего пользователя NaiveProxy")
+
+    record = prepare_delete(proto, username, **awg_identity)
+
+    def cleanup_metadata() -> None:
+        _remove_client_metadata(username, proto=proto)
+        set_delete_phase(record["operation_id"], "metadata_applied")
+
+    try:
+        if proto == "vless":
+            apply_xray_config(
+                config,
+                expected_config=original_config,
+                service_policy="preserve",
+                on_commit=cleanup_metadata,
+            )
+        elif proto == "awg":
+            ok, message = awg_del_user(username, on_commit=cleanup_metadata)
+            if not ok:
+                raise RuntimeError(message)
+        elif proto == "hysteria":
+            ok, message = hysteria_delete_user(
+                matches[0],
+                on_commit=cleanup_metadata,
+            )
+            if not ok:
+                raise RuntimeError(message)
+        else:
+            ok, message = naiveproxy_delete_user(
+                matches[0],
+                on_commit=cleanup_metadata,
+            )
+            if not ok:
+                raise RuntimeError(message)
+
+        set_delete_phase(record["operation_id"], "committed")
+        clear_pending_delete(record["operation_id"])
+    except Exception as original_error:
+        try:
+            recovered = recover_pending_client_delete()
+            if not recovered:
+                raise RuntimeError("Журнал незавершённого удаления не найден")
+        except Exception as recovery_error:
+            raise RuntimeError(
+                f"Удаление клиента {username!r} не завершено. "
+                "Операции с клиентами заблокированы до успешного восстановления. "
+                f"Исходная ошибка: {original_error}. "
+                f"Ошибка восстановления: {recovery_error}"
+            ) from original_error
+
+        logger.warning(
+            "client.delete.recovered_after_error | protocol=%s | username=%s",
+            proto,
+            username,
+        )
 
 @profile()
 def send_qr_or_conf(bot, chat_id, username, proto, config_only=False):
@@ -721,7 +933,7 @@ def show_history_action(bot, cid, mid=None):
 
                 text += "━━━━━━━━━━━━━━━━━━━━"
 
-        kb = types.InlineKeyboardMarkup()
+        kb = types.InlineKeyboardMarkup(row_width=2)
         kb.add(
             types.InlineKeyboardButton(
                 "↩️ Назад",

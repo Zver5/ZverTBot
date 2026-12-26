@@ -7,7 +7,8 @@ import re
 from copy import deepcopy
 
 from config.paths import DATA_DIR
-from data.storage import update_json
+from data.storage import _save_json, update_json
+from utils.client_operation_lock import client_operation_lock
 
 ROUTING_POLICY_PATH = DATA_DIR / "vpn_routing_policy.json"
 
@@ -46,14 +47,21 @@ def _validate_policy(policy):
     return policy
 
 
+@client_operation_lock
 def load_routing_policy():
     from data.storage import _load_json
+    from services.xray.routing_applier import recover_pending_policy_metadata
 
+    recover_pending_policy_metadata()
     stored = _load_json(str(ROUTING_POLICY_PATH), _DEFAULT_POLICY)
     return deepcopy(_validate_policy(stored))
 
 
+@client_operation_lock
 def set_desired_rule(rule_key, enabled):
+    from services.xray.routing_applier import recover_pending_policy_metadata
+
+    recover_pending_policy_metadata()
     if rule_key not in RULE_DEFAULTS:
         raise ValueError("Неизвестное правило маршрутизации")
     if type(enabled) is not bool:
@@ -65,6 +73,13 @@ def set_desired_rule(rule_key, enabled):
         return policy
 
     return update_json(ROUTING_POLICY_PATH, _DEFAULT_POLICY, update)
+
+
+def restore_routing_policy(snapshot):
+    """Restore a previously captured, validated routing-policy snapshot."""
+    validated = _validate_policy(deepcopy(snapshot))
+    _save_json(str(ROUTING_POLICY_PATH), validated)
+    return deepcopy(validated)
 
 
 def mark_policy_applied(desired):
@@ -141,13 +156,20 @@ def ensure_vless_inbound_tags(config):
     if not isinstance(inbounds, list):
         raise ValueError("Секция inbounds должна быть списком")
 
-    used_tags = {
-        item.get("tag")
-        for item in inbounds
-        if isinstance(item, dict)
-        and isinstance(item.get("tag"), str)
-        and item.get("tag").strip()
-    }
+    used_tags = set()
+    for index, inbound in enumerate(inbounds, start=1):
+        if not isinstance(inbound, dict):
+            continue
+        tag = inbound.get("tag")
+        if not isinstance(tag, str) or not tag.strip():
+            continue
+        if tag in used_tags:
+            raise ValueError(
+                f"Тег inbound {tag!r} используется более одного раза "
+                f"(конфликт обнаружен на inbound #{index})"
+            )
+        used_tags.add(tag)
+
     assigned = []
     for index, inbound in enumerate(inbounds, start=1):
         if not isinstance(inbound, dict) or inbound.get("protocol") != "vless":
@@ -199,7 +221,10 @@ def is_api_route(rule):
 
 def _prepare_vless_sniffing(config, settings):
     """Enable safe route-only sniffing when domain/BitTorrent policy needs it."""
-    if not (settings["ru_domain_direct"] or settings["bittorrent_block"]):
+    if not any(
+        settings[key]
+        for key in ("ads_block", "ru_domain_direct", "bittorrent_block")
+    ):
         return
 
     inbounds = config.get("inbounds", [])
@@ -284,7 +309,14 @@ def build_routing_policy_candidate(config, settings):
     ]
 
     _prepare_vless_sniffing(candidate, settings)
-    candidate.setdefault("routing", {})["rules"] = (
+    candidate_routing = candidate.setdefault("routing", {})
+    if any("ip" in rule for _, rule in enabled_rules):
+        # The inbound fallback matches every remaining VLESS request, so
+        # IPIfNonMatch would never reach its DNS-based second routing pass.
+        # Resolve domains when an IP rule is reached instead.
+        candidate_routing["domainStrategy"] = "IPOnDemand"
+
+    candidate_routing["rules"] = (
         deepcopy(api_rules)
         + [deepcopy(rule) for _, rule in enabled_rules]
         + deepcopy(remaining)

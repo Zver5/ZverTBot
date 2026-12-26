@@ -29,7 +29,13 @@ if str(INSTALL_DIR) not in sys.path:
 
 import unicodedata  # noqa: E402
 
-from config.paths import AWG_DEFAULT_CONF, HYSTERIA_CERT, HYSTERIA_CONF, XRAY_CONF  # noqa: E402
+from config.paths import (  # noqa: E402
+    AWG_DEFAULT_CONF,
+    HYSTERIA_CERT,
+    HYSTERIA_CONF,
+    NAIVEPROXY_CONF,
+    XRAY_CONF,
+)
 from config.secrets import HA_TUNNEL_IP, SERVER_IP  # noqa: E402
 from services.hysteria.certificate_manager import validate_ip_certificate  # noqa: E402
 from services.hysteria.config_manager import (  # noqa: E402
@@ -37,9 +43,14 @@ from services.hysteria.config_manager import (  # noqa: E402
     load_hysteria_config,
     validate_hysteria_config,
 )
+from services.naiveproxy.config_manager import load_naive_config  # noqa: E402
+from services.naiveproxy.runtime import is_naiveproxy_installed  # noqa: E402
 from services.passport_helpers import (  # noqa: E402
+    detect_input_policy,
     is_awg_installed,
     is_xray_installed,
+    nft_input_port_accept,
+    nft_input_port_drop,
     traffic_timer_status,
 )
 from services.xray.config_manager import load_xray_config  # noqa: E402
@@ -52,7 +63,7 @@ from services.xray.config_manager import load_xray_config  # noqa: E402
 # - systemd-сервисы и таймеры;
 # - сетевые порты и политика доступа;
 # - SSH и системная безопасность;
-# - Xray / AmneziaWG / Hysteria 2;
+# - Xray / AmneziaWG / Hysteria 2 / NaiveProxy;
 # - HASS data pipeline;
 # - конфигурация облачного бэкапа.
 #
@@ -349,7 +360,11 @@ timers = [
 for t in timers:
     check_enabled_active_unit(t, "АКТИВЕН")
 
-if shutil.which("hysteria"):
+if (
+    shutil.which("hysteria")
+    or is_naiveproxy_installed()
+    or NAIVEPROXY_CONF.exists()
+):
     check_enabled_active_unit("zvertbot-hysteria-cert-renew.timer", "АКТИВЕН")
 
 # Сборщик статистики нужен, если установлен хотя бы один VPN-протокол.
@@ -421,6 +436,7 @@ def port_policy_ok(
     policy_type,
     firewall="",
     docker_subnets=None,
+    input_policy="UNKNOWN",
 ):
     """Проверяет firewall-политику для конкретного порта."""
     if docker_subnets is None:
@@ -468,11 +484,21 @@ def port_policy_ok(
         return True
 
     def input_accept(proto):
-        return any(
+        explicit_accept = any(
             tokens[1] == "INPUT" and rule_matches(tokens, proto=proto)
             for tokens in rules
             if len(tokens) > 1
-        )
+        ) or nft_input_port_accept(firewall, proto, port)
+        explicit_drop = any(
+            tokens[1] == "INPUT"
+            and rule_matches(tokens, proto=proto, target="DROP")
+            for tokens in rules
+            if len(tokens) > 1
+        ) or nft_input_port_drop(firewall, proto, port)
+
+        if explicit_drop or input_policy == "MIXED":
+            return False
+        return explicit_accept or input_policy == "ACCEPT"
 
     def source_accept(source):
         return any(
@@ -576,7 +602,16 @@ def print_port_table(title, ports):
 
     rules = run(["iptables-save"])
     nft_rules = run(["nft", "list", "ruleset"])
-    firewall = rules or nft_rules or ""
+    firewall = "\n".join(part for part in (rules, nft_rules) if part)
+    input_policy = detect_input_policy(rules, nft_rules)
+    if title == "🔴 ВНЕШНИЙ ДОСТУП":
+        policy_label = {
+            "DROP": "INPUT DROP · входящие закрыты по умолчанию",
+            "ACCEPT": "INPUT ACCEPT · входящие разрешены по умолчанию",
+            "MIXED": "INPUT MIXED · политики input-цепочек различаются",
+            "UNKNOWN": "INPUT UNKNOWN · не удалось определить политику",
+        }[input_policy]
+        print(f"{CYAN}   {policy_label}{RESET}")
     docker_subnets = discover_docker_subnets()
     policy_warnings = []
 
@@ -588,6 +623,7 @@ def print_port_table(title, ports):
             policy_type,
             firewall,
             docker_subnets,
+            input_policy,
         )
 
         if listening and policy_ok:
@@ -624,9 +660,24 @@ def print_port_table(title, ports):
         print(f"{YELLOW}💡 РЕКОМЕНДАЦИЯ{RESET}")
 
         if world_ports:
-            print(f"{YELLOW}   Firewall: рекомендуется INPUT DROP.{RESET}")
+            if input_policy == "ACCEPT":
+                print(
+                    f"{YELLOW}   Сейчас INPUT ACCEPT: входящие соединения "
+                    f"разрешены по умолчанию.{RESET}"
+                )
+                print(f"{YELLOW}   Рекомендуется перейти на INPUT DROP.{RESET}")
+            elif input_policy == "DROP":
+                print(
+                    f"{YELLOW}   INPUT DROP активен, но для этих портов "
+                    f"не найдено явное разрешение.{RESET}"
+                )
+            else:
+                print(
+                    f"{YELLOW}   Не удалось подтвердить безопасную "
+                    f"политику INPUT ({input_policy}).{RESET}"
+                )
             print(
-                f"{YELLOW}   Явно разрешите необходимые входящие порты: "
+                f"{YELLOW}   Проверьте разрешения для портов: "
                 f"{', '.join(world_ports)}.{RESET}"
             )
         else:
@@ -636,6 +687,27 @@ def print_port_table(title, ports):
             print(
                 f"{YELLOW}   Проверьте правила firewall для портов: "
                 f"{ports_text}.{RESET}"
+            )
+
+    if (
+        title == "🔴 ВНЕШНИЙ ДОСТУП"
+        and input_policy == "ACCEPT"
+        and not policy_warnings
+    ):
+        required_ports = [
+            f"{port}/{proto}"
+            for port, proto, _service, _policy, policy_type in ports
+            if policy_type == "world"
+        ]
+        print(f"{YELLOW}💡 РЕКОМЕНДАЦИЯ{RESET}")
+        print(
+            f"{YELLOW}   INPUT ACCEPT разрешает входящие соединения "
+            f"по умолчанию; рекомендуется INPUT DROP.{RESET}"
+        )
+        if required_ports:
+            print(
+                f"{YELLOW}   Сохраните явные разрешения для: "
+                f"{', '.join(required_ports)}.{RESET}"
             )
 
 
@@ -1068,6 +1140,51 @@ else:
         ok("Hysteria service           РАБОТАЕТ")
     else:
         warn(f"Hysteria service           {hysteria_service_state or 'НЕ АКТИВНА'}")
+
+
+section("🧭 NAIVEPROXY")
+
+naiveproxy_binary = shutil.which("caddy-naive") or (
+    "/usr/local/bin/caddy-naive"
+    if Path("/usr/local/bin/caddy-naive").is_file()
+    else None
+)
+naiveproxy_unit = run(["systemctl", "cat", "naiveproxy.service"])
+naiveproxy_installed = bool(
+    is_naiveproxy_installed() or naiveproxy_unit or NAIVEPROXY_CONF.exists()
+)
+
+if not naiveproxy_installed:
+    info("NaiveProxy                НЕ УСТАНОВЛЕН")
+else:
+    if naiveproxy_binary:
+        ok("NaiveProxy binary          НАЙДЕН")
+    else:
+        fail("NaiveProxy binary          НЕ НАЙДЕН")
+
+    if NAIVEPROXY_CONF.is_file():
+        try:
+            naiveproxy_config = load_naive_config(NAIVEPROXY_CONF)
+            ok(
+                f"NaiveProxy config          TCP/"
+                f"{naiveproxy_config['port']} · "
+                f"{len(naiveproxy_config['users'])} пользователей"
+            )
+        except (OSError, ValueError) as error:
+            fail(f"NaiveProxy config          НЕКОРРЕКТНА: {error}")
+    else:
+        warn(f"NaiveProxy config          НЕ НАЙДЕН: {NAIVEPROXY_CONF}")
+
+    naiveproxy_service_state = run(
+        ["systemctl", "is-active", "naiveproxy.service"]
+    )
+    if naiveproxy_service_state == "active":
+        ok("NaiveProxy service         РАБОТАЕТ")
+    else:
+        warn(
+            "NaiveProxy service         "
+            f"{naiveproxy_service_state or 'НЕ АКТИВНА'}"
+        )
 
 
 # ============================================================

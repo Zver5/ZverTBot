@@ -26,30 +26,37 @@ def test_get_client_protocol_detects_naiveproxy_user(monkeypatch):
     assert client_service.get_client_protocol("alice") == "naiveproxy"
 
 
-def test_delete_client_removes_naiveproxy_user_and_related_state(monkeypatch):
+def test_delete_client_removes_naiveproxy_user_and_commits_metadata(monkeypatch):
+    from services.naiveproxy import config_manager
+
     calls = []
+    config = {"users": {"alice": "p" * 32, "bob": "q" * 32}}
+    monkeypatch.setattr(config_manager, "load_naive_config", lambda: config)
     monkeypatch.setattr(
         client_service,
-        "naiveproxy_delete_user",
-        lambda username: (calls.append(("delete", username)) or True, "deleted"),
+        "prepare_delete",
+        lambda *args, **kwargs: {"operation_id": "naiveproxy-delete"},
     )
+    monkeypatch.setattr(client_service, "set_delete_phase", lambda *_args: None)
+    monkeypatch.setattr(client_service, "clear_pending_delete", lambda *_args: None)
     monkeypatch.setattr(
         client_service,
-        "remove_client_from_usage",
-        lambda username: calls.append(("usage", username)),
+        "_remove_client_metadata",
+        lambda username, proto=None: calls.append(("metadata", username, proto)),
     )
-    monkeypatch.setattr(
-        client_service,
-        "remove_client_from_all_bindings",
-        lambda username: calls.append(("bindings", username)),
-    )
+
+    def fake_delete(username, *, on_commit=None):
+        calls.append(("delete", username))
+        on_commit()
+        return True, "deleted"
+
+    monkeypatch.setattr(client_service, "naiveproxy_delete_user", fake_delete)
 
     client_service.delete_client("alice", "naiveproxy")
 
     assert calls == [
         ("delete", "alice"),
-        ("usage", "alice"),
-        ("bindings", "alice"),
+        ("metadata", "alice", "naiveproxy"),
     ]
 
 

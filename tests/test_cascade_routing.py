@@ -2,11 +2,13 @@ from copy import deepcopy
 
 import pytest
 
+from services.cascade import routing
 from services.cascade.routing import (
     build_client_route_candidate,
     discover_cascade_clients,
     inspect_client_route,
 )
+from services.xray.client_routing import can_replace_client_outbound_route
 
 CHAIN_ID = "bbe323723f324cf2b0dbbde9bad3eeed"
 TAG = f"zvertbot-cascade-{CHAIN_ID}"
@@ -202,7 +204,7 @@ def test_build_enable_overrides_existing_user_rule_without_inbound_scope():
     assert changed is True
     assert candidate["routing"]["rules"][0]["user"] == ["xray"]
     assert candidate["routing"]["rules"][0]["outboundTag"] == TAG
-    assert candidate["routing"]["rules"][1] == existing
+    assert existing not in candidate["routing"]["rules"]
     assert inspect_client_route(candidate, CHAIN_ID, "xray")["effective"] is True
 
 
@@ -235,6 +237,33 @@ def test_build_enable_keeps_global_policy_ahead_of_client_route():
         },
         generic,
     ]
+    assert inspect_client_route(candidate, CHAIN_ID, "xray")["effective"] is True
+
+
+def test_build_enable_moves_global_policy_before_legacy_custom_rules():
+    config = sample_config()
+    policy = {
+        "type": "field",
+        "domain": ["geosite:category-ads-all"],
+        "outboundTag": "block",
+    }
+    generic = {
+        "type": "field",
+        "inboundTag": ["vless-reality-50837"],
+        "outboundTag": "direct",
+    }
+    config["routing"]["rules"] = [generic, policy]
+
+    candidate, _, changed = build_client_route_candidate(
+        config, CHAIN_ID, "xray", enabled=True
+    )
+
+    rules = candidate["routing"]["rules"]
+    assert changed is True
+    assert rules[0] == policy
+    assert rules[1]["user"] == ["xray"]
+    assert rules[1]["outboundTag"] == TAG
+    assert rules[2] == generic
     assert inspect_client_route(candidate, CHAIN_ID, "xray")["effective"] is True
 
 
@@ -352,6 +381,29 @@ def test_inspect_route_detects_earlier_broad_rule():
     assert state["conflict"] is True
 
 
+def test_inspect_route_detects_local_fallback_shadowing_cascade():
+    config = sample_config()
+    inbound_tags = ["vless-reality-50837", "vless-reality-50838"]
+    cascade_rule = {
+        "type": "field",
+        "inboundTag": inbound_tags,
+        "user": ["xray"],
+        "outboundTag": TAG,
+    }
+    local_fallback = {
+        "type": "field",
+        "inboundTag": inbound_tags,
+        "outboundTag": "direct",
+    }
+    config["routing"]["rules"] = [local_fallback, cascade_rule]
+
+    state = inspect_client_route(config, CHAIN_ID, "xray")
+
+    assert state["route_present"] is True
+    assert state["effective"] is False
+    assert state["conflict"] is True
+
+
 def test_build_enable_places_client_route_before_local_fallback():
     config = sample_config()
     inbound_tags = [
@@ -373,3 +425,62 @@ def test_build_enable_places_client_route_before_local_fallback():
     assert changed is True
     assert candidate["routing"]["rules"][0]["user"] == ["xray"]
     assert candidate["routing"]["rules"][1]["outboundTag"] == "direct"
+
+
+@pytest.mark.parametrize("chain_id", [None, 123, [], "bad id"])
+def test_cascade_tag_rejects_invalid_chain_id(chain_id):
+    with pytest.raises(ValueError, match="ID каскада"):
+        routing._cascade_tag(chain_id)
+
+
+def test_replace_managed_user_route_with_legacy_partial_inbound_scope():
+    config = sample_config()
+    legacy_rule = {
+        "type": "field",
+        "inboundTag": ["vless-reality-50837"],
+        "user": ["xray"],
+        "outboundTag": "direct",
+    }
+    config["routing"]["rules"].append(legacy_rule)
+    client = next(
+        item for item in discover_cascade_clients(config) if item["name"] == "xray"
+    )
+
+    assert can_replace_client_outbound_route(config, client) is True
+    candidate, _, changed = build_client_route_candidate(
+        config, CHAIN_ID, "xray", enabled=True
+    )
+
+    assert changed is True
+    assert legacy_rule not in candidate["routing"]["rules"]
+    assert candidate["routing"]["rules"][0] == {
+        "type": "field",
+        "inboundTag": [
+            "vless-reality-50837",
+            "vless-reality-50838",
+        ],
+        "user": ["xray"],
+        "outboundTag": TAG,
+    }
+
+
+def test_replace_managed_user_route_without_inbound_scope():
+    config = sample_config()
+    legacy_rule = {
+        "type": "field",
+        "user": ["xray"],
+        "outboundTag": "direct",
+    }
+    config["routing"]["rules"].append(legacy_rule)
+    client = next(
+        item for item in discover_cascade_clients(config) if item["name"] == "xray"
+    )
+
+    assert can_replace_client_outbound_route(config, client) is True
+    candidate, _, changed = build_client_route_candidate(
+        config, CHAIN_ID, "xray", enabled=True
+    )
+
+    assert changed is True
+    assert legacy_rule not in candidate["routing"]["rules"]
+    assert candidate["routing"]["rules"][0]["outboundTag"] == TAG

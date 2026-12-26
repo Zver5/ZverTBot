@@ -110,6 +110,37 @@ def test_policy_candidate_omits_disabled_rules_and_keeps_private_off():
     assert rules[1]["ip"] == ["geoip:ru"]
 
 
+def test_policy_candidate_uses_ip_on_demand_for_geoip_rules():
+    config = sample_config()
+    settings = dict(routing_policy.RULE_DEFAULTS)
+
+    candidate = routing_policy.build_routing_policy_candidate(config, settings)
+
+    assert candidate["routing"]["domainStrategy"] == "IPOnDemand"
+    assert "domainStrategy" not in config["routing"]
+
+
+def test_policy_candidate_replaces_ip_if_non_match_with_fallback_rule():
+    config = sample_config()
+    config["routing"]["domainStrategy"] = "IPIfNonMatch"
+    settings = dict(routing_policy.RULE_DEFAULTS)
+
+    candidate = routing_policy.build_routing_policy_candidate(config, settings)
+
+    assert candidate["routing"]["domainStrategy"] == "IPOnDemand"
+    assert candidate["routing"]["rules"][-1]["outboundTag"] == "direct"
+
+
+def test_policy_candidate_preserves_domain_strategy_without_ip_policy():
+    config = sample_config()
+    config["routing"]["domainStrategy"] = "AsIs"
+    settings = {key: False for key in routing_policy.RULE_DEFAULTS}
+
+    candidate = routing_policy.build_routing_policy_candidate(config, settings)
+
+    assert candidate["routing"]["domainStrategy"] == "AsIs"
+
+
 def test_policy_candidate_requires_direct_and_block_outbounds():
     config = sample_config()
     config["outbounds"] = [
@@ -159,6 +190,29 @@ def test_policy_assigns_unique_tags_when_vless_inbounds_share_port():
     tags = routing_policy.ensure_vless_inbound_tags(config)
 
     assert tags == ["zvertbot-vless-in-50837", "zvertbot-vless-in-50837-2"]
+
+
+def test_policy_rejects_duplicate_existing_vless_inbound_tags():
+    config = sample_config()
+    config["inbounds"].append(
+        {
+            "tag": "vless-in",
+            "protocol": "vless",
+            "port": 50838,
+            "settings": {"clients": [{"id": "uuid-2", "email": "bob"}]},
+        }
+    )
+
+    with pytest.raises(ValueError, match="Тег inbound .* более одного раза"):
+        routing_policy.ensure_vless_inbound_tags(config)
+
+
+def test_policy_rejects_tag_collision_between_vless_and_other_inbound():
+    config = sample_config()
+    config["inbounds"][1]["tag"] = "vless-in"
+
+    with pytest.raises(ValueError, match="Тег inbound .* более одного раза"):
+        routing_policy.ensure_vless_inbound_tags(config)
 
 
 def test_client_route_insert_index_places_de_after_policy_rules():
@@ -215,6 +269,7 @@ def test_policy_enables_sniffing_for_domain_and_bittorrent_rules():
 def test_policy_does_not_add_sniffing_when_domain_and_bittorrent_rules_disabled():
     config = sample_config()
     settings = dict(routing_policy.RULE_DEFAULTS)
+    settings["ads_block"] = False
     settings["ru_domain_direct"] = False
     settings["bittorrent_block"] = False
 
@@ -264,3 +319,16 @@ def test_policy_candidate_preserves_unrelated_server_routes():
     )
     assert custom_rule in rules
     assert rules.index(custom_rule) < rules.index(cascade_route)
+
+
+def test_policy_enables_sniffing_when_only_ads_block_is_enabled():
+    config = sample_config()
+    settings = {key: False for key in routing_policy.RULE_DEFAULTS}
+    settings["ads_block"] = True
+
+    candidate = routing_policy.build_routing_policy_candidate(config, settings)
+
+    sniffing = candidate["inbounds"][0]["sniffing"]
+    assert sniffing["enabled"] is True
+    assert sniffing["routeOnly"] is True
+    assert sniffing["destOverride"] == ["http", "tls", "quic"]

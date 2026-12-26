@@ -14,6 +14,7 @@ import ast
 from pathlib import Path
 
 from core.callback_router import all_prefixes, get
+from ui import keyboards
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -80,6 +81,26 @@ NAV_CALLBACK_CONSTANTS = {
     "CASCADE_POLICY_CALLBACK": "cascade:policy",
     "CASCADE_POLICY_TOGGLE_CALLBACK_PREFIX": "cascade:policy:toggle:",
     "CASCADE_POLICY_APPLY_CALLBACK": "cascade:policy:apply",
+    "XRAY_ROUTING_CALLBACK": "xray:routing",
+    "XRAY_ROUTING_TOGGLE_CALLBACK_PREFIX": "xray:routing:toggle:",
+    "XRAY_ROUTING_APPLY_CALLBACK": "xray:routing:apply",
+    "XRAY_RESOURCES_CALLBACK": "xray:resources",
+    "XRAY_OUTBOUNDS_CALLBACK": "xray:outbounds",
+    "XRAY_RESOURCE_VIEW_CALLBACK_PREFIX": "xray:resource:view:",
+    "XRAY_RESOURCE_DELETE_CALLBACK_PREFIX": "xray:resource:delete:",
+    "XRAY_RESOURCE_DELETE_CONFIRM_CALLBACK_PREFIX": "xray:resource:delete_confirm:",
+    "XRAY_RESOURCE_ADD_INBOUND_CALLBACK": "xray:resource:add_inbound",
+    "XRAY_RESOURCE_ADD_INBOUND_TEMPLATE_PREFIX": "xray:resource:add_inbound:template:",
+    "XRAY_RESOURCE_ADD_INBOUND_CONFIRM_CALLBACK": "xray:resource:add_inbound:confirm",
+    "XRAY_RESOURCE_ADD_INBOUND_CANCEL_CALLBACK": "xray:resource:add_inbound:cancel",
+    "XRAY_RESOURCE_ADD_OUTBOUND_CALLBACK": "xray:resource:add_outbound",
+    "XRAY_RESOURCE_ADD_OUTBOUND_TYPE_PREFIX": "xray:resource:add_outbound:type:",
+    "XRAY_RESOURCE_ADD_OUTBOUND_CONFIRM_CALLBACK": "xray:resource:add_outbound:confirm",
+    "XRAY_RESOURCE_ADD_OUTBOUND_CANCEL_CALLBACK": "xray:resource:add_outbound:cancel",
+    "XRAY_RESOURCE_EDIT_CALLBACK_PREFIX": "xray:resource:edit:",
+    "XRAY_RESOURCE_EDIT_FIELD_PREFIX": "xray:resource:edit_field:",
+    "XRAY_RESOURCE_EDIT_CONFIRM_CALLBACK": "xray:resource:edit_confirm",
+    "XRAY_RESOURCE_EDIT_CANCEL_CALLBACK": "xray:resource:edit_cancel",
     "CASCADE_ADD_CALLBACK": "cascade:add",
     "CASCADE_NODE_CANCEL_CALLBACK": "cascade:add:cancel",
     "CASCADE_ROLE_CALLBACK_PREFIX": "cascade:role:",
@@ -453,3 +474,103 @@ def test_no_unparseable_callback_data():
         "Не удалось определить статическую часть callback_data:\n"
         + "\n".join(f"  - {item}" for item in unknown)
     )
+
+
+
+def test_inline_keyboard_rows_are_limited_to_two_buttons():
+    violations = []
+
+    for path in _python_files():
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        three_column_calls = {
+            id(child)
+            for function in ast.walk(tree)
+            if isinstance(function, (ast.FunctionDef, ast.AsyncFunctionDef))
+            and function.name == "protocol_list_kb"
+            for child in ast.walk(function)
+        }
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+
+            function_name = (
+                node.func.attr if isinstance(node.func, ast.Attribute) else ""
+            )
+            if function_name == "InlineKeyboardMarkup":
+                row_width = next(
+                    (
+                        keyword.value
+                        for keyword in node.keywords
+                        if keyword.arg == "row_width"
+                    ),
+                    node.args[0] if node.args else None,
+                )
+                if row_width is None:
+                    violations.append(
+                        f"{path.relative_to(ROOT)}:{node.lineno} "
+                        "не задан row_width (значение по умолчанию шире двух)"
+                    )
+                elif (
+                    isinstance(row_width, ast.Constant)
+                    and isinstance(row_width.value, int)
+                    and row_width.value > 2
+                    and id(node) not in three_column_calls
+                ):
+                    violations.append(
+                        f"{path.relative_to(ROOT)}:{node.lineno} "
+                        f"row_width={row_width.value}"
+                    )
+
+            if function_name == "row" and len(node.args) > 2:
+                violations.append(
+                    f"{path.relative_to(ROOT)}:{node.lineno} "
+                    f"row() содержит {len(node.args)} кнопки"
+                )
+
+            if function_name == "add":
+                for keyword in node.keywords:
+                    if (
+                        keyword.arg == "row_width"
+                        and isinstance(keyword.value, ast.Constant)
+                        and isinstance(keyword.value.value, int)
+                        and keyword.value.value > 2
+                        and id(node) not in three_column_calls
+                    ):
+                        violations.append(
+                            f"{path.relative_to(ROOT)}:{node.lineno} "
+                            f"add(row_width={keyword.value.value})"
+                        )
+
+    assert not violations, (
+        "Найдены клавиатуры с более чем двумя кнопками в строке:\\n"
+        + "\\n".join(f"  - {item}" for item in violations)
+    )
+
+
+
+def test_main_menu_uses_single_server_wide_xray_entry(monkeypatch):
+    monkeypatch.setattr(keyboards, "get_users_list", lambda _protocol: [])
+    monkeypatch.setattr(keyboards, "get_configurable_protocols", lambda: ["xray"])
+    monkeypatch.setattr(keyboards, "get_installed_protocols", lambda: ["xray"])
+    monkeypatch.setattr(keyboards, "get_update_info", lambda: {})
+
+    markup = keyboards.main_menu_kb()
+    buttons = [button for row in markup.keyboard for button in row]
+    callbacks = [button.callback_data for button in buttons]
+
+    assert "xray:routing" not in callbacks
+    resources_button = next(
+        button for button in buttons if button.callback_data == "xray:resources"
+    )
+    assert resources_button.text == "🚦 Маршрутизация"
+    assert all(len(row) <= 2 for row in markup.keyboard)
+
+
+def test_cascade_menus_do_not_expose_server_wide_routing_policy():
+    for markup in (keyboards.cascade_menu_kb(), keyboards.cascade_advanced_kb()):
+        callbacks = [
+            button.callback_data for row in markup.keyboard for button in row
+        ]
+        assert "cascade:policy" not in callbacks
+        assert "xray:routing" not in callbacks
+        assert all(len(row) <= 2 for row in markup.keyboard)

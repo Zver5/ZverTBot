@@ -1,4 +1,4 @@
-site_name: ZverTBot
+site_name: ZverTBot 2.0.0
 site_description: Документация ZverTBot — управление VPN-инфраструктурой, мониторинг VPS и интеграция с Home Assistant.
 site_url: https://zver5.github.io/ZverTBot/
 repo_url: https://github.com/Zver5/ZverTBot
@@ -60,6 +60,3 @@ nav:
   - Главная: index.md
   - Развёртывание и перенос VPS: DEPLOY.md
   - Home Assistant: HASS.md
-  - Технический паспорт: BOT-PASSPORT.md
-  - NaiveProxy: NAIVEPROXY.md
-  - Архитектура и навигация: MINDMAP.md

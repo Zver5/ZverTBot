@@ -21,30 +21,42 @@ def test_get_client_protocol_detects_hysteria_user(monkeypatch):
     assert client_service.get_client_protocol("alice") == "hysteria"
 
 
-def test_delete_client_removes_hysteria_user_and_related_state(monkeypatch):
+def test_delete_client_removes_hysteria_user_and_commits_metadata(monkeypatch):
+    from services.hysteria import config_manager
+
     calls = []
+    config = {"auth": {"type": "userpass", "userpass": {"alice": "secret"}}}
+    monkeypatch.setattr(config_manager, "load_hysteria_config", lambda: config)
     monkeypatch.setattr(
-        client_service,
-        "hysteria_delete_user",
-        lambda username: (calls.append(("delete", username)) or True, "deleted"),
+        config_manager,
+        "get_hysteria_users",
+        lambda current: current["auth"]["userpass"],
     )
     monkeypatch.setattr(
         client_service,
-        "remove_client_from_usage",
-        lambda username: calls.append(("usage", username)),
+        "prepare_delete",
+        lambda *args, **kwargs: {"operation_id": "hysteria-delete"},
     )
+    monkeypatch.setattr(client_service, "set_delete_phase", lambda *_args: None)
+    monkeypatch.setattr(client_service, "clear_pending_delete", lambda *_args: None)
     monkeypatch.setattr(
         client_service,
-        "remove_client_from_all_bindings",
-        lambda username: calls.append(("bindings", username)),
+        "_remove_client_metadata",
+        lambda username, proto=None: calls.append(("metadata", username, proto)),
     )
+
+    def fake_delete(username, *, on_commit=None):
+        calls.append(("delete", username))
+        on_commit()
+        return True, "deleted"
+
+    monkeypatch.setattr(client_service, "hysteria_delete_user", fake_delete)
 
     client_service.delete_client("alice", "hysteria")
 
     assert calls == [
         ("delete", "alice"),
-        ("usage", "alice"),
-        ("bindings", "alice"),
+        ("metadata", "alice", "hysteria"),
     ]
 
 

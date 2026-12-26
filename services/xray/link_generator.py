@@ -144,6 +144,25 @@ def xray_get_sni_by_port() -> dict[int, str]:
         return {}
 
 
+
+def xray_get_flow_by_username(username: str) -> str:
+    """Возвращает единый фактический Flow клиента во всех VLESS inbound."""
+    config = load_xray_config()
+    flows = {
+        client.get("flow") or ""
+        for inbound in get_vless_inbounds(config)
+        for client in _get_inbound_clients(inbound)
+        if client.get("email") == username
+    }
+
+    if not flows:
+        raise LookupError(f"VLESS client not found: {username}")
+    if len(flows) != 1:
+        raise ValueError(f"VLESS client has inconsistent Flow values: {username}")
+
+    return next(iter(flows))
+
+
 def xray_get_link(username: str) -> str:
     """Возвращает VLESS ссылки для клиента."""
 

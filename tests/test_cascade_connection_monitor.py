@@ -19,6 +19,8 @@ OUTBOUND = {"tag": TAG, "protocol": "vless"}
 
 
 def setup_monitor(monkeypatch, *, chain=None, config=None):
+    from services.cascade import connection_status, credentials, repository
+
     if chain is None:
         chain = {"enabled": True, "status": "active"}
 
@@ -28,20 +30,19 @@ def setup_monitor(monkeypatch, *, chain=None, config=None):
     saved = []
     deleted = []
 
-    monkeypatch.setattr(
-        monitor,
-        "load_registry",
-        lambda: {"chains": {CHAIN_ID: chain}},
-    )
+    registry = {"chains": {CHAIN_ID: chain}}
+    monkeypatch.setattr(monitor, "load_registry", lambda: registry)
+    monkeypatch.setattr(repository, "load_registry", lambda: registry)
     monkeypatch.setattr(
         monitor.config_manager,
         "load_xray_config",
         lambda: config,
     )
     monkeypatch.setattr(
-        monitor,
-        "get_cascade_credentials",
-        lambda chain_id: CREDENTIALS,
+        monitor, "get_cascade_credentials", lambda chain_id: CREDENTIALS
+    )
+    monkeypatch.setattr(
+        credentials, "get_cascade_credentials", lambda chain_id: CREDENTIALS
     )
     monkeypatch.setattr(
         monitor,
@@ -49,12 +50,17 @@ def setup_monitor(monkeypatch, *, chain=None, config=None):
         lambda **kwargs: OUTBOUND,
     )
     monkeypatch.setattr(
-        monitor,
+        connection_status,
         "save_connection_check",
         lambda chain_id, result: saved.append((chain_id, result)),
     )
     monkeypatch.setattr(
         monitor,
+        "delete_connection_check",
+        lambda chain_id: deleted.append(chain_id),
+    )
+    monkeypatch.setattr(
+        connection_status,
         "delete_connection_check",
         lambda chain_id: deleted.append(chain_id),
     )
@@ -213,15 +219,18 @@ def test_invalidation_failure_for_one_chain_does_not_stop_other_checks(monkeypat
     saved = []
     deleted = []
 
+    registry = {
+        "chains": {
+            first_id: {"enabled": True, "status": "active"},
+            second_id: {"enabled": True, "status": "active"},
+        }
+    }
+    from services.cascade import connection_status, credentials, repository
+
+    monkeypatch.setattr(monitor, "load_registry", lambda: registry)
+    monkeypatch.setattr(repository, "load_registry", lambda: registry)
     monkeypatch.setattr(
-        monitor,
-        "load_registry",
-        lambda: {
-            "chains": {
-                first_id: {"enabled": True, "status": "active"},
-                second_id: {"enabled": True, "status": "active"},
-            }
-        },
+        credentials, "get_cascade_credentials", lambda chain_id: CREDENTIALS
     )
     monkeypatch.setattr(
         monitor.config_manager,
@@ -251,7 +260,7 @@ def test_invalidation_failure_for_one_chain_does_not_stop_other_checks(monkeypat
         lambda outbound: {"success": True, "message": "OK"},
     )
     monkeypatch.setattr(
-        monitor,
+        connection_status,
         "save_connection_check",
         lambda chain_id, result: saved.append((chain_id, result)),
     )
@@ -260,3 +269,76 @@ def test_invalidation_failure_for_one_chain_does_not_stop_other_checks(monkeypat
 
     assert deleted == [first_id]
     assert [chain_id for chain_id, _ in saved] == [second_id]
+
+
+def test_monitor_discards_result_if_chain_deleted_during_check(monkeypatch):
+    saved, _deleted = setup_monitor(monkeypatch)
+    registry = {"chains": {CHAIN_ID: {"enabled": True, "status": "active"}}}
+    from services.cascade import repository
+
+    monkeypatch.setattr(monitor, "load_registry", lambda: registry)
+    monkeypatch.setattr(repository, "load_registry", lambda: registry)
+
+    def delete_chain_during_check(_outbound):
+        registry["chains"].clear()
+        return {"success": True, "message": "OK"}
+
+    monkeypatch.setattr(
+        monitor, "check_cascade_outbound", delete_chain_during_check
+    )
+
+    monitor.run_connection_checks()
+
+    assert saved == []
+
+
+def test_monitor_discards_result_if_credentials_change_during_check(monkeypatch):
+    saved, _deleted = setup_monitor(monkeypatch)
+    current = {"value": CREDENTIALS}
+    from services.cascade import credentials as credential_store
+
+    monkeypatch.setattr(
+        monitor,
+        "get_cascade_credentials",
+        lambda chain_id: current["value"],
+    )
+    monkeypatch.setattr(
+        credential_store,
+        "get_cascade_credentials",
+        lambda chain_id: current["value"],
+    )
+
+    def update_credentials_during_check(_outbound):
+        current["value"] = {**CREDENTIALS, "address": "new.example.net"}
+        return {"success": True, "message": "OK"}
+
+    monkeypatch.setattr(
+        monitor, "check_cascade_outbound", update_credentials_during_check
+    )
+
+    monitor.run_connection_checks()
+
+    assert saved == []
+
+
+def test_monitor_discards_result_if_chain_deactivated_during_check(monkeypatch):
+    saved, _deleted = setup_monitor(monkeypatch)
+    registry = {"chains": {CHAIN_ID: {"enabled": True, "status": "active"}}}
+    from services.cascade import repository
+
+    monkeypatch.setattr(monitor, "load_registry", lambda: registry)
+    monkeypatch.setattr(repository, "load_registry", lambda: registry)
+
+    def deactivate_chain_during_check(_outbound):
+        registry["chains"][CHAIN_ID] = {"enabled": False, "status": "inactive"}
+        return {"success": True, "message": "OK"}
+
+    monkeypatch.setattr(
+        monitor, "check_cascade_outbound", deactivate_chain_during_check
+    )
+
+    monitor.run_connection_checks()
+
+    assert saved == []
+
+

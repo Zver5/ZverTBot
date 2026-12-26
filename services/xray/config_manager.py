@@ -175,6 +175,23 @@ def validate_xray_config_structure(config: dict) -> bool:
     if not isinstance(inbounds, list) or not inbounds:
         return False
 
+    # Tags are routing identifiers. Duplicate tags make inbound/outbound
+    # references ambiguous even when Xray accepts the candidate syntactically.
+    for section in ("inbounds", "outbounds"):
+        entries = config.get(section, [])
+        if not isinstance(entries, list):
+            return False
+        seen_tags = set()
+        for item in entries:
+            if not isinstance(item, dict):
+                continue
+            tag = item.get("tag")
+            if tag is None:
+                continue
+            if not isinstance(tag, str) or not tag.strip() or tag in seen_tags:
+                return False
+            seen_tags.add(tag)
+
     vless_found = False
     for inbound in inbounds:
         if not isinstance(inbound, dict):
@@ -562,28 +579,147 @@ def add_client_to_all_inbounds(config: dict, username: str, uuid: str) -> int:
     Returns:
         int: Количество inbound'ов, куда был добавлен клиент
     """
-    added_count = 0
-    for inb in get_vless_inbounds(config):
-        settings = inb.get("settings")
+    vless_inbounds = get_vless_inbounds(config)
+    valid_targets = []
+    existing_flows = set()
+    for inbound in vless_inbounds:
+        settings = inbound.get("settings")
         if not isinstance(settings, dict):
             continue
         clients = settings.get("clients")
         if not isinstance(clients, list):
             continue
+        valid_targets.append(clients)
+        existing_flows.update(
+            client.get("flow") or ""
+            for client in clients
+            if isinstance(client, dict)
+        )
 
-        # Flow является свойством клиента, а не всего inbound. Для нового
-        # клиента наследуем однозначный Flow существующих клиентов этого
-        # inbound; при смешанных/пустых настройках не навязываем Vision.
-        existing_flows = {
-            client.get("flow") or "" for client in clients if isinstance(client, dict)
-        }
-        flow = next(iter(existing_flows)) if len(existing_flows) == 1 else ""
-        new_client = {"id": uuid, "email": username, "level": 0}
-        if flow:
-            new_client["flow"] = flow
-        clients.append(new_client)
-        added_count += 1
-    return added_count
+    # Flow должен быть одинаковым для одного UUID во всех VLESS inbound.
+    # Если клиентов ещё нет — используем стандартный Reality Flow. Если
+    # они есть, сохраняем их однозначный Flow, включая явно пустой.
+    if not existing_flows:
+        flow = "xtls-rprx-vision"
+    elif len(existing_flows) == 1:
+        flow = next(iter(existing_flows))
+    else:
+        raise ValueError(
+            "Нельзя автоматически добавить клиента: в VLESS inbound "
+            "обнаружены разные значения Flow. Сначала приведите Flow "
+            "существующих клиентов к одному значению."
+        )
+
+    new_client = {"id": uuid, "email": username, "level": 0}
+    if flow:
+        new_client["flow"] = flow
+    for clients in valid_targets:
+        clients.append(new_client.copy())
+    return len(valid_targets)
+
+
+def _sync_vless_client_routes(
+    config: dict,
+    old_name: str,
+    new_name: str | None = None,
+) -> int:
+    """Synchronize Xray user-routing selectors with a VLESS client lifecycle.
+
+    Rules explicitly scoped to non-VLESS inbounds are left untouched. A rule
+    that loses its final user selector is removed rather than silently widened
+    to match every user.
+    """
+    routing = config.get("routing")
+    if not isinstance(routing, dict):
+        return 0
+
+    rules = routing.get("rules")
+    if not isinstance(rules, list):
+        return 0
+
+    vless_inbounds = get_vless_inbounds(config)
+    vless_tags = {
+        inbound.get("tag")
+        for inbound in vless_inbounds
+        if isinstance(inbound.get("tag"), str) and inbound.get("tag")
+    }
+    all_inbounds = config.get("inbounds")
+    if not isinstance(all_inbounds, list):
+        all_inbounds = []
+    other_protocol_uses_name = any(
+        isinstance(inbound, dict)
+        and inbound.get("protocol") != "vless"
+        and isinstance(inbound.get("settings"), dict)
+        and isinstance(inbound["settings"].get("clients"), list)
+        and any(
+            isinstance(client, dict) and client.get("email") == old_name
+            for client in inbound["settings"]["clients"]
+        )
+        for inbound in all_inbounds
+    )
+    synchronized = 0
+    kept_rules = []
+
+    for rule in rules:
+        if not isinstance(rule, dict):
+            kept_rules.append(rule)
+            continue
+
+        inbound_tags = rule.get("inboundTag")
+        if inbound_tags is not None:
+            scoped_tags = (
+                [inbound_tags] if isinstance(inbound_tags, str) else inbound_tags
+            )
+            if (
+                not isinstance(scoped_tags, list)
+                or not all(isinstance(tag, str) for tag in scoped_tags)
+                or not vless_tags.intersection(scoped_tags)
+                or not set(scoped_tags).issubset(vless_tags)
+            ):
+                kept_rules.append(rule)
+                continue
+        elif other_protocol_uses_name:
+            # An unscoped Xray user selector can match the same email on
+            # another protocol. Do not silently change that client's route.
+            kept_rules.append(rule)
+            continue
+
+        users = rule.get("user")
+        scalar_user = isinstance(users, str)
+        if scalar_user:
+            user_list = [users]
+        elif isinstance(users, list):
+            user_list = users
+        else:
+            kept_rules.append(rule)
+            continue
+
+        if old_name not in user_list:
+            kept_rules.append(rule)
+            continue
+
+        synchronized += 1
+        if new_name is None:
+            updated_users = [user for user in user_list if user != old_name]
+        else:
+            updated_users = [
+                new_name if user == old_name else user for user in user_list
+            ]
+
+        if not updated_users:
+            # Keeping the rule without "user" would broaden its scope.
+            continue
+
+        updated_rule = dict(rule)
+        updated_rule["user"] = (
+            updated_users[0]
+            if scalar_user and len(updated_users) == 1
+            else updated_users
+        )
+        kept_rules.append(updated_rule)
+
+    routing["rules"] = kept_rules
+    return synchronized
 
 
 def remove_client_from_all_inbounds(config: dict, username: str) -> int:
@@ -610,6 +746,10 @@ def remove_client_from_all_inbounds(config: dict, username: str) -> int:
             if not isinstance(client, dict) or client.get("email") != username
         ]
         removed += before - len(settings["clients"])
+
+    if removed:
+        _sync_vless_client_routes(config, username)
+
     return removed
 
 
@@ -636,4 +776,8 @@ def rename_client_in_config(config: dict, old_name: str, new_name: str) -> bool:
             if isinstance(client, dict) and client.get("email") == old_name:
                 client["email"] = new_name
                 found = True
+
+    if found:
+        _sync_vless_client_routes(config, old_name, new_name)
+
     return found

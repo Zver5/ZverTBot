@@ -71,7 +71,7 @@ def parse_custom_parameters(protocol: str, raw: str, base_params=None) -> dict:
         }
     elif protocol == "awg":
         defaults = {"port": AWG_DEFAULT_PORT, **AWG_DEFAULT_PARAMS}
-    elif protocol in ("hysteria", "naiveproxy"):
+    elif protocol == "hysteria":
         if raw.strip():
             raise ValueError(
                 f"Параметры {_protocol_name(protocol)} генерируются автоматически"
@@ -219,28 +219,24 @@ def _xray_inbound_defaults(inbound: dict) -> dict:
 
 def _initial_protocol_params(protocol: str, config_exists: bool) -> dict:
     """Загружает текущие параметры протокола для нового черновика."""
-    if protocol in ("hysteria", "naiveproxy"):
+    if protocol == "hysteria":
         return {}
+    if protocol == "naiveproxy":
+        if not config_exists:
+            return {}
+        from services.naiveproxy.config_manager import load_naive_config
+
+        config = load_naive_config()
+        return {"port": config["port"]}
     if not config_exists:
         return parse_custom_parameters(protocol, "")
 
     if protocol == "xray":
         config = load_xray_config()
         if is_xray_example_template(config):
-            # Штатный шаблон не является рабочим конфигом.
-            # Сохраняем назначенный установщиком порт второй VLESS-точки.
-            template_ports = [
-                inbound.get("port")
-                for inbound in get_vless_inbounds(config)
-                if type(inbound.get("port")) is int and inbound.get("port") != 443
-            ]
-            if len(template_ports) != 1:
-                raise ValueError(
-                    "В установочном Xray-шаблоне не найден уникальный порт."
-                )
-            params = parse_custom_parameters("xray", "")
-            params["port"] = template_ports[0]
-            return params
+            # Установочный шаблон не определяет рабочий порт.
+            # setup_xray_server выберет свободный порт из диапазона 20000–60000.
+            return parse_custom_parameters("xray", "")
 
         inbounds = get_vless_inbounds(config)
         if not inbounds:
@@ -397,10 +393,18 @@ def _hysteria_current_summary() -> str:
 
 def _format_summary(protocol: str, params: dict) -> str:
     if protocol == "naiveproxy":
+        port_line = (
+            f"TCP-порт: <code>{params['port']} (сохраняется при перенастройке)</code>\n"
+            if params.get("port") is not None
+            else (
+                "TCP-порт: <code>8443, если свободен; иначе "
+                "свободный 20000–60000</code>\n"
+            )
+        )
         return (
             "🕶 <b>NaiveProxy — параметры настройки</b>\n\n"
-            "TCP-порт: <code>автоматически (8443 или свободный 20000–60000)</code>\n"
-            "TLS: <code>Let's Encrypt, IP-сертификат</code>\n"
+            + port_line
+            + "TLS: <code>Let's Encrypt, IP-сертификат</code>\n"
             "Транспорт: <code>HTTP/2 + Naive padding</code>\n"
             "Авторизация: <code>индивидуальные логин и пароль</code>\n"
             "Probe resistance: <code>включена</code>"
@@ -416,23 +420,45 @@ def _format_summary(protocol: str, params: dict) -> str:
             "Автопродление сертификата: <code>включено</code>\n"
         )
     if protocol == "xray":
-        return (
-            "⚡ <b>VLESS Reality — параметры настройки</b>\n\n"
-            f"Порт после настройки: <code>{params['port']}</code>\n"
-            + (
-                f"Изменяемый inbound: <code>{params['inbound_port']}</code>\n"
-                if params.get("inbound_port") is not None
+        inbound_port = params.get("inbound_port")
+        available_ports = params.get("available_inbound_ports", [])
+        inbound_line = (
+            f"Текущий inbound для перенастройки: <code>{inbound_port}</code>\n"
+            if inbound_port is not None
+            else (
+                "Текущий inbound для перенастройки: <b>не выбран</b>\n"
+                if len(available_ports) > 1
                 else ""
             )
-            + f"SNI: <code>{params['sni']}</code>\n"
-            f"Reality dest: <code>{params['dest']}</code>\n"
-            f"Flow: <code>{params['flow'] or 'None'}</code>\n"
+        )
+        available_line = (
+            "Доступные входы: <code>"
+            + ", ".join(map(str, available_ports))
+            + "</code>\n"
+            if len(available_ports) > 1
+            else ""
+        )
+        return (
+            "⚡ <b>VLESS Reality — параметры настройки</b>\n\n"
+            + inbound_line
+            + available_line
+            + (
+                "Порт после настройки: <code>будет выбран автоматически "
+                "(свободный 20000–60000)</code>\n"
+                if params["port"] == XRAY_DEFAULT_PORT
+                and params.get("inbound_port") is None
+                and not available_ports
+                else f"Порт после настройки: <code>{params['port']}</code>\n"
+            )
+            + f"SNI: <code>{escape(str(params['sni']))}</code>\n"
+            + f"Reality dest: <code>{escape(str(params['dest']))}</code>\n"
+            + f"Flow: <code>{escape(str(params['flow'] or 'None'))}</code>\n"
         )
 
     lines = [
         "🛡 <b>AmneziaWG — параметры настройки</b>",
         "",
-        f"Порт: <code>{params['port']}</code>",
+        f"UDP-порт: <code>{params['port']}</code>",
         f"Адрес сервера: <code>{AWG_DEFAULT_ADDRESS}</code>",
     ]
     for key in ("jc", "jmin", "jmax", "s1", "s2", "s3", "s4", "h1", "h2", "h3", "h4"):
@@ -475,7 +501,8 @@ def _parameter_text(protocol, params, error=None):
             "UDP-порт=случайный 20000–60000\n"
             "SNI=IP VPS\n"
             "TLS=Let's Encrypt IP certificate\n"
-            "Obfs=Salamander"
+            "Obfs=Salamander\n"
+            "Автопродление сертификата=включено"
         )
         explanation = (
             "Hysteria 2 будет настроена автоматически.\n\n"
@@ -486,24 +513,44 @@ def _parameter_text(protocol, params, error=None):
         )
     elif protocol == "naiveproxy":
         values = (
-            "TCP-порт=автоматически (8443 или свободный 20000–60000)\n"
-            "TLS=Let's Encrypt IP certificate\n"
+            (
+                f"TCP-порт={params['port']} (сохраняется при перенастройке)\n"
+                if params.get("port") is not None
+                else "TCP-порт=8443, если свободен; иначе свободный 20000–60000\n"
+            )
+            + "TLS=Let's Encrypt IP certificate\n"
             "Транспорт=HTTP/2 + Naive padding\n"
-            "Авторизация=индивидуальные логин и пароль"
+            "Авторизация=индивидуальные логин и пароль\n"
+            "Probe resistance=включена"
         )
         explanation = (
             "NaiveProxy будет настроен автоматически через Caddy "
             "с Naive forward_proxy module. Для выпуска IP-сертификата "
             "нужен публичный IPv4 VPS и доступность TCP/80. "
-            "Порт выбирается автоматически; пользователи получают "
-            "индивидуальные учётные данные."
+            + (
+                "При перенастройке текущий TCP-порт сохраняется. "
+                if params.get("port") is not None
+                else "При первой настройке порт выбирается автоматически: "
+                "8443, если свободен, иначе свободный порт из диапазона "
+                "20000–60000. "
+            )
+            + "Пользователи получают индивидуальные учётные данные."
         )
     elif protocol == "xray":
+        auto_port = (
+            params["port"] == XRAY_DEFAULT_PORT
+            and params.get("inbound_port") is None
+            and not params.get("available_inbound_ports")
+        )
         values = (
-            f"port={params['port']}\n"
-            f"sni={params['sni']}\n"
-            f"dest={params['dest']}\n"
-            f"flow={params['flow'] or 'none'}"
+            (
+                "port=автоматически (свободный 20000–60000)\n"
+                if auto_port
+                else f"port={params['port']}\n"
+            )
+            + f"sni={params['sni']}\n"
+            + f"dest={params['dest']}\n"
+            + f"flow={params['flow'] or 'none'}"
         )
         available_ports = params.get("available_inbound_ports", [])
         if len(available_ports) > 1:
@@ -549,7 +596,14 @@ def _parameter_text(protocol, params, error=None):
             )
         )
         explanation = (
-            f"Параметры AmneziaWG.\nАдрес сервера фиксирован: {AWG_DEFAULT_ADDRESS}."
+            "Описание параметров AmneziaWG:\n"
+            "<code>port</code> — UDP-порт WireGuard-интерфейса.\n"
+            "<code>jc</code> — количество маскирующих junk-пакетов.\n"
+            "<code>jmin</code> и <code>jmax</code> — минимальный и максимальный "
+            "размер junk-пакетов.\n"
+            "<code>s1–s4</code> — размеры специальных handshake-пакетов.\n"
+            "<code>h1–h4</code> — значения масок (magic) заголовков пакетов.\n"
+            f"Адрес интерфейса фиксирован: <code>{AWG_DEFAULT_ADDRESS}</code>."
         )
 
     error_text = f"❌ <b>{escape(error)}</b>\n\n" if error else ""
@@ -811,6 +865,19 @@ def handle_vpn_config_callback(bot, cid, call, data):
             bot.answer_callback_query(
                 call.id,
                 "Черновик не найден. Начни настройку заново.",
+                show_alert=True,
+            )
+            return True
+
+        if (
+            protocol == "xray"
+            and len(draft["params"].get("available_inbound_ports", [])) > 1
+            and draft["params"].get("inbound_port") is None
+        ):
+            bot.answer_callback_query(
+                call.id,
+                "Сначала выбери существующий inbound: укажи inbound_port=<порт> "
+                "на экране параметров.",
                 show_alert=True,
             )
             return True

@@ -28,6 +28,7 @@ def setup_manager(monkeypatch):
     monkeypatch.setattr(manager, "load_hysteria_config", load)
     monkeypatch.setattr(manager, "save_hysteria_config", save)
     monkeypatch.setattr(manager, "_restart_service", restart)
+    monkeypatch.setattr(manager, "_service_is_active", lambda: True)
     monkeypatch.setattr(manager, "is_username_unique_vless", lambda _username: True)
     monkeypatch.setattr(manager, "is_username_unique_awg", lambda _username: True)
     monkeypatch.setattr(manager, "is_username_unique_hysteria", lambda _username: True)
@@ -138,3 +139,87 @@ def test_add_user_rejects_name_used_by_another_protocol(monkeypatch):
     assert not ok
     assert "занято в VLESS" in message
     assert "bob" not in state["config"]["auth"]["userpass"]
+
+
+
+def test_delete_user_rolls_back_when_metadata_commit_fails(monkeypatch):
+    state = setup_manager(monkeypatch)
+    original = deepcopy(state["config"])
+
+    ok, message = manager.hysteria_delete_user(
+        "alice",
+        on_commit=lambda: (_ for _ in ()).throw(RuntimeError("metadata failed")),
+    )
+
+    assert ok is False
+    assert "metadata failed" in message
+    assert state["config"] == original
+    assert state["restarts"] == 2
+
+
+
+def test_delete_user_keeps_inactive_service_stopped_after_metadata_failure(
+    monkeypatch,
+):
+    state = setup_manager(monkeypatch)
+    original = deepcopy(state["config"])
+    service = {"active": False, "starts": 0, "stops": 0}
+
+    monkeypatch.setattr(
+        manager,
+        "_service_is_active",
+        lambda: service["active"],
+    )
+
+    def start():
+        service["starts"] += 1
+        service["active"] = True
+
+    def stop():
+        service["stops"] += 1
+        service["active"] = False
+
+    monkeypatch.setattr(manager, "_start_service", start)
+    monkeypatch.setattr(manager, "_stop_service", stop)
+
+    ok, message = manager.hysteria_delete_user(
+        "alice",
+        on_commit=lambda: (_ for _ in ()).throw(RuntimeError("metadata failed")),
+    )
+
+    assert ok is False
+    assert "metadata failed" in message
+    assert state["config"] == original
+    assert service == {"active": False, "starts": 0, "stops": 0}
+
+
+
+def test_delete_user_rejects_case_insensitive_duplicate_names(monkeypatch):
+    state = setup_manager(monkeypatch)
+    state["config"]["auth"]["userpass"]["ALICE"] = "another-secret"
+
+    ok, message = manager.hysteria_delete_user("alice")
+
+    assert ok is False
+    assert "Несколько клиентов" in message
+    assert state["restarts"] == 0
+
+
+def test_delete_user_does_not_start_inactive_hysteria_service(monkeypatch):
+    state = setup_manager(monkeypatch)
+    service = {"active": False, "starts": 0}
+
+    monkeypatch.setattr(manager, "_service_is_active", lambda: service["active"])
+
+    def start():
+        service["starts"] += 1
+        service["active"] = True
+
+    monkeypatch.setattr(manager, "_start_service", start)
+
+    ok, message = manager.hysteria_delete_user("alice")
+
+    assert ok is True
+    assert message == "Клиент удалён"
+    assert state["config"]["auth"]["userpass"] == {}
+    assert service == {"active": False, "starts": 0}

@@ -1,80 +1,102 @@
 """Atomic application of a complete VPN cascade wizard setup."""
 
-from pathlib import Path
-
 from services.cascade.applier import (
-    _create_backup,
     build_cascade_candidate,
     build_cascade_replacement_candidate,
 )
-from services.cascade.connection_status import delete_connection_check
+from services.cascade.connection_status import (
+    delete_connection_check,
+    get_connection_check,
+    save_connection_check,
+)
 from services.cascade.credentials import (
     delete_cascade_credentials,
     get_cascade_credentials,
     save_cascade_credentials,
 )
-from services.cascade.repository import update_chain_status
+from services.cascade.repository import load_registry, save_chain, update_chain_status
 from services.cascade.routing import build_client_route_candidate
-from services.xray import config_manager
-from utils.atomic import atomic_write
+from services.xray import config_manager, config_transaction
 from utils.client_operation_lock import client_operation_lock
-from utils.service_control import get_service_state, restart_service
-
-
-def _restore_backup(backup: Path, target: Path) -> None:
-    atomic_write(target, backup.read_text(encoding="utf-8"))
 
 
 def _apply_xray_and_credentials(
-    candidate, chain_id, connection, path, status_update=None
+    candidate,
+    expected_config,
+    chain_id,
+    connection,
+    status_update=None,
 ):
+    """Apply Xray and commit cascade metadata with compensating rollback."""
     previous = get_cascade_credentials(chain_id)
-    delete_connection_check(chain_id)
-    backup = _create_backup(path)
-    wrote_config = wrote_credentials = restarted = False
-    try:
-        wrote_config = True
-        config_manager.save_xray_config(candidate)
-        restarted = True
-        restart_service("xray")
-        if get_service_state("xray") != "active":
-            raise RuntimeError("Xray не активен после применения каскада")
-        wrote_credentials = True
+    previous_check = get_connection_check(chain_id)
+    previous_chain = (
+        load_registry()["chains"].get(chain_id) if status_update is not None else None
+    )
+    credentials_write_attempted = False
+    check_delete_attempted = False
+    status_update_attempted = False
+
+    def commit_metadata():
+        nonlocal credentials_write_attempted
+        nonlocal check_delete_attempted
+        nonlocal status_update_attempted
+        credentials_write_attempted = True
         save_cascade_credentials(chain_id, connection)
+        check_delete_attempted = True
+        delete_connection_check(chain_id)
         if status_update is not None:
+            status_update_attempted = True
             status_update()
-    except Exception as error:
-        rollback = []
-        if wrote_config:
+
+    try:
+        result = config_transaction.apply_xray_config(
+            candidate,
+            expected_config=expected_config,
+            require_active=True,
+            after_restart=commit_metadata,
+        )
+        # An identical Xray candidate skips the restart callback, but metadata
+        # still needs to be reconciled with the selected connection.
+        if not result["changed"]:
+            commit_metadata()
+    except Exception as original_error:
+        rollback_errors = []
+        if status_update_attempted and previous_chain is not None:
             try:
-                _restore_backup(backup, path)
-            except Exception as exc:
-                rollback.append(f"восстановление Xray config: {exc}")
-        if restarted:
+                save_chain(previous_chain)
+            except Exception as rollback_error:
+                rollback_errors.append(
+                    "реестр каскадов: "
+                    f"{type(rollback_error).__name__}: {rollback_error}"
+                )
+        if check_delete_attempted:
             try:
-                restart_service("xray")
-                if get_service_state("xray") != "active":
-                    raise RuntimeError("Xray не активен после отката")
-            except Exception as exc:
-                rollback.append(f"возврат Xray: {exc}")
-        if wrote_credentials:
+                if previous_check is not None:
+                    save_connection_check(chain_id, previous_check)
+            except Exception as rollback_error:
+                rollback_errors.append(
+                    "результат проверки: "
+                    f"{type(rollback_error).__name__}: {rollback_error}"
+                )
+        if credentials_write_attempted:
             try:
                 if previous is None:
                     delete_cascade_credentials(chain_id)
                 else:
                     save_cascade_credentials(chain_id, previous)
-            except Exception as exc:
-                rollback.append(f"восстановление credentials: {exc}")
-        if rollback:
+            except Exception as rollback_error:
+                rollback_errors.append(
+                    f"credentials: {type(rollback_error).__name__}: {rollback_error}"
+                )
+        if rollback_errors:
             raise RuntimeError(
-                f"Каскад не применён: {error}. ОШИБКИ ОТКАТА: "
-                f"{'; '.join(rollback)}. Backup: {backup}"
-            ) from error
-        raise RuntimeError(
-            "Каскад не применён, исходная конфигурация восстановлена: "
-            f"{error}. Backup: {backup}"
-        ) from error
-    return str(backup)
+                f"Каскад не применён: {original_error}. "
+                f"ОШИБКИ ВОССТАНОВЛЕНИЯ: {'; '.join(rollback_errors)}"
+            ) from original_error
+        raise
+
+    return result["backup"]
 
 
 @client_operation_lock
@@ -101,16 +123,6 @@ def apply_cascade_setup(
         )
     ):
         raise ValueError("Некорректный состав серверов каскада")
-
-    path = Path(config_manager.XRAY_CONF)
-    if not path.is_file():
-        raise FileNotFoundError(f"Конфигурация Xray не найдена: {path}")
-
-    state = get_service_state("xray")
-    if state != "active":
-        raise RuntimeError(
-            f"Xray сейчас не активен (state={state}). Каскад не применён."
-        )
 
     original = config_manager.load_xray_config()
     outbound_tag = f"zvertbot-cascade-{chain_id}"
@@ -139,10 +151,6 @@ def apply_cascade_setup(
             candidate, chain_id, client_name, enabled=True
         )
 
-    if config_manager.load_xray_config() != original:
-        raise RuntimeError(
-            "Конфигурация Xray изменилась во время подготовки. Повторите настройку."
-        )
     if not config_manager.validate_xray_config(candidate):
         raise ValueError("Итоговая конфигурация каскада не прошла проверку Xray")
 
@@ -152,13 +160,17 @@ def apply_cascade_setup(
         def status_update():
             return update_chain_status(chain_id, list(expected_node_ids))
     backup = _apply_xray_and_credentials(
-        candidate, chain_id, connection, path, status_update=status_update
+        candidate,
+        original,
+        chain_id,
+        connection,
+        status_update=status_update,
     )
 
     return {
         "outbound_tag": outbound_tag,
         "clients": list(client_names),
-        "backup": str(backup),
+        "backup": backup,
         "message": "Каскад и маршруты выбранных клиентов применены.",
     }
 
@@ -166,18 +178,13 @@ def apply_cascade_setup(
 @client_operation_lock
 def apply_cascade_connection_update(chain_id: str, connection: dict) -> dict:
     """Replace a managed outbound and commit its credentials with Xray."""
-    path = Path(config_manager.XRAY_CONF)
-    if not path.is_file():
-        raise FileNotFoundError(f"Конфигурация Xray не найдена: {path}")
-    if get_service_state("xray") != "active":
-        raise RuntimeError("Xray не активен. Подключение не изменено.")
     original = config_manager.load_xray_config()
     candidate, tag = build_cascade_replacement_candidate(
         original, connection, chain_id
     )
-    if config_manager.load_xray_config() != original:
-        raise RuntimeError("Конфигурация Xray изменилась. Повторите операцию.")
     if not config_manager.validate_xray_config(candidate):
         raise ValueError("Новое подключение не прошло проверку Xray")
-    backup = _apply_xray_and_credentials(candidate, chain_id, connection, path)
+    backup = _apply_xray_and_credentials(
+        candidate, original, chain_id, connection
+    )
     return {"outbound_tag": tag, "backup": backup, "message": "Подключение обновлено."}

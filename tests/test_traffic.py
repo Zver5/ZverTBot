@@ -637,3 +637,62 @@ def test_xray_stats_protobuf_request_and_response_serialization():
     response = b"\x0a" + module._encode_varint(len(stat)) + stat
 
     assert module._deserialize_get_stats_response(response) == 123456
+
+
+def test_query_xray_stat_treats_missing_counter_as_zero(monkeypatch):
+    import importlib.util
+    from pathlib import Path
+
+    import grpc
+
+    path = Path(__file__).resolve().parents[1] / "hass/traffic/xray-traffic-collect.py"
+    spec = importlib.util.spec_from_file_location("xray_traffic_collect_missing", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    class MissingCounter(grpc.RpcError):
+        def code(self):
+            return grpc.StatusCode.NOT_FOUND
+
+        def details(self):
+            return "counter not found"
+
+    channel = Mock()
+    channel.unary_unary.return_value = Mock(side_effect=MissingCounter())
+    monkeypatch.setattr(module, "_XRAY_CHANNEL", channel)
+
+    with patch.object(module.logger, "warning") as warning:
+        assert module.query_xray_stat("user>>>alice>>>traffic>>>uplink") == 0
+
+    warning.assert_not_called()
+
+
+def test_query_xray_stat_keeps_real_grpc_errors_visible(monkeypatch):
+    import importlib.util
+    from pathlib import Path
+
+    import grpc
+
+    path = Path(__file__).resolve().parents[1] / "hass/traffic/xray-traffic-collect.py"
+    spec = importlib.util.spec_from_file_location(
+        "xray_traffic_collect_grpc_error",
+        path,
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    class Unavailable(grpc.RpcError):
+        def code(self):
+            return grpc.StatusCode.UNAVAILABLE
+
+        def details(self):
+            return "StatsService unavailable"
+
+    channel = Mock()
+    channel.unary_unary.return_value = Mock(side_effect=Unavailable())
+    monkeypatch.setattr(module, "_XRAY_CHANNEL", channel)
+
+    with patch.object(module.logger, "warning") as warning:
+        assert module.query_xray_stat("user>>>alice>>>traffic>>>uplink") is None
+
+    warning.assert_called_once()

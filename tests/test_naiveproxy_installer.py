@@ -24,7 +24,7 @@ def test_invalid_managed_certificate_checks_http01_port(monkeypatch):
     installer._preflight_http01_if_needed("203.0.113.10")
 
     validate.assert_called_once_with(installer.HYSTERIA_CERT, "203.0.113.10")
-    check_port.assert_called_once_with()
+    check_port.assert_called_once_with("203.0.113.10")
 
 
 def test_ensure_service_file_updates_existing_stale_unit(monkeypatch, tmp_path):
@@ -137,3 +137,29 @@ def test_access_log_directory_is_owned_by_caddy_and_writable(monkeypatch, tmp_pa
 
     assert (str(log_dir), 1234, 2345) in chowns
     assert (str(log_dir), 0o750) in chmods
+
+
+def test_choose_tcp_port_probes_configured_server_address(monkeypatch):
+    calls = []
+
+    class FakeSocket:
+        def __init__(self, family, kind):
+            calls.append(("socket", family, kind))
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def bind(self, address):
+            calls.append(("bind", address))
+
+    monkeypatch.setattr(installer, "SERVER_IP", "198.51.100.10")
+    monkeypatch.setattr(installer.socket, "socket", FakeSocket)
+
+    assert installer.choose_tcp_port(start=20000, end=20010) == 8443
+    assert calls == [
+        ("socket", installer.socket.AF_INET, installer.socket.SOCK_STREAM),
+        ("bind", ("198.51.100.10", 8443)),
+    ]

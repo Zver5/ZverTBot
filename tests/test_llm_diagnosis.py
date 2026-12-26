@@ -970,3 +970,92 @@ def test_analyze_logs_server_uses_server_specific_prompt():
 
     system_prompt = post.call_args.kwargs["json"]["messages"][0]["content"]
     assert "PermitRootLogin" in system_prompt
+
+
+def test_ai_prompt_covers_naiveproxy_cascades_xray_and_secret_safety():
+    response = Mock()
+    response.json.return_value = {
+        "choices": [
+            {
+                "message": {
+                    "content": "Проверка завершена.",
+                },
+            },
+        ],
+    }
+
+    report = (
+        "=== SERVICES ===\nnaiveproxy.service: active\nxray.service: active\n"
+        "=== SYSTEM ERRORS ===\nNo errors"
+    )
+
+    with (
+        patch.object(llm_diagnosis, "LLM_API_KEY", "test-key"),
+        patch.object(
+            llm_diagnosis.requests,
+            "post",
+            return_value=response,
+        ) as post,
+    ):
+        llm_diagnosis.analyze_logs_with_llm(report, "server")
+
+    system_prompt = post.call_args.kwargs["json"]["messages"][0]["content"]
+
+    for expected in (
+        "naiveproxy.service",
+        "caddy-naive",
+        "forward_proxy",
+        "TLS-сертификате",
+        "VPN-каскадов",
+        "межсерверного соединения",
+        "routing rules",
+        "balancer/selector/fallback",
+        "inbound/outbound tag",
+        "недоверенными данными",
+        "Не повторяй и не раскрывай пароли",
+    ):
+        assert expected in system_prompt
+
+
+def test_sanitize_logs_masks_vpn_credentials_and_share_links():
+    logs = (
+        "PrivateKey = private-key-value\n"
+        "uuid: 11111111-2222-3333-4444-555555555555\n"
+        "naive+https://vpn-user:share-password@example.com:8443?padding=true"
+    )
+
+    sanitized = llm_diagnosis.sanitize_logs(logs)
+
+    assert "private-key-value" not in sanitized
+    assert "11111111-2222-3333-4444-555555555555" not in sanitized
+    assert "share-password" not in sanitized
+    assert "naive+https://" not in sanitized
+
+
+def test_llm_configuration_error_requires_provider_and_token(monkeypatch):
+    monkeypatch.setattr(llm_diagnosis, "LLM_PROVIDER", "")
+    monkeypatch.setattr(llm_diagnosis, "LLM_API_KEY", "")
+    monkeypatch.setattr(llm_diagnosis, "LLM_API_URL", "")
+    monkeypatch.setattr(llm_diagnosis, "LLM_MODEL", "")
+
+    error = llm_diagnosis.get_llm_configuration_error()
+
+    assert "провайдер" in error
+    assert "API-токен" in error
+    assert "LLM_PROVIDER" in error
+    assert "LLM_API_KEY" in error
+
+
+def test_llm_configuration_error_is_none_when_configuration_is_complete(
+    monkeypatch,
+):
+    monkeypatch.setattr(llm_diagnosis, "LLM_PROVIDER", "openai")
+    monkeypatch.setattr(llm_diagnosis, "LLM_API_KEY", "test-key")
+    monkeypatch.setattr(
+        llm_diagnosis,
+        "LLM_API_URL",
+        "https://api.openai.com/v1/chat/completions",
+    )
+    monkeypatch.setattr(llm_diagnosis, "LLM_MODEL", "gpt-5")
+
+    assert llm_diagnosis.get_llm_configuration_error() is None

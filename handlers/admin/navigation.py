@@ -36,6 +36,7 @@ from core.navigation import (
     navigation,
 )
 from core.state import LAST_MAIN_MENU_MSGS
+from services.llm_diagnosis import get_llm_configuration_error
 from services.vpn_config_status import get_installed_protocols
 from ui.keyboards import (
     ai_diagnosis_menu_kb,
@@ -389,6 +390,11 @@ def handle_navigation_callback(bot, cid, call, data):
             LAST_MAIN_MENU_MSGS[cid] = call.message.message_id
 
         return ok
+
+    if data == NAV_AI_LOGS_CALLBACK:
+        configuration_error = get_llm_configuration_error()
+        if configuration_error:
+            return CallbackResponse(configuration_error, show_alert=True)
 
     screen_id = {
         NAV_CREATE_CALLBACK: ADMIN_CREATE,

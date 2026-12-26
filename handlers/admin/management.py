@@ -268,7 +268,7 @@ def _run_weekly_report(cid, message_id):
         if text is None:
             safe_edit_message(bot, "📊 Клиентов для отчёта пока нет.", cid, message_id)
             return
-        kb = types.InlineKeyboardMarkup()
+        kb = types.InlineKeyboardMarkup(row_width=2)
         kb.add(
             types.InlineKeyboardButton(
                 "↩️ Назад",
@@ -290,7 +290,7 @@ def _run_weekly_report(cid, message_id):
 def _run_bot_stats(cid, message_id):
     """Показывает статистику бота в фоне"""
     try:
-        kb = types.InlineKeyboardMarkup()
+        kb = types.InlineKeyboardMarkup(row_width=2)
         kb.add(
             types.InlineKeyboardButton(
                 "↩️ Назад",

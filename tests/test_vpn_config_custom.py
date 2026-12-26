@@ -1,6 +1,8 @@
 import pytest
 
 from handlers.admin.vpn_config import (
+    _format_summary,
+    _initial_protocol_params,
     _parameter_text,
     parse_custom_parameters,
 )
@@ -108,6 +110,50 @@ def test_xray_empty_value_keeps_default():
     assert result["port"] == XRAY_DEFAULT_PORT
 
 
+
+
+def test_xray_installer_template_does_not_supply_the_first_user_port(monkeypatch):
+    from handlers.admin import vpn_config
+
+    monkeypatch.setattr(vpn_config, "load_xray_config", lambda: {"inbounds": []})
+    monkeypatch.setattr(vpn_config, "is_xray_example_template", lambda _config: True)
+
+    params = _initial_protocol_params("xray", config_exists=True)
+
+    assert params["port"] == XRAY_DEFAULT_PORT
+    assert params["inbound_port"] is None
+
+
+def test_xray_first_setup_summary_explains_automatic_port_selection():
+    params = {
+        "port": XRAY_DEFAULT_PORT,
+        "sni": XRAY_DEFAULT_SNI,
+        "dest": XRAY_DEFAULT_DEST,
+        "flow": "xtls-rprx-vision",
+        "inbound_port": None,
+    }
+
+    assert "port=автоматически (свободный 20000–60000)" in _parameter_text(
+        "xray", params
+    )
+    assert "будет выбран автоматически" in _format_summary("xray", params)
+
+
+def test_xray_existing_inbound_summary_keeps_its_actual_port_visible():
+    params = {
+        "port": 2096,
+        "sni": XRAY_DEFAULT_SNI,
+        "dest": XRAY_DEFAULT_DEST,
+        "flow": "xtls-rprx-vision",
+        "inbound_port": 2096,
+    }
+
+    assert "port=2096" in _parameter_text("xray", params)
+    assert "Порт после настройки: <code>2096</code>" in _format_summary(
+        "xray", params
+    )
+
+
 def test_awg_custom_parser_uses_defaults():
     result = parse_custom_parameters("awg", "")
     assert result == {"port": AWG_DEFAULT_PORT, **AWG_DEFAULT_PARAMS}
@@ -211,3 +257,83 @@ def test_awg_parser_preserves_previous_custom_values():
     assert result["jc"] == 5
     assert result["jmin"] == 30
     assert result["jmax"] == 80
+
+
+
+def test_xray_review_summary_shows_selected_inbound_and_all_reality_values():
+    summary = _format_summary(
+        "xray",
+        {
+            "port": 2097,
+            "inbound_port": 55327,
+            "available_inbound_ports": [2097, 55327],
+            "sni": "speed.cloudflare.com",
+            "dest": "speed.cloudflare.com:443",
+            "flow": "xtls-rprx-vision",
+        },
+    )
+
+    assert "Текущий inbound для перенастройки: <code>55327</code>" in summary
+    assert "Доступные входы: <code>2097, 55327</code>" in summary
+    assert "Порт после настройки: <code>2097</code>" in summary
+    assert "SNI: <code>speed.cloudflare.com</code>" in summary
+    assert "Reality dest: <code>speed.cloudflare.com:443</code>" in summary
+    assert "Flow: <code>xtls-rprx-vision</code>" in summary
+
+
+def test_xray_review_summary_marks_missing_inbound_selection():
+    summary = _format_summary(
+        "xray",
+        {
+            "port": 2097,
+            "inbound_port": None,
+            "available_inbound_ports": [2097, 55327],
+            "sni": "speed.cloudflare.com",
+            "dest": "speed.cloudflare.com:443",
+            "flow": "xtls-rprx-vision",
+        },
+    )
+
+    assert "Текущий inbound для перенастройки: <b>не выбран</b>" in summary
+    assert "Доступные входы: <code>2097, 55327</code>" in summary
+
+
+def test_naiveproxy_summary_distinguishes_first_setup_from_reconfiguration():
+    initial = _format_summary("naiveproxy", {})
+    existing = _format_summary("naiveproxy", {"port": 8443})
+
+    assert "8443, если свободен; иначе свободный 20000–60000" in initial
+    assert "TCP-порт: <code>8443 (сохраняется при перенастройке)</code>" in existing
+    assert "Probe resistance: <code>включена</code>" in existing
+
+
+
+def test_awg_parameter_text_explains_all_parameter_groups():
+    params = {"port": AWG_DEFAULT_PORT, **AWG_DEFAULT_PARAMS}
+    text = _parameter_text("awg", params)
+
+    assert "UDP-порт WireGuard-интерфейса" in text
+    assert "количество маскирующих junk-пакетов" in text
+    assert "минимальный и максимальный размер junk-пакетов" in text
+    assert "размеры специальных handshake-пакетов" in text
+    assert "значения масок (magic) заголовков пакетов" in text
+
+
+def test_hysteria_parameter_text_describes_actual_automatic_setup():
+    text = _parameter_text("hysteria", {})
+
+    assert "публичный IPv4 сервера" in text
+    assert "доступность TCP/80" in text
+    assert "UDP-порт и секреты генерируются автоматически" in text
+    assert "Salamander включена" in text
+    assert "автоматически" in text
+    assert "Автопродление сертификата=включено" in text
+
+
+
+def test_naiveproxy_parameter_text_includes_probe_resistance():
+    text = _parameter_text("naiveproxy", {})
+
+    assert "Probe resistance=включена" in text
+    assert "HTTP/2 + Naive padding" in text
+    assert "индивидуальные логин и пароль" in text

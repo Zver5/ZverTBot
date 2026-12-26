@@ -249,6 +249,27 @@ def test_client_account_kb_awg():
     ]
 
 
+def test_main_menu_has_single_xray_management_entry(monkeypatch):
+    monkeypatch.setattr(keyboards, "get_users_list", lambda proto: [])
+    monkeypatch.setattr(
+        keyboards, "get_update_info", lambda: {"available_version": None}
+    )
+    monkeypatch.setattr(
+        keyboards, "get_configurable_protocols", lambda: ["xray", "awg"]
+    )
+    monkeypatch.setattr(keyboards, "get_installed_protocols", lambda: ["xray"])
+
+    buttons = get_buttons(keyboards.main_menu_kb())
+    xray_buttons = [
+        button for button in buttons
+        if button.callback_data in {"xray:resources", "xray:routing"}
+    ]
+
+    assert [(button.text, button.callback_data) for button in xray_buttons] == [
+        ("🚦 Маршрутизация", "xray:resources")
+    ]
+
+
 def test_main_menu_shows_total_clients_count(monkeypatch):
     clients = {
         "vless": ["alice", "bob"],
@@ -414,7 +435,7 @@ def test_vpn_cascade_is_inside_vpn_config_menu(monkeypatch):
 
     cascade_buttons = [b for b in vpn_buttons if b.callback_data == "nav:cascade"]
     assert len(cascade_buttons) == 1
-    assert cascade_buttons[0].text == "🔗 VPN-каскад"
+    assert cascade_buttons[0].text == "🔀 VPN-каскад"
 
 
 def test_cascade_menu_copy_matches_setup_button_and_uses_short_labels():
@@ -429,7 +450,15 @@ def test_cascade_menu_copy_matches_setup_button_and_uses_short_labels():
     assert by_callback["cascade:wizard:start"] == "➕ Создать каскад"
     assert by_callback["cascade:chains"] == "📋 Список каскадов"
     assert by_callback["cascade:nodes"] == "🖥 Серверы"
-    assert by_callback["cascade:policy"] == "🚦 Маршрутизация"
+    assert [
+        [button.callback_data for button in row]
+        for row in cascade_menu_kb().keyboard
+    ] == [
+        ["cascade:wizard:start", "cascade:chains"],
+        ["cascade:nodes", keyboards.NAV_BACK_CALLBACK],
+    ]
+    assert "cascade:policy" not in by_callback
+    assert "xray:routing" not in by_callback
     assert "cascade:advanced" not in by_callback
     assert all(len(button.text) <= 24 for button in buttons)
 
@@ -449,23 +478,35 @@ def test_clients_menu_bindings_button_uses_phone_icon(monkeypatch):
     assert bindings_button.text == "📱 Привязки"
 
 
-def test_protocol_list_vless_has_three_buttons(monkeypatch):
+def test_protocol_list_vless_keeps_three_button_rows(monkeypatch):
     monkeypatch.setattr(keyboards, "xray_get_ports", lambda username: [443, 2096])
 
     menu = keyboards.protocol_list_kb("vless", ["alice"])
-    buttons = menu.keyboard[0]
+    buttons = [button for row in menu.keyboard for button in row]
 
-    assert len(buttons) == 3
-    assert [button.text for button in buttons] == [
+    assert [len(row) for row in menu.keyboard] == [3, 2]
+    assert [button.text for button in buttons[:3]] == [
         "alice [443, 2096] 🗑",
         "📤 QR + ссылка",
         "📊 Статистика",
     ]
-    assert [button.callback_data for button in buttons] == [
+    assert [button.callback_data for button in buttons[:3]] == [
         "ask_del:vless:alice",
         "qr:vless:alice",
         "stats_vless_alice",
     ]
+
+def test_ai_diagnosis_menu_exposes_only_log_analysis_actions():
+    menu = keyboards.ai_diagnosis_menu_kb()
+    buttons = get_buttons(menu)
+    by_callback = {button.callback_data: button.text for button in buttons}
+
+    assert by_callback["ai_log_naiveproxy"] == "🕶️ NaiveProxy"
+    assert by_callback["ai_log_xray"] == "⚡ Xray"
+    assert "ai_log_routing" not in by_callback
+    assert keyboards.XRAY_RESOURCES_CALLBACK not in by_callback
+    assert [len(row) for row in menu.keyboard] == [2, 2, 2, 1]
+
 
 def test_vpn_config_menu_uses_canonical_icons_for_all_protocols():
     buttons = get_buttons(
@@ -486,3 +527,67 @@ def test_vpn_config_menu_uses_canonical_icons_for_all_protocols():
         "vpn_config:protocol:hysteria": "🌊 Hysteria 2",
         "vpn_config:protocol:naiveproxy": "🕶️ NaiveProxy",
     }
+
+
+def test_vpn_config_nested_keyboards_use_two_columns_without_changing_callbacks():
+    params = keyboards.vpn_config_params_kb("xray")
+    confirm = keyboards.vpn_config_confirm_kb("xray")
+    replacing = keyboards.vpn_config_confirm_kb("awg", replacing=True)
+    result = keyboards.vpn_config_result_kb()
+
+    assert [[button.callback_data for button in row] for row in params.keyboard] == [
+        ["vpn_config:review:xray", keyboards.NAV_BACK_CALLBACK]
+    ]
+    assert [[button.callback_data for button in row] for row in confirm.keyboard] == [
+        ["vpn_config:confirm:xray", keyboards.NAV_BACK_CALLBACK]
+    ]
+    assert [[button.callback_data for button in row] for row in replacing.keyboard] == [
+        ["vpn_config:confirm:awg", keyboards.NAV_BACK_CALLBACK]
+    ]
+    assert [[button.callback_data for button in row] for row in result.keyboard] == [
+        [keyboards.NAV_BACK_CALLBACK]
+    ]
+    assert all(
+        len(row) <= 2
+        for menu in (params, confirm, replacing, result)
+        for row in menu.keyboard
+    )
+
+
+def test_vpn_config_protocol_menu_keeps_all_actions_in_two_column_rows():
+    menu = keyboards.vpn_config_menu_kb(
+        ["xray", "awg", "hysteria", "naiveproxy"]
+    )
+
+    assert [
+        [button.callback_data for button in row]
+        for row in menu.keyboard
+    ] == [
+        ["vpn_config:protocol:xray", "vpn_config:protocol:awg"],
+        ["vpn_config:protocol:hysteria", "vpn_config:protocol:naiveproxy"],
+        ["nav:cascade", keyboards.NAV_BACK_CALLBACK],
+    ]
+
+
+
+def test_vpn_config_next_button_is_short_for_all_protocols():
+    for protocol in ("xray", "awg", "hysteria", "naiveproxy"):
+        menu = keyboards.vpn_config_params_kb(protocol)
+        action = next(
+            button
+            for row in menu.keyboard
+            for button in row
+            if button.callback_data == f"vpn_config:review:{protocol}"
+        )
+        assert action.text == "➡️ Далее"
+
+
+def test_hysteria_existing_configuration_keeps_reconfigure_label():
+    menu = keyboards.vpn_config_params_kb("hysteria", existing=True)
+    action = next(
+        button
+        for row in menu.keyboard
+        for button in row
+        if button.callback_data == "vpn_config:review:hysteria"
+    )
+    assert action.text == "⚙️ Перенастроить Hysteria 2"

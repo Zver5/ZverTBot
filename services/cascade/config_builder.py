@@ -15,12 +15,15 @@ def _validate_host(value: str) -> str:
     if not isinstance(value, str) or not value.strip():
         raise ValueError("Адрес выходного сервера не задан")
     host = value.strip()
+    if host != value:
+        raise ValueError("Адрес выходного сервера не должен содержать пробелы по краям")
     try:
         ipaddress.ip_address(host)
         return host
     except ValueError:
         pass
-    labels = host.rstrip(".").split(".")
+    hostname = host[:-1] if host.endswith(".") else host
+    labels = hostname.split(".")
     if len(host) > 253 or any(
         not re.fullmatch(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?", label)
         for label in labels
@@ -42,20 +45,32 @@ def build_cascade_outbound(
     spider_x: str = "",
 ) -> dict:
     """Build a VLESS Reality outbound to the cascade exit node."""
-    if not re.fullmatch(r"zvertbot-cascade-[a-zA-Z0-9_-]{1,48}", tag):
+    if not isinstance(tag, str) or not re.fullmatch(
+        r"zvertbot-cascade-[a-zA-Z0-9][a-zA-Z0-9_-]{0,47}", tag
+    ):
         raise ValueError("Тег outbound должен иметь префикс zvertbot-cascade-")
     _validate_host(address)
     if not isinstance(port, int) or isinstance(port, bool) or not 1 <= port <= 65535:
         raise ValueError("Некорректный порт выходного сервера")
-    if not _UUID_RE.fullmatch(uuid):
+    if not isinstance(uuid, str) or not _UUID_RE.fullmatch(uuid):
         raise ValueError("Некорректный UUID служебного подключения")
-    if not server_name or any(char.isspace() for char in server_name):
+    if (
+        not isinstance(server_name, str)
+        or not server_name
+        or any(char.isspace() for char in server_name)
+    ):
         raise ValueError("Некорректный SNI")
-    if not public_key or any(char.isspace() for char in public_key):
+    if (
+        not isinstance(public_key, str)
+        or not public_key
+        or any(char.isspace() for char in public_key)
+    ):
         raise ValueError("Не задан публичный ключ Reality")
-    if not re.fullmatch(r"[0-9a-fA-F]{1,32}", short_id):
+    if not isinstance(short_id, str) or not re.fullmatch(
+        r"[0-9a-fA-F]{1,16}", short_id
+    ):
         raise ValueError("Некорректный Short ID Reality")
-    if flow not in {"", "xtls-rprx-vision"}:
+    if not isinstance(flow, str) or flow not in {"", "xtls-rprx-vision"}:
         raise ValueError("Неподдерживаемый flow для первой версии")
     if not isinstance(spider_x, str) or (
         spider_x
@@ -90,11 +105,17 @@ def build_cascade_outbound(
 
 def build_cascade_routing_rule(*, inbound_tags: list[str], outbound_tag: str) -> dict:
     """Route only explicitly selected inbound tags to the cascade."""
-    if not inbound_tags or any(
-        not isinstance(tag, str) or not tag for tag in inbound_tags
+    if not isinstance(inbound_tags, list) or not inbound_tags or any(
+        not isinstance(tag, str) or not tag.strip() for tag in inbound_tags
     ):
-        raise ValueError("Нужно указать хотя бы один inboundTag")
-    if not outbound_tag.startswith("zvertbot-cascade-"):
+        raise ValueError("Нужно указать хотя бы один корректный inboundTag")
+    if (
+        not isinstance(outbound_tag, str)
+        or not re.fullmatch(
+            r"zvertbot-cascade-[a-zA-Z0-9][a-zA-Z0-9_-]{0,47}",
+            outbound_tag,
+        )
+    ):
         raise ValueError("Недопустимый тег каскадного outbound")
     return {
         "type": "field",
@@ -107,6 +128,11 @@ def merge_cascade_config(config: dict, outbound: dict, rule: dict) -> dict:
     """Return a copy with one managed outbound and rule, preserving other entries."""
     if not isinstance(config, dict):
         raise ValueError("Конфигурация Xray должна быть объектом")
+    if not isinstance(outbound, dict):
+        raise ValueError("Outbound должен быть объектом")
+    if not isinstance(rule, dict):
+        raise ValueError("Routing rule должен быть объектом")
+
     result = deepcopy(config)
     outbounds = result.setdefault("outbounds", [])
     routing = result.setdefault("routing", {})
@@ -116,7 +142,10 @@ def merge_cascade_config(config: dict, outbound: dict, rule: dict) -> dict:
     if not isinstance(rules, list):
         raise ValueError("routing.rules должен быть списком")
     tag = outbound.get("tag")
-    if not isinstance(tag, str) or not tag.startswith("zvertbot-cascade-"):
+    if not isinstance(tag, str) or not re.fullmatch(
+        r"zvertbot-cascade-[a-zA-Z0-9][a-zA-Z0-9_-]{0,47}",
+        tag,
+    ):
         raise ValueError("Можно добавлять только управляемый каскадный outbound")
     if not isinstance(rule, dict) or rule.get("outboundTag") != tag:
         raise ValueError(
@@ -125,8 +154,13 @@ def merge_cascade_config(config: dict, outbound: dict, rule: dict) -> dict:
     inbound_tags = rule.get("inboundTag")
     if not isinstance(inbound_tags, list) or not inbound_tags:
         raise ValueError("Каскадное правило должно ограничиваться inboundTag")
+    inbounds = result.get("inbounds", [])
+    if not isinstance(inbounds, list) or any(
+        not isinstance(item, dict) for item in inbounds
+    ):
+        raise ValueError("Секция inbounds должна быть списком объектов")
     existing_inbound_tags = {
-        item.get("tag") for item in result.get("inbounds", []) if isinstance(item, dict)
+        item.get("tag") for item in inbounds
     }
     if any(inbound_tag not in existing_inbound_tags for inbound_tag in inbound_tags):
         raise ValueError("Каскадное правило ссылается на отсутствующий inbound")
@@ -238,7 +272,7 @@ def parse_vless_reality_link(link: str) -> dict:
         raise ValueError("Некорректный публичный ключ Reality")
 
     short_id = values["sid"]
-    if not re.fullmatch(r"[0-9a-fA-F]{1,32}", short_id):
+    if not re.fullmatch(r"[0-9a-fA-F]{1,16}", short_id):
         raise ValueError("Некорректный Short ID Reality")
 
     spider_x = values.get("spx", "")

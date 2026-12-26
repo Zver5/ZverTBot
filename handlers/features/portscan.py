@@ -15,7 +15,7 @@ from utils.logger import logger
 def render_port_scan(bot, cid, message_id):
     """Отрисовать результат сканирования портов."""
     text = scan_open_ports()
-    kb = types.InlineKeyboardMarkup(row_width=1)
+    kb = types.InlineKeyboardMarkup(row_width=2)
     kb.add(
         types.InlineKeyboardButton(
             "🔄 Сканировать снова",

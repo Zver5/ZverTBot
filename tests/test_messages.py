@@ -61,6 +61,44 @@ class TestBuildClientCard:
         assert all(":443`" not in line for line in server_lines)
         assert all(":2096`" not in line for line in server_lines)
 
+
+    def test_vless_shows_actual_flow(self, monkeypatch):
+        import ui.messages as messages
+
+        monkeypatch.setattr(
+            messages, "xray_get_flow_by_username", lambda username: "xtls-rprx-vision"
+        )
+        monkeypatch.setattr(
+            messages, "xray_get_sni_by_port", lambda: {45509: "speed.cloudflare.com"}
+        )
+
+        result = messages.build_client_card("TestUser", "vless")
+
+        assert "🔹 *Flow:* `xtls-rprx-vision`" in result
+
+    def test_vless_shows_unset_flow(self, monkeypatch):
+        import ui.messages as messages
+
+        monkeypatch.setattr(messages, "xray_get_flow_by_username", lambda username: "")
+        monkeypatch.setattr(messages, "xray_get_sni_by_port", lambda: {})
+
+        result = messages.build_client_card("TestUser", "vless")
+
+        assert "🔹 *Flow:* не задан" in result
+
+    def test_vless_warns_when_flow_cannot_be_determined(self, monkeypatch):
+        import ui.messages as messages
+
+        def fail_lookup(username):
+            raise ValueError("inconsistent Flow")
+
+        monkeypatch.setattr(messages, "xray_get_flow_by_username", fail_lookup)
+        monkeypatch.setattr(messages, "xray_get_sni_by_port", lambda: {})
+
+        result = messages.build_client_card("TestUser", "vless")
+
+        assert "⚠️ *Flow:* не удалось определить" in result
+
     def test_vless_contains_username(self):
         """Тест: VLESS карточка содержит имя клиента"""
         result = build_client_card("MyClient_01", "vless")
@@ -115,6 +153,7 @@ def test_vless_card_returns_fallback_on_exception(monkeypatch):
         raise RuntimeError("broken xray config")
 
     monkeypatch.setattr(messages, "xray_get_sni_by_port", fail_load)
+    monkeypatch.setattr(messages, "xray_get_flow_by_username", lambda username: "")
 
     result = messages.build_client_card("TestUser", "vless")
 
@@ -122,4 +161,5 @@ def test_vless_card_returns_fallback_on_exception(monkeypatch):
         "✅ *Клиент успешно создан*\n"
         "⚡ *Протокол:* VLESS (Reality)\n"
         "👤 *Имя:* `TestUser`\n"
+        "🔹 *Flow:* не задан\n"
     )

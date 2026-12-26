@@ -225,16 +225,21 @@ def test_awg_del_user_success(monkeypatch):
 
     monkeypatch.setattr(cm, "load_awg_registry", lambda: registry)
 
-    monkeypatch.setattr(cm, "save_awg_registry", lambda data: registry.update(data))
+    def save_registry(data):
+        registry.clear()
+        registry.update(data)
+
+    monkeypatch.setattr(cm, "save_awg_registry", save_registry)
 
     monkeypatch.setattr(cm.subprocess, "run", lambda *args, **kwargs: None)
 
     monkeypatch.setattr(cm, "remove_peer_from_config", lambda pub: True)
 
-    ok, result = cm.awg_del_user("user1")
+    ok, result = cm.awg_del_user("USER1")
 
     assert ok is True
     assert result == "Удалён"
+    assert registry == {}
 
 
 def test_awg_del_user_runtime_failure_keeps_registry(monkeypatch):
@@ -543,7 +548,9 @@ def test_awg_del_user_unexpected_exception(monkeypatch):
     from services.awg import client_manager as cm
 
     monkeypatch.setattr(
-        cm, "load_awg_registry", lambda: {"test_user": {"pubkey": "pub"}}
+        cm,
+        "load_awg_registry",
+        lambda: {"test_user": {"pubkey": "pub", "ip": "10.66.66.10"}},
     )
     monkeypatch.setattr(
         cm.subprocess, "run", Mock(side_effect=RuntimeError("unexpected"))
@@ -565,3 +572,184 @@ def test_awg_add_user_duplicate_in_vless(monkeypatch):
 
     assert ok is False
     assert "Уже существует" in result
+
+
+
+def test_awg_del_user_registry_save_failure_restores_runtime(monkeypatch):
+    from services.awg import client_manager as cm
+
+    registry = {"user1": {"pubkey": "PUB123", "ip": "10.66.66.10"}}
+    save_calls = []
+    commands = []
+
+    monkeypatch.setattr(cm, "load_awg_registry", lambda: registry.copy())
+
+    def save_registry(data):
+        save_calls.append(data.copy())
+        if len(save_calls) == 1:
+            raise OSError("registry disk full")
+        registry.clear()
+        registry.update(data)
+
+    monkeypatch.setattr(cm, "save_awg_registry", save_registry)
+    monkeypatch.setattr(
+        cm,
+        "load_awg_config",
+        lambda: "[Interface]\nPrivateKey = key\n",
+    )
+    monkeypatch.setattr(cm, "save_awg_config", lambda content: None)
+    monkeypatch.setattr(cm, "remove_peer_from_config", lambda pub: True)
+
+    class Result:
+        returncode = 0
+        stderr = ""
+
+    monkeypatch.setattr(
+        cm.subprocess,
+        "run",
+        lambda command, **kwargs: (commands.append(command) or Result()),
+    )
+
+    ok, message = cm.awg_del_user("user1")
+
+    assert ok is False
+    assert "registry disk full" in message
+    assert registry == {"user1": {"pubkey": "PUB123", "ip": "10.66.66.10"}}
+    assert commands == [
+        ["awg", "set", "awg0", "peer", "PUB123", "remove"],
+        [
+            "awg", "set", "awg0", "peer", "PUB123",
+            "allowed-ips", "10.66.66.10/32",
+        ],
+    ]
+
+
+def test_awg_del_user_metadata_failure_restores_registry_and_runtime(monkeypatch):
+    from services.awg import client_manager as cm
+
+    registry = {"user1": {"pubkey": "PUB123", "ip": "10.66.66.10"}}
+    commands = []
+
+    monkeypatch.setattr(cm, "load_awg_registry", lambda: registry.copy())
+    monkeypatch.setattr(
+        cm,
+        "save_awg_registry",
+        lambda data: (registry.clear(), registry.update(data)),
+    )
+    monkeypatch.setattr(cm, "load_awg_config", lambda: "[Interface]\n")
+    monkeypatch.setattr(cm, "save_awg_config", lambda content: None)
+    monkeypatch.setattr(cm, "remove_peer_from_config", lambda pub: True)
+
+    class Result:
+        returncode = 0
+        stderr = ""
+
+    monkeypatch.setattr(
+        cm.subprocess,
+        "run",
+        lambda command, **kwargs: (commands.append(command) or Result()),
+    )
+
+    ok, message = cm.awg_del_user(
+        "user1",
+        on_commit=lambda: (_ for _ in ()).throw(RuntimeError("metadata failed")),
+    )
+
+    assert ok is False
+    assert "metadata failed" in message
+    assert registry == {"user1": {"pubkey": "PUB123", "ip": "10.66.66.10"}}
+    assert commands[-1] == [
+        "awg", "set", "awg0", "peer", "PUB123",
+        "allowed-ips", "10.66.66.10/32",
+    ]
+
+
+
+def test_awg_del_user_uses_config_ip_when_legacy_registry_has_no_ip(monkeypatch):
+    from services.awg import client_manager as cm
+
+    registry = {"user1": {"pubkey": "PUB123"}}
+    commands = []
+    config = (
+        "[Interface]\nPrivateKey = key\n"
+        "[Peer]\nPublicKey = PUB123\nAllowedIPs = 10.66.66.10/32\n"
+    )
+
+    monkeypatch.setattr(cm, "load_awg_registry", lambda: registry.copy())
+    def save_registry(data):
+        registry.clear()
+        registry.update(data)
+
+    monkeypatch.setattr(cm, "save_awg_registry", save_registry)
+    monkeypatch.setattr(cm, "load_awg_config", lambda: config)
+    monkeypatch.setattr(cm, "save_awg_config", lambda content: None)
+    monkeypatch.setattr(cm, "remove_peer_from_config", lambda pub: True)
+
+    class Result:
+        returncode = 0
+        stderr = ""
+
+    monkeypatch.setattr(
+        cm.subprocess,
+        "run",
+        lambda command, **kwargs: (commands.append(command) or Result()),
+    )
+
+    ok, message = cm.awg_del_user("user1")
+
+    assert ok is True
+    assert message == "Удалён"
+    assert commands == [
+        ["awg", "set", "awg0", "peer", "PUB123", "remove"],
+    ]
+
+
+
+def test_awg_del_user_rejects_duplicate_public_key_in_config(monkeypatch):
+    from services.awg import client_manager as cm
+
+    registry = {"user1": {"pubkey": "PUB123", "ip": "10.66.66.10"}}
+    config = (
+        "[Interface]\nPrivateKey = key\n"
+        "[Peer]\nPublicKey = PUB123\nAllowedIPs = 10.66.66.10/32\n"
+        "[Peer]\nPublicKey = PUB123\nAllowedIPs = 10.66.66.11/32\n"
+    )
+
+    monkeypatch.setattr(cm, "load_awg_registry", lambda: registry)
+    monkeypatch.setattr(cm, "load_awg_config", lambda: config)
+    monkeypatch.setattr(
+        cm.subprocess,
+        "run",
+        lambda *args, **kwargs: pytest.fail("runtime must not be changed"),
+    )
+
+    ok, message = cm.awg_del_user("user1")
+
+    assert ok is False
+    assert "несколько peer" in message
+
+
+
+def test_awg_del_user_rejects_case_insensitive_duplicate_registry_names(
+    monkeypatch,
+):
+    from services.awg import client_manager as cm
+
+    monkeypatch.setattr(
+        cm,
+        "load_awg_registry",
+        lambda: {
+            "Alice": {"pubkey": "PUB123", "ip": "10.66.66.10"},
+            "alice": {"pubkey": "PUB456", "ip": "10.66.66.11"},
+        },
+    )
+    monkeypatch.setattr(
+        cm,
+        "load_awg_config",
+        lambda: pytest.fail("ambiguous registry must be rejected before config read"),
+    )
+
+    ok, message = cm.awg_del_user("ALICE")
+
+    assert ok is False
+    assert "несколько клиентов" in message

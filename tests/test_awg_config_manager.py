@@ -304,3 +304,50 @@ def test_get_awg_listen_port(tmp_path, monkeypatch):
     monkeypatch.setattr(config_manager, "AWG_CONF", conf)
 
     assert config_manager.get_awg_listen_port() == "51820"
+
+
+def test_remove_peer_from_config_normalizes_key_and_removes_full_peer_block(
+    tmp_path,
+    monkeypatch,
+):
+    conf = tmp_path / "awg0.conf"
+    monkeypatch.setattr(config_manager, "AWG_CONF", conf)
+    conf.write_text(
+        "[Interface]\n"
+        "PrivateKey = server\n"
+        "# Name: alice\n"
+        "[Peer]\n"
+        "PublicKey\t= PUBLIC_KEY_1 \n"
+        "AllowedIPs = 10.66.66.10/32\n"
+        "PresharedKey = CLIENT_SECRET\n"
+        "# Name: bob\n"
+        "[Peer]\n"
+        "PublicKey = PUBLIC_KEY_2\n"
+        "AllowedIPs = 10.66.66.11/32\n",
+        encoding="utf-8",
+    )
+
+    assert config_manager.remove_peer_from_config("PUBLIC_KEY_1") is True
+
+    updated = conf.read_text(encoding="utf-8")
+    assert "PUBLIC_KEY_1" not in updated
+    assert "CLIENT_SECRET" not in updated
+    assert "# Name: alice" not in updated
+    assert "# Name: bob" in updated
+    assert "PUBLIC_KEY_2" in updated
+
+
+def test_remove_peer_from_config_rejects_duplicate_public_keys(
+    tmp_path,
+    monkeypatch,
+):
+    conf = tmp_path / "awg0.conf"
+    monkeypatch.setattr(config_manager, "AWG_CONF", conf)
+    original = (
+        "[Peer]\nPublicKey = DUPLICATE\nAllowedIPs = 10.0.0.1/32\n"
+        "[Peer]\nPublicKey = DUPLICATE\nAllowedIPs = 10.0.0.2/32\n"
+    )
+    conf.write_text(original, encoding="utf-8")
+
+    assert config_manager.remove_peer_from_config("DUPLICATE") is False
+    assert conf.read_text(encoding="utf-8") == original

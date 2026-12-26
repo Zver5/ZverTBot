@@ -3,6 +3,7 @@ import json
 import pytest
 
 from services.cascade import applier
+from services.xray import config_transaction
 
 CHAIN_ID = "bbe323723f324cf2b0dbbde9bad3eeed"
 
@@ -63,249 +64,12 @@ def test_build_candidate_rejects_invalid_chain_id():
         applier.build_cascade_candidate(sample_config(), CONNECTION, "bad id")
 
 
-def test_apply_candidate_creates_backup_and_saves_config(tmp_path, monkeypatch):
-    config_file = tmp_path / "config.json"
-    original = sample_config()
-    config_file.write_text(json.dumps(original), encoding="utf-8")
-
-    monkeypatch.setattr(applier.config_manager, "XRAY_CONF", config_file)
-    monkeypatch.setattr(
-        applier.config_manager, "validate_xray_config", lambda _config: True
-    )
-
-    candidate, _ = applier.build_cascade_candidate(original, CONNECTION, CHAIN_ID)
-
-    backup = applier.apply_cascade_candidate(candidate, original)
-
-    assert config_file.exists()
-    assert json.loads(config_file.read_text(encoding="utf-8")) == candidate
-    assert json.loads(open(backup, encoding="utf-8").read()) == original
-
-
-def test_apply_candidate_restores_original_after_save_error(tmp_path, monkeypatch):
-    config_file = tmp_path / "config.json"
-    original = sample_config()
-    original_text = json.dumps(original)
-    config_file.write_text(original_text, encoding="utf-8")
-
-    monkeypatch.setattr(applier.config_manager, "XRAY_CONF", config_file)
-    monkeypatch.setattr(
-        applier.config_manager, "validate_xray_config", lambda _config: True
-    )
-
-    def broken_save(_candidate):
-        config_file.write_text("broken", encoding="utf-8")
-        raise OSError("simulated save failure")
-
-    monkeypatch.setattr(applier.config_manager, "save_xray_config", broken_save)
-
-    candidate, _ = applier.build_cascade_candidate(original, CONNECTION, CHAIN_ID)
-
-    with pytest.raises(OSError, match="simulated save failure"):
-        applier.apply_cascade_candidate(candidate, original)
-
-    assert config_file.read_text(encoding="utf-8") == original_text
-
-
-def test_apply_candidate_rejects_changed_config(tmp_path, monkeypatch):
-    config_file = tmp_path / "config.json"
-    original = sample_config()
-    config_file.write_text(json.dumps(original), encoding="utf-8")
-
-    changed = sample_config()
-    changed["log"] = {"loglevel": "debug"}
-
-    monkeypatch.setattr(applier.config_manager, "XRAY_CONF", config_file)
-    monkeypatch.setattr(
-        applier.config_manager,
-        "load_xray_config",
-        lambda: changed,
-    )
-
-    candidate, _ = applier.build_cascade_candidate(original, CONNECTION, CHAIN_ID)
-
-    with pytest.raises(RuntimeError, match="изменилась"):
-        applier.apply_cascade_candidate(candidate, original)
-
-    assert json.loads(config_file.read_text(encoding="utf-8")) == original
-
-
-def test_apply_candidate_stops_when_validation_fails(tmp_path, monkeypatch):
-    config_file = tmp_path / "config.json"
-    original = sample_config()
-    config_file.write_text(json.dumps(original), encoding="utf-8")
-
-    monkeypatch.setattr(applier.config_manager, "XRAY_CONF", config_file)
-    monkeypatch.setattr(
-        applier.config_manager, "validate_xray_config", lambda _config: False
-    )
-    save = pytest.MonkeyPatch()
-    save.setattr(
-        applier.config_manager,
-        "save_xray_config",
-        lambda _config: pytest.fail("save must not be called"),
-    )
-
-    candidate, _ = applier.build_cascade_candidate(original, CONNECTION, CHAIN_ID)
-
-    try:
-        with pytest.raises(ValueError, match="не прошёл проверку"):
-            applier.apply_cascade_candidate(candidate, original)
-    finally:
-        save.undo()
-
-    assert json.loads(config_file.read_text(encoding="utf-8")) == original
-    assert list(tmp_path.glob("config.json.bak-*")) == []
-
-
-def test_apply_candidate_stops_when_backup_creation_fails(tmp_path, monkeypatch):
-    config_file = tmp_path / "config.json"
-    original = sample_config()
-    original_text = json.dumps(original)
-    config_file.write_text(original_text, encoding="utf-8")
-
-    monkeypatch.setattr(applier.config_manager, "XRAY_CONF", config_file)
-    monkeypatch.setattr(
-        applier.config_manager, "validate_xray_config", lambda _config: True
-    )
-
-    def broken_backup(_path):
-        raise OSError("backup creation failed")
-
-    monkeypatch.setattr(applier, "_create_backup", broken_backup)
-    save = pytest.MonkeyPatch()
-    save.setattr(
-        applier.config_manager,
-        "save_xray_config",
-        lambda _config: pytest.fail("save must not be called"),
-    )
-
-    candidate, _ = applier.build_cascade_candidate(original, CONNECTION, CHAIN_ID)
-
-    try:
-        with pytest.raises(OSError, match="backup creation failed"):
-            applier.apply_cascade_candidate(candidate, original)
-    finally:
-        save.undo()
-
-    assert config_file.read_text(encoding="utf-8") == original_text
-
-
-def test_apply_candidate_reports_rollback_failure_and_keeps_backup(
-    tmp_path, monkeypatch
-):
-    config_file = tmp_path / "config.json"
-    original = sample_config()
-    original_text = json.dumps(original)
-    config_file.write_text(original_text, encoding="utf-8")
-
-    monkeypatch.setattr(applier.config_manager, "XRAY_CONF", config_file)
-    monkeypatch.setattr(
-        applier.config_manager, "validate_xray_config", lambda _config: True
-    )
-
-    def broken_save(_candidate):
-        config_file.write_text("broken", encoding="utf-8")
-        raise OSError("save failed")
-
-    def broken_rollback(_path, _content):
-        raise OSError("rollback failed")
-
-    monkeypatch.setattr(applier.config_manager, "save_xray_config", broken_save)
-    monkeypatch.setattr(applier, "atomic_write", broken_rollback)
-
-    candidate, _ = applier.build_cascade_candidate(original, CONNECTION, CHAIN_ID)
-
-    with pytest.raises(RuntimeError, match="ошибка восстановления") as error:
-        applier.apply_cascade_candidate(candidate, original)
-
-    backup_path = error.value.args[0].split("резервная копия: ", 1)[1]
-    backup = tmp_path / backup_path.split("/")[-1]
-
-    assert backup.is_file()
-    assert backup.read_text(encoding="utf-8") == original_text
-    assert config_file.read_text(encoding="utf-8") == "broken"
-
-
-def test_apply_candidate_backup_permissions_are_restricted(tmp_path, monkeypatch):
-    config_file = tmp_path / "config.json"
-    original = sample_config()
-    config_file.write_text(json.dumps(original), encoding="utf-8")
-
-    monkeypatch.setattr(applier.config_manager, "XRAY_CONF", config_file)
-    monkeypatch.setattr(
-        applier.config_manager, "validate_xray_config", lambda _config: True
-    )
-
-    candidate, _ = applier.build_cascade_candidate(original, CONNECTION, CHAIN_ID)
-    backup_path = applier.apply_cascade_candidate(candidate, original)
-
-    backup = tmp_path / backup_path.split("/")[-1]
-    assert backup.stat().st_mode & 0o777 == 0o600
-
-
-def test_apply_candidate_rejects_routing_changes(tmp_path, monkeypatch):
-    config_file = tmp_path / "config.json"
-    original = sample_config()
-    config_file.write_text(json.dumps(original), encoding="utf-8")
-
-    monkeypatch.setattr(applier.config_manager, "XRAY_CONF", config_file)
-    monkeypatch.setattr(
-        applier.config_manager, "validate_xray_config", lambda _config: True
-    )
-
-    candidate, _ = applier.build_cascade_candidate(original, CONNECTION, CHAIN_ID)
-    candidate["routing"]["rules"].append({"type": "field", "outboundTag": "direct"})
-
-    with pytest.raises(ValueError, match="за пределами"):
-        applier.apply_cascade_candidate(candidate, original)
-
-    assert json.loads(config_file.read_text(encoding="utf-8")) == original
-    assert list(tmp_path.glob("config.json.bak-*")) == []
-
-
-def test_apply_candidate_rejects_inbound_changes(tmp_path, monkeypatch):
-    config_file = tmp_path / "config.json"
-    original = sample_config()
-    config_file.write_text(json.dumps(original), encoding="utf-8")
-
-    monkeypatch.setattr(applier.config_manager, "XRAY_CONF", config_file)
-    monkeypatch.setattr(
-        applier.config_manager, "validate_xray_config", lambda _config: True
-    )
-
-    candidate, _ = applier.build_cascade_candidate(original, CONNECTION, CHAIN_ID)
-    candidate["inbounds"][0]["port"] = 12345
-
-    with pytest.raises(ValueError, match="за пределами"):
-        applier.apply_cascade_candidate(candidate, original)
-
-    assert json.loads(config_file.read_text(encoding="utf-8")) == original
-
-
-def test_apply_candidate_rejects_multiple_added_outbounds(tmp_path, monkeypatch):
-    config_file = tmp_path / "config.json"
-    original = sample_config()
-    config_file.write_text(json.dumps(original), encoding="utf-8")
-
-    monkeypatch.setattr(applier.config_manager, "XRAY_CONF", config_file)
-    monkeypatch.setattr(
-        applier.config_manager, "validate_xray_config", lambda _config: True
-    )
-
-    candidate, _ = applier.build_cascade_candidate(original, CONNECTION, CHAIN_ID)
-    candidate["outbounds"].append({"tag": "direct-copy", "protocol": "freedom"})
-
-    with pytest.raises(ValueError, match="ровно один outbound"):
-        applier.apply_cascade_candidate(candidate, original)
-
-    assert json.loads(config_file.read_text(encoding="utf-8")) == original
-
-
 def test_build_replacement_candidate_preserves_tag_and_routes():
     original = sample_config()
     tag = f"zvertbot-cascade-{CHAIN_ID}"
-    original["outbounds"].append(applier.build_cascade_outbound(tag=tag, **CONNECTION))
+    original["outbounds"].append(
+        applier.build_cascade_outbound(tag=tag, **CONNECTION)
+    )
     original["routing"]["rules"].append(
         {
             "type": "field",
@@ -374,45 +138,92 @@ def test_build_removal_keeps_unrelated_routing_rules_unchanged():
     assert candidate["routing"]["rules"] == [unrelated]
 
 
-def test_build_removal_refuses_multi_user_rule_even_with_managed_shape():
+def test_build_removal_cleans_multi_user_route_without_touching_other_rules():
     original = sample_config()
     tag = f"zvertbot-cascade-{CHAIN_ID}"
     original["outbounds"].append(applier.build_cascade_outbound(tag=tag, **CONNECTION))
-    original["routing"]["rules"].append(
-        {
-            "type": "field",
-            "inboundTag": ["vless-in"],
-            "user": ["client-a", "client-b"],
-            "outboundTag": tag,
-        }
+    owned_by_xray_rule = {
+        "type": "field",
+        "inboundTag": ["vless-in"],
+        "user": ["client-a", "client-b"],
+        "outboundTag": tag,
+    }
+    unrelated = {"type": "field", "outboundTag": "direct"}
+    original["routing"]["rules"] = [owned_by_xray_rule, unrelated]
+
+    candidate, _ = applier.build_cascade_removal_candidate(original, CHAIN_ID)
+
+    assert candidate["routing"]["rules"] == [unrelated]
+
+
+def test_build_removal_prunes_target_from_shared_balancer():
+    original = sample_config()
+    tag = f"zvertbot-cascade-{CHAIN_ID}"
+    original["outbounds"].append(applier.build_cascade_outbound(tag=tag, **CONNECTION))
+    original["outbounds"].append(
+        {"tag": "other-outbound", "protocol": "freedom"}
     )
-
-    with pytest.raises(ValueError, match="сторонним или нестандартным"):
-        applier.build_cascade_removal_candidate(original, CHAIN_ID)
-
-
-def test_build_removal_refuses_unknown_balancer_dependency():
-    original = sample_config()
-    tag = f"zvertbot-cascade-{CHAIN_ID}"
-    original["outbounds"].append(applier.build_cascade_outbound(tag=tag, **CONNECTION))
     original["routing"]["balancers"] = [
         {"tag": "shared-balancer", "selector": [tag, "other-outbound"]}
     ]
+    balancer_rule = {"type": "field", "balancerTag": "shared-balancer"}
+    original["routing"]["rules"] = [balancer_rule]
 
-    with pytest.raises(ValueError, match="балансировщиком"):
+    candidate, _ = applier.build_cascade_removal_candidate(original, CHAIN_ID)
+
+    assert candidate["routing"]["balancers"] == [
+        {"tag": "shared-balancer", "selector": ["other-outbound"]}
+    ]
+    assert candidate["routing"]["rules"] == [balancer_rule]
+
+
+@pytest.mark.parametrize(
+    ("section", "reference"),
+    [
+        ("proxySettings", {"tag": f"zvertbot-cascade-{CHAIN_ID}"}),
+    ],
+)
+def test_build_removal_refuses_proxy_settings_reference(section, reference):
+    original = sample_config()
+    tag = f"zvertbot-cascade-{CHAIN_ID}"
+    original["outbounds"].append(
+        applier.build_cascade_outbound(tag=tag, **CONNECTION)
+    )
+    original["outbounds"][0][section] = reference
+
+    with pytest.raises(ValueError, match="proxySettings"):
         applier.build_cascade_removal_candidate(original, CHAIN_ID)
 
 
-def test_build_removal_refuses_unknown_direct_reference():
+@pytest.mark.parametrize("section", ["observatory", "burstObservatory"])
+def test_build_removal_cleans_observatory_selector(section):
+    original = sample_config()
+    tag = f"zvertbot-cascade-{CHAIN_ID}"
+    original["outbounds"].append(
+        applier.build_cascade_outbound(tag=tag, **CONNECTION)
+    )
+    original[section] = {"subjectSelector": [tag]}
+
+    candidate, _ = applier.build_cascade_removal_candidate(original, CHAIN_ID)
+
+    assert candidate[section]["subjectSelector"] == []
+
+
+def test_build_removal_cleans_non_cascade_direct_reference():
     original = sample_config()
     tag = f"zvertbot-cascade-{CHAIN_ID}"
     original["outbounds"].append(applier.build_cascade_outbound(tag=tag, **CONNECTION))
-    original["routing"]["rules"].append(
-        {"type": "field", "outboundTag": tag, "domain": ["example.com"]}
-    )
+    target_rule = {
+        "type": "field",
+        "outboundTag": tag,
+        "domain": ["example.com"],
+    }
+    unrelated_rule = {"type": "field", "outboundTag": "direct"}
+    original["routing"]["rules"] = [target_rule, unrelated_rule]
 
-    with pytest.raises(ValueError, match="сторонним или нестандартным"):
-        applier.build_cascade_removal_candidate(original, CHAIN_ID)
+    candidate, _ = applier.build_cascade_removal_candidate(original, CHAIN_ID)
+
+    assert candidate["routing"]["rules"] == [unrelated_rule]
 
 
 def test_removal_validation_preserves_routing_without_rules_key():
@@ -451,8 +262,8 @@ def test_remove_outbound_saves_validated_candidate_and_backup(tmp_path, monkeypa
     monkeypatch.setattr(applier.config_manager, "XRAY_CONF", config_file)
     monkeypatch.setattr(applier.config_manager, "load_xray_config", lambda: original)
     monkeypatch.setattr(applier.config_manager, "validate_xray_config", lambda _c: True)
-    monkeypatch.setattr(applier, "get_service_state", lambda _s: "active")
-    monkeypatch.setattr(applier, "restart_service", lambda _s: None)
+    monkeypatch.setattr(config_transaction, "get_service_state", lambda _s: "active")
+    monkeypatch.setattr(config_transaction, "restart_service", lambda _s: None)
     monkeypatch.setattr(applier, "delete_connection_check", lambda _chain_id: None)
     backup = applier.remove_cascade_outbound(CHAIN_ID)
     saved = json.loads(config_file.read_text(encoding="utf-8"))
@@ -468,19 +279,20 @@ def test_remove_outbound_does_not_invalidate_check_before_backup(tmp_path, monke
     monkeypatch.setattr(applier.config_manager, "XRAY_CONF", config_file)
     monkeypatch.setattr(applier.config_manager, "load_xray_config", lambda: original)
     monkeypatch.setattr(applier.config_manager, "validate_xray_config", lambda _c: True)
-    monkeypatch.setattr(applier, "get_service_state", lambda _s: "active")
+    monkeypatch.setattr(config_transaction, "get_service_state", lambda _s: "active")
     def fail_backup(_path):
         raise OSError("backup")
 
-    monkeypatch.setattr(applier, "_create_backup", fail_backup)
+    monkeypatch.setattr(config_transaction, "create_config_backup", fail_backup)
     deleted = []
     monkeypatch.setattr(
         applier, "delete_connection_check", lambda chain_id: deleted.append(chain_id)
     )
 
-    with pytest.raises(OSError, match="backup"):
+    with pytest.raises(RuntimeError, match="backup") as exc_info:
         applier.remove_cascade_outbound(CHAIN_ID)
 
+    assert isinstance(exc_info.value.__cause__, OSError)
     assert deleted == []
     assert json.loads(config_file.read_text(encoding="utf-8")) == original
 
@@ -494,7 +306,7 @@ def test_remove_outbound_rolls_back_when_xray_restart_fails(tmp_path, monkeypatc
     monkeypatch.setattr(applier.config_manager, "XRAY_CONF", config_file)
     monkeypatch.setattr(applier.config_manager, "load_xray_config", lambda: original)
     monkeypatch.setattr(applier.config_manager, "validate_xray_config", lambda _c: True)
-    monkeypatch.setattr(applier, "get_service_state", lambda _s: "active")
+    monkeypatch.setattr(config_transaction, "get_service_state", lambda _s: "active")
     attempts = {"count": 0}
 
     def restart(_service):
@@ -502,7 +314,7 @@ def test_remove_outbound_rolls_back_when_xray_restart_fails(tmp_path, monkeypatc
         if attempts["count"] == 1:
             raise RuntimeError("restart failed")
 
-    monkeypatch.setattr(applier, "restart_service", restart)
+    monkeypatch.setattr(config_transaction, "restart_service", restart)
     monkeypatch.setattr(applier, "delete_connection_check", lambda _chain_id: None)
     with pytest.raises(RuntimeError, match="исходная конфигурация восстановлена"):
         applier.remove_cascade_outbound(CHAIN_ID)
@@ -555,3 +367,160 @@ def test_build_candidate_accepts_chain_ids_supported_by_registry_model():
 
     assert tag == "zvertbot-cascade-chain-1"
     assert candidate["outbounds"][-1]["tag"] == tag
+
+
+def test_remove_outbound_removes_exact_managed_client_routes(monkeypatch):
+    original = sample_config()
+    tag = f"zvertbot-cascade-{CHAIN_ID}"
+    original["inbounds"][0]["settings"]["clients"] = [
+        {
+            "email": "ZverXF3",
+            "id": "11111111-1111-4111-8111-111111111111",
+        }
+    ]
+    original["outbounds"].append(applier.build_cascade_outbound(tag=tag, **CONNECTION))
+    original["routing"]["rules"].append(
+        {
+            "type": "field",
+            "inboundTag": ["vless-in"],
+            "user": ["ZverXF3"],
+            "outboundTag": tag,
+        }
+    )
+    monkeypatch.setattr(applier.config_manager, "load_xray_config", lambda: original)
+    applied = {}
+
+    def capture(candidate, current, operation, chain_id):
+        applied.update(
+            candidate=candidate,
+            current=current,
+            operation=operation,
+            chain_id=chain_id,
+        )
+        return "/backup/xray.json"
+
+    monkeypatch.setattr(applier, "_apply_managed_outbound_candidate", capture)
+
+    backup = applier.remove_cascade_outbound(CHAIN_ID)
+
+    assert backup == "/backup/xray.json"
+    assert applied["operation"] == "remove"
+    assert applied["chain_id"] == CHAIN_ID
+    assert all(
+        item.get("tag") != tag for item in applied["candidate"]["outbounds"]
+    )
+    assert applied["candidate"]["routing"]["rules"] == []
+    assert original["routing"]["rules"][0]["outboundTag"] == tag
+
+
+def test_remove_outbound_rejects_non_managed_direct_route(monkeypatch):
+    original = sample_config()
+    tag = f"zvertbot-cascade-{CHAIN_ID}"
+    original["outbounds"].append(applier.build_cascade_outbound(tag=tag, **CONNECTION))
+    original["routing"]["rules"].append(
+        {
+            "type": "field",
+            "user": ["ZverXF3"],
+            "outboundTag": tag,
+        }
+    )
+    monkeypatch.setattr(applier.config_manager, "load_xray_config", lambda: original)
+    monkeypatch.setattr(
+        applier,
+        "_apply_managed_outbound_candidate",
+        lambda *args: pytest.fail("Unsafe route must block outbound deletion"),
+    )
+
+    with pytest.raises(ValueError, match="сторонние или нестандартные"):
+        applier.remove_cascade_outbound(CHAIN_ID)
+
+
+def test_inspect_cascade_outbound_removal_returns_affected_clients():
+    original = sample_config()
+    tag = f"zvertbot-cascade-{CHAIN_ID}"
+    original["inbounds"][0]["settings"]["clients"] = [
+        {
+            "email": "ZverXF3",
+            "id": "11111111-1111-4111-8111-111111111111",
+        }
+    ]
+    original["outbounds"].append(applier.build_cascade_outbound(tag=tag, **CONNECTION))
+    original["routing"]["rules"].append(
+        {
+            "type": "field",
+            "inboundTag": ["vless-in"],
+            "user": ["ZverXF3"],
+            "outboundTag": tag,
+        }
+    )
+
+    assert applier.inspect_cascade_outbound_removal(original, CHAIN_ID) == [
+        "ZverXF3"
+    ]
+
+
+
+def test_remove_outbound_restores_connection_check_after_partial_metadata_failure(
+    monkeypatch,
+):
+    check = {
+        "checked_at": "2026-12-25T12:00:00+00:00",
+        "success": True,
+        "message": "OK",
+    }
+    state = {"check": dict(check), "deleted": False}
+
+    monkeypatch.setattr(
+        applier,
+        "get_connection_check",
+        lambda _chain_id: dict(state["check"]) if state["check"] else None,
+    )
+
+    def delete_then_fail(_chain_id):
+        state["check"] = None
+        state["deleted"] = True
+        raise OSError("metadata fsync failed")
+
+    def restore(_chain_id, value):
+        state["check"] = dict(value)
+
+    monkeypatch.setattr(applier, "delete_connection_check", delete_then_fail)
+    monkeypatch.setattr(applier, "save_connection_check", restore)
+
+    with pytest.raises(OSError, match="metadata fsync failed"):
+        applier._delete_connection_check_with_rollback(CHAIN_ID, check)
+
+    assert state["deleted"] is True
+    assert state["check"] == check
+
+
+def test_remove_outbound_reports_failed_connection_check_rollback(monkeypatch):
+    check = {
+        "checked_at": "2026-12-25T12:00:00+00:00",
+        "success": True,
+        "message": "OK",
+    }
+    monkeypatch.setattr(
+        applier, "delete_connection_check",
+        lambda _chain_id: (_ for _ in ()).throw(OSError("delete failed")),
+    )
+    monkeypatch.setattr(
+        applier, "save_connection_check",
+        lambda *_args: (_ for _ in ()).throw(OSError("restore failed")),
+    )
+
+    with pytest.raises(RuntimeError, match="Не удалось восстановить результат"):
+        applier._delete_connection_check_with_rollback(CHAIN_ID, check)
+
+
+@pytest.mark.parametrize("chain_id", [None, 123, ["chain"]])
+def test_build_candidate_rejects_non_string_chain_id(chain_id):
+    with pytest.raises(ValueError, match="ID каскада"):
+        applier.build_cascade_candidate(sample_config(), CONNECTION, chain_id)
+
+
+def test_build_candidate_rejects_explicit_null_outbounds():
+    with pytest.raises(ValueError, match="outbounds"):
+        applier.build_cascade_candidate(
+            {**sample_config(), "outbounds": None}, CONNECTION, CHAIN_ID
+        )
