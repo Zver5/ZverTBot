@@ -787,7 +787,7 @@ def client_account_kb(username, proto):
 
 
 def ai_diagnosis_menu_kb():
-    """Подменю AI-диагностики служб и маршрутизации."""
+    """Подменю AI-диагностики логов установленных служб."""
     kb = types.InlineKeyboardMarkup(row_width=2)
 
     kb.add(
@@ -806,11 +806,7 @@ def ai_diagnosis_menu_kb():
     )
 
     kb.add(
-        types.InlineKeyboardButton(
-            "🚦 Маршрутизация",
-            callback_data=XRAY_RESOURCES_CALLBACK,
-        ),
-        types.InlineKeyboardButton("↩️ Назад", callback_data=NAV_BACK_CALLBACK),
+        types.InlineKeyboardButton("↩️ Назад", callback_data=NAV_BACK_CALLBACK)
     )
 
     return kb
