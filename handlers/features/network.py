@@ -4,9 +4,6 @@ handlers/features/network.py
 """
 
 
-from core.callback_prefixes import (
-    MTR_TARGET_PREFIX,
-)
 import asyncio
 import shutil
 import threading
@@ -14,6 +11,9 @@ import threading
 from telebot import types
 
 from config import SERVER_IP
+from core.callback_prefixes import (
+    MTR_TARGET_PREFIX,
+)
 from core.callback_response import CallbackResponse
 from core.navigation import NAV_BACK_CALLBACK, navigation
 from services.network.mtr import diagnose
@@ -37,7 +37,8 @@ def render_net_mtr(bot, cid, message_id):
     )
     kb.add(
         types.InlineKeyboardButton(
-            f"🎯 {SERVER_IP} (Этот VPS)", callback_data=f"{MTR_TARGET_PREFIX}{SERVER_IP}"
+            f"🎯 {SERVER_IP} (Этот VPS)",
+            callback_data=f"{MTR_TARGET_PREFIX}{SERVER_IP}",
         )
     )
     kb.add(types.InlineKeyboardButton("↩️ Назад", callback_data=NAV_BACK_CALLBACK))

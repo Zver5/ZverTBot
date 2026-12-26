@@ -3,6 +3,14 @@
 """
 
 
+import html
+import os
+import subprocess
+import threading
+
+from telebot import types
+
+from config.paths import RU_GEO_CONF
 from core.callback_prefixes import (
     ASK_DELETE_PREFIX,
     CONFIRM_DELETE_PREFIX,
@@ -12,14 +20,6 @@ from core.callback_prefixes import (
     QR_SELECT_PREFIX,
     ROTATE_HYSTERIA_PREFIX,
 )
-import html
-import os
-import subprocess
-import threading
-
-from telebot import types
-
-from config.paths import RU_GEO_CONF
 from core.access import is_admin
 from core.bot import bot
 from core.callback_response import CallbackResponse
@@ -72,7 +72,8 @@ def handle_lists_delete_callback(bot, cid, call, data):
         kb_confirm = types.InlineKeyboardMarkup(row_width=2)
         kb_confirm.add(
             types.InlineKeyboardButton(
-                "✅ Да, удалить", callback_data=f"{CONFIRM_DELETE_PREFIX}{proto}:{username}"
+                "✅ Да, удалить",
+                callback_data=f"{CONFIRM_DELETE_PREFIX}{proto}:{username}",
             )
         )
         kb_confirm.add(

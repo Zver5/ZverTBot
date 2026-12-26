@@ -8,6 +8,14 @@ from services.client_service import get_client_protocol, get_users_list
 from ui.keyboards import client_account_kb, client_accounts_kb
 from utils.helpers import escape_md
 
+__all__ = [
+    "CLIENT_ACCOUNT_PREFIX",
+    "CLIENT_STATS_PREFIX",
+    "get_client_account_screen",
+    "get_client_list",
+    "get_client_menu",
+]
+
 
 
 def get_client_list(chat_id):

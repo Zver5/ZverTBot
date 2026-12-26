@@ -3,6 +3,8 @@
 """
 
 
+from telebot import types
+
 from core.callback_prefixes import (
     ASK_DELETE_PREFIX,
     CLIENT_ACCOUNT_PREFIX,
@@ -12,8 +14,6 @@ from core.callback_prefixes import (
     ROTATE_HYSTERIA_PREFIX,
     STATS_PREFIX,
 )
-from telebot import types
-
 from core.navigation import (
     CASCADE_CHAINS_CALLBACK,
     CASCADE_NODES_CALLBACK,

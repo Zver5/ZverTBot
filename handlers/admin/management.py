@@ -4,9 +4,6 @@
 """
 
 
-from core.callback_prefixes import (
-    STATS_PREFIX,
-)
 import html
 import json
 import queue
@@ -22,6 +19,9 @@ from config.paths import (
     BACKUP_ROOT_DIR,
     BACKUP_SCRIPT,
     RCLONE_STATUS_JSON,
+)
+from core.callback_prefixes import (
+    STATS_PREFIX,
 )
 from core.bot import bot
 from core.callback_response import CallbackResponse

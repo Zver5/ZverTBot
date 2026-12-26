@@ -3,16 +3,16 @@
 """
 
 
-from core.callback_prefixes import (
-    SSH_DELETE_CONFIRM_PREFIX,
-    SSH_DELETE_FINAL_PREFIX,
-)
 import os
 import subprocess
 
 from telebot import types
 
 from config.paths import SSH_AUTHORIZED_KEYS
+from core.callback_prefixes import (
+    SSH_DELETE_CONFIRM_PREFIX,
+    SSH_DELETE_FINAL_PREFIX,
+)
 from core.callback_response import CallbackResponse
 from core.navigation import NAV_BACK_CALLBACK, navigation
 from services.ssh_keys import (

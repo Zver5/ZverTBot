@@ -4,7 +4,36 @@ This module owns route metadata only. Access checks and Telegram dispatch live
 in dedicated modules to keep the public router small and stable.
 """
 
-
+from core.callback_prefixes import (
+    ADMIN_CLOSED_PAGE_PREFIX,
+    ADMIN_CLOSED_TICKET_PREFIX,
+    ADMIN_CLOSE_TICKET_PREFIX,
+    ADMIN_REPLY_TICKET_PREFIX,
+    APPROVE_BIND_PREFIX,
+    ASK_DELETE_PREFIX,
+    BIND_EXISTING_PREFIX,
+    CLIENT_ACCOUNT_PREFIX,
+    CLIENT_STATS_PREFIX,
+    CONFIRM_DELETE_PREFIX,
+    CONFIRM_ROTATE_HYSTERIA_PREFIX,
+    CONF_PREFIX,
+    DO_BIND_PREFIX,
+    GET_PASSPORT_FILE_PREFIX,
+    MTR_TARGET_PREFIX,
+    QR_PREFIX,
+    QR_SELECT_PREFIX,
+    REJECT_BIND_PREFIX,
+    ROTATE_HYSTERIA_PREFIX,
+    SSH_DELETE_CONFIRM_PREFIX,
+    SSH_DELETE_FINAL_PREFIX,
+    STATS_PREFIX,
+    TICKET_REPLY_CANCEL_PREFIX,
+    TICKET_REPLY_PREFIX,
+    UNBIND_CONFIRM_PREFIX,
+    UNBIND_SELECT_PREFIX,
+    XRAY_BALANCER_VIEW_PREFIX,
+)
+from core.callback_types import CallbackAccess, CallbackRoute
 
 from core.navigation import (
     CASCADE_ADD_CALLBACK,
@@ -281,39 +310,6 @@ from handlers.features.passport_check import handle_passport_check
 from handlers.features.portscan import handle_portscan_callback
 from handlers.features.processes import handle_processes_callback
 from handlers.features.ssh_keys import handle_ssh_callback
-
-
-
-from core.callback_types import CallbackAccess, CallbackRoute
-from core.callback_prefixes import (
-    ADMIN_CLOSED_PAGE_PREFIX,
-    ADMIN_CLOSED_TICKET_PREFIX,
-    ADMIN_CLOSE_TICKET_PREFIX,
-    ADMIN_REPLY_TICKET_PREFIX,
-    APPROVE_BIND_PREFIX,
-    ASK_DELETE_PREFIX,
-    BIND_EXISTING_PREFIX,
-    CLIENT_ACCOUNT_PREFIX,
-    CLIENT_STATS_PREFIX,
-    CONFIRM_DELETE_PREFIX,
-    CONFIRM_ROTATE_HYSTERIA_PREFIX,
-    CONF_PREFIX,
-    DO_BIND_PREFIX,
-    GET_PASSPORT_FILE_PREFIX,
-    MTR_TARGET_PREFIX,
-    QR_PREFIX,
-    QR_SELECT_PREFIX,
-    REJECT_BIND_PREFIX,
-    ROTATE_HYSTERIA_PREFIX,
-    SSH_DELETE_CONFIRM_PREFIX,
-    SSH_DELETE_FINAL_PREFIX,
-    STATS_PREFIX,
-    TICKET_REPLY_CANCEL_PREFIX,
-    TICKET_REPLY_PREFIX,
-    UNBIND_CONFIRM_PREFIX,
-    UNBIND_SELECT_PREFIX,
-    XRAY_BALANCER_VIEW_PREFIX,
-)
 
 CALLBACK_ROUTES = (
     # ------------------------------------------------------
@@ -1384,16 +1380,13 @@ CALLBACK_ROUTES = (
     ),
 )
 
-
 # ==========================================================
 # INDEXES
 # ==========================================================
 
-
 def _build_exact_index() -> dict[str, CallbackRoute]:
     """Построить индекс exact-маршрутов из единого registry."""
     return {route.pattern: route for route in CALLBACK_ROUTES if not route.prefix}
-
 
 def _build_prefix_index() -> tuple[CallbackRoute, ...]:
     """Построить индекс prefix-маршрутов из единого registry."""
@@ -1405,30 +1398,24 @@ def _build_prefix_index() -> tuple[CallbackRoute, ...]:
         )
     )
 
-
 EXACT_ROUTES = _build_exact_index()
 PREFIX_ROUTES = _build_prefix_index()
-
 
 # ==========================================================
 # REGISTRY VIEWS
 # ==========================================================
 
-
 def all_callbacks() -> dict[str, CallbackRoute]:
     """Вернуть exact-маршруты."""
     return dict(EXACT_ROUTES)
-
 
 def all_prefixes() -> dict[str, CallbackRoute]:
     """Вернуть prefix-маршруты."""
     return {route.pattern: route for route in PREFIX_ROUTES}
 
-
 # ==========================================================
 # ROUTING
 # ==========================================================
-
 
 def resolve(data: str) -> CallbackRoute | None:
     """
@@ -1447,7 +1434,6 @@ def resolve(data: str) -> CallbackRoute | None:
             return route
 
     return None
-
 
 def get(data: str):
     """Найти обработчик callback."""

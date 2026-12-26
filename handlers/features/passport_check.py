@@ -1,9 +1,6 @@
 """Telegram UI for the read-only server passport."""
 
 
-from core.callback_prefixes import (
-    GET_PASSPORT_FILE_PREFIX,
-)
 import os
 import re
 import subprocess
@@ -12,6 +9,9 @@ import time
 from telebot import types
 
 from config.paths import PROJECT_ROOT
+from core.callback_prefixes import (
+    GET_PASSPORT_FILE_PREFIX,
+)
 from core.callback_response import CallbackResponse
 from core.navigation import NAV_BACK_CALLBACK
 from utils.error_handler import handle_errors

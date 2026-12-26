@@ -21,6 +21,21 @@ from data.storage import record_stat_action
 from utils.helpers import safe_answer_callback
 from utils.logger import logger
 
+__all__ = [
+    "CALLBACK_ROUTES",
+    "EXACT_ROUTES",
+    "PREFIX_ROUTES",
+    "CallbackAccess",
+    "CallbackResponse",
+    "CallbackRoute",
+    "all_callbacks",
+    "all_prefixes",
+    "authorize",
+    "get",
+    "register_callback_router",
+    "resolve",
+]
+
 
 def register_callback_router(bot):
     """Зарегистрировать единый callback-router в TeleBot."""

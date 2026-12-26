@@ -3,6 +3,8 @@
 """
 
 
+from telebot import types
+
 from core.callback_prefixes import (
     APPROVE_BIND_PREFIX,
     BIND_EXISTING_PREFIX,
@@ -11,8 +13,6 @@ from core.callback_prefixes import (
     UNBIND_CONFIRM_PREFIX,
     UNBIND_SELECT_PREFIX,
 )
-from telebot import types
-
 from core.callback_response import CallbackResponse
 from core.navigation import NAV_BACK_CALLBACK, navigation
 from services.bindings import (

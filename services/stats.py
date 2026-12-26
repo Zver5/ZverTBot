@@ -5,6 +5,15 @@ services/stats.py
 """
 
 
+import json
+
+from config import (
+    BOT_NAME,
+    BOT_VERSION,
+    HA_MONITOR_URL,
+    QNAP_MONITOR_URL,
+)
+from config.paths import DATA_DIR
 from core.callback_prefixes import (
     ADMIN_CLOSED_PAGE_PREFIX,
     ADMIN_CLOSED_TICKET_PREFIX,
@@ -31,15 +40,6 @@ from core.callback_prefixes import (
     UNBIND_CONFIRM_PREFIX,
     UNBIND_SELECT_PREFIX,
 )
-import json
-
-from config import (
-    BOT_NAME,
-    BOT_VERSION,
-    HA_MONITOR_URL,
-    QNAP_MONITOR_URL,
-)
-from config.paths import DATA_DIR
 from core.navigation import NAV_BACK_CALLBACK, NAV_HOME_CALLBACK
 from data.storage import load_awg_registry, load_stats
 from data.traffic import get_client_traffic, load_usage

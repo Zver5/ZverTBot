@@ -13,9 +13,9 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
+from core import callback_prefixes
 from core.callback_router import all_prefixes, get
 from ui import keyboards
-from core import callback_prefixes
 
 ROOT = Path(__file__).resolve().parents[1]
 

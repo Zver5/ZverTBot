@@ -3,6 +3,8 @@
 """
 
 
+from telebot import types
+
 from core.callback_prefixes import (
     ADMIN_CLOSED_PAGE_PREFIX,
     ADMIN_CLOSED_TICKET_PREFIX,
@@ -10,8 +12,6 @@ from core.callback_prefixes import (
     ADMIN_REPLY_TICKET_PREFIX,
     TICKET_REPLY_PREFIX,
 )
-from telebot import types
-
 from core.access import is_admin
 from core.bot import bot
 from core.callback_response import CallbackResponse

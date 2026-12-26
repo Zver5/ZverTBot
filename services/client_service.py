@@ -4,9 +4,6 @@
 """
 
 
-from core.callback_prefixes import (
-    QR_SELECT_PREFIX,
-)
 import os
 import subprocess
 import tempfile
@@ -18,6 +15,9 @@ from urllib.parse import urlsplit
 from telebot import types
 
 from config import SERVER_IP
+from core.callback_prefixes import (
+    QR_SELECT_PREFIX,
+)
 from core.navigation import NAV_BACK_CALLBACK
 from data.storage import (
     load_awg_registry,
