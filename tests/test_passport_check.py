@@ -9,8 +9,8 @@ import pytest
 
 from handlers.features.passport_check import (
     handle_passport_check,
-    strip_ansi,
     resolve_report_path,
+    strip_ansi,
 )
 from services.passport_helpers import (
     is_awg_installed,
