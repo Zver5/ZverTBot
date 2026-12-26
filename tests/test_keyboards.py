@@ -503,8 +503,9 @@ def test_ai_diagnosis_menu_exposes_only_log_analysis_actions():
 
     assert by_callback["ai_log_naiveproxy"] == "🕶️ NaiveProxy"
     assert by_callback["ai_log_xray"] == "⚡ Xray"
+    assert by_callback["ai_log_routing"] == "🚦 Маршрутизация Xray"
     assert keyboards.XRAY_RESOURCES_CALLBACK not in by_callback
-    assert [len(row) for row in menu.keyboard] == [2, 2, 2, 1]
+    assert [len(row) for row in menu.keyboard] == [2, 2, 2, 2]
 
 
 def test_vpn_config_menu_uses_canonical_icons_for_all_protocols():
