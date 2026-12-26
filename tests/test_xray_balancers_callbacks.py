@@ -276,8 +276,10 @@ def test_balancer_list_has_clear_selector_and_fallback_layout(monkeypatch):
     response = xray_balancers.show_balancers(bot, 123, call)
 
     assert response.show_alert is False
-    assert "🎯 <b>Selector</b>" in bot.text
-    assert "↩️ <b>Fallback</b>" in bot.text
+    assert "🎯 <b>SELECTOR · ОСНОВНЫЕ ВЫХОДЫ</b>" in bot.text
+    assert "🛟 <b>FALLBACK · РЕЗЕРВНЫЙ ВЫХОД</b>" in bot.text
+    assert "eu-main" in bot.text
+    assert "eu-backup" in bot.text
     assert "1. <b>⚖️ eu-pool</b>" in bot.text
     assert "🎯 Выходы по префиксам: <code>eu-</code>" in bot.text
     assert "↩️ Резервный выход: <code>direct</code>" in bot.text
