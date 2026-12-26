@@ -332,9 +332,8 @@ def test_cascade_outbound_detail_links_to_cascade_management(monkeypatch):
         for button in row
     ]
     assert result.text is None
-    assert labels == ["🔗 Управлять каскадом", "⬅️ Назад"]
-    assert any("Управлять каскадом" in label for label in labels)
-    assert not any("Управление каскадами" in label for label in labels)
+    assert labels == ["🔀 Finland → WAWA", "⬅️ Назад"]
+    assert not any("Управлять каскадом" in label for label in labels)
 
 
 def test_system_outbounds_are_not_shown_as_editable_resources(monkeypatch):
