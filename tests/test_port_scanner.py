@@ -2,6 +2,7 @@ from unittest.mock import Mock, patch
 
 from services.port_scanner import (
     _bind_description,
+    _get_expected_ports,
     _parse_local_endpoint,
     _parse_process,
     scan_open_ports,
@@ -200,9 +201,7 @@ def test_expected_ports_come_from_current_xray_and_awg_configuration():
         ),
         patch("services.port_scanner.get_listening_port", return_value=58352),
     ):
-        expected, warnings = __import__(
-            "services.port_scanner", fromlist=["_get_expected_ports"]
-        )._get_expected_ports()
+        expected, warnings = _get_expected_ports()
 
     assert expected[("TCP", "2097")]["service"] == "Xray"
     assert expected[("TCP", "10085")]["desc"] == "DOKODOOR · api"
@@ -219,9 +218,7 @@ def test_expected_ports_reports_xray_config_read_failure():
         ),
         patch("services.port_scanner.discover_awg_units", return_value=[]),
     ):
-        expected, warnings = __import__(
-            "services.port_scanner", fromlist=["_get_expected_ports"]
-        )._get_expected_ports()
+        expected, warnings = _get_expected_ports()
 
     assert expected == {}
     assert warnings == ["Не удалось прочитать конфигурацию Xray"]
@@ -242,9 +239,7 @@ def test_expected_ports_reports_awg_interface_lookup_failure():
             side_effect=RuntimeError("awg unavailable"),
         ),
     ):
-        expected, warnings = __import__(
-            "services.port_scanner", fromlist=["_get_expected_ports"]
-        )._get_expected_ports()
+        expected, warnings = _get_expected_ports()
 
     assert expected == {}
     assert warnings == ["Не удалось проверить AWG-интерфейс awg0"]
