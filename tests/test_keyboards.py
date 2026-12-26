@@ -496,6 +496,16 @@ def test_protocol_list_vless_keeps_three_button_rows(monkeypatch):
         "stats_vless_alice",
     ]
 
+def test_ai_diagnosis_menu_exposes_naiveproxy_and_routing_actions():
+    menu = keyboards.ai_diagnosis_menu_kb()
+    buttons = get_buttons(menu)
+    by_callback = {button.callback_data: button.text for button in buttons}
+
+    assert by_callback["ai_log_naiveproxy"] == "🕶️ NaiveProxy"
+    assert by_callback[keyboards.XRAY_RESOURCES_CALLBACK] == "🚦 Маршрутизация"
+    assert [len(row) for row in menu.keyboard] == [2, 2, 2, 2]
+
+
 def test_vpn_config_menu_uses_canonical_icons_for_all_protocols():
     buttons = get_buttons(
         keyboards.vpn_config_menu_kb(
