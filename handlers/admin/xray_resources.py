@@ -709,7 +709,7 @@ def show_xray_resource(bot, cid, call, data):
     action_buttons = []
     if resource_type == "outbound" and is_cascade:
         chain_id = tag.removeprefix("zvertbot-cascade-")
-        if chain_id in load_cascade_registry().get("chains", {}):
+        if tag in _cascade_display_names([resource]):
             action_buttons.append(types.InlineKeyboardButton(
                 "🔗 Управлять каскадом",
                 callback_data=CASCADE_CHAIN_VIEW_CALLBACK_PREFIX + chain_id,
