@@ -85,6 +85,7 @@ NAV_CALLBACK_CONSTANTS = {
     "XRAY_ROUTING_TOGGLE_CALLBACK_PREFIX": "xray:routing:toggle:",
     "XRAY_ROUTING_APPLY_CALLBACK": "xray:routing:apply",
     "XRAY_RESOURCES_CALLBACK": "xray:resources",
+    "XRAY_OUTBOUNDS_CALLBACK": "xray:outbounds",
     "XRAY_RESOURCE_VIEW_CALLBACK_PREFIX": "xray:resource:view:",
     "XRAY_RESOURCE_DELETE_CALLBACK_PREFIX": "xray:resource:delete:",
     "XRAY_RESOURCE_DELETE_CONFIRM_CALLBACK_PREFIX": "xray:resource:delete_confirm:",
