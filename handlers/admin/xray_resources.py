@@ -315,7 +315,7 @@ def show_xray_resources(bot, cid, call, data, notice=None):
         for index, item in enumerate(cascade_outbounds, start=1):
             name = cascade_names.get(item.get("tag"))
             lines.append(
-                f"{index}. 🔀 {html.escape(name or 'Каскад без названия')}"
+                f"{index}. {html.escape(name or '🔀 Каскад без названия')}"
             )
     else:
         lines.append(
