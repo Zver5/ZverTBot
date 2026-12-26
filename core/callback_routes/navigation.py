@@ -144,14 +144,13 @@ from handlers.admin.xray_balancers import cancel as cancel_balancer
 from handlers.admin.xray_balancers import confirm_change as confirm_balancer_change
 from handlers.admin.xray_balancers import confirm_delete as confirm_balancer_delete
 from handlers.admin.xray_balancers import request_delete as request_balancer_delete
-from handlers.admin.xray_balancers import show_balancer
-from handlers.admin.xray_balancers import show_balancers
+from handlers.admin.xray_balancers import show_balancer, show_balancers
 from handlers.admin.xray_balancers import start_add as start_add_balancer
 from handlers.admin.xray_balancers import start_edit as start_edit_balancer
+from handlers.admin.xray_client_routes import LIST as XRAY_CLIENT_ROUTES_LIST
+from handlers.admin.xray_client_routes import SET_PREFIX as XRAY_CLIENT_ROUTE_SET
+from handlers.admin.xray_client_routes import VIEW_PREFIX as XRAY_CLIENT_ROUTE_VIEW
 from handlers.admin.xray_client_routes import (
-    SET_PREFIX as XRAY_CLIENT_ROUTE_SET,
-    VIEW_PREFIX as XRAY_CLIENT_ROUTE_VIEW,
-    LIST as XRAY_CLIENT_ROUTES_LIST,
     set_client_route,
     show_client_route,
     show_client_routes,
@@ -188,17 +187,17 @@ from handlers.admin.xray_routing import (
     handle_routing_policy_toggle,
     show_routing_policy,
 )
+from handlers.admin.xray_routing_rules import ADD as ROUTING_RULE_ADD
+from handlers.admin.xray_routing_rules import ADD_CONFIRM as ROUTING_RULE_ADD_CONFIRM
+from handlers.admin.xray_routing_rules import CANCEL as ROUTING_RULE_CANCEL
+from handlers.admin.xray_routing_rules import DELETE_CONFIRM as ROUTING_RULE_DELETE_CONFIRM
+from handlers.admin.xray_routing_rules import DELETE_PREFIX as ROUTING_RULE_DELETE_PREFIX
+from handlers.admin.xray_routing_rules import EDIT_CONFIRM as ROUTING_RULE_EDIT_CONFIRM
+from handlers.admin.xray_routing_rules import EDIT_PREFIX as ROUTING_RULE_EDIT_PREFIX
+from handlers.admin.xray_routing_rules import LIST as ROUTING_RULES_LIST
+from handlers.admin.xray_routing_rules import MOVE_CONFIRM as ROUTING_RULE_MOVE_CONFIRM
+from handlers.admin.xray_routing_rules import MOVE_PREFIX as ROUTING_RULE_MOVE_PREFIX
 from handlers.admin.xray_routing_rules import (
-    ADD as ROUTING_RULE_ADD,
-    ADD_CONFIRM as ROUTING_RULE_ADD_CONFIRM,
-    CANCEL as ROUTING_RULE_CANCEL,
-    DELETE_CONFIRM as ROUTING_RULE_DELETE_CONFIRM,
-    DELETE_PREFIX as ROUTING_RULE_DELETE_PREFIX,
-    EDIT_CONFIRM as ROUTING_RULE_EDIT_CONFIRM,
-    EDIT_PREFIX as ROUTING_RULE_EDIT_PREFIX,
-    MOVE_CONFIRM as ROUTING_RULE_MOVE_CONFIRM,
-    MOVE_PREFIX as ROUTING_RULE_MOVE_PREFIX,
-    LIST as ROUTING_RULES_LIST,
     cancel_rule_operation,
     confirm_delete_rule,
     confirm_move_rule,
