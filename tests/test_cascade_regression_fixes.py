@@ -122,4 +122,4 @@ def test_cascade_list_uses_uniform_entry_exit_and_status_card(monkeypatch):
     assert "➜ Входной сервер: F3DE" in screen
     assert "➜ Выходной сервер: TR" in screen
     assert "🚦 Маршрутизация: Частично включена" in screen
-    assert "⚪ Состояние: Каскадом пользуется 1 из 2 клиентов" in screen
+    assert "👥 Каскадом пользуется 1 из 2 клиентов" in screen
