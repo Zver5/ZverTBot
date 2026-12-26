@@ -1027,37 +1027,39 @@ def show_cascade_chains(bot, cid, call, data, notice=None):
         )
     else:
         lines = ["🔀 <b>Список VPN-каскадов</b>"]
-        for chain in reversed(list(chains.values())):
+        for index, chain in enumerate(reversed(list(chains.values())), start=1):
             node_ids = chain.get("node_ids", [])
             entry = nodes.get(node_ids[0], {}) if len(node_ids) > 0 else {}
             exit_node = nodes.get(node_ids[1], {}) if len(node_ids) > 1 else {}
-            chain_name = html.escape(str(chain.get("name", "Без названия")))
             entry_name = html.escape(str(entry.get("name", "—")))
             exit_name = html.escape(str(exit_node.get("name", "—")))
-            routing, cascade_state = _cascade_route_summary(chain["id"])
-            routing_icon = "🚦" if routing != "Не удалось определить" else "⚠️"
+            if entry and exit_node:
+                route_name = (
+                    f"{_cascade_node_flag(entry)} {entry_name} → "
+                    f"{_cascade_node_flag(exit_node)} {exit_name}"
+                )
+            else:
+                route_name = html.escape(
+                    str(chain.get("name", "Без названия"))
+                )
+            _routing, cascade_state = _cascade_route_summary(chain["id"])
             state_icon = (
                 "⚠️"
                 if cascade_state in (
                     "Состояние не определено",
                     "Не удалось прочитать маршруты каскада",
                 )
-                else "✅"
-                if routing == "Настроена"
                 else "⚪"
+                if cascade_state in (
+                    "Каскад не задействован",
+                    "Нет клиентов, использующих каскад",
+                )
+                else "👥"
             )
             lines.append(
-                f"🔀 <b>{chain_name}</b>"
+                f"{index}. <b>{route_name}</b>"
                 + nl
-                + nl
-                + f"➜ Входной сервер: {entry_name}"
-                + nl
-                + f"➜ Выходной сервер: {exit_name}"
-                + nl
-                + nl
-                + f"{routing_icon} Маршрутизация: {routing}"
-                + nl
-                + f"{state_icon} Состояние: {cascade_state}"
+                + f"{state_icon} {html.escape(cascade_state)}"
             )
         text = (nl + nl).join(lines)
 
@@ -1114,7 +1116,10 @@ def _cascade_route_summary(chain_id):
     if enabled_count == 0:
         return "Не настроена", "Нет клиентов, использующих каскад"
     if enabled_count == len(clients):
-        return "Настроена", f"Каскад используют все клиенты ({enabled_count})"
+        return (
+            "Настроена",
+            f"Каскадом пользуются {enabled_count} из {len(clients)} клиентов",
+        )
     client_word = "клиент" if enabled_count == 1 else "клиентов"
     usage_verb = "пользуется" if enabled_count == 1 else "пользуются"
     return (
