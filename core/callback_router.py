@@ -10,10 +10,6 @@ from core.callback_registry import (
     CALLBACK_ROUTES,
     EXACT_ROUTES,
     PREFIX_ROUTES,
-    all_callbacks,
-    all_prefixes,
-    get,
-    resolve,
 )
 from core.callback_response import CallbackResponse
 from core.callback_types import CallbackAccess, CallbackRoute
@@ -35,6 +31,35 @@ __all__ = [
     "register_callback_router",
     "resolve",
 ]
+
+
+def all_callbacks():
+    """Вернуть exact-маршруты из публичного индекса роутера."""
+    return dict(EXACT_ROUTES)
+
+
+def all_prefixes():
+    """Вернуть prefix-маршруты из публичного индекса роутера."""
+    return {route.pattern: route for route in PREFIX_ROUTES}
+
+
+def resolve(data: str) -> CallbackRoute | None:
+    """Найти exact-маршрут или наиболее специфичный prefix-маршрут."""
+    route = EXACT_ROUTES.get(data)
+    if route is not None:
+        return route
+
+    for route in PREFIX_ROUTES:
+        if data.startswith(route.pattern):
+            return route
+
+    return None
+
+
+def get(data: str):
+    """Найти обработчик callback."""
+    route = resolve(data)
+    return route.handler if route else None
 
 
 def register_callback_router(bot):
