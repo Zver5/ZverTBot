@@ -9,8 +9,8 @@ from core.callback_registry import (
     CALLBACK_ROUTES,
     EXACT_ROUTES,
     PREFIX_ROUTES,
-    resolve as resolve_registry,
 )
+from core.callback_registry import resolve as resolve_registry
 from core.callback_router import resolve as resolve_facade
 from core.callback_types import CallbackAccess
 
