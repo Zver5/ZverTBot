@@ -86,13 +86,18 @@ def show_balancers(bot, cid, call, data=None, notice=None):
     lines = [
         "⚖️ <b>Балансировщики Xray</b>",
         "",
-        "Группы исходящих подключений, между которыми Xray распределяет трафик.",
+        "Объединяют несколько исходящих подключений в одну группу "
+        "и распределяют между ними трафик.",
         "",
-        "🎯 <b>Selector</b> — префиксы тегов, по которым выбираются выходы.",
-        "Например, <code>eu-</code> включает <code>eu-main</code> и "
-        "<code>eu-backup</code>.",
-        "↩️ <b>Fallback</b> — резервный outbound, заданный на случай, "
-        "когда основной выбор недоступен.",
+        "🎯 <b>SELECTOR · ОСНОВНЫЕ ВЫХОДЫ</b>",
+        "Список префиксов tag. В группу попадут все outbound, "
+        "чьи теги начинаются с одного из этих префиксов.",
+        "Пример: <code>eu-</code> выберет <code>eu-main</code> "
+        "и <code>eu-backup</code>.",
+        "",
+        "🛟 <b>FALLBACK · РЕЗЕРВНЫЙ ВЫХОД</b>",
+        "Отдельный outbound, который Xray использует как запасной "
+        "вариант для группы.",
     ]
     if notice:
         lines.extend(["", html.escape(notice)])
@@ -109,8 +114,8 @@ def show_balancers(bot, cid, call, data=None, notice=None):
         lines.extend([
             "",
             f"{index + 1}. <b>⚖️ {html.escape(tag)}</b>",
-            f"   🎯 Выходы по префиксам: <code>{selectors}</code>",
-            f"   ↩️ Резервный выход: <code>{fallback}</code>",
+            f"   🎯 Selector: <code>{selectors}</code>",
+            f"   🛟 Fallback: <code>{fallback}</code>",
         ])
         token = _token(cid, tag)
         button = types.InlineKeyboardButton(
@@ -185,8 +190,8 @@ def show_balancer(bot, cid, call, data):
     message = (
         "⚖️ <b>Настройки балансировщика</b>\n\n"
         f"Tag: <code>{html.escape(tag)}</code>\n"
-        f"Выходы по префиксам (selector): <code>{selector}</code>\n"
-        f"Резервный выход (fallback): <code>{fallback}</code>\n"
+        f"🎯 <b>Selector · основные выходы</b>\n<code>{selector}</code>\n"
+        f"🛟 <b>Fallback · резервный выход</b>\n<code>{fallback}</code>\n"
         f"Маршрутов, использующих пул: {len(references)}"
     )
 
