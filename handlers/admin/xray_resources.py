@@ -147,17 +147,17 @@ def _resource_button_label(
         port = resource.get("port")
         display_name = (inbound_names or {}).get(tag, tag)
         if port:
-            return f"➜ {str(display_name)[:22]} · {protocol} · {port}"
-        return f"➜ {str(display_name)[:28]}"
+            return f"⬇️ {str(display_name)[:22]} · {protocol} · {port}"
+        return f"⬇️ {str(display_name)[:28]}"
     if tag == "direct":
-        return "🔒 direct · freedom 🌐 Прямое подключение"
+        return "🔒 ⬆️ direct · freedom 🌐 Прямое подключение"
     if tag == "block":
-        return "🔒 block · blackhole 🚫 Блокировка трафика"
+        return "🔒 ⬆️ block · blackhole 🚫 Блокировка трафика"
     if _cascade_outbound(resource):
         name = (cascade_names or {}).get(tag)
         if name:
-            return f"➜ Каскад · {name[:24]}"
-        return f"➜ Каскад · {_short_tag(tag.removeprefix('zvertbot-cascade-'), 18)}"
+            return f"⬆️ Каскад · {name[:24]}"
+        return f"⬆️ Каскад · {_short_tag(tag.removeprefix('zvertbot-cascade-'), 18)}"
     settings = resource.get("settings", {})
     servers = settings.get("servers", []) if isinstance(settings, dict) else []
     vnext = settings.get("vnext", []) if isinstance(settings, dict) else []
@@ -170,8 +170,8 @@ def _resource_button_label(
         address = server["address"]
         port = server.get("port")
         endpoint = f"{address}:{port}" if port else address
-        return f"➜ {protocol} · {_short_tag(endpoint, 22)}"
-    return f"➜ {protocol} · {_short_tag(tag, 22)}"
+        return f"⬆️ {protocol} · {_short_tag(endpoint, 22)}"
+    return f"⬆️ {protocol} · {_short_tag(tag, 22)}"
 
 
 def _outbound_dependency_lines(report):
@@ -382,7 +382,7 @@ def show_xray_outbounds(bot, cid, call, data, notice=None):
     _RESOURCE_TOKENS[cid] = {}
     cascade_names = _cascade_display_names(outbounds)
     lines = [
-        f"➜ <b>Исходящие подключения ({len(outbounds)})</b>",
+        f"⬆️ <b>Исходящие подключения ({len(outbounds)})</b>",
         "",
         "Выходы, через которые Xray отправляет трафик. Системные и "
         "каскадные ресурсы доступны для просмотра, но управляются отдельно.",
@@ -466,7 +466,7 @@ def show_xray_inbounds(bot, cid, call, data, notice=None):
         inbound_names = {}
         names_unavailable = True
     lines = [
-        f"➜ <b>Входящие подключения ({len(inbounds)})</b>",
+        f"⬇️ <b>Входящие подключения ({len(inbounds)})</b>",
         "",
         "Входы, на которых сервер принимает подключения VPN-клиентов.",
         "",
@@ -477,7 +477,7 @@ def show_xray_inbounds(bot, cid, call, data, notice=None):
         protocol = html.escape(str(item.get("protocol", "не указан")).upper())
         port = html.escape(str(item.get("port", "—")))
         lines.extend([
-            f"➜ <b>{html.escape(name)}</b>",
+            f"⬇️ <b>{html.escape(name)}</b>",
             f"  Протокол: {protocol} · Порт: <code>{port}</code>",
             f"  Tag: <code>{html.escape(tag)}</code>",
             "",
