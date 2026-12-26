@@ -525,9 +525,10 @@ def process_cascade_node_location(message):
     )
 
 
-def cascade_chains_kb(chains=None):
+def cascade_chains_kb(chains=None, nodes=None):
     kb = types.InlineKeyboardMarkup(row_width=2)
     chain_items = list(chains or [])
+    node_map = nodes or {}
 
     if not chain_items:
         kb.row(
@@ -544,7 +545,7 @@ def cascade_chains_kb(chains=None):
 
     chain_buttons = [
         types.InlineKeyboardButton(
-            (chain.get("name") or "Без названия")[:48],
+            format_cascade_route_label(chain, node_map)[:48],
             callback_data=CASCADE_CHAIN_VIEW_CALLBACK_PREFIX + chain["id"],
         )
         for chain in reversed(chain_items)
@@ -743,7 +744,7 @@ def show_cascade_outbounds(bot, cid, call, data):
                             str(entry_node.get("name", "входной сервер"))
                         )
                         chain_name = html.escape(
-                            str(chain.get("name", "Без названия"))
+                            format_cascade_route_label(chain, registry.get("nodes", {}))
                         )
                         lines.append(
                             f"Откройте карточку каскада «{chain_name}», "
@@ -1062,7 +1063,7 @@ def show_cascade_chains(bot, cid, call, data, notice=None):
         cid,
         call.message.message_id,
         parse_mode="HTML",
-        reply_markup=cascade_chains_kb(chains.values()),
+        reply_markup=cascade_chains_kb(chains.values(), nodes),
     )
     return CallbackResponse()
 
@@ -2011,8 +2012,8 @@ def request_cascade_node_delete(bot, cid, call, data):
         return CallbackResponse("Сервер не найден", show_alert=True)
 
     used_by = [
-        chain.get("name", chain_id)
-        for chain_id, chain in registry["chains"].items()
+        format_cascade_route_label(chain, registry["nodes"])
+        for chain in registry["chains"].values()
         if node_id in chain.get("node_ids", [])
     ]
     if used_by:
@@ -2109,7 +2110,7 @@ def request_cascade_chain_delete(bot, cid, call, data):
     )
     bot.edit_message_text(
         f"⚠️ <b>Удаление каскада</b>\n\n"
-        f"Каскад: <b>{html.escape(chain.get('name', 'Без названия'))}</b>\n"
+        f"Каскад: <b>{html.escape(format_cascade_route_label(chain, registry["nodes"]))}</b>\n"
         f"ID: <code>{chain_id}</code>\n\n"
         "Будут удалены каскад, сохранённые параметры подключения "
         "и результаты проверок. Если выходное подключение есть в Xray, "
@@ -2198,7 +2199,7 @@ def request_cascade_outbound_delete(bot, cid, call, data):
     address = target.get("address", "?") if isinstance(target, dict) else "?"
     port = target.get("port", "?") if isinstance(target, dict) else "?"
     chain_label = (
-        html.escape(str(chain.get("name", "Без названия")))
+        html.escape(format_cascade_route_label(chain, registry["nodes"]))
         if chain
         else "не привязан к существующему каскаду"
     )
