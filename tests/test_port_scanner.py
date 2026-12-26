@@ -172,11 +172,11 @@ def test_parse_local_endpoint_supports_ipv4_ipv6_and_wildcard():
 
 def test_scan_recognizes_local_dns_and_caddy_naive_processes():
     tcp = (
-        'LISTEN 0 128 127.0.0.53%lo:53 0.0.0.0:* users:(("systemd-resolve",pid=1))\\n'
-        'LISTEN 0 128 127.0.0.1:2019 0.0.0.0:* users:(("caddy-naive",pid=2))\\n'
+        'LISTEN 0 128 127.0.0.53%lo:53 0.0.0.0:* users:(("systemd-resolve",pid=1))\n'
+        'LISTEN 0 128 127.0.0.1:2019 0.0.0.0:* users:(("caddy-naive",pid=2))\n'
     )
     udp = (
-        'UNCONN 0 0 127.0.0.53%lo:53 0.0.0.0:* users:(("systemd-resolve",pid=1))\\n'
+        'UNCONN 0 0 127.0.0.53%lo:53 0.0.0.0:* users:(("systemd-resolve",pid=1))\n'
     )
 
     result = _run_scan(tcp, udp)
