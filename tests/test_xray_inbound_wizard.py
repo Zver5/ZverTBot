@@ -174,17 +174,19 @@ def test_add_inbound_can_clone_socks_template_and_clear_accounts(monkeypatch):
 def test_find_available_port_skips_ports_already_in_xray(monkeypatch):
     config = _config()
     candidates = iter([443, 18443])
+    bind_addresses = []
     class FakeSocket:
         def __enter__(self):
             return self
         def __exit__(self, *_args):
             return None
-        def bind(self, _address):
-            return None
+        def bind(self, address):
+            bind_addresses.append(address)
         def getsockname(self):
-            return ("0.0.0.0", next(candidates))
+            return ("127.0.0.1", next(candidates))
     monkeypatch.setattr(wizard.socket, "socket", lambda *_args: FakeSocket())
     assert wizard._find_available_inbound_port(config, "0.0.0.0") == 18443
+    assert bind_addresses == [("127.0.0.1", 0), ("127.0.0.1", 0)]
 
 
 def test_find_available_port_fails_when_no_candidate_is_free(monkeypatch):

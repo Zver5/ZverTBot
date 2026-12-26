@@ -4,6 +4,7 @@ services/stats.py
 Функции: статистика бота, статистика клиента, статус VPS.
 """
 
+
 import json
 
 from config import (
@@ -13,6 +14,32 @@ from config import (
     QNAP_MONITOR_URL,
 )
 from config.paths import DATA_DIR
+from core.callback_prefixes import (
+    ADMIN_CLOSE_TICKET_PREFIX,
+    ADMIN_CLOSED_PAGE_PREFIX,
+    ADMIN_CLOSED_TICKET_PREFIX,
+    ADMIN_REPLY_TICKET_PREFIX,
+    APPROVE_BIND_PREFIX,
+    ASK_DELETE_PREFIX,
+    BIND_EXISTING_PREFIX,
+    CLIENT_ACCOUNT_PREFIX,
+    CLIENT_STATS_PREFIX,
+    CONF_PREFIX,
+    CONFIRM_DELETE_PREFIX,
+    DO_BIND_PREFIX,
+    GET_PASSPORT_FILE_PREFIX,
+    MTR_TARGET_PREFIX,
+    QR_PREFIX,
+    QR_SELECT_PREFIX,
+    REJECT_BIND_PREFIX,
+    SSH_DELETE_CONFIRM_PREFIX,
+    SSH_DELETE_FINAL_PREFIX,
+    STATS_PREFIX,
+    TICKET_REPLY_CANCEL_PREFIX,
+    TICKET_REPLY_PREFIX,
+    UNBIND_CONFIRM_PREFIX,
+    UNBIND_SELECT_PREFIX,
+)
 from core.navigation import NAV_BACK_CALLBACK, NAV_HOME_CALLBACK
 from data.storage import load_awg_registry, load_stats
 from data.traffic import get_client_traffic, load_usage
@@ -414,32 +441,32 @@ def get_bot_stats_text():
             "ticket_cancel": "❌ Отмена обращения",
         }
         DYNAMIC_NAMES = (
-            ("ssh_delete_confirm_", "🔐 Подтверждение удаления SSH-ключа"),
-            ("ssh_delete_final_", "🗑️ Удаление SSH-ключа"),
-            ("confirm_del:", "🗑️ Подтверждение удаления клиента"),
-            ("ask_del:", "🗑️ Запрос удаления клиента"),
-            ("client:account:", "👤 Аккаунт клиента"),
-            ("client:stats:", "📊 Статистика клиента"),
+            (SSH_DELETE_CONFIRM_PREFIX, "🔐 Подтверждение удаления SSH-ключа"),
+            (SSH_DELETE_FINAL_PREFIX, "🗑️ Удаление SSH-ключа"),
+            (CONFIRM_DELETE_PREFIX, "🗑️ Подтверждение удаления клиента"),
+            (ASK_DELETE_PREFIX, "🗑️ Запрос удаления клиента"),
+            (CLIENT_ACCOUNT_PREFIX, "👤 Аккаунт клиента"),
+            (CLIENT_STATS_PREFIX, "📊 Статистика клиента"),
             ("client:conf:", "📄 Конфигурация клиента"),
             ("client:conf_ru:", "📄 Конфигурация клиента"),
-            ("get_passport_file:", "🛂 Получение файла проверки"),
-            ("admin_reply_ticket:", "✉️ Ответ на обращение"),
-            ("admin_close_ticket:", "🔒 Закрытие обращения"),
-            ("ticket_reply:", "✉️ Ответ пользователя"),
-            ("admin_closed_page:", "📄 Страница закрытых обращений"),
-            ("admin_closed_ticket:", "🎫 Просмотр закрытого обращения"),
-            ("ticket_reply_cancel:", "❌ Отмена ответа"),
-            ("approve_bind_", "✅ Подтверждение привязки"),
-            ("reject_bind_", "❌ Отклонение привязки"),
-            ("do_bind_", "🔗 Выполнение привязки"),
-            ("bind_existing_", "🔗 Привязка существующего клиента"),
-            ("unbind_select_", "🔗 Выбор отвязки"),
-            ("unbind_confirm_", "⚠️ Подтверждение отвязки"),
-            ("stats_", "📊 Статистика"),
-            ("mtr_target_", "🌐 Проверка маршрута"),
-            ("qr_select_", "🔳 Выбор QR-конфигурации"),
-            ("qr:", "🔳 QR-код конфигурации"),
-            ("conf:", "📄 Просмотр конфигурации"),
+            (GET_PASSPORT_FILE_PREFIX, "🛂 Получение файла проверки"),
+            (ADMIN_REPLY_TICKET_PREFIX, "✉️ Ответ на обращение"),
+            (ADMIN_CLOSE_TICKET_PREFIX, "🔒 Закрытие обращения"),
+            (TICKET_REPLY_PREFIX, "✉️ Ответ пользователя"),
+            (ADMIN_CLOSED_PAGE_PREFIX, "📄 Страница закрытых обращений"),
+            (ADMIN_CLOSED_TICKET_PREFIX, "🎫 Просмотр закрытого обращения"),
+            (TICKET_REPLY_CANCEL_PREFIX, "❌ Отмена ответа"),
+            (APPROVE_BIND_PREFIX, "✅ Подтверждение привязки"),
+            (REJECT_BIND_PREFIX, "❌ Отклонение привязки"),
+            (DO_BIND_PREFIX, "🔗 Выполнение привязки"),
+            (BIND_EXISTING_PREFIX, "🔗 Привязка существующего клиента"),
+            (UNBIND_SELECT_PREFIX, "🔗 Выбор отвязки"),
+            (UNBIND_CONFIRM_PREFIX, "⚠️ Подтверждение отвязки"),
+            (STATS_PREFIX, "📊 Статистика"),
+            (MTR_TARGET_PREFIX, "🌐 Проверка маршрута"),
+            (QR_SELECT_PREFIX, "🔳 Выбор QR-конфигурации"),
+            (QR_PREFIX, "🔳 QR-код конфигурации"),
+            (CONF_PREFIX, "📄 Просмотр конфигурации"),
         )
 
         for i, (cmd, count) in enumerate(sorted_commands, 1):

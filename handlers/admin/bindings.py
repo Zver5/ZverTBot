@@ -2,8 +2,17 @@
 Обработчики привязок клиентов к Telegram.
 """
 
+
 from telebot import types
 
+from core.callback_prefixes import (
+    APPROVE_BIND_PREFIX,
+    BIND_EXISTING_PREFIX,
+    DO_BIND_PREFIX,
+    REJECT_BIND_PREFIX,
+    UNBIND_CONFIRM_PREFIX,
+    UNBIND_SELECT_PREFIX,
+)
 from core.callback_response import CallbackResponse
 from core.navigation import NAV_BACK_CALLBACK, navigation
 from services.bindings import (
@@ -67,7 +76,7 @@ def _build_bind_keyboard(target_cid, users):
     buttons = [
         types.InlineKeyboardButton(
             f"👤 {user}",
-            callback_data=f"do_bind_{target_cid}_{user}",
+            callback_data=f"{DO_BIND_PREFIX}{target_cid}_{user}",
         )
         for user in users
     ]
@@ -88,7 +97,7 @@ def _build_pending_bind_keyboard(target_cid, users):
     buttons = [
         types.InlineKeyboardButton(
             f"👤 {user}",
-            callback_data=f"do_bind_{target_cid}_{user}",
+            callback_data=f"{DO_BIND_PREFIX}{target_cid}_{user}",
         )
         for user in users
     ]
@@ -108,7 +117,7 @@ def _build_unbind_keyboard(p_cid, clients):
     buttons = [
         types.InlineKeyboardButton(
             f"✖️ {client}",
-            callback_data=f"unbind_confirm_{p_cid}_{client}",
+            callback_data=f"{UNBIND_CONFIRM_PREFIX}{p_cid}_{client}",
         )
         for client in clients
     ]
@@ -184,11 +193,11 @@ def render_bindings_active(bot, cid, message_id):
             kb.add(
                 types.InlineKeyboardButton(
                     "👤 " + name_label,
-                    callback_data="bind_existing_" + p_cid,
+                    callback_data=BIND_EXISTING_PREFIX + p_cid,
                 ),
                 types.InlineKeyboardButton(
                     "✖️ " + p_cid,
-                    callback_data="unbind_select_" + p_cid,
+                    callback_data=UNBIND_SELECT_PREFIX + p_cid,
                 ),
             )
 
@@ -242,11 +251,11 @@ def render_bindings_pending(bot, cid, message_id):
             kb.add(
                 types.InlineKeyboardButton(
                     f"✅ Привязать {button_name}",
-                    callback_data=f"approve_bind_{p_cid}",
+                    callback_data=f"{APPROVE_BIND_PREFIX}{p_cid}",
                 ),
                 types.InlineKeyboardButton(
                     f"❌ Отклонить {button_name}",
-                    callback_data=f"reject_bind_{p_cid}",
+                    callback_data=f"{REJECT_BIND_PREFIX}{p_cid}",
                 ),
             )
 
@@ -274,7 +283,7 @@ def render_bindings_pending(bot, cid, message_id):
 @handle_errors("Ошибка в handle_bindings_part1_callback")
 def handle_bindings_part1_callback(bot, cid, call, data):
     """Обрабатывает заявки на привязку: approve_bind_, do_bind_, reject_bind_"""
-    if data.startswith("approve_bind_"):
+    if data.startswith(APPROVE_BIND_PREFIX):
         target_cid = data.split("_", 2)[2]
         pending = get_pending_bindings()
         if target_cid not in pending:
@@ -304,7 +313,7 @@ def handle_bindings_part1_callback(bot, cid, call, data):
         )
         return CallbackResponse()
 
-    if data.startswith("do_bind_"):
+    if data.startswith(DO_BIND_PREFIX):
         parts = data.split("_", 3)
         target_cid = parts[2]
         username = parts[3]
@@ -352,7 +361,7 @@ def handle_bindings_part1_callback(bot, cid, call, data):
         )
         return callback_response
 
-    if data.startswith("reject_bind_"):
+    if data.startswith(REJECT_BIND_PREFIX):
         target_cid = data.split("_", 2)[2]
         pending = get_pending_bindings()
         if target_cid in pending:
@@ -401,7 +410,7 @@ def handle_bindings_part2_callback(bot, cid, call, data):
 @handle_errors("Ошибка в выборе клиента для существующей привязки")
 def handle_bind_existing_callback(bot, cid, call, data):
     """Открывает выбор дополнительного клиента для существующей привязки."""
-    if not data.startswith("bind_existing_"):
+    if not data.startswith(BIND_EXISTING_PREFIX):
         return False
 
     target_cid = data.split("_", 2)[2]
@@ -436,7 +445,7 @@ def handle_bind_existing_callback(bot, cid, call, data):
 @handle_errors("Ошибка в handle_bindings_part3_callback")
 def handle_bindings_part3_callback(bot, cid, call, data):
     """Обрабатывает отвязку: unbind_select_, unbind_confirm_"""
-    if data.startswith("unbind_select_"):
+    if data.startswith(UNBIND_SELECT_PREFIX):
         p_cid = data.split("_", 2)[2]
         clients = get_client_bindings(p_cid)
         if not clients:
@@ -449,7 +458,7 @@ def handle_bindings_part3_callback(bot, cid, call, data):
         bot.send_message(cid, text, parse_mode="Markdown", reply_markup=kb)
         return CallbackResponse()
 
-    if data.startswith("unbind_confirm_"):
+    if data.startswith(UNBIND_CONFIRM_PREFIX):
         parts = data.split("_", 3)
         p_cid = parts[2]
         username = parts[3]

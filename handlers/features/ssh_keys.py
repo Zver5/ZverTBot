@@ -2,12 +2,17 @@
 Обработчики подменю SSH-ключей.
 """
 
+
 import os
 import subprocess
 
 from telebot import types
 
 from config.paths import SSH_AUTHORIZED_KEYS
+from core.callback_prefixes import (
+    SSH_DELETE_CONFIRM_PREFIX,
+    SSH_DELETE_FINAL_PREFIX,
+)
 from core.callback_response import CallbackResponse
 from core.navigation import NAV_BACK_CALLBACK, navigation
 from services.ssh_keys import (
@@ -108,7 +113,7 @@ def render_ssh_delete(bot, cid, message_id):
                 kb.add(
                     types.InlineKeyboardButton(
                         f"🗑️ {key_info['emoji']} {key_info['name']}",
-                        callback_data=f"ssh_delete_confirm_{comment}",
+                        callback_data=f"{SSH_DELETE_CONFIRM_PREFIX}{comment}",
                     )
                 )
 
@@ -162,8 +167,8 @@ def handle_ssh_callback(bot, cid, call, data):
             navigation.render(screen_id, bot, cid, call.message.message_id)
             return CallbackResponse(notice)
 
-        if data.startswith("ssh_delete_confirm_"):
-            comment = data.replace("ssh_delete_confirm_", "")
+        if data.startswith(SSH_DELETE_CONFIRM_PREFIX):
+            comment = data.replace(SSH_DELETE_CONFIRM_PREFIX, "")
             key_info = SSH_KEY_MAP.get("", {"name": comment, "emoji": "🔑"})
             for _fp, info in SSH_KEY_MAP.items():
                 if info["name"] == comment:
@@ -172,7 +177,7 @@ def handle_ssh_callback(bot, cid, call, data):
             kb = types.InlineKeyboardMarkup(row_width=2)
             kb.add(
                 types.InlineKeyboardButton(
-                    "🔴 УДАЛИТЬ", callback_data=f"ssh_delete_final_{comment}"
+                    "🔴 УДАЛИТЬ", callback_data=f"{SSH_DELETE_FINAL_PREFIX}{comment}"
                 ),
                 types.InlineKeyboardButton("❌ Отмена", callback_data="ssh_delete"),
             )
@@ -192,8 +197,8 @@ def handle_ssh_callback(bot, cid, call, data):
             )
             return CallbackResponse()
 
-        if data.startswith("ssh_delete_final_"):
-            comment = data.replace("ssh_delete_final_", "")
+        if data.startswith(SSH_DELETE_FINAL_PREFIX):
+            comment = data.replace(SSH_DELETE_FINAL_PREFIX, "")
             ok, result = delete_ssh_key(comment)
             kb = types.InlineKeyboardMarkup(row_width=1)
             kb.add(

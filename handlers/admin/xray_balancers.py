@@ -1,5 +1,6 @@
 """Telegram administration for server-wide Xray balancers."""
 
+
 import html
 import secrets
 from copy import deepcopy
@@ -7,6 +8,9 @@ from copy import deepcopy
 from telebot import types
 
 from core.access import is_admin
+from core.callback_prefixes import (
+    XRAY_BALANCER_VIEW_PREFIX,
+)
 from core.callback_response import CallbackResponse
 from services.xray import config_manager
 from services.xray.balancer_manager import (
@@ -120,7 +124,7 @@ def show_balancers(bot, cid, call, data=None, notice=None):
         token = _token(cid, tag)
         button = types.InlineKeyboardButton(
             f"⚖️ Пул · {tag[:24]}",
-            callback_data=f"xray:balancer:view:{token}",
+            callback_data=f"{XRAY_BALANCER_VIEW_PREFIX}{token}",
         )
         item_buttons.append(button)
 
@@ -146,7 +150,7 @@ def show_balancers(bot, cid, call, data=None, notice=None):
 def show_balancer(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
-    token = data.removeprefix("xray:balancer:view:")
+    token = data.removeprefix(XRAY_BALANCER_VIEW_PREFIX)
     tag = _TOKENS.get(cid, {}).get(token)
     if not tag:
         return CallbackResponse("Список устарел. Откройте его заново.", show_alert=True)

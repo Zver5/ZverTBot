@@ -2,8 +2,18 @@
 Все функции создания InlineKeyboardMarkup вынесены из zvertbot.py.
 """
 
+
 from telebot import types
 
+from core.callback_prefixes import (
+    ASK_DELETE_PREFIX,
+    CLIENT_ACCOUNT_PREFIX,
+    CLIENT_STATS_PREFIX,
+    CONF_PREFIX,
+    QR_PREFIX,
+    ROTATE_HYSTERIA_PREFIX,
+    STATS_PREFIX,
+)
 from core.navigation import (
     CASCADE_CHAINS_CALLBACK,
     CASCADE_NODES_CALLBACK,
@@ -553,60 +563,60 @@ def protocol_list_kb(proto, users):
             kb.add(
                 types.InlineKeyboardButton(
                     f"{u} [{port_text}] 🗑" if port_text else f"{u} 🗑",
-                    callback_data=f"ask_del:{proto}:{u}",
+                    callback_data=f"{ASK_DELETE_PREFIX}{proto}:{u}",
                 ),
                 types.InlineKeyboardButton(
                     "📤 QR + ссылка",
-                    callback_data=f"qr:{proto}:{u}",
+                    callback_data=f"{QR_PREFIX}{proto}:{u}",
                 ),
                 types.InlineKeyboardButton(
                     "📊 Статистика",
-                    callback_data=f"stats_{proto}_{u}",
+                    callback_data=f"{STATS_PREFIX}{proto}_{u}",
                 ),
             )
         elif proto == "naiveproxy":
             kb.add(
                 types.InlineKeyboardButton(
-                    f"{u} 🗑", callback_data=f"ask_del:{proto}:{u}"
+                    f"{u} 🗑", callback_data=f"{ASK_DELETE_PREFIX}{proto}:{u}"
                 ),
                 types.InlineKeyboardButton(
-                    "📤 QR + ссылка", callback_data=f"qr:{proto}:{u}"
+                    "📤 QR + ссылка", callback_data=f"{QR_PREFIX}{proto}:{u}"
                 ),
             )
         elif proto == "hysteria":
             kb.add(
                 types.InlineKeyboardButton(
                     f"{u} 🗑",
-                    callback_data=f"ask_del:{proto}:{u}",
+                    callback_data=f"{ASK_DELETE_PREFIX}{proto}:{u}",
                 ),
                 types.InlineKeyboardButton(
                     "📤 QR + ссылка",
-                    callback_data=f"qr:{proto}:{u}",
+                    callback_data=f"{QR_PREFIX}{proto}:{u}",
                 ),
                 types.InlineKeyboardButton(
                     "📊 Статистика",
-                    callback_data=f"stats_{proto}_{u}",
+                    callback_data=f"{STATS_PREFIX}{proto}_{u}",
                 ),
             )
             kb.add(
                 types.InlineKeyboardButton(
                     "🔄 Обновить пароль и ссылку",
-                    callback_data=f"rotate_hysteria:{u}",
+                    callback_data=f"{ROTATE_HYSTERIA_PREFIX}{u}",
                 )
             )
         else:
             kb.add(
                 types.InlineKeyboardButton(
                     f"{u} 🗑",
-                    callback_data=f"ask_del:{proto}:{u}",
+                    callback_data=f"{ASK_DELETE_PREFIX}{proto}:{u}",
                 ),
                 types.InlineKeyboardButton(
                     "📤 QR + config",
-                    callback_data=f"qr:{proto}:{u}",
+                    callback_data=f"{QR_PREFIX}{proto}:{u}",
                 ),
                 types.InlineKeyboardButton(
                     "📊 Статистика",
-                    callback_data=f"stats_{proto}_{u}",
+                    callback_data=f"{STATS_PREFIX}{proto}_{u}",
                 ),
             )
 
@@ -646,7 +656,7 @@ def client_card_kb(proto, username):
         kb.add(
             types.InlineKeyboardButton(
                 label,
-                callback_data=f"qr:{proto}:{username}",
+                callback_data=f"{QR_PREFIX}{proto}:{username}",
             )
         )
     else:
@@ -654,11 +664,11 @@ def client_card_kb(proto, username):
         kb.add(
             types.InlineKeyboardButton(
                 "📤 QR",
-                callback_data=f"qr:{proto}:{username}",
+                callback_data=f"{QR_PREFIX}{proto}:{username}",
             ),
             types.InlineKeyboardButton(
                 "📄 Конфиг",
-                callback_data=f"conf:{proto}:{username}",
+                callback_data=f"{CONF_PREFIX}{proto}:{username}",
             ),
         )
 
@@ -707,7 +717,7 @@ def client_accounts_kb(
         )
         buttons.append(
             types.InlineKeyboardButton(
-                f"{icon} {acc}", callback_data=f"client:account:{acc}"
+                f"{icon} {acc}", callback_data=f"{CLIENT_ACCOUNT_PREFIX}{acc}"
             )
         )
 
@@ -741,7 +751,7 @@ def client_account_kb(username, proto):
     elif proto == "hysteria":
         kb.add(
             types.InlineKeyboardButton(
-                "📊 Статистика", callback_data=f"client:stats:{username}"
+                "📊 Статистика", callback_data=f"{CLIENT_STATS_PREFIX}{username}"
             ),
             types.InlineKeyboardButton(
                 "📱 QR-код и ссылка",
@@ -751,7 +761,7 @@ def client_account_kb(username, proto):
     else:
         kb.add(
             types.InlineKeyboardButton(
-                "📊 Статистика", callback_data=f"client:stats:{username}"
+                "📊 Статистика", callback_data=f"{CLIENT_STATS_PREFIX}{username}"
             ),
             types.InlineKeyboardButton(
                 "📱 QR-код", callback_data=f"{CLIENT_CONF_CALLBACK_PREFIX}{username}"

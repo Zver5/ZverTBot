@@ -3,6 +3,7 @@ handlers/features/network.py
 Обработчик сетевых инструментов: MTR диагностика.
 """
 
+
 import asyncio
 import shutil
 import threading
@@ -10,6 +11,9 @@ import threading
 from telebot import types
 
 from config import SERVER_IP
+from core.callback_prefixes import (
+    MTR_TARGET_PREFIX,
+)
 from core.callback_response import CallbackResponse
 from core.navigation import NAV_BACK_CALLBACK, navigation
 from services.network.mtr import diagnose
@@ -23,17 +27,18 @@ def render_net_mtr(bot, cid, message_id):
     kb = types.InlineKeyboardMarkup(row_width=1)
     kb.add(
         types.InlineKeyboardButton(
-            "🎯 8.8.8.8 (Google DNS)", callback_data="mtr_target_8.8.8.8"
+            "🎯 8.8.8.8 (Google DNS)", callback_data=f"{MTR_TARGET_PREFIX}8.8.8.8"
         )
     )
     kb.add(
         types.InlineKeyboardButton(
-            "🎯 1.1.1.1 (Cloudflare)", callback_data="mtr_target_1.1.1.1"
+            "🎯 1.1.1.1 (Cloudflare)", callback_data=f"{MTR_TARGET_PREFIX}1.1.1.1"
         )
     )
     kb.add(
         types.InlineKeyboardButton(
-            f"🎯 {SERVER_IP} (Этот VPS)", callback_data=f"mtr_target_{SERVER_IP}"
+            f"🎯 {SERVER_IP} (Этот VPS)",
+            callback_data=f"{MTR_TARGET_PREFIX}{SERVER_IP}",
         )
     )
     kb.add(types.InlineKeyboardButton("↩️ Назад", callback_data=NAV_BACK_CALLBACK))
@@ -58,8 +63,8 @@ def handle_network_callback(bot, cid, call, data):
         navigation.render(NET_MTR, bot, cid, call.message.message_id)
         return CallbackResponse()
 
-    if data.startswith("mtr_target_"):
-        target = data.replace("mtr_target_", "")
+    if data.startswith(MTR_TARGET_PREFIX):
+        target = data.removeprefix(MTR_TARGET_PREFIX)
 
         bot.answer_callback_query(
             call.id,

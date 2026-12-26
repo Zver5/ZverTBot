@@ -3,6 +3,7 @@
 Все долгие операции вынесены в потоки.
 """
 
+
 import html
 import json
 import queue
@@ -20,6 +21,9 @@ from config.paths import (
     RCLONE_STATUS_JSON,
 )
 from core.bot import bot
+from core.callback_prefixes import (
+    STATS_PREFIX,
+)
 from core.callback_response import CallbackResponse
 from core.navigation import NAV_BACK_CALLBACK, navigation
 from core.state import LAST_STATUS_MSGS
@@ -913,7 +917,7 @@ def handle_management_part4_callback(bot, cid, call, data):
         ).start()
         return CallbackResponse()
 
-    if data.startswith("stats_"):
+    if data.startswith(STATS_PREFIX):
         parts = data.split("_", 2)
         if len(parts) == 3:
             proto, username = parts[1], parts[2]

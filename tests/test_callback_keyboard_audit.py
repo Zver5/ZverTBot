@@ -13,6 +13,7 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
+from core import callback_prefixes
 from core.callback_router import all_prefixes, get
 from ui import keyboards
 
@@ -165,7 +166,7 @@ def _extract_constant_prefix(node: ast.AST) -> str | None:
         return node.value
 
     if isinstance(node, ast.Name):
-        return NAV_CALLBACK_CONSTANTS.get(node.id)
+        return getattr(callback_prefixes, node.id, NAV_CALLBACK_CONSTANTS.get(node.id))
 
     if isinstance(node, ast.JoinedStr):
         parts = []
@@ -177,7 +178,11 @@ def _extract_constant_prefix(node: ast.AST) -> str | None:
 
             if isinstance(value, ast.FormattedValue):
                 if isinstance(value.value, ast.Name):
-                    constant = NAV_CALLBACK_CONSTANTS.get(value.value.id)
+                    constant = getattr(
+                        callback_prefixes,
+                        value.value.id,
+                        NAV_CALLBACK_CONSTANTS.get(value.value.id),
+                    )
                     if constant is not None:
                         parts.append(constant)
                         continue

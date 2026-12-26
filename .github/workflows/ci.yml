@@ -257,7 +257,7 @@ jobs:
           fi
           echo "Generated deployment package checksums."
       - name: Upload verified deployment package
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: zvertbot-deploy-package
           path: |
