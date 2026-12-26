@@ -310,7 +310,7 @@ def test_cascade_outbound_is_summarized_without_technical_tag(monkeypatch):
 
 
 
-def test_cascade_outbound_detail_has_no_cascade_management_shortcut(monkeypatch):
+def test_cascade_outbound_detail_links_to_cascade_management(monkeypatch):
     bot, config = _setup(monkeypatch)
     tag = "zvertbot-cascade-chain123"
     config["outbounds"].append({"tag": tag, "protocol": "vless"})
@@ -540,6 +540,46 @@ def test_outbound_copy_action_is_hidden_without_external_templates(monkeypatch):
     assert "cascade:chains" not in callbacks
 
 
+def test_cascade_outbound_inventory_links_to_flagged_cascade_card(monkeypatch):
+    bot, config = _setup(monkeypatch)
+    tag = "zvertbot-cascade-chain123"
+    config["outbounds"].append({"tag": tag, "protocol": "vless"})
+    monkeypatch.setattr(
+        xray_resources,
+        "load_cascade_registry",
+        lambda: {
+            "chains": {
+                "chain123": {
+                    "name": "Legacy",
+                    "node_ids": ["entry", "exit"],
+                }
+            },
+            "nodes": {
+                "entry": {"name": "F3DE", "location": "DE"},
+                "exit": {"name": "TR", "location": "TR"},
+            },
+        },
+    )
+
+    result = xray_resources.show_xray_outbounds(
+        bot, 100, _call(), "xray:outbounds"
+    )
+
+    rendered, kwargs = bot.edits[-1][0][0], bot.edits[-1][1]
+    buttons = [
+        button
+        for row in kwargs["reply_markup"].keyboard
+        for button in row
+    ]
+    assert result.text is None
+    assert "🇩🇪 F3DE → 🇹🇷 TR" in rendered
+    assert any(
+        button.text == "🔗 Управлять каскадом · 🇩🇪 F3DE → 🇹🇷 TR"
+        and button.callback_data == "cascade:chain:view:chain123"
+        for button in buttons
+    )
+
+
 def test_outbound_inventory_hides_create_without_external_templates(monkeypatch):
     bot, config = _setup(monkeypatch)
     config["outbounds"] = [
@@ -603,7 +643,7 @@ def test_cascade_summary_shows_entry_and_exit_server_names(monkeypatch):
     xray_resources.show_xray_resources(bot, 100, _call(), "xray:resources")
 
     rendered = bot.edits[-1][0][0]
-    assert "F3DE → TR" in rendered
+    assert "🖥 F3DE → 🖥 TR" in rendered
     assert "Old internal label" not in rendered
 
 
