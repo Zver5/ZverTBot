@@ -20,6 +20,7 @@ from core.navigation import (
     XRAY_RESOURCE_VIEW_CALLBACK_PREFIX,
     XRAY_RESOURCES_CALLBACK,
 )
+from services.cascade.formatting import format_cascade_route_label
 from services.cascade.repository import load_registry as load_cascade_registry
 from services.xray import config_manager
 from services.xray.dependencies import (
@@ -104,14 +105,6 @@ def _cascade_outbound(resource):
     return isinstance(tag, str) and tag.startswith("zvertbot-cascade-")
 
 
-def _cascade_country_flag(node):
-    """Return a flag for an ISO country code, or a neutral server marker."""
-    location = str(node.get("location", "")).strip().upper()
-    if len(location) == 2 and location.isalpha() and location.isascii():
-        return "".join(chr(127397 + ord(letter)) for letter in location)
-    return "🖥"
-
-
 def _cascade_display_names(resources):
     """Resolve cascade IDs to flagged entry and exit server names."""
     names = {}
@@ -127,22 +120,7 @@ def _cascade_display_names(resources):
             chain = chains.get(chain_id)
             if not isinstance(chain, dict):
                 continue
-            node_ids = chain.get("node_ids", [])
-            if isinstance(node_ids, list) and len(node_ids) >= 2:
-                entry = nodes.get(node_ids[0], {})
-                exit_node = nodes.get(node_ids[1], {})
-                entry_name = entry.get("name") if isinstance(entry, dict) else None
-                exit_name = (
-                    exit_node.get("name") if isinstance(exit_node, dict) else None
-                )
-                if entry_name and exit_name:
-                    names[tag] = (
-                        f"{_cascade_country_flag(entry)} {entry_name} → "
-                        f"{_cascade_country_flag(exit_node)} {exit_name}"
-                    )
-                    continue
-            if isinstance(chain.get("name"), str):
-                names[tag] = chain["name"]
+            names[tag] = format_cascade_route_label(chain, nodes)
     except Exception:
         pass
     return names
@@ -168,8 +146,8 @@ def _resource_button_label(
     if _cascade_outbound(resource):
         name = (cascade_names or {}).get(tag)
         if name:
-            return f"⬆️ Каскад · {name[:24]}"
-        return f"⬆️ Каскад · {_short_tag(tag.removeprefix('zvertbot-cascade-'), 18)}"
+            return name
+        return f"🔀 {_short_tag(tag.removeprefix('zvertbot-cascade-'), 18)}"
     settings = resource.get("settings", {})
     servers = settings.get("servers", []) if isinstance(settings, dict) else []
     vnext = settings.get("vnext", []) if isinstance(settings, dict) else []
@@ -400,8 +378,8 @@ def show_xray_outbounds(bot, cid, call, data, notice=None):
         f"⬆️ <b>Исходящие подключения ({len(outbounds)})</b>",
         "",
         "Выходы, через которые Xray отправляет трафик. Системные ресурсы "
-        "доступны только для просмотра; каскадные открываются через "
-        "кнопку управления каскадом.",
+        "доступны только для просмотра; каскадные подключения открываются "
+        "по названию маршрута.",
     ]
     if notice:
         lines.extend(["", html.escape(notice)])
@@ -431,7 +409,7 @@ def show_xray_outbounds(bot, cid, call, data, notice=None):
         if _cascade_outbound(item):
             chain_id = tag.removeprefix("zvertbot-cascade-")
             cascade_buttons.append(types.InlineKeyboardButton(
-                f"🔀 Управлять каскадом · {label.removeprefix('⬆️ Каскад · ')[:32]}",
+                label[:60],
                 callback_data=CASCADE_CHAIN_VIEW_CALLBACK_PREFIX + chain_id,
             ))
         elif not read_only:
