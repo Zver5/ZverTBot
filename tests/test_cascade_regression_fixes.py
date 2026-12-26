@@ -94,19 +94,13 @@ def test_cascade_list_uses_uniform_entry_exit_and_status_card(monkeypatch):
                 }
             },
             "nodes": {
-                "entry-1": {"id": "entry-1", "name": "F3DE"},
-                "exit-1": {"id": "exit-1", "name": "TR"},
+                "entry-1": {"id": "entry-1", "name": "F3DE", "location": "DE"},
+                "exit-1": {"id": "exit-1", "name": "TR", "location": "TR"},
             },
         },
     )
-    monkeypatch.setattr(
-        cascade_module,
-        "_cascade_route_summary",
-        lambda _chain_id: (
-            "Частично включена",
-            "Каскадом пользуется 1 из 2 клиентов",
-        ),
-    )
+    monkeypatch.setattr(cascade_module, "_cascade_outbound_state", lambda _id: True)
+    monkeypatch.setattr(cascade_module, "_cascade_assigned_clients", lambda _id: ["alice"])
     bot = Mock()
     call = Mock()
     call.message.message_id = 321
@@ -118,8 +112,9 @@ def test_cascade_list_uses_uniform_entry_exit_and_status_card(monkeypatch):
     screen = bot.edit_message_text.call_args.args[0]
     assert result.text is None
     assert "🔀 <b>Список VPN-каскадов</b>" in screen
-    assert "🔀 <b>F3DE → TR</b>" in screen
-    assert "➜ Входной сервер: F3DE" in screen
-    assert "➜ Выходной сервер: TR" in screen
-    assert "🚦 Маршрутизация: Частично включена" in screen
-    assert "👥 Каскадом пользуется 1 из 2 клиентов" in screen
+    assert "🇩🇪 F3DE → 🇹🇷 TR" in screen
+    assert "👥 Используют: <code>alice</code>" in screen
+    assert "Входной сервер:" not in screen
+    assert "Выходной сервер:" not in screen
+    assert "Частично включена" not in screen
+    assert "1 из 2" not in screen
