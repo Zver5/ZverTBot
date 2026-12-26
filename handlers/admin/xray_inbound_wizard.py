@@ -151,8 +151,10 @@ def _find_available_inbound_port(config, listen, *, attempts=64):
     """Choose an OS-available ephemeral TCP port not used by an Xray inbound."""
     for _ in range(attempts):
         try:
+            # Bind only to loopback while asking the OS for an ephemeral port.
+            # The probe must not expose a listening socket on every interface.
             with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
-                sock.bind(("0.0.0.0", 0))
+                sock.bind(("127.0.0.1", 0))
                 port = int(sock.getsockname()[1])
         except OSError:
             continue
