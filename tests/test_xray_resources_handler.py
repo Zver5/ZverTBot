@@ -626,7 +626,7 @@ def test_inbound_menu_has_separate_add_and_delete_actions(monkeypatch):
     assert result.text is None
     assert "Входящие подключения (2)" in rendered
     assert "vless-main" in rendered
-    assert "➜" in rendered
+    assert "⬇️" in rendered
     assert "Протокол:" in rendered
     assert "Порт:" in rendered
     assert "Tag:" in rendered
@@ -720,7 +720,7 @@ def test_routing_overview_uses_requested_inbound_format_and_two_columns(monkeypa
     xray_resources.show_xray_resources(bot, 100, _call(), "xray:resources")
 
     rendered, kwargs = bot.edits[-1][0][0], bot.edits[-1][1]
-    assert "➜ <b>Входящие подключения (2)</b>" in rendered
+    assert "⬇️ <b>Входящие подключения (2)</b>" in rendered
     assert (
         "1. <b>zvertbot-vless-in-2097</b>\n"
         "   Протокол: VLESS · Порт: <code>2097</code>\n"
@@ -739,8 +739,9 @@ def test_routing_overview_uses_requested_inbound_format_and_two_columns(monkeypa
         for button in row
         if button.callback_data == "xray:inbounds"
     )
-    assert inbound_button.text == "➜ Входящие подключения"
+    assert inbound_button.text == "⬇️ Входящие подключения"
     assert "📥" not in rendered
+    assert "⬇️" in rendered
     assert all(len(row) <= 2 for row in kwargs["reply_markup"].keyboard)
 
 
