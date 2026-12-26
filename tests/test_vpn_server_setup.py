@@ -1513,7 +1513,11 @@ def test_get_available_xray_port_uses_managed_range_and_server_ip(monkeypatch):
 
     assert vpn_server_setup._get_available_xray_port() == 20000
     assert calls == [
-        ("socket", vpn_server_setup.socket.AF_INET, vpn_server_setup.socket.SOCK_STREAM),
+        (
+            "socket",
+            vpn_server_setup.socket.AF_INET,
+            vpn_server_setup.socket.SOCK_STREAM,
+        ),
         ("bind", ("198.51.100.10", 20000)),
     ]
 
