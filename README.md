@@ -2,7 +2,7 @@
 
 > Telegram-платформа для управления VPN-инфраструктурой, обслуживания VPS и мониторинга серверных сервисов.
 
-![Version](https://img.shields.io/badge/version-2.0.0-blue)
+![Version](https://img.shields.io/badge/version-2.0.1-blue)
 ![Python](https://img.shields.io/badge/python-3.12%2B-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 ![Tests](https://img.shields.io/badge/tests-pytest-blue)
