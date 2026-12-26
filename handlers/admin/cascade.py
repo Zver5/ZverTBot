@@ -1053,6 +1053,7 @@ def show_cascade_chains(bot, cid, call, data, notice=None):
                 if cascade_state in (
                     "Каскад не задействован",
                     "Нет клиентов, использующих каскад",
+                    "Каскадом не пользуется ни один клиент",
                     "Нет назначенных клиентов",
                 )
                 else "👥"
@@ -1115,18 +1116,14 @@ def _cascade_route_summary(chain_id):
         return "Не удалось определить", "Не удалось прочитать маршруты каскада"
 
     if enabled_count == 0:
-        return "Не настроена", "Нет клиентов, использующих каскад"
-    if enabled_count == len(clients):
         return (
-            "Настроена",
-            f"Каскадом пользуются {enabled_count} из {len(clients)} клиентов",
+            "Не настроена",
+            f"Каскадом не пользуется ни один клиент (0 из {len(clients)})",
         )
-    client_word = "клиент" if enabled_count == 1 else "клиентов"
     usage_verb = "пользуется" if enabled_count == 1 else "пользуются"
     return (
-        "Частично включена",
-        f"Каскадом {usage_verb} {enabled_count} из "
-        f"{len(clients)} {client_word}",
+        "Настроена" if enabled_count == len(clients) else "Частично включена",
+        f"Каскадом {usage_verb} {enabled_count} из {len(clients)} клиентов",
     )
 
 
