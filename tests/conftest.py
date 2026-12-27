@@ -51,8 +51,20 @@ def _is_host_mutation(args, *, shell=False):
         for index, part in enumerate(argv[:-1]):
             if part == "-c":
                 return _is_host_mutation(argv[index + 1], shell=True)
-    if shell and len(parts) == 1:
-        return _is_host_mutation(parts[0])
+    if shell:
+        guarded_names = {
+            "systemctl", "service", "rc-service", "init", "awg-quick",
+            "wg-quick", "iptables", "iptables-restore", "ip6tables",
+            "ip6tables-restore", "nft", "ipset", "tc", "ufw",
+            "firewall-cmd", "netplan", "nmcli", "ifconfig", "route",
+            "brctl", "kill", "killall", "pkill", "systemd-run", "ip",
+            "awg", "wg", "apt-get", "sysctl", "journalctl", "reboot",
+            "shutdown", "poweroff", "halt", "mount", "umount",
+        }
+        for index, part in enumerate(parts):
+            if Path(part).name in guarded_names and _is_host_mutation(parts[index:]):
+                return True
+        return False
 
     if executable in {"systemctl", "service", "rc-service", "init"}:
         if executable == "systemctl":
@@ -103,10 +115,12 @@ def _is_host_mutation(args, *, shell=False):
     return False
 
 
-def _guarded_call(original, *, args_index=0):
+def _guarded_call(original, *, args_index=0, force_shell=False):
     def guarded(*args, **kwargs):
         command = args[args_index] if len(args) > args_index else kwargs.get("args")
-        if _is_host_mutation(command, shell=bool(kwargs.get("shell", False))):
+        if _is_host_mutation(
+            command, shell=force_shell or bool(kwargs.get("shell", False))
+        ):
             raise RuntimeError(
                 f"Blocked host service/network mutation during pytest: {command!r}"
             )
@@ -164,13 +178,13 @@ esac
         ))
         stack.enter_context(patch(
             "asyncio.create_subprocess_shell",
-            _guarded_call(asyncio.create_subprocess_shell),
+            _guarded_call(asyncio.create_subprocess_shell, force_shell=True),
         ))
         stack.enter_context(patch(
-            "os.system", _guarded_call(os.system)
+            "os.system", _guarded_call(os.system, force_shell=True)
         ))
         stack.enter_context(patch(
-            "os.popen", _guarded_call(os.popen)
+            "os.popen", _guarded_call(os.popen, force_shell=True)
         ))
         try:
             yield
