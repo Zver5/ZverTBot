@@ -76,43 +76,23 @@ def setup_cascade(tmp_path, monkeypatch):
         ("both", ["entry", "exit"]),
     ],
 )
-def test_role_callback_saves_node(setup_cascade, role, expected_roles):
+def test_role_callback_is_selected_before_address(setup_cascade, role, expected_roles):
     cid = 123
-    cascade_module.CASCADE_NODE_DRAFTS[cid] = {
-        "name": "Test node",
-        "host": "node.example.net",
-        "location": "Test location",
-    }
+    cascade_module.CASCADE_NODE_DRAFTS[cid] = {"name": "Test node"}
     bot = Mock()
     call = Mock()
     call.message.message_id = 456
 
     cascade_module.handle_cascade_role_callback(bot, cid, call, f"cascade:role:{role}")
 
-    registry = repository.load_registry()
-    nodes = registry["nodes"]
-    assert len(nodes) == 1
-
-    node = next(iter(nodes.values()))
-    assert node["roles"] == expected_roles
-    assert node["name"] == "Test node"
-    assert node["ssh_port"] == 22
-    assert node["ssh_user"] == "root"
-    assert cid not in cascade_module.CASCADE_NODE_DRAFTS
-
-    bot.edit_message_text.assert_called_once()
-    screen = bot.edit_message_text.call_args.args[0]
-    assert "✅ <b>Сервер добавлен</b>" in screen
-    assert "Test node" in screen
-    code_text = _CodeElementText()
-    code_text.feed(screen)
-    assert code_text.values == ["node.example.net"]
-    expected_label = {
-        "entry": "Входящий",
-        "exit": "Выходящий",
-        "both": "Входящий · Выходящий",
-    }[role]
-    assert f"Роль: {expected_label}" in screen
+    assert repository.load_registry()["nodes"] == {}
+    assert cascade_module.CASCADE_NODE_DRAFTS[cid]["roles"] == expected_roles
+    prompt = cascade_module.telegram_bot.send_message.call_args.args[1]
+    assert "Шаг 3 из 4" in prompt
+    assert "Введите IPv4/IPv6-адрес" in prompt
+    cascade_module.telegram_bot.register_next_step_handler_by_chat_id.assert_called_once_with(
+        cid, cascade_module.process_cascade_node_host
+    )
 
 
 
@@ -155,7 +135,7 @@ def test_show_cascade_nodes_lists_exits_before_entries_with_numbered_details(
     assert "Роль: Входящий" in screen
 
 
-def test_role_callback_rejects_duplicate_host(setup_cascade):
+def test_process_cascade_node_host_rejects_duplicate_host(setup_cascade):
     repository.save_node(
         {
             "id": "existing",
@@ -167,22 +147,20 @@ def test_role_callback_rejects_duplicate_host(setup_cascade):
     cid = 123
     cascade_module.CASCADE_NODE_DRAFTS[cid] = {
         "name": "Duplicate",
-        "host": "NODE.EXAMPLE.NET",
-        "location": "",
+        "roles": ["entry"],
     }
+    message = Mock()
+    message.chat.id = cid
+    message.message_id = 321
+    message.text = "NODE.EXAMPLE.NET"
 
-    result = cascade_module.handle_cascade_role_callback(
-        Mock(), cid, Mock(), "cascade:role:entry"
-    )
+    cascade_module.process_cascade_node_host(message)
 
     assert len(repository.load_registry()["nodes"]) == 1
-    assert "Введите другой адрес" in result.text
     sent = cascade_module.telegram_bot.send_message.call_args.args[1]
     assert "уже зарегистрирован" in sent
-    register_step = cascade_module.telegram_bot.register_next_step_handler_by_chat_id
-    register_step.assert_called_once_with(
-        cid,
-        cascade_module.process_cascade_node_host,
+    cascade_module.telegram_bot.register_next_step_handler_by_chat_id.assert_called_once_with(
+        cid, cascade_module.process_cascade_node_host
     )
 
 
@@ -200,6 +178,33 @@ def test_start_add_cascade_node_shows_four_steps_and_cancel(setup_cascade):
     assert any(button.callback_data == "cascade:add:cancel" for button in buttons)
 
 
+def test_process_cascade_node_location_persists_role_first_draft(setup_cascade):
+    cid = 123
+    cascade_module.CASCADE_NODE_DRAFTS[cid] = {
+        "name": "Test node",
+        "roles": ["entry"],
+        "host": "node.example.net",
+    }
+    message = Mock()
+    message.chat.id = cid
+    message.message_id = 322
+    message.text = "DE"
+
+    cascade_module.process_cascade_node_location(message)
+
+    nodes = repository.load_registry()["nodes"]
+    assert len(nodes) == 1
+    node = next(iter(nodes.values()))
+    assert node["name"] == "Test node"
+    assert node["host"] == "node.example.net"
+    assert node["location"] == "DE"
+    assert node["roles"] == ["entry"]
+    assert cid not in cascade_module.CASCADE_NODE_DRAFTS
+    sent = cascade_module.telegram_bot.send_message.call_args.args[1]
+    assert "Сервер добавлен" in sent
+    assert "Роль: Входящий" in sent
+
+
 def test_process_cascade_node_host_rejects_invalid_address_and_stays_on_step(
     setup_cascade,
 ):
@@ -214,6 +219,7 @@ def test_process_cascade_node_host_rejects_invalid_address_and_stays_on_step(
     assert cascade_module.CASCADE_NODE_DRAFTS[123] == {"name": "Node"}
     sent = cascade_module.telegram_bot.send_message.call_args
     assert "корректный IP-адрес" in sent.args[1]
+    assert "Шаг 3 из 4" in sent.args[1]
     register_step = cascade_module.telegram_bot.register_next_step_handler_by_chat_id
     register_step.assert_called_once_with(
         123,
@@ -800,7 +806,12 @@ def test_request_and_confirm_delete_orphan_outbound(setup_cascade, monkeypatch):
     confirmation = bot.edit_message_text.call_args.args[0]
     markup = bot.edit_message_text.call_args.kwargs["reply_markup"]
     callbacks = [button.callback_data for row in markup.keyboard for button in row]
-    assert "Удаление подключения" in confirmation
+    assert "Отключение каскада от Xray" in confirmation
+    assert "192.0.2.10:2097" in confirmation
+    assert "параметры VLESS останутся" in confirmation
+    assert "⛔ Отключить от Xray" in [
+        button.text for row in markup.keyboard for button in row
+    ]
     assert f"cascade:outbound:delete_confirm:{chain_id}" in callbacks
     assert "cascade:outbounds" in callbacks
 
@@ -815,7 +826,46 @@ def test_request_and_confirm_delete_orphan_outbound(setup_cascade, monkeypatch):
     show.assert_called_once_with(
         bot, 123, call, cascade_module.CASCADE_OUTBOUNDS_CALLBACK
     )
-    assert "удалено из Xray" in result.text
+    assert "отключён от Xray" in result.text
+
+
+def test_outbound_delete_confirmation_reads_legacy_vnext_destination(
+    setup_cascade, monkeypatch
+):
+    chain_id = "0123456789abcdef0123456789abcdef"
+    tag = f"zvertbot-cascade-{chain_id}"
+    config = {
+        "outbounds": [
+            {
+                "tag": tag,
+                "protocol": "vless",
+                "settings": {
+                    "vnext": [{
+                        "address": "legacy-exit.example.net",
+                        "port": 443,
+                        "users": [{
+                            "id": "11111111-1111-4111-8111-111111111111",
+                            "encryption": "none",
+                        }],
+                    }],
+                },
+            }
+        ],
+        "routing": {"rules": []},
+    }
+    monkeypatch.setattr(
+        cascade_module.config_manager, "load_xray_config", lambda: config
+    )
+    bot, call = Mock(), Mock()
+    call.message.message_id = 789
+
+    result = cascade_module.request_cascade_outbound_delete(
+        bot, 123, call, f"cascade:outbound:delete:{chain_id}"
+    )
+
+    assert result.show_alert is False
+    confirmation = bot.edit_message_text.call_args.args[0]
+    assert "legacy-exit.example.net:443" in confirmation
 
 
 def test_cancel_outbound_delete_returns_to_parent_cascade_card(
@@ -845,6 +895,48 @@ def test_cancel_outbound_delete_returns_to_parent_cascade_card(
     buttons = [button for row in keyboard.keyboard for button in row]
     cancel = next(button for button in buttons if button.text == "❌ Отмена")
     assert cancel.callback_data == "cascade:chain:view:chain-1"
+
+
+def test_cascade_list_distinguishes_uninstalled_outbound_from_missing_credentials(
+    setup_cascade, monkeypatch
+):
+    _create_test_cascade()
+    credentials.save_cascade_credentials("chain-1", CASCADE_TEST_CONNECTION)
+    monkeypatch.setattr(
+        cascade_module.config_manager, "load_xray_config",
+        lambda: {"outbounds": []},
+    )
+    bot, call = Mock(), Mock()
+    call.message.message_id = 789
+
+    cascade_module.show_cascade_chains(
+        bot, 123, call, "cascade:chains"
+    )
+
+    screen = bot.edit_message_text.call_args.args[0]
+    assert "Outbound не установлен в Xray" in screen
+    assert "Параметры VLESS не сохранены" not in screen
+
+
+def test_show_cascade_chain_separates_saved_credentials_from_xray_state(
+    setup_cascade, monkeypatch
+):
+    _create_test_cascade()
+    credentials.save_cascade_credentials("chain-1", CASCADE_TEST_CONNECTION)
+    monkeypatch.setattr(
+        cascade_module.config_manager, "load_xray_config",
+        lambda: {"outbounds": []},
+    )
+    bot, call = Mock(), Mock()
+    call.message.message_id = 789
+
+    cascade_module.show_cascade_chain(
+        bot, 123, call, "cascade:chain:view:chain-1"
+    )
+
+    screen = bot.edit_message_text.call_args.args[0]
+    assert "Параметры VLESS сохранены" in screen
+    assert "Не добавлено в конфигурацию Xray" in screen
 
 
 def test_show_cascade_chain_displays_details(setup_cascade):
@@ -971,7 +1063,7 @@ def test_show_cascade_chain_has_configure_connection_button(setup_cascade):
     keyboard = bot.edit_message_text.call_args.kwargs["reply_markup"]
     buttons = [button for row in keyboard.keyboard for button in row]
 
-    assert "Выходное подключение не настроено" in text
+    assert "Параметры VLESS не сохранены" in text
     assert "Состояние каскада" not in text
     assert any(button.text == "🔌 Добавить подключение" for button in buttons)
     assert any(
@@ -1294,6 +1386,7 @@ def test_show_cascade_chain_hides_apply_button_when_outbound_exists(
     buttons = [button for row in keyboard.keyboard for button in row]
 
     assert "📦 Добавлено в конфигурацию Xray" in text
+    assert any(button.text == "⛔ Отключить от Xray" for button in buttons)
     assert not any("исходящее подключение" in button.text.lower() for button in buttons)
 
 
