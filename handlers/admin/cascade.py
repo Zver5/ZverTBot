@@ -1519,13 +1519,32 @@ def _render_cascade_chain(bot, cid, call, data, manage_clients=False):
         elif outbound_state is None:
             clients_text = "⚠️ Не удалось прочитать настройки Xray."
         else:
-            clients_text = "Сначала добавьте выходное подключение каскада."
-            keyboard.row(
-                types.InlineKeyboardButton(
-                    "🔌 Добавить подключение",
-                    callback_data=f"{CASCADE_CHAIN_CONFIGURE_CALLBACK_PREFIX}{chain_id}",
+            try:
+                saved_connection = get_cascade_credentials(chain_id)
+            except Exception:
+                saved_connection = None
+            if saved_connection:
+                clients_text = (
+                    "Подключение сохранено, но outbound отсутствует в Xray. "
+                    "Сначала восстановите его."
                 )
-            )
+                keyboard.row(
+                    types.InlineKeyboardButton(
+                        "🔌 Восстановить подключение в Xray",
+                        callback_data=(
+                            f"{CASCADE_CHAIN_CONFIGURE_CALLBACK_PREFIX}"
+                            f"{chain_id}:restore"
+                        ),
+                    )
+                )
+            else:
+                clients_text = "Сначала добавьте выходное подключение каскада."
+                keyboard.row(
+                    types.InlineKeyboardButton(
+                        "🔌 Добавить подключение",
+                        callback_data=f"{CASCADE_CHAIN_CONFIGURE_CALLBACK_PREFIX}{chain_id}",
+                    )
+                )
 
         add_buttons_two_per_row(keyboard, [
             types.InlineKeyboardButton(
@@ -1534,7 +1553,7 @@ def _render_cascade_chain(bot, cid, call, data, manage_clients=False):
             )
         ])
         screen_text = (
-            f"👥 <b>Назначение пользователей · {chain_name}</b>\n\n"
+            f"👥 <b>Назначение клиентов · {chain_name}</b>\n\n"
             f"{clients_text}"
         )
         bot.edit_message_text(
