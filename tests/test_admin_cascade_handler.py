@@ -963,6 +963,161 @@ def test_show_cascade_chain_separates_saved_credentials_from_xray_state(
     assert "Не добавлено в конфигурацию Xray" in screen
 
 
+@pytest.mark.parametrize(
+    ("outbound_state", "has_credentials", "expected", "forbidden"),
+    [
+        (
+            True,
+            True,
+            {
+                "🧪 Проверить подключение",
+                "👥 Назначить клиентам",
+                "🔧 Изменить параметры VLESS",
+                "⛔ Отключить от Xray",
+                "🗑 Удалить каскад",
+            },
+            {"🔌 Восстановить подключение в Xray", "🔌 Добавить подключение"},
+        ),
+        (
+            False,
+            True,
+            {
+                "🔌 Восстановить подключение в Xray",
+                "🔧 Изменить параметры VLESS",
+                "🗑 Удалить каскад",
+            },
+            {
+                "🧪 Проверить подключение",
+                "👥 Назначить клиентам",
+                "⛔ Отключить от Xray",
+            },
+        ),
+        (
+            False,
+            False,
+            {"🔌 Добавить подключение", "🗑 Удалить каскад"},
+            {
+                "🧪 Проверить подключение",
+                "👥 Назначить клиентам",
+                "🔧 Изменить параметры VLESS",
+                "🔌 Восстановить подключение в Xray",
+                "⛔ Отключить от Xray",
+            },
+        ),
+    ],
+)
+def test_cascade_card_actions_follow_connection_state(
+    setup_cascade,
+    monkeypatch,
+    outbound_state,
+    has_credentials,
+    expected,
+    forbidden,
+):
+    _create_test_cascade()
+    monkeypatch.setattr(
+        cascade_module,
+        "_cascade_outbound_state",
+        lambda _chain_id: outbound_state,
+    )
+    monkeypatch.setattr(
+        cascade_module,
+        "_cascade_assigned_clients",
+        lambda _chain_id: [],
+    )
+    monkeypatch.setattr(
+        cascade_module,
+        "_cascade_route_summary",
+        lambda _chain_id: ("Не настроена", "Каскад не задействован"),
+    )
+    monkeypatch.setattr(
+        cascade_module,
+        "_cascade_chain_delete_block_reason",
+        lambda _chain_id: None,
+    )
+    monkeypatch.setattr(
+        cascade_module,
+        "get_cascade_credentials",
+        lambda _chain_id: CASCADE_TEST_CONNECTION if has_credentials else None,
+    )
+    bot, call = Mock(), Mock()
+    call.message.message_id = 789
+
+    cascade_module.show_cascade_chain(
+        bot, 123, call, "cascade:chain:view:chain-1"
+    )
+
+    keyboard = bot.edit_message_text.call_args.kwargs["reply_markup"]
+    labels = {
+        button.text
+        for row in keyboard.keyboard
+        for button in row
+    }
+    assert expected <= labels
+    assert not (forbidden & labels)
+
+
+def test_restore_cascade_connection_reuses_saved_vless_credentials(
+    setup_cascade, monkeypatch
+):
+    _create_test_cascade()
+    monkeypatch.setattr(
+        cascade_module, "_cascade_outbound_state", lambda _chain_id: False
+    )
+    monkeypatch.setattr(
+        cascade_module, "get_cascade_credentials",
+        lambda _chain_id: CASCADE_TEST_CONNECTION,
+    )
+    apply_update = Mock(return_value={"backup": "/backup/xray.json"})
+    show_card = Mock()
+    monkeypatch.setattr(
+        cascade_module, "apply_cascade_connection_update", apply_update
+    )
+    monkeypatch.setattr(cascade_module, "show_cascade_chain", show_card)
+    bot, call = Mock(), Mock()
+    call.message.message_id = 789
+
+    result = cascade_module.start_configure_cascade_connection(
+        bot,
+        123,
+        call,
+        "cascade:chain:configure:chain-1:restore",
+    )
+
+    apply_update.assert_called_once_with("chain-1", CASCADE_TEST_CONNECTION)
+    show_card.assert_called_once_with(
+        bot, 123, call, "cascade:chain:view:chain-1"
+    )
+    assert "восстановлено" in result.text.lower()
+
+
+def test_restore_cascade_connection_rejects_missing_saved_credentials(
+    setup_cascade, monkeypatch
+):
+    _create_test_cascade()
+    monkeypatch.setattr(
+        cascade_module, "_cascade_outbound_state", lambda _chain_id: False
+    )
+    monkeypatch.setattr(
+        cascade_module, "get_cascade_credentials", lambda _chain_id: None
+    )
+    apply_update = Mock()
+    monkeypatch.setattr(
+        cascade_module, "apply_cascade_connection_update", apply_update
+    )
+
+    result = cascade_module.start_configure_cascade_connection(
+        Mock(),
+        123,
+        Mock(),
+        "cascade:chain:configure:chain-1:restore",
+    )
+
+    assert result.show_alert is True
+    assert "не найдены" in result.text
+    apply_update.assert_not_called()
+
+
 def test_show_cascade_chain_displays_details(setup_cascade):
     repository.save_node(
         {
