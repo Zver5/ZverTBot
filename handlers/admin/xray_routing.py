@@ -18,6 +18,7 @@ from core.navigation import (
     XRAY_ROUTING_APPLY_CALLBACK,
     XRAY_ROUTING_CALLBACK,
     XRAY_ROUTING_TOGGLE_CALLBACK_PREFIX,
+    XRAY_RESOURCES_CALLBACK,
 )
 from services.xray.routing_applier import apply_routing_policy
 from services.xray.routing_manager import (
@@ -66,7 +67,7 @@ def show_routing_policy(bot, cid, call, data, notice=None):
         "🔒 Служебные правила API — всегда включены",
         "",
     ]
-    keyboard = types.InlineKeyboardMarkup(row_width=2)
+    keyboard = types.InlineKeyboardMarkup(row_width=1)
     toggle_buttons = []
 
     display_order = (
@@ -95,13 +96,8 @@ def show_routing_policy(bot, cid, call, data, notice=None):
             )
         )
 
-    if desired != applied:
-        for index in range(0, len(toggle_buttons), 2):
-            keyboard.row(*toggle_buttons[index : index + 2])
-    else:
-        # Pair the final toggle with Back instead of leaving a one-button row.
-        for index in range(0, len(toggle_buttons) - 1, 2):
-            keyboard.row(*toggle_buttons[index : index + 2])
+    for button in toggle_buttons:
+        keyboard.row(button)
 
     if desired != applied:
         lines.extend(
@@ -145,15 +141,14 @@ def show_routing_policy(bot, cid, call, data, notice=None):
         lines.insert(1, f"\n{html.escape(notice)}")
 
     back_button = types.InlineKeyboardButton(
-        "⬅️ Назад", 
+        "⬅️ Назад",
         callback_data=(
-            CASCADE_ADVANCED_CALLBACK if legacy else "xray:routing"
+            CASCADE_ADVANCED_CALLBACK if legacy else XRAY_RESOURCES_CALLBACK
         ),
     )
     if apply_button is not None:
-        keyboard.row(apply_button, back_button)
-    else:
-        keyboard.row(toggle_buttons[-1], back_button)
+        keyboard.row(apply_button)
+    keyboard.row(back_button)
 
     bot.edit_message_text(
         "\n".join(lines),
