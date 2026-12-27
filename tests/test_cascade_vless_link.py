@@ -45,6 +45,8 @@ def test_parsed_link_builds_xray_outbound():
     assert outbound["settings"]["flow"] == "xtls-rprx-vision"
     assert "vnext" not in outbound["settings"]
     assert outbound["streamSettings"]["security"] == "reality"
+    assert outbound["streamSettings"]["realitySettings"]["password"] == params["public_key"]
+    assert "publicKey" not in outbound["streamSettings"]["realitySettings"]
 
 
 @pytest.mark.parametrize(
