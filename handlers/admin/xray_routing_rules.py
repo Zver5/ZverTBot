@@ -224,7 +224,7 @@ def show_routing_rules(bot, cid, call, data=None, notice=None):
     if notice:
         lines.extend(["", html.escape(notice)])
 
-    keyboard = types.InlineKeyboardMarkup(row_width=2)
+    keyboard = types.InlineKeyboardMarkup(row_width=1)
     for index, rule in enumerate(rules):
         description = html.escape(_describe_rule(index, rule, config))
         marker = "🔒" if is_api_route(rule) else "🔐"
@@ -241,11 +241,13 @@ def show_routing_rules(bot, cid, call, data=None, notice=None):
             types.InlineKeyboardButton(
                 f"✏️ Изменить #{index + 1}",
                 callback_data=f"xray:routing:rule:edit:{token}",
-            ),
+            )
+        )
+        keyboard.row(
             types.InlineKeyboardButton(
                 f"🗑 Удалить #{index + 1}",
                 callback_data=f"xray:routing:rule:delete:{token}",
-            ),
+            )
         )
         movement = []
         if index > 0:
@@ -265,8 +267,8 @@ def show_routing_rules(bot, cid, call, data=None, notice=None):
                     callback_data=f"xray:routing:rule:move:{token}:{index + 1}",
                 )
             )
-        if movement:
-            keyboard.row(*movement)
+        for movement_button in movement:
+            keyboard.row(movement_button)
 
     keyboard.row(
         types.InlineKeyboardButton(
