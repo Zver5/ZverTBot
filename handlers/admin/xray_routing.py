@@ -67,7 +67,7 @@ def show_routing_policy(bot, cid, call, data, notice=None):
         "🔒 Служебные правила API — всегда включены",
         "",
     ]
-    keyboard = types.InlineKeyboardMarkup(row_width=1)
+    keyboard = types.InlineKeyboardMarkup(row_width=2)
     toggle_buttons = []
 
     display_order = (
@@ -96,8 +96,7 @@ def show_routing_policy(bot, cid, call, data, notice=None):
             )
         )
 
-    for button in toggle_buttons:
-        keyboard.row(button)
+    keyboard.add(*toggle_buttons)
 
     if desired != applied:
         lines.extend(
@@ -147,8 +146,9 @@ def show_routing_policy(bot, cid, call, data, notice=None):
         ),
     )
     if apply_button is not None:
-        keyboard.row(apply_button)
-    keyboard.row(back_button)
+        keyboard.add(apply_button, back_button)
+    else:
+        keyboard.add(back_button)
 
     bot.edit_message_text(
         "\n".join(lines),
