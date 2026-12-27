@@ -230,7 +230,7 @@ git clone https://github.com/Zver5/ZverTBot.git
 cd ZverTBot
 
 python3 -m venv .venv
-.venv/bin/pip install -r requirements.txt
+.venv/bin/pip install -r requirements-dev.txt
 
 cp .env.example .env
 ```
@@ -314,7 +314,8 @@ ZverTBot/
 ├── utils/         # общие утилиты
 ├── tests/         # автоматические тесты
 ├── main.py        # точка входа
-├── requirements.txt
+├── requirements.txt       # runtime dependencies
+├── requirements-dev.txt   # development and test dependencies
 ├── .env.example
 ├── .gitignore
 └── LICENSE
@@ -323,6 +324,12 @@ ZverTBot/
 Runtime-файлы и данные конкретного VPS размещаются отдельно от исходного кода и не должны переноситься как часть обычного deploy-архива.
 
 ## Тестирование и контроль качества
+
+Подготовка окружения разработчика (включает runtime-, test- и lint-зависимости):
+
+```bash
+.venv/bin/pip install -r requirements-dev.txt
+```
 
 Для запуска полного набора автоматических тестов:
 
