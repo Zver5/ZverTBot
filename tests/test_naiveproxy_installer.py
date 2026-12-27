@@ -225,6 +225,8 @@ def test_access_log_symlink_is_rejected(monkeypatch, tmp_path):
         "getpwnam",
         lambda _name: type("User", (), {"pw_uid": 1234})(),
     )
+    monkeypatch.setattr(installer.os, "chown", lambda *_args: None)
+    monkeypatch.setattr(installer.os, "chmod", lambda *_args: None)
     monkeypatch.setattr(installer, "CADDYFILE", tmp_path / "Caddyfile")
     monkeypatch.setattr(installer, "NAIVEPROXY_CONF", tmp_path / "config.json")
     monkeypatch.setattr(installer, "WEB_ROOT", tmp_path / "www")
