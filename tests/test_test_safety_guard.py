@@ -10,6 +10,9 @@ import pytest
     [
         ["/usr/bin/systemctl", "restart", "awg-quick@awg0"],
         ["sudo", "systemctl", "stop", "xray"],
+        ["sudo", "-n", "systemctl", "restart", "xray"],
+        ["sudo", "-u", "root", "/usr/bin/systemctl", "restart", "xray"],
+        ["env", "MODE=test", "sudo", "systemctl", "stop", "awg-quick@awg0"],
         ["bash", "-c", "/usr/bin/systemctl restart xray"],
         ["iptables", "-F"],
         ["/usr/sbin/iptables-restore"],
