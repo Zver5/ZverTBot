@@ -88,14 +88,14 @@ def show_balancers(bot, cid, call, data=None, notice=None):
 
     _TOKENS[cid] = {}
     lines = [
-        "⚖️ <b>Группы подключений</b>",
+        "⚖️ <b>Балансировщики</b>",
         "",
         "Группа объединяет несколько внешних подключений. Xray выбирает "
-        "подходящий выход из этой группы, а резервный выход используется "
+        "подходящий выход из этой балансировщики, а резервный выход используется "
         "если основные подключения недоступны.", 
         "",
         "🎯 <b>Основные подключения</b>",
-        "Укажите начала технических имён подключений (tag). В группу попадут "
+        "Укажите начала технических имён подключений (tag). В балансировщик попадут "
         "все подключения, чьи tag начинаются с одного из указанных значений.", 
         "Пример: <code>eu-</code> выберет <code>eu-main</code> "
         "и <code>eu-backup</code>.",
@@ -133,10 +133,10 @@ def show_balancers(bot, cid, call, data=None, notice=None):
     add_buttons_two_per_row(keyboard, [
         *item_buttons,
         types.InlineKeyboardButton(
-            "➕ Создать группу", callback_data="xray:balancer:add"
+            "➕ Создать балансировщик", callback_data="xray:balancer:add"
         ),
         types.InlineKeyboardButton(
-            "⬅️ К маршрутизации", callback_data="xray:resources"
+            "⬅️ Назад", callback_data="xray:resources"
         ),
     ])
     bot.edit_message_text(
@@ -194,11 +194,11 @@ def show_balancer(bot, cid, call, data):
     selector = _selector_label(item.get("selector", []))
     fallback = html.escape(str(item.get("fallbackTag") or "не задан"))
     message = (
-        "⚖️ <b>Настройки группы подключений</b>\n\n"
+        "⚖️ <b>Настройки балансировщика</b>\n\n"
         f"Tag: <code>{html.escape(tag)}</code>\n"
         f"🎯 <b>Основные подключения</b>\n<code>{selector}</code>\n"
         f"🛟 <b>Резервное подключение</b>\n<code>{fallback}</code>\n"
-        f"Правил, использующих эту группу: {len(references)}"
+        f"Правил, использующих эту балансировщик: {len(references)}"
     )
 
     keyboard = types.InlineKeyboardMarkup(row_width=2)
@@ -264,7 +264,7 @@ def _begin(bot, cid, call, operation, tag=None):
     if operation == "add":
         prompt = (
             "⚖️ <b>Новая группа подключений</b>\n\n"
-            "Создайте группу из нескольких подключений. Укажите её техническое имя, "
+            "Создайте балансировщик из нескольких подключений. Укажите её техническое имя, "
             "начала tag основных подключений и tag резервного выхода.\n\n"
             "Отправьте значения в одной строке через точку с запятой:\n"
             "<code>tag; префиксы selector через запятую; fallbackTag</code>\n"
@@ -277,7 +277,7 @@ def _begin(bot, cid, call, operation, tag=None):
         selectors = _selector_label(item.get("selector", []))
         fallback = html.escape(str(item.get("fallbackTag") or "-"))
         prompt = (
-            f"✏️ <b>Изменение группы {html.escape(tag)}</b>\n\n"
+            f"✏️ <b>Изменение балансировщики {html.escape(tag)}</b>\n\n"
             "Основные подключения задаются по началу tag. Например, "
             "<code>eu-</code> включает <code>eu-main</code>. Fallback — "
             "резервное подключение.\n\n"
@@ -363,7 +363,7 @@ def _receive(bot, message):
         selector_text = html.escape(", ".join(selectors))
         fallback_text = html.escape(item.get("fallbackTag") or "не задан")
         bot.edit_message_text(
-            "🔎 <b>Проверьте группу перед сохранением</b>\n"
+            "🔎 <b>Проверьте балансировщик перед сохранением</b>\n"
             f"Действие: {'создание' if draft['operation'] == 'add' else 'изменение'}\n"
             f"Tag: <code>{html.escape(tag)}</code>\n"
             f"Основные подключения (по началу tag): <code>{selector_text}</code>\n"
