@@ -276,8 +276,8 @@ def show_xray_resources(bot, cid, call, data, notice=None):
     lines = [
         "🧭 <b>Маршрутизация</b>",
         "",
-        "Настройте входящие и исходящие подключения, назначение маршрутов "
-        "клиентам и правила обработки трафика. Выберите нужный раздел ниже.",
+        "Настройте входящие и исходящие подключения, маршруты для клиентов "
+        "и правила обработки трафика. Выберите нужный раздел ниже.",
     ]
     if notice:
         lines.extend(["", f"ℹ️ {html.escape(notice)}"])
@@ -336,9 +336,9 @@ def show_xray_outbounds(bot, cid, call, data, notice=None):
     lines = [
         f"⬆️ <b>Исходящие подключения ({len(outbounds)})</b>",
         "",
-        "Это серверы и способы, через которые Xray отправляет трафик дальше. "
-        "Выберите подключение, чтобы посмотреть его параметры. Системные "
-        "выходы защищены от изменения, а каскадами управляйте в разделе VPN-каскадов.",
+        "Это подключения, через которые Xray отправляет трафик дальше. "
+        "Системные выходы защищены от изменения. Выберите подключение, "
+        "чтобы посмотреть его параметры.",
     ]
     if notice:
         lines.extend(["", html.escape(notice)])
@@ -346,40 +346,53 @@ def show_xray_outbounds(bot, cid, call, data, notice=None):
     keyboard = types.InlineKeyboardMarkup(row_width=2)
     resource_buttons = []
     cascade_buttons = []
-    for index, item in enumerate(outbounds):
-        tag = item.get("tag")
-        if not isinstance(tag, str) or not tag.strip():
-            lines.extend([
-                "",
-                f"⚠️ Некорректный outbound #{index + 1}: отсутствует tag",
-            ])
+    api = config.get("api")
+    api_tag = api.get("tag") if isinstance(api, dict) else None
+    groups = (
+        ("Системные:", [item for item in outbounds if _system_outbound(item)]),
+        ("Подключения:", [
+            item for item in outbounds
+            if not _system_outbound(item) and not _cascade_outbound(item)
+        ]),
+        ("Каскады:", [item for item in outbounds if _cascade_outbound(item)]),
+    )
+    number = 0
+    for heading, group_items in groups:
+        if not group_items:
             continue
-        label = _resource_button_label(
-            item, "outbound", config=config, cascade_names=cascade_names
-        )
-        lines.extend(["", f"{index + 1}. {html.escape(label)}"])
-        api = config.get("api")
-        api_tag = api.get("tag") if isinstance(api, dict) else None
-        read_only = (
-            _system_outbound(item)
-            or _cascade_outbound(item)
-            or tag == api_tag
-        )
-        if _cascade_outbound(item):
-            chain_id = tag.removeprefix("zvertbot-cascade-")
-            cascade_buttons.append(types.InlineKeyboardButton(
-                label[:60],
-                callback_data=CASCADE_CHAIN_VIEW_CALLBACK_PREFIX + chain_id,
-            ))
-        elif not read_only:
-            token = _register_resource_token(cid, "outbound", tag)
-            resource_buttons.append(types.InlineKeyboardButton(
-                label[:60],
-                callback_data=f"{XRAY_RESOURCE_VIEW_CALLBACK_PREFIX}outbound:{token}",
-            ))
+        lines.extend(["", f"<b>{heading}</b>"])
+        for item in group_items:
+            tag = item.get("tag")
+            number += 1
+            if not isinstance(tag, str) or not tag.strip():
+                lines.append(
+                    f"{number}. ⚠️ Некорректное подключение: отсутствует tag"
+                )
+                continue
+            label = _resource_button_label(
+                item, "outbound", config=config, cascade_names=cascade_names
+            )
+            lines.append(f"{number}. {html.escape(label)}")
+            read_only = (
+                _system_outbound(item)
+                or _cascade_outbound(item)
+                or tag == api_tag
+            )
+            if _cascade_outbound(item):
+                chain_id = tag.removeprefix("zvertbot-cascade-")
+                cascade_buttons.append(types.InlineKeyboardButton(
+                    label[:60],
+                    callback_data=CASCADE_CHAIN_VIEW_CALLBACK_PREFIX + chain_id,
+                ))
+            elif not read_only:
+                token = _register_resource_token(cid, "outbound", tag)
+                resource_buttons.append(types.InlineKeyboardButton(
+                    label[:60],
+                    callback_data=f"{XRAY_RESOURCE_VIEW_CALLBACK_PREFIX}outbound:{token}",
+                ))
 
     if not outbounds:
-        lines.extend(["", "Пока нет внешних выходов."])
+        lines.extend(["", "Пока нет исходящих подключений."])
     actions = [*resource_buttons, *cascade_buttons]
     if _has_external_outbound_templates(config):
         actions.append(types.InlineKeyboardButton(
@@ -428,8 +441,8 @@ def show_xray_inbounds(bot, cid, call, data, notice=None):
     lines = [
         f"⬇️ <b>Входящие подключения ({len(inbounds)})</b>",
         "",
-        "Это точки входа, к которым подключаются VPN-клиенты. Здесь можно "
-        "посмотреть параметры, добавить или удалить доступный вход.",
+        "Точки входа, к которым подключаются VPN-клиенты.",
+        "Здесь можно добавить или удалить доступный вход.",
         "",
     ]
     for item in inbounds:
