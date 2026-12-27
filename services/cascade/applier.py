@@ -87,14 +87,46 @@ def _is_managed_cascade_outbound(outbound: dict, expected_tag: str) -> bool:
     settings = outbound.get("settings")
     if not isinstance(settings, dict):
         return False
-    if set(settings) not in (
+
+    # Accept legacy bot-managed outbounds so users can update an existing
+    # cascade in place; every newly built outbound uses the flat Xray schema.
+    if set(settings) in (
         {"address", "port", "id", "encryption"},
         {"address", "port", "id", "encryption", "flow"},
     ):
+        address = settings.get("address")
+        port = settings.get("port")
+        user_id = settings.get("id")
+        encryption = settings.get("encryption")
+        flow = settings.get("flow", "")
+    elif set(settings) == {"vnext"}:
+        servers = settings.get("vnext")
+        if not isinstance(servers, list) or len(servers) != 1:
+            return False
+        server = servers[0]
+        if not isinstance(server, dict) or set(server) != {
+            "address",
+            "port",
+            "users",
+        }:
+            return False
+        users = server.get("users")
+        if not isinstance(users, list) or len(users) != 1:
+            return False
+        user = users[0]
+        if not isinstance(user, dict) or set(user) not in (
+            {"id", "encryption"},
+            {"id", "encryption", "flow"},
+        ):
+            return False
+        address = server.get("address")
+        port = server.get("port")
+        user_id = user.get("id")
+        encryption = user.get("encryption")
+        flow = user.get("flow", "")
+    else:
         return False
 
-    address = settings.get("address")
-    port = settings.get("port")
     if (
         not isinstance(address, str)
         or not address
@@ -110,13 +142,11 @@ def _is_managed_cascade_outbound(outbound: dict, expected_tag: str) -> bool:
         r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-"
         r"[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
     )
-    if not isinstance(settings.get("id"), str):
+    if not isinstance(user_id, str) or not re.fullmatch(uuid_pattern, user_id):
         return False
-    if not re.fullmatch(uuid_pattern, settings["id"]):
+    if encryption != "none":
         return False
-    if settings.get("encryption") != "none":
-        return False
-    if "flow" in settings and settings["flow"] != "xtls-rprx-vision":
+    if flow not in {"", "xtls-rprx-vision"}:
         return False
 
     stream = outbound.get("streamSettings")
@@ -135,11 +165,13 @@ def _is_managed_cascade_outbound(outbound: dict, expected_tag: str) -> bool:
     if set(reality) not in (
         {"serverName", "fingerprint", "password", "shortId"},
         {"serverName", "fingerprint", "password", "shortId", "spiderX"},
+        {"serverName", "fingerprint", "publicKey", "shortId"},
+        {"serverName", "fingerprint", "publicKey", "shortId", "spiderX"},
     ):
         return False
 
     server_name = reality.get("serverName")
-    public_key = reality.get("password")
+    public_key = reality.get("password", reality.get("publicKey"))
     short_id = reality.get("shortId")
 
     if (
