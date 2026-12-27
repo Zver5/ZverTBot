@@ -270,7 +270,7 @@ def show_routing_rules(bot, cid, call, data=None, notice=None):
 
     keyboard.add(
         types.InlineKeyboardButton(
-            "➕ Добавить вручную (JSON)", callback_data="xray:routing:rule:add"
+            "➕ Создать правило", callback_data="xray:routing:rule:add"
         ),
         types.InlineKeyboardButton("⬅️ Назад", callback_data="xray:resources"),
     )
