@@ -248,7 +248,7 @@ def show_client_route(bot, cid, call, data):
         if assigned is not None:
             token = _new_token(cid, ("set", client_name, assigned["tag"], False))
             output_buttons.append(types.InlineKeyboardButton(
-                "↩️ Использовать общий маршрут", 
+                "↩️ Общий маршрут", 
                 callback_data="xray:routes:set:" + token,
             ))
         output_buttons.append(types.InlineKeyboardButton(
@@ -290,7 +290,7 @@ def set_client_route(bot, cid, call, data):
             show_alert=True,
         )
     action = (
-        f"Для клиента {client_name} установлен маршрут через «{outbound_tag}»."
+        f"Для {client_name} назначен маршрут через «{outbound_tag}»."
         if enabled else f"Для клиента {client_name} снят индивидуальный маршрут. Теперь действует общий маршрут."
     )
     if not result["changed"]:
