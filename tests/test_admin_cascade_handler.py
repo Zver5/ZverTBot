@@ -2047,18 +2047,18 @@ def test_routing_policy_screen_shows_global_rules_and_apply_button(
     xray_routing_module.show_routing_policy(bot, 123, call, "xray:routing")
 
     args, kwargs = bot.edit_message_text.call_args
-    assert "🚦 <b>Политика фильтрации</b>" in args[0]
+    assert "🛡 <b>Фильтры трафика</b>" in args[0]
     assert (
-        "DIRECT — пропустить трафик напрямую через текущий VPN-сервер."
+        "Напрямую — отправить трафик через текущий VPN-сервер, без внешнего прокси."
         in args[0]
     )
-    assert "BLOCK — заблокировать соединение." in args[0]
+    assert "Блокировать — запретить такое соединение." in args[0]
     assert (
-        "Служебные правила API → BLOCK→ DIRECT → индивидуальные правила "
-        "→ остальные правила."
+        "Служебные правила API → блокировка и прямые маршруты → "
+        "индивидуальные маршруты клиентов → остальные правила."
     ) in args[0]
     assert "🔒 Служебные правила API — всегда включены" in args[0]
-    assert "⚠️ Изменения сохранены, но ещё не применены к Xray." in args[0]
+    assert "⚠️ Изменения сохранены, но пока не действуют." in args[0]
     assert "Блокировка локальных и частных IP выключена" in args[0]
     keyboard = kwargs["reply_markup"]
     callbacks = [button.callback_data for row in keyboard.keyboard for button in row]
@@ -2084,8 +2084,8 @@ def test_routing_policy_screen_shows_applied_notice_and_private_ip_warning(
     xray_routing_module.show_routing_policy(bot, 123, call, "xray:routing")
 
     text = bot.edit_message_text.call_args.args[0]
-    assert "✅ Сохранённые настройки уже применены в Xray." in text
-    assert "Дополнительное применение сейчас не требуется." in text
+    assert "✅ Все сохранённые настройки уже действуют в Xray." in text
+    assert "Повторно применять настройки не нужно." in text
     assert "Блокировка локальных и частных IP включена" in text
     assert "чтобы сохранялся доступ к домашней и локальной сети." not in text
 
