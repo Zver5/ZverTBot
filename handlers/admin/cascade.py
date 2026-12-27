@@ -1504,7 +1504,9 @@ def _render_cascade_chain(bot, cid, call, data, manage_clients=False):
                 keyboard.row(
                     types.InlineKeyboardButton(
                         "🔌 Настроить подключение",
-                        callback_data=f"{CASCADE_CHAIN_CONFIGURE_CALLBACK_PREFIX}{chain_id}",
+                        callback_data=(
+                            f"{CASCADE_CHAIN_CONFIGURE_CALLBACK_PREFIX}{chain_id}"
+                        ),
                     )
                 )
             else:
@@ -1513,7 +1515,9 @@ def _render_cascade_chain(bot, cid, call, data, manage_clients=False):
                     keyboard.row(
                         types.InlineKeyboardButton(
                             "🔎 Проверить подключение",
-                            callback_data=f"{CASCADE_CHAIN_CHECK_CALLBACK_PREFIX}{chain_id}:clients",
+                            callback_data=(
+                                f"{CASCADE_CHAIN_CHECK_CALLBACK_PREFIX}{chain_id}:clients"
+                            ),
                         )
                     )
         elif outbound_state is None:
