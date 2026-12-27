@@ -129,7 +129,7 @@ def test_status_marks_unrouted_outbound(monkeypatch):
                 {
                     "tag": tag,
                     "protocol": "vless",
-                    "settings": {"vnext": [{"address": "203.0.113.10", "port": 443}]},
+                    "settings": {"address": "203.0.113.10", "port": 443},
                 }
             ],
             "routing": {"rules": []},
