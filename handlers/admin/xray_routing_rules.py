@@ -272,14 +272,8 @@ def show_routing_rules(bot, cid, call, data=None, notice=None):
         types.InlineKeyboardButton(
             "➕ Добавить вручную (JSON)", callback_data="xray:routing:rule:add"
         ),
-        types.InlineKeyboardButton(
-            "⚖️ Балансировщики", callback_data="xray:balancers"
-        ),
     )
     keyboard.row(
-        types.InlineKeyboardButton(
-            "🛡 Фильтры трафика", callback_data="xray:routing"
-        ),
         types.InlineKeyboardButton("⬅️ Назад", callback_data="xray:resources"),
     )
     bot.edit_message_text(
