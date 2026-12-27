@@ -84,7 +84,7 @@ def test_balancer_edit_preserves_advanced_fields(monkeypatch):
     assert bot.sent == []
     assert len(bot.edits) == 2
     assert all(edit[0][2] == 1 for edit in bot.edits)
-    assert "Предпросмотр пула" in bot.edits[-1][0][0]
+    assert "Проверьте группу перед сохранением" in bot.edits[-1][0][0]
 
     replacement = xray_balancers._DRAFTS[cid]["replacement"]
     assert replacement["strategy"] == config["routing"]["balancers"][0]["strategy"]
@@ -276,8 +276,8 @@ def test_balancer_list_has_clear_selector_and_fallback_layout(monkeypatch):
     response = xray_balancers.show_balancers(bot, 123, call)
 
     assert response.show_alert is False
-    assert "🎯 <b>SELECTOR · ОСНОВНЫЕ ВЫХОДЫ</b>" in bot.text
-    assert "🛟 <b>FALLBACK · РЕЗЕРВНЫЙ ВЫХОД</b>" in bot.text
+    assert "🎯 <b>Основные подключения</b>" in bot.text
+    assert "🛟 <b>Резервное подключение</b>" in bot.text
     assert "eu-main" in bot.text
     assert "eu-backup" in bot.text
     assert "1. <b>⚖️ eu-pool</b>" in bot.text
