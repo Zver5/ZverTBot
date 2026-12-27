@@ -320,8 +320,17 @@ Deploy-архив не переносит:
 
 ```bash
 python3 -m venv .venv
-.venv/bin/python -m pip install -r requirements-dev.txt
+.venv/bin/python -m pip install --require-hashes -r requirements-dev.lock
 ```
+
+Для пересборки lock-файлов используйте закреплённые версии pip и pip-tools:
+
+```bash
+./scripts/update-dependency-locks.sh
+```
+
+Команда `UPGRADE=1 ./scripts/update-dependency-locks.sh` обновляет все допустимые версии в пределах ограничений `requirements*.txt`. В deploy-архиве используется `requirements.lock`; установщик проверяет SHA-256-хеши пакетов через `pip --require-hashes`. Для старых архивов без lock-файла сохранён совместимый fallback на `requirements.txt`.
+
 
 Полный тестовый прогон проекта:
 
