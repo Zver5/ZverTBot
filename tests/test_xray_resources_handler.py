@@ -843,3 +843,52 @@ def test_inbound_delete_menu_uses_saved_display_names(monkeypatch):
         for button in row
     ]
     assert "⬇️ Основной VPN · VLESS · 443" in labels
+
+
+def test_inbound_inventory_uses_requested_short_description(monkeypatch):
+    bot, _config_data = _setup(monkeypatch)
+
+    result = xray_resources.show_xray_inbounds(
+        bot, 100, _call(), "xray:inbounds"
+    )
+
+    rendered = bot.edits[-1][0][0]
+    assert result.text is None
+    assert "⬇️ <b>Входящие подключения (2)</b>" in rendered
+    assert "Точки входа, к которым подключаются VPN-клиенты." in rendered
+    assert "Здесь можно добавить или удалить доступный вход." in rendered
+
+
+def test_outbound_inventory_groups_system_connections_and_cascades(monkeypatch):
+    bot, config = _setup(monkeypatch)
+    config["outbounds"] = [
+        {"tag": "direct", "protocol": "freedom"},
+        {"tag": "block", "protocol": "blackhole"},
+        {"tag": "proxy-main", "protocol": "socks"},
+        {"tag": "zvertbot-cascade-chain123", "protocol": "vless"},
+    ]
+    monkeypatch.setattr(
+        xray_resources,
+        "load_cascade_registry",
+        lambda: {
+            "chains": {"chain123": {"name": "🇩🇪 F3DE → 🇹🇷 BoikoTR"}},
+            "nodes": {},
+        },
+    )
+
+    result = xray_resources.show_xray_outbounds(
+        bot, 100, _call(), "xray:outbounds"
+    )
+
+    rendered = bot.edits[-1][0][0]
+    assert result.text is None
+    assert "⬆️ <b>Исходящие подключения (4)</b>" in rendered
+    assert "<b>Системные:</b>" in rendered
+    assert "<b>Подключения:</b>" in rendered
+    assert "<b>Каскады:</b>" in rendered
+    assert rendered.index("<b>Системные:</b>") < rendered.index("<b>Подключения:</b>")
+    assert rendered.index("<b>Подключения:</b>") < rendered.index("<b>Каскады:</b>")
+    assert "1. 🔒 ⬆️ direct · freedom 🌐 Прямое подключение" in rendered
+    assert "2. 🔒 ⬆️ block · blackhole 🚫 Блокировка трафика" in rendered
+    assert "3. ⬆️ SOCKS" in rendered
+    assert "4. 🔀 🇩🇪 F3DE → 🇹🇷 BoikoTR" in rendered
