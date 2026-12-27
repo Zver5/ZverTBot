@@ -258,7 +258,8 @@ def show_client_route(bot, cid, call, data):
     else:
         lines.extend([
             "",
-            "Для этого клиента уже назначен VPN-каскад. Изменяйте его в разделе «VPN-каскады», чтобы не нарушить цепочку подключений.",
+            "Для этого клиента уже назначен VPN-каскад. Изменяйте его "
+            "в разделе «VPN-каскады», чтобы не нарушить цепочку подключений.",
         ])
         keyboard.add(
             types.InlineKeyboardButton("⬅️ Назад", callback_data="xray:routes:clients")
@@ -291,7 +292,11 @@ def set_client_route(bot, cid, call, data):
         )
     action = (
         f"Для {client_name} назначен маршрут через «{outbound_tag}»."
-        if enabled else f"Для клиента {client_name} снят индивидуальный маршрут. Теперь действует общий маршрут."
+        if enabled
+        else (
+            f"Для клиента {client_name} снят индивидуальный маршрут. "
+            "Теперь действует общий маршрут."
+        )
     )
     if not result["changed"]:
         action = "Маршрут уже был в выбранном состоянии."
