@@ -336,13 +336,13 @@ Runtime-файлы и данные конкретного VPS размещают
 Lock-файлы обновляются воспроизводимым скриптом (pip и pip-tools закреплены):
 
 ```bash
-./scripts/update-dependency-locks.sh
+bash scripts/update-dependency-locks.sh
 ```
 
 Для явного обновления всех допустимых версий зависимостей:
 
 ```bash
-UPGRADE=1 ./scripts/update-dependency-locks.sh
+UPGRADE=1 bash scripts/update-dependency-locks.sh
 ```
 
 Для запуска полного набора автоматических тестов:
