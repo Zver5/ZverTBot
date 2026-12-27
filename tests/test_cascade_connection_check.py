@@ -38,7 +38,7 @@ OUTBOUND = {
         "realitySettings": {
             "serverName": "www.example.com",
             "fingerprint": "chrome",
-            "publicKey": "A" * 43,
+            "password": "A" * 43,
             "shortId": "a1b2c3d4",
         },
     },
