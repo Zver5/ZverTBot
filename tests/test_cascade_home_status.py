@@ -154,7 +154,7 @@ def test_home_cascade_block_hides_missing_outbound(monkeypatch):
 
 def test_home_cascade_block_hides_outbound_mismatch(monkeypatch):
     _, _, config, _, _ = _patch_valid(monkeypatch)
-    config["outbounds"][0]["settings"]["vnext"][0]["address"] = "198.51.100.5"
+    config["outbounds"][0]["settings"]["address"] = "198.51.100.5"
 
     assert home.get_home_cascade_block().endswith("⚠️ Требует внимания")
 
