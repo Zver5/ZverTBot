@@ -92,6 +92,8 @@ rsync -a \
 --exclude=".venv" \
 --exclude=".env" \
 --exclude=".env.example" \
+--exclude="requirements-dev.txt" \
+--exclude="requirements-dev.lock" \
 --exclude="__pycache__" \
 --exclude="*.pyc" \
 --exclude=".pytest_cache" \
