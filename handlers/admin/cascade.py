@@ -1672,9 +1672,9 @@ def _render_cascade_chain(bot, cid, call, data, manage_clients=False):
                 callback_data=f"{CASCADE_CHAIN_CHECK_CALLBACK_PREFIX}{chain_id}",
             ),
         )
-    if outbound_state is True:
+    if outbound_state is True and connection:
         action_buttons.insert(
-            1 if connection else 0,
+            1,
             types.InlineKeyboardButton(
                 "👥 Назначить клиентам",
                 callback_data=f"{CASCADE_CHAIN_CLIENTS_CALLBACK_PREFIX}{chain_id}",
