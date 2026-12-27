@@ -268,3 +268,39 @@ jobs:
             deploy/output/SHA256SUMS
           if-no-files-found: error
           retention-days: 7
+
+  dependency-lock:
+    name: Generate reproducible dependency locks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install pinned lock compiler
+        run: |
+          python -m pip install --upgrade "pip==26.3.1"
+          python -m pip install "pip-tools==7.7.0"
+
+      - name: Compile hash-verified lock files
+        run: |
+          pip-compile --resolver=backtracking --generate-hashes \
+            --output-file=requirements.lock requirements.txt
+          pip-compile --resolver=backtracking --generate-hashes \
+            --output-file=requirements-dev.lock requirements-dev.txt
+
+      - name: Upload generated lock files
+        uses: actions/upload-artifact@v7
+        with:
+          name: zvertbot-dependency-locks
+          path: |
+            requirements.lock
+            requirements-dev.lock
+          if-no-files-found: error
+          retention-days: 7
