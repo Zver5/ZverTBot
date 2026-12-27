@@ -73,7 +73,6 @@ def test_ensure_service_file_does_not_rewrite_matching_unit(
     assert destination.read_text(encoding="utf-8") == "TimeoutStopSec=15s\n"
 
 
-
 def test_botinstaller_all_option_enables_naiveproxy_installation():
     from pathlib import Path
 
@@ -89,7 +88,6 @@ def test_botinstaller_all_option_enables_naiveproxy_installation():
     assert "-naiveproxy)" in script
     assert 'if [ "$INSTALL_NAIVEPROXY" = true ]; then' in script
     assert "install_naiveproxy" in script
-
 
 
 def test_access_log_directory_is_owned_by_caddy_and_writable(monkeypatch, tmp_path):
@@ -199,8 +197,9 @@ def test_access_log_permissions_are_repaired_when_file_already_exists(
 
 
 def test_access_log_symlink_is_rejected(monkeypatch, tmp_path):
-    import pytest
     from pathlib import Path
+
+    import pytest
 
     log_dir = tmp_path / "var" / "log" / "naiveproxy"
     log_dir.mkdir(parents=True)
