@@ -66,7 +66,7 @@ def _redact_xray_diagnostic(output: str, outbound: dict) -> str:
     for value in sorted(sensitive_values, key=len, reverse=True):
         output = output.replace(value, "[скрыто]")
     output = re.sub(
-        r"/tmp/zvertbot-cascade-check-[^/\\s]+/config\\.json",
+        r"/tmp/zvertbot-cascade-check-[^/\s]+/config\.json",
         "<временный-конфиг>",
         output,
     )
