@@ -61,7 +61,8 @@ def _is_host_mutation(args, *, shell=False):
                 "list-units", "list-unit-files", "get-default",
                 "list-dependencies", "help",
             }
-            return bool(argv) and argv[0] not in read_only
+            action = next((arg for arg in argv if not arg.startswith("-")), "")
+            return bool(action) and action not in read_only
         return True
 
     if executable in {
@@ -72,6 +73,8 @@ def _is_host_mutation(args, *, shell=False):
         return True
 
     if executable == "ip":
+        while argv and argv[0].startswith("-"):
+            argv = argv[1:]
         if not argv:
             return False
         operation = argv[0]
@@ -159,6 +162,9 @@ esac
         ))
         stack.enter_context(patch(
             "os.system", _guarded_call(os.system)
+        ))
+        stack.enter_context(patch(
+            "os.popen", _guarded_call(os.popen)
         ))
         try:
             yield
