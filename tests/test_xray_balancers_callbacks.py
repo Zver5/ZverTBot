@@ -283,3 +283,40 @@ def test_balancer_list_has_clear_selector_and_fallback_layout(monkeypatch):
     assert "1. <b>⚖️ eu-pool</b>" in bot.text
     assert "   🎯 Selector: <code>eu-</code>" in bot.text
     assert "   🛟 Fallback: <code>direct</code>" in bot.text
+
+
+def test_balancer_list_uses_simple_create_button_and_plain_language(monkeypatch):
+    from types import SimpleNamespace
+
+    from handlers.admin import xray_balancers
+
+    class Bot:
+        def edit_message_text(self, text, *_args, **kwargs):
+            self.text = text
+            self.keyboard = kwargs["reply_markup"].keyboard
+
+    bot = Bot()
+    monkeypatch.setattr(xray_balancers, "is_admin", lambda _cid: True)
+    monkeypatch.setattr(
+        xray_balancers.config_manager,
+        "load_xray_config",
+        lambda: {
+            "routing": {
+                "rules": [],
+                "balancers": [],
+            }
+        },
+    )
+
+    response = xray_balancers.show_balancers(
+        bot, 123, SimpleNamespace(message=SimpleNamespace(message_id=1))
+    )
+
+    labels = [button.text for row in bot.keyboard for button in row]
+    assert response.show_alert is False
+    assert "Группа объединяет несколько внешних подключений." in bot.text
+    assert "Укажите имя подключения (tag)." in bot.text
+    assert "Указывайте имя tag подключений." in bot.text
+    assert "Это техническая настройка" not in bot.text
+    assert "➕ Создать" in labels
+    assert "Создать балансировщик" not in labels
