@@ -71,6 +71,6 @@ def test_global_policy_apply_and_back_share_one_row(monkeypatch):
 
     assert all(len(row) <= 2 for row in bot.keyboard)
     assert [button.text for button in bot.keyboard[-1]] == [
-        "💾 Применить политику и перезапустить Xray",
+        "💾 Применить изменения и перезапустить Xray",
         "⬅️ Назад",
     ]
