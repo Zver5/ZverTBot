@@ -450,10 +450,14 @@ def show_xray_inbounds(bot, cid, call, data, notice=None):
         name = inbound_names.get(tag, tag)
         protocol = html.escape(str(item.get("protocol", "не указан")).upper())
         port = html.escape(str(item.get("port", "—")))
+        # Direction is already communicated by the inbound section; keep
+        # saved display names free of a duplicated trailing direction marker.
+        display_name = name.removesuffix("⬇️").removesuffix("⬇").strip()
         lines.extend([
-            f"⬇️ <b>{html.escape(name)}</b>",
-            f"  Протокол: {protocol} · Порт: <code>{port}</code>",
-            f"  Tag: <code>{html.escape(tag)}</code>",
+            f"Имя: <b>{html.escape(display_name)}</b>",
+            f"Протокол: {protocol}",
+            f"Порт: <code>{port}</code>",
+            f"Tag: <code>{html.escape(tag)}</code>",
             "",
         ])
     if lines[-1] == "":
