@@ -68,7 +68,8 @@ def _is_host_mutation(args, *, shell=False):
     if executable in {
         "awg-quick", "wg-quick", "iptables", "iptables-restore",
         "ip6tables", "ip6tables-restore", "nft", "ipset", "tc",
-        "ufw", "firewall-cmd",
+        "ufw", "firewall-cmd", "netplan", "nmcli", "ifconfig",
+        "route", "brctl", "kill", "killall", "pkill", "systemd-run",
     }:
         return True
 
@@ -82,7 +83,7 @@ def _is_host_mutation(args, *, shell=False):
             return len(argv) > 1 and argv[1] in {
                 "add", "append", "change", "del", "delete", "replace", "set", "flush",
             }
-        if operation in {"netns", "tunnel"}:
+        if operation in {"netns", "tunnel", "tuntap"}:
             return len(argv) > 1 and argv[1] not in {"list", "show", "help"}
         return False
 
@@ -90,6 +91,8 @@ def _is_host_mutation(args, *, shell=False):
         return bool(argv) and argv[0] not in {"show", "showconf", "genkey", "pubkey"}
     if executable == "apt-get":
         return bool(argv) and argv[0] in {"clean", "autoremove", "remove", "purge", "install", "upgrade", "dist-upgrade"}
+    if executable == "sysctl":
+        return "-w" in argv or "--write" in argv
     if executable == "journalctl":
         return any(arg.startswith("--vacuum-") for arg in argv)
     if executable in {"reboot", "shutdown", "poweroff", "halt", "mount", "umount"}:
