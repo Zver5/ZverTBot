@@ -1285,9 +1285,14 @@ create_venv() {
     fi
 
 
-    .venv/bin/pip install --upgrade pip >/dev/null
+    .venv/bin/python -m pip install --upgrade "pip==26.3.1" >/dev/null
 
-    .venv/bin/pip install -r requirements.txt >/dev/null
+    if [ -s "requirements.lock" ]; then
+        .venv/bin/python -m pip install --require-hashes -r requirements.lock >/dev/null
+    else
+        # Compatibility with deployment archives created before hash locks.
+        .venv/bin/python -m pip install -r requirements.txt >/dev/null
+    fi
 
     ok "Python dependencies installed"
 
