@@ -20,6 +20,10 @@ import pytest
         ["wg-quick", "down", "wg0"],
         ["apt-get", "clean"],
         ["journalctl", "--vacuum-size=50M"],
+        ["netplan", "apply"],
+        ["nmcli", "connection", "down", "awg0"],
+        ["sysctl", "-w", "net.ipv4.ip_forward=0"],
+        ["pkill", "-f", "xray"],
     ],
 )
 def test_host_mutations_are_blocked_before_execution(command):
