@@ -84,7 +84,7 @@ def test_balancer_edit_preserves_advanced_fields(monkeypatch):
     assert bot.sent == []
     assert len(bot.edits) == 2
     assert all(edit[0][2] == 1 for edit in bot.edits)
-    assert "Проверьте группу перед сохранением" in bot.edits[-1][0][0]
+    assert "Проверьте балансировщик перед сохранением" in bot.edits[-1][0][0]
 
     replacement = xray_balancers._DRAFTS[cid]["replacement"]
     assert replacement["strategy"] == config["routing"]["balancers"][0]["strategy"]
