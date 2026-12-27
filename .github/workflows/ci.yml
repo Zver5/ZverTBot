@@ -249,12 +249,23 @@ jobs:
 
           for required_path in \
             "ZverTBot/deploy/botinstaller/.env.example" \
-            "ZverTBot/data/__init__.py"; do
+            "ZverTBot/data/__init__.py" \
+            "ZverTBot/requirements.lock"; do
             if ! grep -Fx -- "$required_path" "$ARCHIVE_FILE_LIST" >/dev/null; then
               echo "ERROR: Required deployment archive path is missing: $required_path" >&2
               exit 1
             fi
             echo "Verified required path: $required_path"
+          done
+
+          for forbidden_path in \
+            "ZverTBot/requirements-dev.txt" \
+            "ZverTBot/requirements-dev.lock"; do
+            if grep -Fx -- "$forbidden_path" "$ARCHIVE_FILE_LIST" >/dev/null; then
+              echo "ERROR: Development dependency file must not be included in deployment archive: $forbidden_path" >&2
+              exit 1
+            fi
+            echo "Verified development dependency file is excluded: $forbidden_path"
           done
 
           DENIED_PATHS_FILE="$RUNNER_TEMP/deploy-archive-denied-paths.txt"
