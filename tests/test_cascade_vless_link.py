@@ -41,6 +41,9 @@ def test_parsed_link_builds_xray_outbound():
     assert outbound["settings"]["vnext"][0]["address"] == "exit.example.net"
     assert outbound["settings"]["vnext"][0]["port"] == 2097
     assert outbound["streamSettings"]["security"] == "reality"
+    reality = outbound["streamSettings"]["realitySettings"]
+    assert reality["password"] == params["public_key"]
+    assert "publicKey" not in reality
 
 
 @pytest.mark.parametrize(
