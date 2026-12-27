@@ -196,7 +196,6 @@ def test_check_connection_exposes_sanitized_xray_config_error(monkeypatch):
     assert process.terminated is False
 
 
-
 def test_https_failure_includes_sanitized_temporary_xray_log(monkeypatch):
     process = setup_tools(
         monkeypatch,
