@@ -76,6 +76,24 @@ def setup_cascade(tmp_path, monkeypatch):
         ("both", ["entry", "exit"]),
     ],
 )
+def test_process_cascade_node_name_asks_role_before_host(setup_cascade, monkeypatch):
+    monkeypatch.setattr(cascade_module, "safe_delete", lambda *args: None)
+    message = Mock()
+    message.chat.id = 123
+    message.message_id = 321
+    message.text = "New node"
+
+    cascade_module.process_cascade_node_name(message)
+
+    prompt = cascade_module.telegram_bot.send_message.call_args.args[1]
+    markup = cascade_module.telegram_bot.send_message.call_args.kwargs["reply_markup"]
+    buttons = [button for row in markup.keyboard for button in row]
+    assert "Шаг 2 из 4" in prompt
+    assert "выберите роль" in prompt
+    assert any(button.callback_data == "cascade:role:entry" for button in buttons)
+    assert 123 not in cascade_module.telegram_bot.register_next_step_handler_by_chat_id.call_args_list
+
+
 def test_role_callback_is_selected_before_address(setup_cascade, role, expected_roles):
     cid = 123
     cascade_module.CASCADE_NODE_DRAFTS[cid] = {"name": "Test node"}
