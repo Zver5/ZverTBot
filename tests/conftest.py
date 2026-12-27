@@ -34,6 +34,16 @@ def _is_host_mutation(args, *, shell=False):
 
     executable = Path(parts[0]).name
     argv = parts[1:]
+    while executable in {"sudo", "env", "command", "exec", "nohup"} and argv:
+        if executable == "env":
+            while argv and ("=" in argv[0] or argv[0].startswith("-")):
+                argv = argv[1:]
+        else:
+            argv = argv[1:]
+        if not argv:
+            return False
+        executable = Path(argv[0]).name
+        argv = argv[1:]
 
     # Inspect explicit shell -c payloads as well; the PATH shim alone cannot
     # protect scripts that invoke /usr/bin/systemctl by absolute path.
@@ -66,9 +76,9 @@ def _is_host_mutation(args, *, shell=False):
             return False
         operation = argv[0]
         if operation in {"route", "link", "addr", "address", "rule", "neigh"}:
-            return len(argv) > 1 and argv[1] not in {
-                "show", "list", "get", "flush", "help",
-            } if argv[1] in {"add", "append", "change", "del", "delete", "replace", "set", "flush"} else False
+            return len(argv) > 1 and argv[1] in {
+                "add", "append", "change", "del", "delete", "replace", "set", "flush",
+            }
         if operation in {"netns", "tunnel"}:
             return len(argv) > 1 and argv[1] not in {"list", "show", "help"}
         return False
@@ -148,10 +158,7 @@ esac
             _guarded_call(asyncio.create_subprocess_shell),
         ))
         stack.enter_context(patch(
-            "os.system",
-            lambda command: (_ for _ in ()).throw(RuntimeError(
-                f"Blocked os.system during pytest: {command!r}"
-            )) if _is_host_mutation(command, shell=True) else os.system(command),
+            "os.system", _guarded_call(os.system)
         ))
         try:
             yield
