@@ -805,7 +805,11 @@ def test_routing_overview_uses_requested_inbound_format_and_two_columns(monkeypa
     assert outbound_button.text != inbound_button.text
     assert "📥" not in rendered
     assert "⬇️" not in rendered
-    assert all(len(row) <= 2 for row in kwargs["reply_markup"].keyboard)
+    rows = kwargs["reply_markup"].keyboard
+    assert all(len(row) <= 2 for row in rows)
+    assert [
+        button.callback_data for button in rows[2]
+    ] == ["xray:routing", "xray:routing:rules"]
 
 
 def test_inbound_management_and_delete_lists_use_two_columns(monkeypatch):
