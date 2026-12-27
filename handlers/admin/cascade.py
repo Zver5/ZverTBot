@@ -1649,11 +1649,38 @@ def _render_cascade_chain(bot, cid, call, data, manage_clients=False):
     )
 
     action_buttons = []
-    if _cascade_chain_delete_block_reason(chain_id) is None:
+    if outbound_state is False and connection:
         action_buttons.append(
             types.InlineKeyboardButton(
-                "🗑 Удалить каскад",
-                callback_data=CASCADE_CHAIN_DELETE_CALLBACK_PREFIX + chain_id,
+                "🔌 Восстановить подключение в Xray",
+                callback_data=f"{CASCADE_CHAIN_CONFIGURE_CALLBACK_PREFIX}{chain_id}:restore",
+            )
+        )
+    if outbound_state is True and connection:
+        action_buttons.extend(
+            [
+                types.InlineKeyboardButton(
+                    "🧪 Проверить подключение",
+                    callback_data=f"{CASCADE_CHAIN_CHECK_CALLBACK_PREFIX}{chain_id}",
+                ),
+                types.InlineKeyboardButton(
+                    "👥 Назначить клиентам",
+                    callback_data=f"{CASCADE_CHAIN_CLIENTS_CALLBACK_PREFIX}{chain_id}",
+                ),
+            ]
+        )
+    if connection:
+        action_buttons.append(
+            types.InlineKeyboardButton(
+                "🔧 Изменить параметры VLESS",
+                callback_data=f"{CASCADE_CHAIN_CONFIGURE_CALLBACK_PREFIX}{chain_id}",
+            )
+        )
+    else:
+        action_buttons.append(
+            types.InlineKeyboardButton(
+                "🔌 Добавить подключение",
+                callback_data=f"{CASCADE_CHAIN_CONFIGURE_CALLBACK_PREFIX}{chain_id}",
             )
         )
     if outbound_state is True:
@@ -1663,43 +1690,11 @@ def _render_cascade_chain(bot, cid, call, data, manage_clients=False):
                 callback_data=f"{CASCADE_OUTBOUND_DELETE_CALLBACK_PREFIX}{chain_id}",
             )
         )
-
-    if outbound_state is True and connection:
-        action_buttons.insert(
-            0,
-            types.InlineKeyboardButton(
-                "🧪 Проверить подключение",
-                callback_data=f"{CASCADE_CHAIN_CHECK_CALLBACK_PREFIX}{chain_id}",
-            ),
-        )
-    if outbound_state is True and connection:
-        action_buttons.insert(
-            1,
-            types.InlineKeyboardButton(
-                "👥 Назначить клиентам",
-                callback_data=f"{CASCADE_CHAIN_CLIENTS_CALLBACK_PREFIX}{chain_id}",
-            ),
-        )
-    if connection:
+    if _cascade_chain_delete_block_reason(chain_id) is None:
         action_buttons.append(
             types.InlineKeyboardButton(
-                "🔧 Изменить параметры VLESS",
-                callback_data=f"{CASCADE_CHAIN_CONFIGURE_CALLBACK_PREFIX}{chain_id}",
-            )
-        )
-        if outbound_state is False:
-            action_buttons.insert(
-                0,
-                types.InlineKeyboardButton(
-                    "🔌 Восстановить подключение в Xray",
-                    callback_data=f"{CASCADE_CHAIN_CONFIGURE_CALLBACK_PREFIX}{chain_id}:restore",
-                ),
-            )
-    else:
-        action_buttons.append(
-            types.InlineKeyboardButton(
-                "🔌 Добавить подключение",
-                callback_data=f"{CASCADE_CHAIN_CONFIGURE_CALLBACK_PREFIX}{chain_id}",
+                "🗑 Удалить каскад",
+                callback_data=CASCADE_CHAIN_DELETE_CALLBACK_PREFIX + chain_id,
             )
         )
 
