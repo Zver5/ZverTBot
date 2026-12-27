@@ -402,7 +402,11 @@ def _wizard_prompt_target(bot, cid, draft):
     targets = _wizard_targets(draft["config"])
     if not targets:
         _DRAFTS.pop(cid, None)
-        bot.send_message(cid, "Нет доступных выходов или балансировщиков. Сначала создайте назначение.")
+        bot.send_message(
+            cid,
+            "Нет доступных выходов или балансировщиков. "
+            "Сначала создайте назначение.",
+        )
         return
     draft["wizard_targets"] = targets
     _DRAFTS[cid] = draft
@@ -411,11 +415,21 @@ def _wizard_prompt_target(bot, cid, draft):
         "",
         "Куда направлять совпавший трафик? Отправьте номер назначения:",
     ]
-    lines.extend(f"{i}. {html.escape(label)}" for i, (_key, _tag, label) in enumerate(targets, 1))
+    lines.extend(
+        f"{i}. {html.escape(label)}"
+        for i, (_key, _tag, label) in enumerate(targets, 1)
+    )
     lines.append("")
     lines.append("Для отмены используйте кнопку ниже.")
-    bot.send_message(cid, "\n".join(lines), parse_mode="HTML", reply_markup=_cancel_keyboard())
-    bot.register_next_step_handler_by_chat_id(cid, lambda message: _receive_rule_wizard(bot, message))
+    bot.send_message(
+        cid,
+        "\n".join(lines),
+        parse_mode="HTML",
+        reply_markup=_cancel_keyboard(),
+    )
+    bot.register_next_step_handler_by_chat_id(
+        cid, lambda message: _receive_rule_wizard(bot, message)
+    )
 
 
 def _wizard_prompt_condition(bot, cid, draft):
@@ -472,7 +486,8 @@ def _wizard_preview(bot, cid, draft):
         f"<pre>{pretty}</pre>\n"
         "Условия внутри правила должны совпасть одновременно. "
         "Xray проверит конфигурацию и ссылки на входы/выходы. "
-        "Правило будет добавлено в конец списка; порядок можно изменить после сохранения.",
+        "Правило будет добавлено в конец списка; "
+        "порядок можно изменить после сохранения.",
         parse_mode="HTML",
         reply_markup=keyboard,
     )
@@ -535,26 +550,36 @@ def _receive_rule_wizard(bot, message):
             bot.send_message(
                 cid,
                 "Добавить ещё одно условие? Отправьте его ключ "
-                "(domain, ip, protocol, inboundTag, port, source, sourcePort, network, user) "
+                "(domain, ip, protocol, inboundTag, port, source, "
+                "sourcePort, network, user) "
                 "или <code>готово</code> для предпросмотра.",
                 parse_mode="HTML",
                 reply_markup=_cancel_keyboard(),
             )
-            bot.register_next_step_handler_by_chat_id(cid, lambda next_message: _receive_rule_wizard(bot, next_message))
+            bot.register_next_step_handler_by_chat_id(
+                cid,
+                lambda next_message: _receive_rule_wizard(bot, next_message),
+            )
             return
         if state == "more":
             if answer.lower() in {"готово", "нет", "no", "done"}:
                 _wizard_preview(bot, cid, draft)
                 return
             if answer not in _WIZARD_CONDITIONS:
-                raise ValueError("Укажите ключ условия из списка или отправьте «готово».")
+                raise ValueError(
+                    "Укажите ключ условия из списка или отправьте «готово». "
+                )
             draft["wizard_condition"] = answer
             draft["wizard_state"] = "value"
             _DRAFTS[cid] = draft
             _wizard_prompt_value(bot, cid, draft)
             return
     except ValueError as error:
-        bot.send_message(cid, f"❌ {html.escape(str(error))}\n\nПовторите ввод:", reply_markup=_cancel_keyboard())
+        bot.send_message(
+            cid,
+            f"❌ {html.escape(str(error))}\n\nПовторите ввод:",
+            reply_markup=_cancel_keyboard(),
+        )
         bot.register_next_step_handler_by_chat_id(cid, lambda next_message: _receive_rule_wizard(bot, next_message))
 
 
@@ -567,19 +592,31 @@ def _start_rule_wizard(bot, cid, call, operation, rule_id=None):
         if not isinstance(routing, dict):
             raise ValueError("Секция routing должна быть объектом")
         rules = routing.get("rules", [])
-        if not isinstance(rules, list) or any(not isinstance(rule, dict) for rule in rules):
+        if not isinstance(rules, list) or any(
+            not isinstance(rule, dict) for rule in rules
+        ):
             raise ValueError("routing.rules должен быть списком объектов")
         base_rule = {"type": "field"}
         if operation == "edit":
             registry_entry = next(
-                (item for item in load_rule_registry()["rules"] if item["id"] == rule_id),
+                (
+                    item
+                    for item in load_rule_registry()["rules"]
+                    if item["id"] == rule_id
+                ),
                 None,
             )
             if registry_entry is None:
                 raise ValueError("Запись правила не найдена. Обновите список.")
-            active = [rule for rule in rules if rule_fingerprint(rule) == registry_entry["fingerprint"]]
+            active = [
+                rule
+                for rule in rules
+                if rule_fingerprint(rule) == registry_entry["fingerprint"]
+            ]
             if len(active) != 1:
-                raise ValueError("Правило не найдено однозначно в активной конфигурации.")
+                raise ValueError(
+                    "Правило не найдено однозначно в активной конфигурации."
+                )
             base_rule = deepcopy(active[0])
             for key in (*_WIZARD_CONDITIONS, "outboundTag", "balancerTag"):
                 base_rule.pop(key, None)
