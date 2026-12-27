@@ -233,7 +233,7 @@ def test_server_inbound_inventory_is_informational_without_buttons(monkeypatch):
     assert "vless-main" in text
     assert all("xray:resource:view:inbound:" not in value for value in callbacks)
     assert "xray:resources" in callbacks
-    assert "xray:resource:add_inbound" not in callbacks
+    assert "xray:resource:add_inbound" in callbacks
 
 
 def test_generated_inbound_tag_retries_when_identifier_is_already_used(monkeypatch):
