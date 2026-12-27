@@ -151,22 +151,63 @@ NAV_CALLBACK_CONSTANTS = {
 }
 
 
-def _extract_constant_prefix(node: ast.AST) -> str | None:
-    """
-    Извлекает статическую часть callback_data.
+def _module_string_constants(tree: ast.Module) -> dict[str, str]:
+    """Resolve simple module-level string constants used in callback expressions."""
+    assignments = {}
 
-    Поддерживает:
-        "nav:back"
-        NAV_MANAGE_CALLBACK
-        f"do_bind_{target}_{user}"
-        "bind_existing_" + target
-        "qr:" + value
-    """
+    for statement in tree.body:
+        if isinstance(statement, ast.Assign):
+            targets = statement.targets
+            value = statement.value
+        elif isinstance(statement, ast.AnnAssign):
+            targets = [statement.target]
+            value = statement.value
+        else:
+            continue
+
+        for target in targets:
+            if isinstance(target, ast.Name):
+                assignments[target.id] = value
+
+    resolved = {}
+
+    def resolve(name: str, seen: set[str]) -> str | None:
+        if name in resolved:
+            return resolved[name]
+        if name in seen or name not in assignments:
+            return None
+
+        node = assignments[name]
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            value = node.value
+        elif isinstance(node, ast.Name):
+            value = resolve(node.id, seen | {name})
+        else:
+            value = None
+
+        if value is not None:
+            resolved[name] = value
+        return value
+
+    for constant_name in assignments:
+        resolve(constant_name, set())
+
+    return resolved
+
+
+def _extract_constant_prefix(
+    node: ast.AST, module_constants: dict[str, str] | None = None
+) -> str | None:
+    """Extract a statically known callback prefix, including local module constants."""
+    module_constants = module_constants or {}
+
     if isinstance(node, ast.Constant) and isinstance(node.value, str):
         return node.value
 
     if isinstance(node, ast.Name):
-        return getattr(callback_prefixes, node.id, NAV_CALLBACK_CONSTANTS.get(node.id))
+        return module_constants.get(node.id) or getattr(
+            callback_prefixes, node.id, NAV_CALLBACK_CONSTANTS.get(node.id)
+        )
 
     if isinstance(node, ast.JoinedStr):
         parts = []
@@ -176,32 +217,29 @@ def _extract_constant_prefix(node: ast.AST) -> str | None:
                 parts.append(value.value)
                 continue
 
-            if isinstance(value, ast.FormattedValue):
-                if isinstance(value.value, ast.Name):
-                    constant = getattr(
-                        callback_prefixes,
-                        value.value.id,
-                        NAV_CALLBACK_CONSTANTS.get(value.value.id),
-                    )
-                    if constant is not None:
-                        parts.append(constant)
-                        continue
-                break
-
+            if isinstance(value, ast.FormattedValue) and isinstance(
+                value.value, ast.Name
+            ):
+                constant = _extract_constant_prefix(value.value, module_constants)
+                if constant is not None:
+                    parts.append(constant)
+                    continue
             break
 
         return "".join(parts)
 
     if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
-        left = _extract_constant_prefix(node.left)
+        left = _extract_constant_prefix(node.left, module_constants)
         if left is not None:
             return left
 
     return None
 
 
-def _normalize_callback(node: ast.AST) -> str | None:
-    value = _extract_constant_prefix(node)
+def _normalize_callback(
+    node: ast.AST, module_constants: dict[str, str] | None = None
+) -> str | None:
+    value = _extract_constant_prefix(node, module_constants)
 
     if value is None:
         return None
@@ -367,6 +405,7 @@ def _find_callback_data():
 
     for path in _python_files():
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        module_constants = _module_string_constants(tree)
         parent_map, parameter_values = _parameter_callback_values(tree)
 
         for node in ast.walk(tree):
@@ -394,7 +433,7 @@ def _find_callback_data():
             callback_nodes = _expand_callback_candidates(callback_node)
 
             for candidate in callback_nodes:
-                normalized = _normalize_callback(candidate)
+                normalized = _normalize_callback(candidate, module_constants)
 
                 if normalized is not None:
                     callbacks = [normalized]
