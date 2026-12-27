@@ -44,7 +44,7 @@ def test_build_reality_outbound():
     assert outbound["tag"] == "zvertbot-cascade-de"
     assert outbound["protocol"] == "vless"
     assert outbound["streamSettings"]["security"] == "reality"
-    assert outbound["settings"]["vnext"][0]["users"][0]["id"].startswith("1111")
+    assert outbound["settings"]["id"].startswith("1111")
 
 
 def test_merge_adds_managed_outbound_and_rule_without_dropping_existing():
