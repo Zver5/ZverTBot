@@ -292,8 +292,8 @@ def show_xray_resources(bot, cid, call, data, notice=None):
     lines = [
         "🚦 <b>Маршрутизация сервера</b>",
         "",
-        "Здесь настраивается, как пользователи подключаются к серверу "
-        "и куда направляется их трафик.",
+        "Здесь вы управляете тремя вещами: кто подключается к серверу, "
+        "какие выходы доступны и по каким правилам через них идёт трафик.",
         "",
         f"⬇️ <b>Входящие подключения ({len(user_inbounds)})</b>",
     ]
@@ -334,18 +334,19 @@ def show_xray_resources(bot, cid, call, data, notice=None):
     keyboard = types.InlineKeyboardMarkup(row_width=2)
     add_buttons_two_per_row(keyboard, [
         types.InlineKeyboardButton(
-            "⬇️ Входящие подключения", callback_data="xray:inbounds"
+            "⬇️ Входы VPN", callback_data="xray:inbounds"
         ),
         types.InlineKeyboardButton(
-            "⬆️ Исходящие подключения", callback_data=XRAY_OUTBOUNDS_CALLBACK
+            "⬆️ Выходы из VPN", callback_data=XRAY_OUTBOUNDS_CALLBACK
         ),
         types.InlineKeyboardButton(
-            "👥 Маршруты пользователей", callback_data="xray:routes:clients"
+            "👥 Маршруты клиентов", callback_data="xray:routes:clients"
         ),
         types.InlineKeyboardButton(
-            "🚦 Правила", callback_data="xray:routing:rules"
+            "📋 Правила трафика", callback_data="xray:routing:rules"
         ),
-        types.InlineKeyboardButton("⬅️ Назад", callback_data="nav:home"),
+        types.InlineKeyboardButton("⚖️ Балансировщики", callback_data="xray:balancers"),
+        types.InlineKeyboardButton("⬅️ В главное меню", callback_data="nav:home"),
     ])
     bot.edit_message_text(
         "\n".join(lines),
@@ -379,11 +380,11 @@ def show_xray_outbounds(bot, cid, call, data, notice=None):
     _RESOURCE_TOKENS[cid] = {}
     cascade_names = _cascade_display_names(outbounds)
     lines = [
-        f"⬆️ <b>Исходящие подключения ({len(outbounds)})</b>",
+        f"⬆️ <b>Выходы из VPN ({len(outbounds)})</b>",
         "",
-        "Выходы, через которые Xray отправляет трафик. Системные ресурсы "
-        "доступны только для просмотра; каскадные подключения открываются "
-        "по названию маршрута.",
+        "Это серверы и способы, через которые Xray отправляет трафик дальше. "
+        "Выберите подключение, чтобы посмотреть его параметры. Системные "
+        "выходы защищены от изменения, а каскадами управляйте в разделе VPN-каскадов.",
     ]
     if notice:
         lines.extend(["", html.escape(notice)])
@@ -471,9 +472,10 @@ def show_xray_inbounds(bot, cid, call, data, notice=None):
         inbound_names = {}
         names_unavailable = True
     lines = [
-        f"⬇️ <b>Входящие подключения ({len(inbounds)})</b>",
+        f"⬇️ <b>Входы VPN ({len(inbounds)})</b>",
         "",
-        "Входы, на которых сервер принимает подключения VPN-клиентов.",
+        "Это точки входа, к которым подключаются VPN-клиенты. Здесь можно "
+        "посмотреть параметры, добавить или удалить доступный вход.",
         "",
     ]
     for item in inbounds:
@@ -525,10 +527,10 @@ def show_xray_inbound_delete_list(bot, cid, call, data):
         )
     _RESOURCE_TOKENS[cid] = {}
     lines = [
-        "🗑 <b>Удаление входящего подключения</b>",
+        "🗑 <b>Удаление входа VPN</b>",
         "",
-        "Выберите подключение. Перед удалением бот проверит зависимости "
-        "и покажет, какие правила маршрутизации будут затронуты.",
+        "Выберите вход, который хотите удалить. Перед подтверждением бот "
+        "проверит, какие правила используют его, и покажет последствия.",
     ]
     try:
         inbound_names = load_inbound_registry()["names"]
