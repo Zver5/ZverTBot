@@ -273,71 +273,22 @@ def show_xray_resources(bot, cid, call, data, notice=None):
 
     _RESOURCE_TOKENS[cid] = {}
     _DELETE_DRAFTS[cid] = {}
-    try:
-        inbound_names = load_inbound_registry()["names"]
-        names_unavailable = False
-    except Exception:
-        inbound_names = {}
-        names_unavailable = True
-    user_inbounds = [
-        item for item in inbounds
-        if isinstance(item, dict) and not _api_inbound(config, item)
-    ]
-    cascade_outbounds = [
-        item for item in outbounds
-        if isinstance(item, dict) and _cascade_outbound(item)
-    ]
-    cascade_names = _cascade_display_names(cascade_outbounds)
-
     lines = [
-        "🚦 <b>Маршрутизация сервера</b>",
+        "🧭 <b>Маршрутизация</b>",
         "",
-        "Здесь вы управляете тремя вещами: кто подключается к серверу, "
-        "какие выходы доступны и по каким правилам через них идёт трафик.",
-        "",
-        f"⬇️ <b>Входящие подключения ({len(user_inbounds)})</b>",
+        "Настройте входящие и исходящие подключения, назначение маршрутов "
+        "клиентам и правила обработки трафика. Выберите нужный раздел ниже.",
     ]
-    for index, item in enumerate(user_inbounds, start=1):
-        protocol = html.escape(str(item.get("protocol", "не указан")).upper())
-        port = html.escape(str(item.get("port", "—")))
-        tag = str(item.get("tag", "без tag"))
-        name = inbound_names.get(tag, tag)
-        lines.extend([
-            f"{index}. Имя: <b>{html.escape(name)}</b>",
-            f"   Протокол: {protocol}",
-            f"   Порт: <code>{port}</code>",
-            f"   Tag: <code>{html.escape(tag)}</code>",
-            "",
-        ])
-    if lines[-1] == "":
-        lines.pop()
-    if not user_inbounds:
-        lines.append("Пока нет входов VPN.")
-
-    lines.extend(["", f"🔗 <b>Каскады ({len(cascade_outbounds)})</b>"])
-    if cascade_outbounds:
-        for index, item in enumerate(cascade_outbounds, start=1):
-            name = cascade_names.get(item.get("tag"))
-            lines.append(
-                f"{index}. {html.escape(name or '🔀 Каскад без названия')}"
-            )
-    else:
-        lines.append(
-            "Пока каскадов нет. Создайте их в разделе VPN-каскады."
-        )
-
-    if names_unavailable:
-        lines.extend(["", "⚠️ Реестр названий недоступен; показаны технические Tag."])
     if notice:
         lines.extend(["", f"ℹ️ {html.escape(notice)}"])
 
     keyboard = types.InlineKeyboardMarkup(row_width=2)
     add_buttons_two_per_row(keyboard, [
         types.InlineKeyboardButton(
-            "⬇️ Входы VPN", callback_data="xray:inbounds"
+            "⬇️ Входящие подключения", callback_data="xray:inbounds"
         ),
         types.InlineKeyboardButton(
-            "⬆️ Выходы из VPN", callback_data=XRAY_OUTBOUNDS_CALLBACK
+            "⬆️ Исходящие подключения", callback_data=XRAY_OUTBOUNDS_CALLBACK
         ),
         types.InlineKeyboardButton(
             "👥 Маршруты клиентов", callback_data="xray:routes:clients"
@@ -346,7 +297,7 @@ def show_xray_resources(bot, cid, call, data, notice=None):
             "📋 Правила трафика", callback_data="xray:routing:rules"
         ),
         types.InlineKeyboardButton("⚖️ Балансировщики", callback_data="xray:balancers"),
-        types.InlineKeyboardButton("⬅️ В главное меню", callback_data="nav:home"),
+        types.InlineKeyboardButton("⬅️ Назад", callback_data="nav:home"),
     ])
     bot.edit_message_text(
         "\n".join(lines),
@@ -380,7 +331,7 @@ def show_xray_outbounds(bot, cid, call, data, notice=None):
     _RESOURCE_TOKENS[cid] = {}
     cascade_names = _cascade_display_names(outbounds)
     lines = [
-        f"⬆️ <b>Выходы из VPN ({len(outbounds)})</b>",
+        f"⬆️ <b>Исходящие подключения ({len(outbounds)})</b>",
         "",
         "Это серверы и способы, через которые Xray отправляет трафик дальше. "
         "Выберите подключение, чтобы посмотреть его параметры. Системные "
@@ -472,7 +423,7 @@ def show_xray_inbounds(bot, cid, call, data, notice=None):
         inbound_names = {}
         names_unavailable = True
     lines = [
-        f"⬇️ <b>Входы VPN ({len(inbounds)})</b>",
+        f"⬇️ <b>Входящие подключения ({len(inbounds)})</b>",
         "",
         "Это точки входа, к которым подключаются VPN-клиенты. Здесь можно "
         "посмотреть параметры, добавить или удалить доступный вход.",
