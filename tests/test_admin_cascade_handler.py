@@ -1971,7 +1971,7 @@ def test_chain_view_offers_delete_for_installed_unused_outbound(setup_cascade):
             {
                 "tag": tag,
                 "protocol": "vless",
-                "settings": {"vnext": [{"address": "exit.example.net", "port": 2097}]},
+                "settings": {"address": "exit.example.net", "port": 2097},
             }
         ],
         "routing": {"rules": []},
