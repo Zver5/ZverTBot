@@ -303,7 +303,7 @@ def test_cascade_outbound_is_summarized_without_technical_tag(monkeypatch):
         lambda: {"chains": {"chain123": {"name": "Finland → WAWA"}}},
     )
 
-    xray_resources.show_xray_resources(bot, 100, _call(), "xray:resources")
+    xray_resources.show_xray_outbounds(bot, 100, _call(), "xray:outbounds")
 
     rendered, kwargs = bot.edits[-1][0][0], bot.edits[-1][1]
     labels = [
@@ -339,7 +339,7 @@ def test_cascade_outbound_detail_links_to_cascade_management(monkeypatch):
         lambda: {"chains": {"chain123": {"name": "Finland → WAWA"}}},
     )
 
-    xray_resources.show_xray_resources(bot, 100, _call(), "xray:resources")
+    xray_resources.show_xray_outbounds(bot, 100, _call(), "xray:outbounds")
     token = _token(100, "outbound", tag)
     result = xray_resources.show_xray_resource(
         bot, 100, _call(), f"xray:resource:view:outbound:{token}"
@@ -635,8 +635,9 @@ def test_cascade_management_is_not_exposed_in_xray_resources(monkeypatch):
         for row in kwargs["reply_markup"].keyboard
         for button in row
     ]
-    assert "Пока каскадов нет" in rendered
+    assert "Пока каскадов нет" not in rendered
     assert "cascade:chains" not in callbacks
+    assert "xray:balancers" in callbacks
 
 
 def test_cascade_summary_shows_entry_and_exit_server_names(monkeypatch):
@@ -660,7 +661,7 @@ def test_cascade_summary_shows_entry_and_exit_server_names(monkeypatch):
         },
     )
 
-    xray_resources.show_xray_resources(bot, 100, _call(), "xray:resources")
+    xray_resources.show_xray_outbounds(bot, 100, _call(), "xray:outbounds")
 
     rendered = bot.edits[-1][0][0]
     assert "1. 🔀 🇩🇪 F3DE → 🇹🇷 TR" in rendered
@@ -803,7 +804,7 @@ def test_routing_overview_uses_requested_inbound_format_and_two_columns(monkeypa
     assert outbound_button.text == "⬆️ Исходящие подключения"
     assert outbound_button.text != inbound_button.text
     assert "📥" not in rendered
-    assert "⬇️" in rendered
+    assert "⬇️" not in rendered
     assert all(len(row) <= 2 for row in kwargs["reply_markup"].keyboard)
 
 
