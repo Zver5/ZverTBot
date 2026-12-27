@@ -310,16 +310,31 @@ jobs:
           python -m pip install --upgrade "pip==26.3.1"
           python -m pip install "pip-tools==7.7.0"
 
-      - name: Compile hash-verified lock files
+      - name: Compile and verify hash-locked dependencies
         run: |
+          if [ -s requirements.lock ]; then
+            cp requirements.lock "$RUNNER_TEMP/requirements.lock.expected"
+          fi
+          if [ -s requirements-dev.lock ]; then
+            cp requirements-dev.lock "$RUNNER_TEMP/requirements-dev.lock.expected"
+          fi
+
           pip-compile --resolver=backtracking --generate-hashes \
             --output-file=requirements.lock requirements.txt
           pip-compile --resolver=backtracking --generate-hashes \
             --output-file=requirements-dev.lock requirements-dev.txt
-          pip-compile --check --resolver=backtracking --generate-hashes \
-            --output-file=requirements.lock requirements.txt
-          pip-compile --check --resolver=backtracking --generate-hashes \
-            --output-file=requirements-dev.lock requirements-dev.txt
+
+          if [ -f "$RUNNER_TEMP/requirements.lock.expected" ] && ! cmp -s requirements.lock "$RUNNER_TEMP/requirements.lock.expected"; then
+            diff -u "$RUNNER_TEMP/requirements.lock.expected" requirements.lock
+            echo "requirements.lock is stale; regenerate it with scripts/update-dependency-locks.sh." >&2
+            exit 1
+          fi
+          if [ -f "$RUNNER_TEMP/requirements-dev.lock.expected" ] && ! cmp -s requirements-dev.lock "$RUNNER_TEMP/requirements-dev.lock.expected"; then
+            diff -u "$RUNNER_TEMP/requirements-dev.lock.expected" requirements-dev.lock
+            echo "requirements-dev.lock is stale; regenerate it with scripts/update-dependency-locks.sh." >&2
+            exit 1
+          fi
+
           python -m pip install --dry-run --require-hashes -r requirements.lock
           python -m pip install --dry-run --require-hashes -r requirements-dev.lock
 
