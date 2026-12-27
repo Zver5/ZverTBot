@@ -826,7 +826,7 @@ def test_request_and_confirm_delete_orphan_outbound(setup_cascade, monkeypatch):
     callbacks = [button.callback_data for row in markup.keyboard for button in row]
     assert "Отключить каскад от Xray?" in confirmation
     assert "192.0.2.10:2097" in confirmation
-    assert "параметры VLESS останутся" in confirmation
+    assert "сохранённые параметры VLESS — их не придётся вводить заново" in confirmation
     assert "⛔ Отключить от Xray" in [
         button.text for row in markup.keyboard for button in row
     ]
@@ -2513,7 +2513,7 @@ def test_outbound_delete_confirmation_explains_dependency_cleanup(
     text = bot.edit_message_text.call_args.args[0]
     assert "ссылки на подключение в балансировщиках и наблюдателях" in text
     assert "пустые балансировщики" in text
-    assert "fallbackTag, proxySettings, reverse и api" in text
+    assert "fallbackTag, proxySettings, reverse, api" in text
 
 
 def test_cascade_clients_screen_explains_assignment_and_offers_connection_check(
@@ -2717,7 +2717,7 @@ def test_outbound_delete_confirmation_previews_client_route_cleanup(
     preview = bot.edit_message_text.call_args.args[0]
     assert "FIN" in preview
     assert "Индивидуальные маршруты будут сняты у: FIN." in preview
-    assert "общими правилами и выходом по умолчанию" in preview
+    assert "по общим правилам и через выход по умолчанию" in preview
 
 
 def test_cascade_assignment_screen_links_to_missing_outbound_setup(
