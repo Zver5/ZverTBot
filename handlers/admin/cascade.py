@@ -623,10 +623,21 @@ def show_cascade_outbounds(bot, cid, call, data):
             chain = chains.get(chain_id)
 
             settings = outbound.get("settings")
-            targets = settings.get("vnext", []) if isinstance(settings, dict) else []
-            target = targets[0] if isinstance(targets, list) and targets else {}
-            address = target.get("address", "?") if isinstance(target, dict) else "?"
-            port = target.get("port", "?") if isinstance(target, dict) else "?"
+            if isinstance(settings, dict):
+                # Xray 26.12+ uses flat VLESS outbound settings.
+                # Keep the legacy vnext fallback for existing configurations.
+                targets = settings.get("vnext", [])
+                target = targets[0] if isinstance(targets, list) and targets else {}
+                address = settings.get(
+                    "address", target.get("address", "?")
+                    if isinstance(target, dict) else "?"
+                )
+                port = settings.get(
+                    "port", target.get("port", "?")
+                    if isinstance(target, dict) else "?"
+                )
+            else:
+                address, port = "?", "?"
 
             node_ids = chain.get("node_ids", []) if chain else []
             entry_node = (
