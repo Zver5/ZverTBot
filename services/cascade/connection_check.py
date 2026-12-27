@@ -119,7 +119,9 @@ def _run_outbound_check(outbound: dict) -> dict:
                 suffix = f" Причина: {diagnostic}" if diagnostic else ""
                 return {
                     "success": False,
-                    "message": "Xray отклонил параметры проверочного подключения." + suffix,
+                    "message": (
+                        "Xray отклонил параметры проверочного подключения." + suffix
+                    ),
                 }
 
             with log_path.open("w", encoding="utf-8") as xray_log:
@@ -145,7 +147,9 @@ def _run_outbound_check(outbound: dict) -> dict:
                         suffix = f" Причина: {diagnostic}" if diagnostic else ""
                         return {
                             "success": False,
-                            "message": "Не удалось запустить временный проверочный Xray."
+                            "message": (
+                                "Не удалось запустить временный проверочный Xray."
+                            )
                             + suffix,
                         }
 
