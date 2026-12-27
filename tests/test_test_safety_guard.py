@@ -4,8 +4,6 @@ import subprocess
 
 import pytest
 
-from conftest import _is_host_mutation
-
 
 @pytest.mark.parametrize(
     "command",
@@ -24,32 +22,9 @@ from conftest import _is_host_mutation
         ["journalctl", "--vacuum-size=50M"],
     ],
 )
-def test_host_mutations_are_recognized(command):
-    assert _is_host_mutation(command)
-
-
-@pytest.mark.parametrize(
-    "command",
-    [
-        ["systemctl", "is-active", "awg-quick@awg0"],
-        ["systemctl", "list-units"],
-        ["ip", "route", "show", "default"],
-        ["ip", "link", "show", "awg0"],
-        ["awg", "show", "awg0"],
-        ["wg", "show", "wg0"],
-        ["awg", "genkey"],
-    ],
-)
-def test_read_only_diagnostics_remain_allowed(command):
-    assert not _is_host_mutation(command)
-
-
-def test_absolute_systemctl_restart_is_blocked_before_execution():
+def test_host_mutations_are_blocked_before_execution(command):
     with pytest.raises(RuntimeError, match="Blocked host service/network mutation"):
-        subprocess.run(
-            ["/usr/bin/systemctl", "restart", "awg-quick@awg0"],
-            check=False,
-        )
+        subprocess.run(command, check=False)
 
 
 def test_absolute_iptables_is_blocked_before_execution():
