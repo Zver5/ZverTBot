@@ -98,6 +98,21 @@ def test_check_connection_success(monkeypatch):
     assert process.terminated is True
 
 
+def test_check_connection_includes_redacted_xray_validation_error(monkeypatch):
+    secret = CONNECTION["public_key"]
+    setup_tools(
+        monkeypatch,
+        Mock(returncode=1, stdout="", stderr=f'invalid "password": {secret}'),
+    )
+
+    result = connection_check.check_cascade_connection(CONNECTION, "chain-1")
+
+    assert result["success"] is False
+    assert "invalid \"password\"" in result["message"]
+    assert "[скрыто]" in result["message"]
+    assert secret not in result["message"]
+
+
 def test_check_connection_rejects_failed_https(monkeypatch):
     process = setup_tools(
         monkeypatch,
