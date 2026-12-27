@@ -38,8 +38,12 @@ def test_parsed_link_builds_xray_outbound():
     )
 
     assert outbound["protocol"] == "vless"
-    assert outbound["settings"]["vnext"][0]["address"] == "exit.example.net"
-    assert outbound["settings"]["vnext"][0]["port"] == 2097
+    assert outbound["settings"]["address"] == "exit.example.net"
+    assert outbound["settings"]["port"] == 2097
+    assert outbound["settings"]["id"] == params["uuid"]
+    assert outbound["settings"]["encryption"] == "none"
+    assert outbound["settings"]["flow"] == "xtls-rprx-vision"
+    assert "vnext" not in outbound["settings"]
     assert outbound["streamSettings"]["security"] == "reality"
 
 
