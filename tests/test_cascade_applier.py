@@ -45,6 +45,9 @@ def test_build_candidate_adds_only_cascade_outbound():
     assert len(candidate["outbounds"]) == 3
     assert candidate["outbounds"][-1]["protocol"] == "vless"
     assert candidate["outbounds"][-1]["settings"]["vnext"][0]["port"] == 2097
+    reality = candidate["outbounds"][-1]["streamSettings"]["realitySettings"]
+    assert reality["password"] == CONNECTION["public_key"]
+    assert "publicKey" not in reality
     assert candidate["routing"] == original["routing"]
     assert len(original["outbounds"]) == 2
 
@@ -358,6 +361,23 @@ def test_replacement_preserves_optional_reality_spider_x():
         "spiderX"
     ] == "/custom/path"
     assert applier._is_managed_cascade_outbound(candidate["outbounds"][-1], tag)
+
+
+def test_managed_outbound_accepts_legacy_public_key_field():
+    tag = f"zvertbot-cascade-{CHAIN_ID}"
+    outbound = applier.build_cascade_outbound(tag=tag, **CONNECTION)
+    reality = outbound["streamSettings"]["realitySettings"]
+    reality["publicKey"] = reality.pop("password")
+
+    assert applier._is_managed_cascade_outbound(outbound, tag)
+
+
+def test_managed_outbound_rejects_both_reality_key_aliases():
+    tag = f"zvertbot-cascade-{CHAIN_ID}"
+    outbound = applier.build_cascade_outbound(tag=tag, **CONNECTION)
+    outbound["streamSettings"]["realitySettings"]["publicKey"] = CONNECTION["public_key"]
+
+    assert not applier._is_managed_cascade_outbound(outbound, tag)
 
 
 def test_build_candidate_accepts_chain_ids_supported_by_registry_model():
