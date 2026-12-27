@@ -145,7 +145,7 @@ def show_routing_policy(bot, cid, call, data, notice=None):
         lines.insert(1, f"\n{html.escape(notice)}")
 
     back_button = types.InlineKeyboardButton(
-        "⬅️ К правилам трафика", 
+        "⬅️ Назад", 
         callback_data=(
             CASCADE_ADVANCED_CALLBACK if legacy else "xray:routing:rules"
         ),
