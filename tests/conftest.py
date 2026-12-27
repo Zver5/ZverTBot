@@ -1,6 +1,10 @@
+import asyncio
 import os
+import shlex
 import subprocess
+from contextlib import ExitStack
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 
@@ -8,9 +12,92 @@ import data.storage as storage
 from handlers.navigation_registry import register_navigation_screens
 
 
+def _command_parts(args):
+    """Normalize subprocess arguments, including shell command strings."""
+    if isinstance(args, (str, bytes, os.PathLike)):
+        raw = os.fsdecode(args)
+        try:
+            return shlex.split(raw)
+        except ValueError:
+            return [raw]
+    try:
+        return [os.fsdecode(part) for part in args]
+    except TypeError:
+        return []
+
+
+def _is_host_mutation(args, *, shell=False):
+    """Return True for commands capable of changing host services or networking."""
+    parts = _command_parts(args)
+    if not parts:
+        return False
+
+    executable = Path(parts[0]).name
+    argv = parts[1:]
+
+    # Inspect explicit shell -c payloads as well; the PATH shim alone cannot
+    # protect scripts that invoke /usr/bin/systemctl by absolute path.
+    if executable in {"sh", "bash", "dash", "zsh"}:
+        for index, part in enumerate(argv[:-1]):
+            if part == "-c":
+                return _is_host_mutation(argv[index + 1], shell=True)
+    if shell and len(parts) == 1:
+        return _is_host_mutation(parts[0])
+
+    if executable in {"systemctl", "service", "rc-service", "init"}:
+        if executable == "systemctl":
+            read_only = {
+                "status", "is-active", "is-enabled", "show", "cat",
+                "list-units", "list-unit-files", "get-default",
+                "list-dependencies", "help",
+            }
+            return bool(argv) and argv[0] not in read_only
+        return True
+
+    if executable in {
+        "awg-quick", "wg-quick", "iptables", "iptables-restore",
+        "ip6tables", "ip6tables-restore", "nft", "ipset", "tc",
+        "ufw", "firewall-cmd",
+    }:
+        return True
+
+    if executable == "ip":
+        if not argv:
+            return False
+        operation = argv[0]
+        if operation in {"route", "link", "addr", "address", "rule", "neigh"}:
+            return len(argv) > 1 and argv[1] not in {
+                "show", "list", "get", "flush", "help",
+            } if argv[1] in {"add", "append", "change", "del", "delete", "replace", "set", "flush"} else False
+        if operation in {"netns", "tunnel"}:
+            return len(argv) > 1 and argv[1] not in {"list", "show", "help"}
+        return False
+
+    if executable == "awg" or executable == "wg":
+        return bool(argv) and argv[0] not in {"show", "showconf", "genkey", "pubkey"}
+    if executable == "apt-get":
+        return bool(argv) and argv[0] in {"clean", "autoremove", "remove", "purge", "install", "upgrade", "dist-upgrade"}
+    if executable == "journalctl":
+        return any(arg.startswith("--vacuum-") for arg in argv)
+    if executable in {"reboot", "shutdown", "poweroff", "halt", "mount", "umount"}:
+        return True
+    return False
+
+
+def _guarded_call(original, *, args_index=0):
+    def guarded(*args, **kwargs):
+        command = args[args_index] if len(args) > args_index else kwargs.get("args")
+        if _is_host_mutation(command, shell=bool(kwargs.get("shell", False))):
+            raise RuntimeError(
+                f"Blocked host service/network mutation during pytest: {command!r}"
+            )
+        return original(*args, **kwargs)
+    return guarded
+
+
 @pytest.fixture(scope="session", autouse=True)
-def isolate_systemctl_from_host(tmp_path_factory):
-    """Block host service mutations for every pytest subprocess."""
+def isolate_host_side_effects(tmp_path_factory):
+    """Prevent pytest from restarting host services or changing host networking."""
     bin_dir = tmp_path_factory.mktemp("zvertbot-test-bin")
     systemctl = bin_dir / "systemctl"
     systemctl.write_text(
@@ -21,24 +108,12 @@ case "$1" in
     echo "Blocked systemctl mutation during tests: $*" >&2
     exit 97
     ;;
-  list-unit-files)
-    printf '%s\\n' 'awg-quick@.service enabled'
-    ;;
-  list-units)
-    printf '%s\\n' 'awg-quick@awg0.service loaded active running AmneziaWG'
-    ;;
-  is-active)
-    printf '%s\\n' 'active'
-    ;;
-  is-enabled)
-    printf '%s\\n' 'enabled'
-    ;;
-  show)
-    printf '%s\\n' '1'
-    ;;
-  *)
-    exit 0
-    ;;
+  list-unit-files) printf '%s\\n' 'awg-quick@.service enabled' ;;
+  list-units) printf '%s\\n' 'awg-quick@awg0.service loaded active running AmneziaWG' ;;
+  is-active) printf '%s\\n' 'active' ;;
+  is-enabled) printf '%s\\n' 'enabled' ;;
+  show) printf '%s\\n' '1' ;;
+  *) exit 0 ;;
 esac
 """,
         encoding="utf-8",
@@ -47,10 +122,41 @@ esac
 
     original_path = os.environ.get("PATH", "")
     os.environ["PATH"] = f"{bin_dir}{os.pathsep}{original_path}"
-    try:
-        yield
-    finally:
-        os.environ["PATH"] = original_path
+
+    with ExitStack() as stack:
+        stack.enter_context(patch(
+            "subprocess.run", _guarded_call(subprocess.run)
+        ))
+        stack.enter_context(patch(
+            "subprocess.Popen", _guarded_call(subprocess.Popen)
+        ))
+        stack.enter_context(patch(
+            "subprocess.call", _guarded_call(subprocess.call)
+        ))
+        stack.enter_context(patch(
+            "subprocess.check_call", _guarded_call(subprocess.check_call)
+        ))
+        stack.enter_context(patch(
+            "subprocess.check_output", _guarded_call(subprocess.check_output)
+        ))
+        stack.enter_context(patch(
+            "asyncio.create_subprocess_exec",
+            _guarded_call(asyncio.create_subprocess_exec),
+        ))
+        stack.enter_context(patch(
+            "asyncio.create_subprocess_shell",
+            _guarded_call(asyncio.create_subprocess_shell),
+        ))
+        stack.enter_context(patch(
+            "os.system",
+            lambda command: (_ for _ in ()).throw(RuntimeError(
+                f"Blocked os.system during pytest: {command!r}"
+            )) if _is_host_mutation(command, shell=True) else os.system(command),
+        ))
+        try:
+            yield
+        finally:
+            os.environ["PATH"] = original_path
 
 
 # В тестах используем ту же единую startup-регистрацию screens, что и main.py.
