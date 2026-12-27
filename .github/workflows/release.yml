@@ -27,7 +27,9 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: |\n            requirements.txt\n            requirements-dev.txt
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
 
       - name: Install project and test dependencies
         run: |
