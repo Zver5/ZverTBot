@@ -171,7 +171,7 @@ def _run_outbound_check(outbound: dict) -> dict:
                             "5",
                             "--write-out",
                             (
-                                "\\n[HTTP_DIAGNOSTICS] "
+                                "\n[HTTP_DIAGNOSTICS] "
                                 "http_code=%{http_code} "
                                 "time_namelookup=%{time_namelookup} "
                                 "time_connect=%{time_connect} "
@@ -196,12 +196,12 @@ def _run_outbound_check(outbound: dict) -> dict:
                         xray_output = log_path.read_text(
                             encoding="utf-8", errors="replace"
                         )
-                        combined_output = "\\n".join(
+                        combined_output = "\n".join(
                             part
                             for part in (
-                                "Temporary Xray log:\\n" + xray_output,
-                                "curl diagnostics:\\n" + (result.stderr or ""),
-                                "curl summary:\\n" + (result.stdout or ""),
+                                "Temporary Xray log:\n" + xray_output,
+                                "curl diagnostics:\n" + (result.stderr or ""),
+                                "curl summary:\n" + (result.stdout or ""),
                                 f"curl return code: {result.returncode}",
                             )
                             if part
