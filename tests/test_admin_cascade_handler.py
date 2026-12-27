@@ -883,7 +883,13 @@ def test_outbound_delete_confirmation_reads_legacy_vnext_destination(
 
     assert result.show_alert is False
     confirmation = bot.edit_message_text.call_args.args[0]
-    assert "legacy-exit.example.net:443" in confirmation
+    destination_line = next(
+        line for line in confirmation.splitlines()
+        if line.startswith("Сервер назначения:")
+    )
+    assert destination_line == (
+        "Сервер назначения: <code>legacy-exit.example.net:443</code>"
+    )
 
 
 def test_cancel_outbound_delete_returns_to_parent_cascade_card(
