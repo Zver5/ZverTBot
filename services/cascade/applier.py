@@ -206,7 +206,7 @@ def _is_managed_cascade_outbound(outbound: dict, expected_tag: str) -> bool:
 
 
 def build_cascade_replacement_candidate(config: dict, connection: dict, chain_id: str):
-    """Replace exactly one ZverTBot-managed outbound, preserving its routing tag."""
+    """Create a missing cascade outbound or replace its single managed instance."""
     if not isinstance(config, dict):
         raise ValueError("Некорректная конфигурация Xray")
     _validate_chain_id(chain_id)
@@ -219,10 +219,13 @@ def build_cascade_replacement_candidate(config: dict, connection: dict, chain_id
         for index, item in enumerate(outbounds)
         if isinstance(item, dict) and item.get("tag") == tag
     ]
-    if len(matches) != 1:
-        raise ValueError(
-            "Для обновления должен существовать ровно один outbound этой цепочки"
-        )
+    if len(matches) > 1:
+        raise ValueError("Найдено несколько выходных подключений этого каскада")
+    if not matches:
+        # Disconnecting a cascade removes its outbound but intentionally keeps
+        # the chain and VLESS credentials. Re-enabling it must recreate the
+        # managed outbound with the same stable tag.
+        return build_cascade_candidate(config, connection, chain_id)
     if not _is_managed_cascade_outbound(config["outbounds"][matches[0]], tag):
         raise ValueError(
             "Исходящее подключение цепочки не соответствует управляемому VLESS Reality"
