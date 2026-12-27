@@ -194,3 +194,51 @@ def test_check_connection_exposes_sanitized_xray_config_error(monkeypatch):
     assert "[REDACTED_UUID]" in result["message"]
     assert "[REDACTED]" in result["message"]
     assert process.terminated is False
+
+
+def test_https_failure_includes_sanitized_temporary_xray_log(monkeypatch):
+    process = setup_tools(
+        monkeypatch,
+        Mock(returncode=28, stdout="", stderr="curl: (28) SSL connection timeout"),
+    )
+    captured = {}
+
+    def start_xray(command, **kwargs):
+        config_path = Path(command[3])
+        config = json.loads(config_path.read_text(encoding="utf-8"))
+        captured["loglevel"] = config["log"]["loglevel"]
+        config_path.with_name("xray.log").write_text(
+            "reality handshake failed for "
+            + CONNECTION["uuid"]
+            + " publicKey="
+            + CONNECTION["public_key"]
+            + " shortId="
+            + CONNECTION["short_id"],
+            encoding="utf-8",
+        )
+        return process
+
+    monkeypatch.setattr(connection_check.subprocess, "Popen", start_xray)
+
+    result = connection_check.check_cascade_connection(CONNECTION, "chain-1")
+
+    assert result["success"] is False
+    assert "reality handshake failed" in result["message"]
+    assert "SSL connection timeout" in result["message"]
+    assert captured["loglevel"] == "debug"
+    assert CONNECTION["uuid"] not in result["message"]
+    assert CONNECTION["public_key"] not in result["message"]
+    assert CONNECTION["short_id"] not in result["message"]
+    assert "[REDACTED_UUID]" in result["message"]
+    assert "[REDACTED]" in result["message"]
+    assert process.terminated is True
+
+
+def test_safe_diagnostic_redacts_reality_short_id():
+    diagnostic = connection_check._safe_diagnostic(
+        "Reality shortId=" + CONNECTION["short_id"],
+        OUTBOUND,
+    )
+
+    assert CONNECTION["short_id"] not in diagnostic
+    assert "[REDACTED]" in diagnostic
