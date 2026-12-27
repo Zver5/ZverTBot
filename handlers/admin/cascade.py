@@ -448,12 +448,10 @@ def process_cascade_node_name(message):
     telegram_bot.send_message(
         cid,
         f"✅ Название сервера: <b>{html.escape(name)}</b>\n\n"
-        "Шаг 2 из 4. Введите IPv4/IPv6-адрес или доменное имя "
-        "(без порта и https://):",
+        "Шаг 2 из 4. Сначала выберите роль сервера:",
         parse_mode="HTML",
-        reply_markup=cascade_node_cancel_kb(),
+        reply_markup=cascade_role_kb(),
     )
-    telegram_bot.register_next_step_handler_by_chat_id(cid, process_cascade_node_host)
 
 
 def process_cascade_node_host(message):
@@ -469,7 +467,7 @@ def process_cascade_node_host(message):
     except ValueError as error:
         telegram_bot.send_message(
             cid,
-            f"❌ Шаг 2 из 4. {html.escape(str(error))}.\nВведите адрес ещё раз:",
+            f"❌ Шаг 3 из 4. {html.escape(str(error))}.\nВведите адрес ещё раз:",
             reply_markup=cascade_node_cancel_kb(),
             parse_mode="HTML",
         )
@@ -486,11 +484,27 @@ def process_cascade_node_host(message):
         )
         return
 
+    registry = load_registry()
+    if any(
+        str(node.get("host", "")).strip().casefold() == host.casefold()
+        for node in registry["nodes"].values()
+    ):
+        telegram_bot.send_message(
+            cid,
+            "❌ Шаг 3 из 4. Сервер с таким адресом уже зарегистрирован. "
+            "Введите другой адрес:",
+            reply_markup=cascade_node_cancel_kb(),
+        )
+        telegram_bot.register_next_step_handler_by_chat_id(
+            cid, process_cascade_node_host
+        )
+        return
+
     draft["host"] = host
     telegram_bot.send_message(
         cid,
         f"✅ Адрес сервера сохранён: <code>{html.escape(host)}</code>\n\n"
-        "Шаг 3 из 4. Укажите локацию сервера:\n"
+        "Шаг 4 из 4. Укажите локацию сервера:\n"
         "• Код страны: 🇷🇺 RU, 🇩🇪 DE, 🇫🇮 FI — "
         "бот сам добавит название.\n"
         "• Можно указать произвольный текст.\n"
@@ -521,12 +535,38 @@ def process_cascade_node_location(message):
         return
 
     draft["location"] = location
+    node = {
+        "id": uuid4().hex[:12],
+        "name": draft["name"],
+        "host": draft["host"],
+        "location": location,
+        "roles": draft["roles"],
+        "ssh_port": 22,
+        "ssh_user": "root",
+        "xray_managed": False,
+    }
+    try:
+        save_node(node)
+    except (ValueError, KeyError) as exc:
+        telegram_bot.send_message(
+            cid,
+            f"❌ Не удалось сохранить сервер: {html.escape(str(exc))}",
+            parse_mode="HTML",
+            reply_markup=cascade_node_cancel_kb(),
+        )
+        return
+
+    CASCADE_NODE_DRAFTS.pop(cid, None)
+    INPUT_REQUEST_MSGS.pop(cid, None)
     telegram_bot.send_message(
         cid,
-        f"✅ Локация: {html.escape(format_cascade_location(location))}\n\n"
-        "Шаг 4 из 4. Выберите роль сервера:",
-        reply_markup=cascade_role_kb(),
+        "✅ <b>Сервер добавлен</b>\n\n"
+        f"Имя: <b>{html.escape(node['name'])}</b>\n"
+        f"Адрес: <code>{html.escape(node['host'])}</code>\n"
+        f"Локация: {html.escape(format_cascade_location(node['location']))}\n"
+        f"Роль: {html.escape(format_cascade_node_roles(node['roles']))}",
         parse_mode="HTML",
+        reply_markup=cascade_nodes_kb(load_registry()["nodes"].values()),
     )
 
 
@@ -792,7 +832,7 @@ def show_cascade_outbounds(bot, cid, call, data):
                     )
                 delete_buttons.append(
                     types.InlineKeyboardButton(
-                        f"🗑 Удалить {display_name[:18]}",
+                        f"⛔ Отключить {display_name[:18]}",
                         callback_data=(
                             CASCADE_OUTBOUND_DELETE_CALLBACK_PREFIX + chain_id
                         ),
@@ -1055,7 +1095,7 @@ def show_cascade_chains(bot, cid, call, data, notice=None):
             if outbound_state is None or assigned_clients is None:
                 usage_line = "⚠️ Не удалось определить назначения"
             elif outbound_state is False:
-                usage_line = "⚪ Выходное подключение не настроено"
+                usage_line = "⚪ Outbound не установлен в Xray"
             elif assigned_clients:
                 names = ", ".join(
                     f"<code>{html.escape(name)}</code>"
@@ -1464,7 +1504,9 @@ def _render_cascade_chain(bot, cid, call, data, manage_clients=False):
                 keyboard.row(
                     types.InlineKeyboardButton(
                         "🔌 Настроить подключение",
-                        callback_data=f"{CASCADE_CHAIN_CONFIGURE_CALLBACK_PREFIX}{chain_id}",
+                        callback_data=(
+                            f"{CASCADE_CHAIN_CONFIGURE_CALLBACK_PREFIX}{chain_id}"
+                        ),
                     )
                 )
             else:
@@ -1473,19 +1515,40 @@ def _render_cascade_chain(bot, cid, call, data, manage_clients=False):
                     keyboard.row(
                         types.InlineKeyboardButton(
                             "🔎 Проверить подключение",
-                            callback_data=f"{CASCADE_CHAIN_CHECK_CALLBACK_PREFIX}{chain_id}:clients",
+                            callback_data=(
+                                f"{CASCADE_CHAIN_CHECK_CALLBACK_PREFIX}{chain_id}:clients"
+                            ),
                         )
                     )
         elif outbound_state is None:
             clients_text = "⚠️ Не удалось прочитать настройки Xray."
         else:
-            clients_text = "Сначала добавьте выходное подключение каскада."
-            keyboard.row(
-                types.InlineKeyboardButton(
-                    "🔌 Добавить подключение",
-                    callback_data=f"{CASCADE_CHAIN_CONFIGURE_CALLBACK_PREFIX}{chain_id}",
+            try:
+                saved_connection = get_cascade_credentials(chain_id)
+            except Exception:
+                saved_connection = None
+            if saved_connection:
+                clients_text = (
+                    "Подключение сохранено, но outbound отсутствует в Xray. "
+                    "Сначала восстановите его."
                 )
-            )
+                keyboard.row(
+                    types.InlineKeyboardButton(
+                        "🔌 Восстановить подключение в Xray",
+                        callback_data=(
+                            f"{CASCADE_CHAIN_CONFIGURE_CALLBACK_PREFIX}"
+                            f"{chain_id}:restore"
+                        ),
+                    )
+                )
+            else:
+                clients_text = "Сначала добавьте выходное подключение каскада."
+                keyboard.row(
+                    types.InlineKeyboardButton(
+                        "🔌 Добавить подключение",
+                        callback_data=f"{CASCADE_CHAIN_CONFIGURE_CALLBACK_PREFIX}{chain_id}",
+                    )
+                )
 
         add_buttons_two_per_row(keyboard, [
             types.InlineKeyboardButton(
@@ -1494,7 +1557,7 @@ def _render_cascade_chain(bot, cid, call, data, manage_clients=False):
             )
         ])
         screen_text = (
-            f"👥 <b>Назначение пользователей · {chain_name}</b>\n\n"
+            f"👥 <b>Назначение клиентов · {chain_name}</b>\n\n"
             f"{clients_text}"
         )
         bot.edit_message_text(
@@ -1522,7 +1585,7 @@ def _render_cascade_chain(bot, cid, call, data, manage_clients=False):
         address = html.escape(str(connection["address"]))
         port = html.escape(str(connection["port"]))
         connection_status = (
-            f"✅ <b>Выходное подключение настроено</b>\n<code>{address}:{port}</code>"
+            f"✅ <b>Параметры VLESS сохранены</b>\n<code>{address}:{port}</code>"
         )
         if check:
             try:
@@ -1609,6 +1672,49 @@ def _render_cascade_chain(bot, cid, call, data, manage_clients=False):
     )
 
     action_buttons = []
+    if outbound_state is False and connection:
+        action_buttons.append(
+            types.InlineKeyboardButton(
+                "🔌 Восстановить подключение в Xray",
+                callback_data=(
+                    f"{CASCADE_CHAIN_CONFIGURE_CALLBACK_PREFIX}{chain_id}:restore"
+                ),
+            )
+        )
+    if outbound_state is True and connection:
+        action_buttons.extend(
+            [
+                types.InlineKeyboardButton(
+                    "🧪 Проверить подключение",
+                    callback_data=f"{CASCADE_CHAIN_CHECK_CALLBACK_PREFIX}{chain_id}",
+                ),
+                types.InlineKeyboardButton(
+                    "👥 Назначить клиентам",
+                    callback_data=f"{CASCADE_CHAIN_CLIENTS_CALLBACK_PREFIX}{chain_id}",
+                ),
+            ]
+        )
+    if connection:
+        action_buttons.append(
+            types.InlineKeyboardButton(
+                "🔧 Изменить параметры VLESS",
+                callback_data=f"{CASCADE_CHAIN_CONFIGURE_CALLBACK_PREFIX}{chain_id}",
+            )
+        )
+    else:
+        action_buttons.append(
+            types.InlineKeyboardButton(
+                "🔌 Добавить подключение",
+                callback_data=f"{CASCADE_CHAIN_CONFIGURE_CALLBACK_PREFIX}{chain_id}",
+            )
+        )
+    if outbound_state is True:
+        action_buttons.append(
+            types.InlineKeyboardButton(
+                "⛔ Отключить от Xray",
+                callback_data=f"{CASCADE_OUTBOUND_DELETE_CALLBACK_PREFIX}{chain_id}",
+            )
+        )
     if _cascade_chain_delete_block_reason(chain_id) is None:
         action_buttons.append(
             types.InlineKeyboardButton(
@@ -1616,33 +1722,16 @@ def _render_cascade_chain(bot, cid, call, data, manage_clients=False):
                 callback_data=CASCADE_CHAIN_DELETE_CALLBACK_PREFIX + chain_id,
             )
         )
-    if connection:
-        action_buttons.append(
-            types.InlineKeyboardButton(
-                "🔎 Проверить подключение",
-                callback_data=f"{CASCADE_CHAIN_CHECK_CALLBACK_PREFIX}{chain_id}",
-            )
-        )
-    if outbound_state is True:
-        action_buttons.append(
-            types.InlineKeyboardButton(
-                "🗑 Удалить подключение",
-                callback_data=f"{CASCADE_OUTBOUND_DELETE_CALLBACK_PREFIX}{chain_id}",
-            )
-        )
 
-    _add_buttons_two_per_row(keyboard, [
-        *action_buttons,
-        types.InlineKeyboardButton(
-            "👥 Назначить пользователям",
-            callback_data=f"{CASCADE_CHAIN_CLIENTS_CALLBACK_PREFIX}{chain_id}",
-        ),
-        types.InlineKeyboardButton(
-            ("🔌 Изменить подключение" if connection else "🔌 Добавить подключение"),
-            callback_data=f"{CASCADE_CHAIN_CONFIGURE_CALLBACK_PREFIX}{chain_id}",
-        ),
-        types.InlineKeyboardButton("⬅️ Назад", callback_data=CASCADE_CHAINS_CALLBACK),
-    ])
+    _add_buttons_two_per_row(
+        keyboard,
+        [
+            *action_buttons,
+            types.InlineKeyboardButton(
+                "⬅️ Назад", callback_data=CASCADE_CHAINS_CALLBACK
+            ),
+        ],
+    )
     bot.edit_message_text(
         screen_text,
         cid,
@@ -1783,11 +1872,51 @@ def start_configure_cascade_connection(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
 
-    chain_id = data.removeprefix(CASCADE_CHAIN_CONFIGURE_CALLBACK_PREFIX)
+    action = data.removeprefix(CASCADE_CHAIN_CONFIGURE_CALLBACK_PREFIX)
+    restore_requested = action.endswith(":restore")
+    chain_id = action.removesuffix(":restore") if restore_requested else action
     registry = load_registry()
     chain = registry["chains"].get(chain_id)
     if chain is None:
         return CallbackResponse("Каскад не найден", show_alert=True)
+
+    if restore_requested:
+        outbound_state = _cascade_outbound_state(chain_id)
+        if outbound_state is not False:
+            return CallbackResponse(
+                "Восстановление доступно только когда outbound отсутствует в Xray.",
+                show_alert=True,
+            )
+        try:
+            connection = get_cascade_credentials(chain_id)
+        except Exception:
+            return CallbackResponse(
+                "Не удалось прочитать сохранённые параметры VLESS.",
+                show_alert=True,
+            )
+        if not connection:
+            return CallbackResponse(
+                "Сохранённые параметры VLESS не найдены. Добавьте подключение заново.",
+                show_alert=True,
+            )
+        try:
+            apply_result = apply_cascade_connection_update(chain_id, connection)
+        except Exception as error:
+            return CallbackResponse(
+                "Не удалось восстановить подключение в Xray: "
+                f"{html.escape(str(error))}",
+                show_alert=True,
+            )
+        show_cascade_chain(
+            bot,
+            cid,
+            call,
+            f"{CASCADE_CHAIN_VIEW_CALLBACK_PREFIX}{chain_id}",
+        )
+        return CallbackResponse(
+            "Подключение восстановлено в Xray. "
+            f"Резервная копия: {apply_result['backup']}"
+        )
 
     node_ids = chain.get("node_ids", [])
     exit_node = registry["nodes"].get(node_ids[1], {}) if len(node_ids) > 1 else {}
@@ -1967,49 +2096,26 @@ def handle_cascade_role_callback(bot, cid, call, data):
         return CallbackResponse("Некорректная роль", show_alert=True)
 
     draft = CASCADE_NODE_DRAFTS.get(cid)
-    if not draft or not draft.get("host"):
+    if not draft or not draft.get("name"):
         return CallbackResponse(
             "Черновик сервера не найден. Начните добавление заново.",
             show_alert=True,
         )
 
-    registry = load_registry()
-    host = draft["host"].strip().lower()
-    if any(
-        node.get("host", "").strip().lower() == host
-        for node in registry["nodes"].values()
-    ):
-        telegram_bot.send_message(
-            cid,
-            "❌ Шаг 2 из 4. Сервер с таким адресом уже зарегистрирован. "
-            "Введите другой адрес:",
-            reply_markup=cascade_node_cancel_kb(),
-        )
-        telegram_bot.register_next_step_handler_by_chat_id(
-            cid, process_cascade_node_host
-        )
-        return CallbackResponse("Введите другой адрес", show_alert=True)
-
-    node = {
-        "id": uuid4().hex[:12],
-        "name": draft["name"],
-        "host": draft["host"],
-        "location": draft.get("location", ""),
-        "roles": roles,
-        "ssh_port": 22,
-        "ssh_user": "root",
-        "xray_managed": False,
-    }
-
-    try:
-        save_node(node)
-    except (ValueError, KeyError) as exc:
-        return CallbackResponse(f"Не удалось сохранить сервер: {exc}", show_alert=True)
-
-    CASCADE_NODE_DRAFTS.pop(cid, None)
-    INPUT_REQUEST_MSGS.pop(cid, None)
-    show_cascade_nodes(bot, cid, call, data, notice="Сервер добавлен")
-    return CallbackResponse("Сервер добавлен")
+    draft["roles"] = roles
+    telegram_bot.send_message(
+        cid,
+        "✅ Роль сервера: <b>"
+        f"{html.escape(format_cascade_node_roles(roles))}</b>\n\n"
+        "Шаг 3 из 4. Введите IPv4/IPv6-адрес или доменное имя "
+        "(без порта и https://):",
+        parse_mode="HTML",
+        reply_markup=cascade_node_cancel_kb(),
+    )
+    telegram_bot.register_next_step_handler_by_chat_id(
+        cid, process_cascade_node_host
+    )
+    return CallbackResponse("Теперь укажите адрес сервера")
 
 
 def request_cascade_node_delete(bot, cid, call, data):
@@ -2214,10 +2320,20 @@ def request_cascade_outbound_delete(bot, cid, call, data):
         for item in config.get("outbounds", [])
         if isinstance(item, dict) and item.get("tag") == tag
     )
-    targets = (outbound.get("settings") or {}).get("vnext") or [{}]
-    target = targets[0] if isinstance(targets, list) and targets else {}
-    address = target.get("address", "?") if isinstance(target, dict) else "?"
-    port = target.get("port", "?") if isinstance(target, dict) else "?"
+    settings = outbound.get("settings")
+    if isinstance(settings, dict):
+        targets = settings.get("vnext")
+        target = targets[0] if isinstance(targets, list) and targets else {}
+        address = settings.get(
+            "address",
+            target.get("address", "?") if isinstance(target, dict) else "?",
+        )
+        port = settings.get(
+            "port",
+            target.get("port", "?") if isinstance(target, dict) else "?",
+        )
+    else:
+        address, port = "?", "?"
     chain_label = (
         html.escape(format_cascade_route_label(chain, registry["nodes"]))
         if chain
@@ -2226,7 +2342,7 @@ def request_cascade_outbound_delete(bot, cid, call, data):
     kb = types.InlineKeyboardMarkup(row_width=2)
     kb.add(
         types.InlineKeyboardButton(
-            "🗑 Да, удалить подключение",
+            "⛔ Отключить от Xray",
             callback_data=CASCADE_OUTBOUND_DELETE_CONFIRM_CALLBACK_PREFIX + chain_id,
         ),
         types.InlineKeyboardButton(
@@ -2239,25 +2355,34 @@ def request_cascade_outbound_delete(bot, cid, call, data):
         ),
     )
     bot.edit_message_text(
-        "⚠️ <b>Удаление подключения из Xray</b>\n\n"
-        f"Каскад: <b>{chain_label}</b>\n"
-        f"Выходное подключение: <code>{html.escape(tag)}</code>\n"
-        f"Сервер назначения: <code>{html.escape(str(address))}:"
-        f"{html.escape(str(port))}</code>\n\n"
-        "Будет удалено это выходное подключение, его точные индивидуальные "
-        "правила маршрутизации и ссылки на него в selector балансировщиков и "
-        "наблюдателей. Если у балансировщика не останется других выходов, будут "
-        "удалены пустой балансировщик и его routing rules. "
+        "⚠️ <b>Отключить каскад от Xray?</b>\n\n"
+        f"🔗 <b>Каскад:</b> {chain_label}\n"
+        f"🎯 <b>Выходное подключение:</b> <code>{html.escape(tag)}</code>\n"
+        f"🌐 <b>Сервер назначения:</b> "
+        f"<code>{html.escape(str(address))}:{html.escape(str(port))}</code>\n\n"
+        "<b>1. Что будет удалено из Xray</b>\n"
+        "• выходное VLESS-подключение каскада;\n"
+        "• индивидуальные правила маршрутизации этого каскада;\n"
+        "• ссылки на подключение в балансировщиках и наблюдателях;\n"
+        "• пустые балансировщики и связанные с ними правила.\n\n"
+        "<b>2. Что останется сохранённым</b>\n"
+        "• сам каскад и его серверы;\n"
+        "• сохранённые параметры VLESS — их не придётся вводить заново;\n"
+        "• возможность снова добавить подключение в Xray.\n"
+        "Результат последней проверки будет сброшен.\n\n"
+        "<b>3. Что произойдёт с пользователями</b>\n"
         + (
-            "Индивидуальные маршруты этих пользователей будут сняты: "
+            "• Индивидуальные маршруты будут сняты у: "
             + html.escape(", ".join(affected_clients))
-            + ". Их трафик продолжит обрабатываться общими правилами и выходом "
+            + ".\n"
+            "• Их трафик продолжит идти по общим правилам и через выход "
             "по умолчанию.\n\n"
             if affected_clients
-            else "Индивидуальных маршрутов пользователей через это подключение нет.\n\n"
+            else "• Пользовательских маршрутов через это подключение нет.\n\n"
         )
-        + "Сторонние правила и опасные зависимости (fallbackTag, proxySettings, "
-        "reverse и api) блокируют удаление.\n\n"
+        + "⚠️ <b>Когда удаление будет запрещено</b>\n"
+        "Сторонние правила или опасные зависимости "
+        "(fallbackTag, proxySettings, reverse, api) заблокируют операцию.\n\n"
         "Продолжить?",
         cid,
         call.message.message_id,
@@ -2295,4 +2420,7 @@ def confirm_cascade_outbound_delete(bot, cid, call, data):
         )
     else:
         show_cascade_outbounds(bot, cid, call, CASCADE_OUTBOUNDS_CALLBACK)
-    return CallbackResponse(f"Подключение удалено из Xray. Резервная копия: {backup}")
+    return CallbackResponse(
+        "Каскад отключён от Xray. Запись каскада и параметры VLESS сохранены. "
+        f"Резервная копия: {backup}"
+    )

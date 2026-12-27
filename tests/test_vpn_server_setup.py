@@ -336,6 +336,12 @@ def test_setup_awg_server_reconfigures_without_changing_identity(monkeypatch, tm
     monkeypatch.setattr(
         vpn_server_setup, "get_service_state", lambda service: "inactive"
     )
+    restart_calls = []
+    monkeypatch.setattr(
+        vpn_server_setup,
+        "restart_service",
+        lambda service: restart_calls.append(service),
+    )
     monkeypatch.setattr(
         vpn_server_setup,
         "save_awg_config",
@@ -346,6 +352,7 @@ def test_setup_awg_server_reconfigures_without_changing_identity(monkeypatch, tm
 
     updated = config_path.read_text(encoding="utf-8")
     assert result.created is True
+    assert restart_calls == ["awg-quick@awg0"]
     assert "PrivateKey = server-private-key" in updated
     assert "Address = 10.66.66.1/24" in updated
     assert "ListenPort = 58353" in updated
@@ -530,6 +537,12 @@ def test_setup_awg_server_preserves_peers_and_hooks_on_reconfigure(
     monkeypatch.setattr(
         vpn_server_setup, "get_service_state", lambda service: "inactive"
     )
+    restart_calls = []
+    monkeypatch.setattr(
+        vpn_server_setup,
+        "restart_service",
+        lambda service: restart_calls.append(service),
+    )
     monkeypatch.setattr(
         vpn_server_setup,
         "save_awg_config",
@@ -540,6 +553,7 @@ def test_setup_awg_server_preserves_peers_and_hooks_on_reconfigure(
 
     updated = config_path.read_text(encoding="utf-8")
     assert result.created is True
+    assert restart_calls == ["awg-quick@awg0"]
     assert "PrivateKey = preserved-server-key" in updated
     assert "Address = 10.66.66.1/24" in updated
     assert "ListenPort = 58354" in updated

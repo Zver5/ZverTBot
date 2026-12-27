@@ -2,6 +2,7 @@
 Тесты управления systemd-сервисами.
 """
 
+import subprocess
 from unittest.mock import Mock, patch
 
 import pytest
@@ -260,3 +261,17 @@ def test_restart_service_detached_raises_when_popen_fails(mock_popen):
             restart_service_detached("zvertbot")
 
     mock_error.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    "action",
+    ["start", "stop", "restart", "try-restart", "enable", "disable", "daemon-reload"],
+)
+def test_pytest_guard_blocks_host_service_mutations(action):
+    with pytest.raises(RuntimeError, match="Blocked host service/network mutation"):
+        subprocess.run(
+            ["/usr/bin/systemctl", action, "xray"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )

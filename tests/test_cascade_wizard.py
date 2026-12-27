@@ -292,6 +292,36 @@ def test_apply_cascade_connection_update_replaces_xray_and_credentials(
     assert Path(result["backup"]).is_file()
 
 
+def test_apply_cascade_connection_update_recreates_removed_outbound(
+    cascade_apply_env,
+):
+    config_path, original, stored_credentials = cascade_apply_env
+    chain_id = "9" * 32
+    connection = {
+        "address": "exit.example.net",
+        "port": 443,
+        "uuid": "55555555-5555-4555-8555-555555555555",
+        "flow": "xtls-rprx-vision",
+        "server_name": "speed.cloudflare.com",
+        "public_key": "new-public-key",
+        "short_id": "1234abcd",
+    }
+
+    result = wizard.apply_cascade_connection_update(chain_id, connection)
+
+    saved = json.loads(config_path.read_text(encoding="utf-8"))
+    matching = [
+        item for item in saved["outbounds"]
+        if item.get("tag") == f"zvertbot-cascade-{chain_id}"
+    ]
+    assert len(matching) == 1
+    assert matching[0]["settings"]["address"] == connection["address"]
+    assert matching[0]["settings"]["port"] == connection["port"]
+    assert stored_credentials[chain_id] == connection
+    assert result["outbound_tag"] == f"zvertbot-cascade-{chain_id}"
+    assert len(saved["outbounds"]) == len(original["outbounds"]) + 1
+
+
 def test_apply_cascade_connection_update_rolls_back_on_restart_failure(
     cascade_apply_env, monkeypatch
 ):

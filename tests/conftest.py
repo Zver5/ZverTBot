@@ -1,11 +1,215 @@
+import asyncio
 import os
+import shlex
 import subprocess
+from contextlib import ExitStack
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 
 import data.storage as storage
 from handlers.navigation_registry import register_navigation_screens
+
+
+def _command_parts(args):
+    """Normalize subprocess arguments, including shell command strings."""
+    if isinstance(args, (str, bytes, os.PathLike)):
+        raw = os.fsdecode(args)
+        try:
+            return shlex.split(raw)
+        except ValueError:
+            return [raw]
+    try:
+        return [os.fsdecode(part) for part in args]
+    except TypeError:
+        return []
+
+
+def _is_host_mutation(args, *, shell=False):
+    """Return True for commands capable of changing host services or networking."""
+    parts = _command_parts(args)
+    if not parts:
+        return False
+
+    executable = Path(parts[0]).name
+    argv = parts[1:]
+    while executable in {"sudo", "env", "command", "exec", "nohup"} and argv:
+        if executable == "sudo":
+            # sudo options precede the command; never discard argv[0], which
+            # is the command that must be inspected.
+            while argv and argv[0].startswith("-"):
+                option = argv.pop(0)
+                if option in {"-u", "-g", "-h", "-p", "-C", "-T"} and argv:
+                    argv.pop(0)
+                elif option == "--":
+                    break
+            if not argv:
+                return False
+        elif executable == "env":
+            while argv and (argv[0].startswith("-") or "=" in argv[0]):
+                option = argv.pop(0)
+                if option in {"-u", "--unset", "-C", "--chdir"} and argv:
+                    argv.pop(0)
+            if not argv:
+                return False
+        else:
+            # command, exec and nohup simply forward to their first argument.
+            if argv[0] == "--":
+                argv.pop(0)
+            if not argv:
+                return False
+        executable = Path(argv[0]).name
+        argv = argv[1:]
+
+    # Inspect explicit shell -c payloads as well; the PATH shim alone cannot
+    # protect scripts that invoke /usr/bin/systemctl by absolute path.
+    if executable in {"sh", "bash", "dash", "zsh"}:
+        for index, part in enumerate(argv[:-1]):
+            if part == "-c":
+                return _is_host_mutation(argv[index + 1], shell=True)
+    if shell:
+        guarded_names = {
+            "systemctl", "service", "rc-service", "init", "awg-quick",
+            "wg-quick", "iptables", "iptables-restore", "ip6tables",
+            "ip6tables-restore", "nft", "ipset", "tc", "ufw",
+            "firewall-cmd", "netplan", "nmcli", "ifconfig", "route",
+            "brctl", "kill", "killall", "pkill", "systemd-run", "ip",
+            "awg", "wg", "apt-get", "sysctl", "journalctl", "reboot",
+            "shutdown", "poweroff", "halt", "mount", "umount",
+        }
+        for index, part in enumerate(parts):
+            if Path(part).name in guarded_names and _is_host_mutation(parts[index:]):
+                return True
+        return False
+
+    if executable in {"systemctl", "service", "rc-service", "init"}:
+        if executable == "systemctl":
+            read_only = {
+                "status", "is-active", "is-enabled", "show", "cat",
+                "list-units", "list-unit-files", "get-default",
+                "list-dependencies", "help",
+            }
+            action = next((arg for arg in argv if not arg.startswith("-")), "")
+            return bool(action) and action not in read_only
+        if executable in {"service", "rc-service"}:
+            return len(argv) > 1 and argv[1] not in {"status", "help"}
+        return True
+
+    if executable in {
+        "awg-quick", "wg-quick", "iptables", "iptables-restore",
+        "ip6tables", "ip6tables-restore", "nft", "ipset", "tc",
+        "ufw", "firewall-cmd", "netplan", "nmcli", "ifconfig",
+        "route", "brctl", "kill", "killall", "pkill", "systemd-run",
+    }:
+        return True
+
+    if executable == "ip":
+        while argv and argv[0].startswith("-"):
+            argv = argv[1:]
+        if not argv:
+            return False
+        operation = argv[0]
+        if operation in {"route", "link", "addr", "address", "rule", "neigh"}:
+            return len(argv) > 1 and argv[1] in {
+                "add", "append", "change", "del", "delete", "replace", "set", "flush",
+            }
+        if operation in {"netns", "tunnel", "tuntap"}:
+            return len(argv) > 1 and argv[1] not in {"list", "show", "help"}
+        return False
+
+    if executable == "awg" or executable == "wg":
+        return bool(argv) and argv[0] not in {"show", "showconf", "genkey", "pubkey"}
+    if executable == "apt-get":
+        return bool(argv) and argv[0] in {
+            "clean", "autoremove", "remove", "purge", "install", "upgrade",
+            "dist-upgrade",
+        }
+    if executable == "sysctl":
+        return "-w" in argv or "--write" in argv
+    if executable == "journalctl":
+        return any(arg.startswith("--vacuum-") for arg in argv)
+    if executable in {"reboot", "shutdown", "poweroff", "halt", "mount", "umount"}:
+        return True
+    return False
+
+
+def _guarded_call(original, *, args_index=0, force_shell=False):
+    def guarded(*args, **kwargs):
+        command = args[args_index] if len(args) > args_index else kwargs.get("args")
+        if _is_host_mutation(
+            command, shell=force_shell or bool(kwargs.get("shell", False))
+        ):
+            raise RuntimeError(
+                f"Blocked host service/network mutation during pytest: {command!r}"
+            )
+        return original(*args, **kwargs)
+    return guarded
+
+
+@pytest.fixture(scope="session", autouse=True)
+def isolate_host_side_effects(tmp_path_factory):
+    """Prevent pytest from restarting host services or changing host networking."""
+    bin_dir = tmp_path_factory.mktemp("zvertbot-test-bin")
+    systemctl = bin_dir / "systemctl"
+    systemctl.write_text(
+        """#!/usr/bin/env bash
+case "$1" in
+  start|stop|restart|try-restart|reload|reload-or-restart|enable|disable|mask|unmask|\\
+  daemon-reload|preset|preset-all|reenable|reset-failed|kill)
+    echo "Blocked systemctl mutation during tests: $*" >&2
+    exit 97
+    ;;
+  list-unit-files) printf '%s\\n' 'awg-quick@.service enabled' ;;
+  list-units) printf '%s\\n' 'awg-quick@awg0.service loaded active running AmneziaWG' ;;
+  is-active) printf '%s\\n' 'active' ;;
+  is-enabled) printf '%s\\n' 'enabled' ;;
+  show) printf '%s\\n' '1' ;;
+  *) exit 0 ;;
+esac
+""",
+        encoding="utf-8",
+    )
+    systemctl.chmod(0o755)
+
+    original_path = os.environ.get("PATH", "")
+    os.environ["PATH"] = f"{bin_dir}{os.pathsep}{original_path}"
+
+    with ExitStack() as stack:
+        stack.enter_context(patch(
+            "subprocess.run", _guarded_call(subprocess.run)
+        ))
+        stack.enter_context(patch(
+            "subprocess.Popen", _guarded_call(subprocess.Popen)
+        ))
+        stack.enter_context(patch(
+            "subprocess.call", _guarded_call(subprocess.call)
+        ))
+        stack.enter_context(patch(
+            "subprocess.check_call", _guarded_call(subprocess.check_call)
+        ))
+        stack.enter_context(patch(
+            "subprocess.check_output", _guarded_call(subprocess.check_output)
+        ))
+        stack.enter_context(patch(
+            "asyncio.create_subprocess_exec",
+            _guarded_call(asyncio.create_subprocess_exec),
+        ))
+        stack.enter_context(patch(
+            "asyncio.create_subprocess_shell",
+            _guarded_call(asyncio.create_subprocess_shell, force_shell=True),
+        ))
+        stack.enter_context(patch(
+            "os.system", _guarded_call(os.system, force_shell=True)
+        ))
+        stack.enter_context(patch(
+            "os.popen", _guarded_call(os.popen, force_shell=True)
+        ))
+        try:
+            yield
+        finally:
+            os.environ["PATH"] = original_path
+
 
 # В тестах используем ту же единую startup-регистрацию screens, что и main.py.
 register_navigation_screens()

@@ -68,6 +68,24 @@ def setup_cascade(tmp_path, monkeypatch):
     cascade_module.CASCADE_CONNECTION_DRAFTS.clear()
 
 
+def test_process_cascade_node_name_asks_role_before_host(setup_cascade, monkeypatch):
+    monkeypatch.setattr(cascade_module, "safe_delete", lambda *args: None)
+    message = Mock()
+    message.chat.id = 123
+    message.message_id = 321
+    message.text = "New node"
+
+    cascade_module.process_cascade_node_name(message)
+
+    prompt = cascade_module.telegram_bot.send_message.call_args.args[1]
+    markup = cascade_module.telegram_bot.send_message.call_args.kwargs["reply_markup"]
+    buttons = [button for row in markup.keyboard for button in row]
+    assert "Шаг 2 из 4" in prompt
+    assert "выберите роль" in prompt
+    assert any(button.callback_data == "cascade:role:entry" for button in buttons)
+    cascade_module.telegram_bot.register_next_step_handler_by_chat_id.assert_not_called()
+
+
 @pytest.mark.parametrize(
     ("role", "expected_roles"),
     [
@@ -76,43 +94,23 @@ def setup_cascade(tmp_path, monkeypatch):
         ("both", ["entry", "exit"]),
     ],
 )
-def test_role_callback_saves_node(setup_cascade, role, expected_roles):
+def test_role_callback_is_selected_before_address(setup_cascade, role, expected_roles):
     cid = 123
-    cascade_module.CASCADE_NODE_DRAFTS[cid] = {
-        "name": "Test node",
-        "host": "node.example.net",
-        "location": "Test location",
-    }
+    cascade_module.CASCADE_NODE_DRAFTS[cid] = {"name": "Test node"}
     bot = Mock()
     call = Mock()
     call.message.message_id = 456
 
     cascade_module.handle_cascade_role_callback(bot, cid, call, f"cascade:role:{role}")
 
-    registry = repository.load_registry()
-    nodes = registry["nodes"]
-    assert len(nodes) == 1
-
-    node = next(iter(nodes.values()))
-    assert node["roles"] == expected_roles
-    assert node["name"] == "Test node"
-    assert node["ssh_port"] == 22
-    assert node["ssh_user"] == "root"
-    assert cid not in cascade_module.CASCADE_NODE_DRAFTS
-
-    bot.edit_message_text.assert_called_once()
-    screen = bot.edit_message_text.call_args.args[0]
-    assert "✅ <b>Сервер добавлен</b>" in screen
-    assert "Test node" in screen
-    code_text = _CodeElementText()
-    code_text.feed(screen)
-    assert code_text.values == ["node.example.net"]
-    expected_label = {
-        "entry": "Входящий",
-        "exit": "Выходящий",
-        "both": "Входящий · Выходящий",
-    }[role]
-    assert f"Роль: {expected_label}" in screen
+    assert repository.load_registry()["nodes"] == {}
+    assert cascade_module.CASCADE_NODE_DRAFTS[cid]["roles"] == expected_roles
+    prompt = cascade_module.telegram_bot.send_message.call_args.args[1]
+    assert "Шаг 3 из 4" in prompt
+    assert "Введите IPv4/IPv6-адрес" in prompt
+    cascade_module.telegram_bot.register_next_step_handler_by_chat_id.assert_called_once_with(
+        cid, cascade_module.process_cascade_node_host
+    )
 
 
 
@@ -155,7 +153,7 @@ def test_show_cascade_nodes_lists_exits_before_entries_with_numbered_details(
     assert "Роль: Входящий" in screen
 
 
-def test_role_callback_rejects_duplicate_host(setup_cascade):
+def test_process_cascade_node_host_rejects_duplicate_host(setup_cascade):
     repository.save_node(
         {
             "id": "existing",
@@ -167,22 +165,20 @@ def test_role_callback_rejects_duplicate_host(setup_cascade):
     cid = 123
     cascade_module.CASCADE_NODE_DRAFTS[cid] = {
         "name": "Duplicate",
-        "host": "NODE.EXAMPLE.NET",
-        "location": "",
+        "roles": ["entry"],
     }
+    message = Mock()
+    message.chat.id = cid
+    message.message_id = 321
+    message.text = "NODE.EXAMPLE.NET"
 
-    result = cascade_module.handle_cascade_role_callback(
-        Mock(), cid, Mock(), "cascade:role:entry"
-    )
+    cascade_module.process_cascade_node_host(message)
 
     assert len(repository.load_registry()["nodes"]) == 1
-    assert "Введите другой адрес" in result.text
     sent = cascade_module.telegram_bot.send_message.call_args.args[1]
     assert "уже зарегистрирован" in sent
-    register_step = cascade_module.telegram_bot.register_next_step_handler_by_chat_id
-    register_step.assert_called_once_with(
-        cid,
-        cascade_module.process_cascade_node_host,
+    cascade_module.telegram_bot.register_next_step_handler_by_chat_id.assert_called_once_with(
+        cid, cascade_module.process_cascade_node_host
     )
 
 
@@ -200,6 +196,33 @@ def test_start_add_cascade_node_shows_four_steps_and_cancel(setup_cascade):
     assert any(button.callback_data == "cascade:add:cancel" for button in buttons)
 
 
+def test_process_cascade_node_location_persists_role_first_draft(setup_cascade):
+    cid = 123
+    cascade_module.CASCADE_NODE_DRAFTS[cid] = {
+        "name": "Test node",
+        "roles": ["entry"],
+        "host": "node.example.net",
+    }
+    message = Mock()
+    message.chat.id = cid
+    message.message_id = 322
+    message.text = "DE"
+
+    cascade_module.process_cascade_node_location(message)
+
+    nodes = repository.load_registry()["nodes"]
+    assert len(nodes) == 1
+    node = next(iter(nodes.values()))
+    assert node["name"] == "Test node"
+    assert node["host"] == "node.example.net"
+    assert node["location"] == "DE"
+    assert node["roles"] == ["entry"]
+    assert cid not in cascade_module.CASCADE_NODE_DRAFTS
+    sent = cascade_module.telegram_bot.send_message.call_args.args[1]
+    assert "Сервер добавлен" in sent
+    assert "Роль: Входящий" in sent
+
+
 def test_process_cascade_node_host_rejects_invalid_address_and_stays_on_step(
     setup_cascade,
 ):
@@ -214,6 +237,7 @@ def test_process_cascade_node_host_rejects_invalid_address_and_stays_on_step(
     assert cascade_module.CASCADE_NODE_DRAFTS[123] == {"name": "Node"}
     sent = cascade_module.telegram_bot.send_message.call_args
     assert "корректный IP-адрес" in sent.args[1]
+    assert "Шаг 3 из 4" in sent.args[1]
     register_step = cascade_module.telegram_bot.register_next_step_handler_by_chat_id
     register_step.assert_called_once_with(
         123,
@@ -800,7 +824,12 @@ def test_request_and_confirm_delete_orphan_outbound(setup_cascade, monkeypatch):
     confirmation = bot.edit_message_text.call_args.args[0]
     markup = bot.edit_message_text.call_args.kwargs["reply_markup"]
     callbacks = [button.callback_data for row in markup.keyboard for button in row]
-    assert "Удаление подключения" in confirmation
+    assert "Отключить каскад от Xray?" in confirmation
+    assert "192.0.2.10:2097" in confirmation
+    assert "сохранённые параметры VLESS — их не придётся вводить заново" in confirmation
+    assert "⛔ Отключить от Xray" in [
+        button.text for row in markup.keyboard for button in row
+    ]
     assert f"cascade:outbound:delete_confirm:{chain_id}" in callbacks
     assert "cascade:outbounds" in callbacks
 
@@ -815,7 +844,53 @@ def test_request_and_confirm_delete_orphan_outbound(setup_cascade, monkeypatch):
     show.assert_called_once_with(
         bot, 123, call, cascade_module.CASCADE_OUTBOUNDS_CALLBACK
     )
-    assert "удалено из Xray" in result.text
+    assert "отключён от Xray" in result.text
+
+
+def test_outbound_delete_confirmation_reads_legacy_vnext_destination(
+    setup_cascade, monkeypatch
+):
+    chain_id = "0123456789abcdef0123456789abcdef"
+    tag = f"zvertbot-cascade-{chain_id}"
+    config = {
+        "outbounds": [
+            {
+                "tag": tag,
+                "protocol": "vless",
+                "settings": {
+                    "vnext": [{
+                        "address": "legacy-exit.example.net",
+                        "port": 443,
+                        "users": [{
+                            "id": "11111111-1111-4111-8111-111111111111",
+                            "encryption": "none",
+                        }],
+                    }],
+                },
+            }
+        ],
+        "routing": {"rules": []},
+    }
+    monkeypatch.setattr(
+        cascade_module.config_manager, "load_xray_config", lambda: config
+    )
+    bot, call = Mock(), Mock()
+    call.message.message_id = 789
+
+    result = cascade_module.request_cascade_outbound_delete(
+        bot, 123, call, f"cascade:outbound:delete:{chain_id}"
+    )
+
+    assert result.show_alert is False
+    confirmation = bot.edit_message_text.call_args.args[0]
+    destination_line = next(
+        line for line in confirmation.splitlines()
+        if "Сервер назначения:" in line
+    )
+    assert destination_line == (
+        "🌐 <b>Сервер назначения:</b> "
+        "<code>legacy-exit.example.net:443</code>"
+    )
 
 
 def test_cancel_outbound_delete_returns_to_parent_cascade_card(
@@ -845,6 +920,203 @@ def test_cancel_outbound_delete_returns_to_parent_cascade_card(
     buttons = [button for row in keyboard.keyboard for button in row]
     cancel = next(button for button in buttons if button.text == "❌ Отмена")
     assert cancel.callback_data == "cascade:chain:view:chain-1"
+
+
+def test_cascade_list_distinguishes_uninstalled_outbound_from_missing_credentials(
+    setup_cascade, monkeypatch
+):
+    _create_test_cascade()
+    credentials.save_cascade_credentials("chain-1", CASCADE_TEST_CONNECTION)
+    monkeypatch.setattr(
+        cascade_module.config_manager, "load_xray_config",
+        lambda: {"outbounds": []},
+    )
+    bot, call = Mock(), Mock()
+    call.message.message_id = 789
+
+    cascade_module.show_cascade_chains(
+        bot, 123, call, "cascade:chains"
+    )
+
+    screen = bot.edit_message_text.call_args.args[0]
+    assert "Outbound не установлен в Xray" in screen
+    assert "Параметры VLESS не сохранены" not in screen
+
+
+def test_show_cascade_chain_separates_saved_credentials_from_xray_state(
+    setup_cascade, monkeypatch
+):
+    _create_test_cascade()
+    credentials.save_cascade_credentials("chain-1", CASCADE_TEST_CONNECTION)
+    monkeypatch.setattr(
+        cascade_module.config_manager, "load_xray_config",
+        lambda: {"outbounds": []},
+    )
+    bot, call = Mock(), Mock()
+    call.message.message_id = 789
+
+    cascade_module.show_cascade_chain(
+        bot, 123, call, "cascade:chain:view:chain-1"
+    )
+
+    screen = bot.edit_message_text.call_args.args[0]
+    assert "Параметры VLESS сохранены" in screen
+    assert "Не добавлено в конфигурацию Xray" in screen
+
+
+@pytest.mark.parametrize(
+    ("outbound_state", "has_credentials", "expected", "forbidden"),
+    [
+        (
+            True,
+            True,
+            {
+                "🧪 Проверить подключение",
+                "👥 Назначить клиентам",
+                "🔧 Изменить параметры VLESS",
+                "⛔ Отключить от Xray",
+                "🗑 Удалить каскад",
+            },
+            {"🔌 Восстановить подключение в Xray", "🔌 Добавить подключение"},
+        ),
+        (
+            False,
+            True,
+            {
+                "🔌 Восстановить подключение в Xray",
+                "🔧 Изменить параметры VLESS",
+                "🗑 Удалить каскад",
+            },
+            {
+                "🧪 Проверить подключение",
+                "👥 Назначить клиентам",
+                "⛔ Отключить от Xray",
+            },
+        ),
+        (
+            False,
+            False,
+            {"🔌 Добавить подключение", "🗑 Удалить каскад"},
+            {
+                "🧪 Проверить подключение",
+                "👥 Назначить клиентам",
+                "🔧 Изменить параметры VLESS",
+                "🔌 Восстановить подключение в Xray",
+                "⛔ Отключить от Xray",
+            },
+        ),
+    ],
+)
+def test_cascade_card_actions_follow_connection_state(
+    setup_cascade,
+    monkeypatch,
+    outbound_state,
+    has_credentials,
+    expected,
+    forbidden,
+):
+    _create_test_cascade()
+    monkeypatch.setattr(
+        cascade_module,
+        "_cascade_outbound_state",
+        lambda _chain_id: outbound_state,
+    )
+    monkeypatch.setattr(
+        cascade_module,
+        "_cascade_assigned_clients",
+        lambda _chain_id: [],
+    )
+    monkeypatch.setattr(
+        cascade_module,
+        "_cascade_route_summary",
+        lambda _chain_id: ("Не настроена", "Каскад не задействован"),
+    )
+    monkeypatch.setattr(
+        cascade_module,
+        "_cascade_chain_delete_block_reason",
+        lambda _chain_id: None,
+    )
+    monkeypatch.setattr(
+        cascade_module,
+        "get_cascade_credentials",
+        lambda _chain_id: CASCADE_TEST_CONNECTION if has_credentials else None,
+    )
+    bot, call = Mock(), Mock()
+    call.message.message_id = 789
+
+    cascade_module.show_cascade_chain(
+        bot, 123, call, "cascade:chain:view:chain-1"
+    )
+
+    keyboard = bot.edit_message_text.call_args.kwargs["reply_markup"]
+    labels = {
+        button.text
+        for row in keyboard.keyboard
+        for button in row
+    }
+    assert expected <= labels
+    assert not (forbidden & labels)
+
+
+def test_restore_cascade_connection_reuses_saved_vless_credentials(
+    setup_cascade, monkeypatch
+):
+    _create_test_cascade()
+    monkeypatch.setattr(
+        cascade_module, "_cascade_outbound_state", lambda _chain_id: False
+    )
+    monkeypatch.setattr(
+        cascade_module, "get_cascade_credentials",
+        lambda _chain_id: CASCADE_TEST_CONNECTION,
+    )
+    apply_update = Mock(return_value={"backup": "/backup/xray.json"})
+    show_card = Mock()
+    monkeypatch.setattr(
+        cascade_module, "apply_cascade_connection_update", apply_update
+    )
+    monkeypatch.setattr(cascade_module, "show_cascade_chain", show_card)
+    bot, call = Mock(), Mock()
+    call.message.message_id = 789
+
+    result = cascade_module.start_configure_cascade_connection(
+        bot,
+        123,
+        call,
+        "cascade:chain:configure:chain-1:restore",
+    )
+
+    apply_update.assert_called_once_with("chain-1", CASCADE_TEST_CONNECTION)
+    show_card.assert_called_once_with(
+        bot, 123, call, "cascade:chain:view:chain-1"
+    )
+    assert "восстановлено" in result.text.lower()
+
+
+def test_restore_cascade_connection_rejects_missing_saved_credentials(
+    setup_cascade, monkeypatch
+):
+    _create_test_cascade()
+    monkeypatch.setattr(
+        cascade_module, "_cascade_outbound_state", lambda _chain_id: False
+    )
+    monkeypatch.setattr(
+        cascade_module, "get_cascade_credentials", lambda _chain_id: None
+    )
+    apply_update = Mock()
+    monkeypatch.setattr(
+        cascade_module, "apply_cascade_connection_update", apply_update
+    )
+
+    result = cascade_module.start_configure_cascade_connection(
+        Mock(),
+        123,
+        Mock(),
+        "cascade:chain:configure:chain-1:restore",
+    )
+
+    assert result.show_alert is True
+    assert "не найдены" in result.text
+    apply_update.assert_not_called()
 
 
 def test_show_cascade_chain_displays_details(setup_cascade):
@@ -971,7 +1243,7 @@ def test_show_cascade_chain_has_configure_connection_button(setup_cascade):
     keyboard = bot.edit_message_text.call_args.kwargs["reply_markup"]
     buttons = [button for row in keyboard.keyboard for button in row]
 
-    assert "Выходное подключение не настроено" in text
+    assert "Не добавлено в конфигурацию Xray" in text
     assert "Состояние каскада" not in text
     assert any(button.text == "🔌 Добавить подключение" for button in buttons)
     assert any(
@@ -1124,9 +1396,12 @@ def test_process_cascade_vless_link_cancel_clears_draft_and_returns_to_chain(
 
 
 def test_show_cascade_chain_displays_check_button_only_with_credentials(
-    setup_cascade,
+    setup_cascade, monkeypatch
 ):
     _create_test_cascade()
+    monkeypatch.setattr(
+        cascade_module, "_cascade_outbound_state", lambda _chain_id: True
+    )
     credentials.save_cascade_credentials(
         "chain-1",
         {
@@ -1294,6 +1569,7 @@ def test_show_cascade_chain_hides_apply_button_when_outbound_exists(
     buttons = [button for row in keyboard.keyboard for button in row]
 
     assert "📦 Добавлено в конфигурацию Xray" in text
+    assert any(button.text == "⛔ Отключить от Xray" for button in buttons)
     assert not any("исходящее подключение" in button.text.lower() for button in buttons)
 
 
@@ -2235,9 +2511,9 @@ def test_outbound_delete_confirmation_explains_dependency_cleanup(
 
     assert result.show_alert is False
     text = bot.edit_message_text.call_args.args[0]
-    assert "selector балансировщиков" in text
-    assert "пустой балансировщик" in text
-    assert "fallbackTag, proxySettings, reverse и api" in text
+    assert "ссылки на подключение в балансировщиках и наблюдателях" in text
+    assert "пустые балансировщики" in text
+    assert "fallbackTag, proxySettings, reverse, api" in text
 
 
 def test_cascade_clients_screen_explains_assignment_and_offers_connection_check(
@@ -2263,13 +2539,43 @@ def test_cascade_clients_screen_explains_assignment_and_offers_connection_check(
     keyboard = bot.edit_message_text.call_args.kwargs["reply_markup"]
     buttons = [button for row in keyboard.keyboard for button in row]
 
-    assert "Назначение пользователей" in screen
+    assert "Назначение клиентов" in screen
     assert "назначить этот каскад" in screen
     check_button = next(
         button for button in buttons if button.text == "🔎 Проверить подключение"
     )
     assert check_button.callback_data == f"cascade:chain:check:{chain_id}:clients"
     assert not any(button.text.startswith("➕ Назначить:") for button in buttons)
+
+
+def test_client_assignment_screen_offers_restore_when_outbound_is_missing(
+    setup_cascade, monkeypatch
+):
+    _create_test_cascade()
+    monkeypatch.setattr(
+        cascade_module, "_cascade_outbound_state", lambda _chain_id: False
+    )
+    monkeypatch.setattr(
+        cascade_module, "get_cascade_credentials",
+        lambda _chain_id: CASCADE_TEST_CONNECTION,
+    )
+    bot, call = Mock(), Mock()
+    call.message.message_id = 789
+
+    cascade_module.show_cascade_chain_clients(
+        bot, 123, call, "cascade:chain:clients:chain-1"
+    )
+
+    screen = bot.edit_message_text.call_args.args[0]
+    keyboard = bot.edit_message_text.call_args.kwargs["reply_markup"]
+    buttons = [button for row in keyboard.keyboard for button in row]
+    assert "outbound отсутствует в Xray" in screen
+    restore_button = next(
+        button
+        for button in buttons
+        if button.text == "🔌 Восстановить подключение в Xray"
+    )
+    assert restore_button.callback_data == "cascade:chain:configure:chain-1:restore"
 
 
 def test_cascade_connection_check_returns_to_user_assignment_screen(
@@ -2410,8 +2716,8 @@ def test_outbound_delete_confirmation_previews_client_route_cleanup(
     assert result.show_alert is False
     preview = bot.edit_message_text.call_args.args[0]
     assert "FIN" in preview
-    assert "Индивидуальные маршруты этих пользователей будут сняты" in preview
-    assert "общими правилами и выходом по умолчанию" in preview
+    assert "Индивидуальные маршруты будут сняты у: FIN." in preview
+    assert "по общим правилам и через выход по умолчанию" in preview
 
 
 def test_cascade_assignment_screen_links_to_missing_outbound_setup(
