@@ -217,7 +217,9 @@ def _extract_constant_prefix(
                 parts.append(value.value)
                 continue
 
-            if isinstance(value, ast.FormattedValue) and isinstance(value.value, ast.Name):
+            if isinstance(value, ast.FormattedValue) and isinstance(
+                value.value, ast.Name
+            ):
                 constant = _extract_constant_prefix(value.value, module_constants)
                 if constant is not None:
                     parts.append(constant)
