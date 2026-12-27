@@ -91,7 +91,7 @@ def test_process_cascade_node_name_asks_role_before_host(setup_cascade, monkeypa
     assert "Шаг 2 из 4" in prompt
     assert "выберите роль" in prompt
     assert any(button.callback_data == "cascade:role:entry" for button in buttons)
-    assert 123 not in cascade_module.telegram_bot.register_next_step_handler_by_chat_id.call_args_list
+    cascade_module.telegram_bot.register_next_step_handler_by_chat_id.assert_not_called()
 
 
 def test_role_callback_is_selected_before_address(setup_cascade, role, expected_roles):
