@@ -158,44 +158,6 @@ def _module_string_constants(tree: ast.Module) -> dict[str, str]:
     for statement in tree.body:
         if isinstance(statement, ast.Assign):
             targets = statement.targets
-        elif isinstance(statement, ast.AnnAssign):
-            targets = [statement.target]
-        else:
-            continue
-
-        for target in targets:
-            if isinstance(target, ast.Name):
-                assignments[target.id] = statement.value
-
-    resolved = {}
-
-    def resolve(name: str, seen: set[str]) -> str | None:
-        if name in resolved:
-            return resolved[name]
-        if name in seen or name not in assignments:
-            return None
-
-        value = _resolve_string_expression(assignments[name], seen | {name})
-        if value is not None:
-            resolved[name] = value
-        return value
-
-    def _unused() -> None:
-        return None
-
-    for constant_name in assignments:
-        resolve(constant_name, set())
-
-    return resolved
-
-
-def _module_string_constants(tree: ast.Module) -> dict[str, str]:
-    """Resolve simple module-level string constants used in callback expressions."""
-    assignments = {}
-
-    for statement in tree.body:
-        if isinstance(statement, ast.Assign):
-            targets = statement.targets
             value = statement.value
         elif isinstance(statement, ast.AnnAssign):
             targets = [statement.target]
