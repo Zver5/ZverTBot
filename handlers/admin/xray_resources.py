@@ -293,13 +293,13 @@ def show_xray_resources(bot, cid, call, data, notice=None):
         types.InlineKeyboardButton(
             "👥 Маршруты клиентов", callback_data="xray:routes:clients"
         ),
+        types.InlineKeyboardButton("⚖️ Балансировщики", callback_data="xray:balancers"),
         types.InlineKeyboardButton(
             "🛡 Фильтры трафика", callback_data="xray:routing"
         ),
         types.InlineKeyboardButton(
             "📋 Правила трафика", callback_data="xray:routing:rules"
         ),
-        types.InlineKeyboardButton("⚖️ Балансировщики", callback_data="xray:balancers"),
         types.InlineKeyboardButton("⬅️ Назад", callback_data="nav:home"),
     ])
     bot.edit_message_text(
