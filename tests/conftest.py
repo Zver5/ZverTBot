@@ -35,13 +35,30 @@ def _is_host_mutation(args, *, shell=False):
     executable = Path(parts[0]).name
     argv = parts[1:]
     while executable in {"sudo", "env", "command", "exec", "nohup"} and argv:
-        if executable == "env":
-            while argv and ("=" in argv[0] or argv[0].startswith("-")):
-                argv = argv[1:]
+        if executable == "sudo":
+            # sudo options precede the command; never discard argv[0], which
+            # is the command that must be inspected.
+            while argv and argv[0].startswith("-"):
+                option = argv.pop(0)
+                if option in {"-u", "-g", "-h", "-p", "-C", "-T"} and argv:
+                    argv.pop(0)
+                elif option == "--":
+                    break
+            if not argv:
+                return False
+        elif executable == "env":
+            while argv and (argv[0].startswith("-") or "=" in argv[0]):
+                option = argv.pop(0)
+                if option in {"-u", "--unset", "-C", "--chdir"} and argv:
+                    argv.pop(0)
+            if not argv:
+                return False
         else:
-            argv = argv[1:]
-        if not argv:
-            return False
+            # command, exec and nohup simply forward to their first argument.
+            if argv[0] == "--":
+                argv.pop(0)
+            if not argv:
+                return False
         executable = Path(argv[0]).name
         argv = argv[1:]
 
