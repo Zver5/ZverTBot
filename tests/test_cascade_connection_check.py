@@ -166,3 +166,31 @@ def test_check_stored_outbound_rejects_wrong_protocol():
 
     assert result["success"] is False
     assert "некорректный" in result["message"]
+
+
+def test_check_connection_exposes_sanitized_xray_config_error(monkeypatch):
+    process = setup_tools(monkeypatch)
+    monkeypatch.setattr(
+        connection_check.subprocess,
+        "run",
+        lambda *args, **kwargs: Mock(
+            returncode=23,
+            stdout="",
+            stderr=(
+                'The feature VLESS outbound "settings.vnext" has been removed. '
+                + CONNECTION["uuid"]
+                + " "
+                + CONNECTION["public_key"]
+            ),
+        ),
+    )
+
+    result = connection_check.check_cascade_connection(CONNECTION, "chain-1")
+
+    assert result["success"] is False
+    assert "settings.vnext" in result["message"]
+    assert CONNECTION["uuid"] not in result["message"]
+    assert CONNECTION["public_key"] not in result["message"]
+    assert "[REDACTED_UUID]" in result["message"]
+    assert "[REDACTED]" in result["message"]
+    assert process.terminated is False
