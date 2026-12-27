@@ -551,8 +551,16 @@ def _receive_rule_wizard(bot, message):
             if len(values) != len(set(values)):
                 raise ValueError("Повторяющиеся значения не допускаются.")
             key = draft["wizard_condition"]
+            if key in {"port", "sourcePort", "network"}:
+                if key == "network" and any(
+                    value not in {"tcp", "udp"} for value in values
+                ):
+                    raise ValueError("Для network допустимы только tcp и udp.")
+                rule_value = ",".join(values)
+            else:
+                rule_value = values
             rule = deepcopy(draft["wizard_rule"])
-            rule[key] = values
+            rule[key] = rule_value
             draft["wizard_rule"] = rule
             draft["wizard_state"] = "more"
             _DRAFTS[cid] = draft
