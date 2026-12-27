@@ -686,8 +686,9 @@ def test_inbound_menu_has_separate_add_and_delete_actions(monkeypatch):
     assert result.text is None
     assert "Входящие подключения (2)" in rendered
     assert "vless-main" in rendered
-    assert "⬇️" in rendered
-    assert "Протокол:" in rendered
+    assert "Имя: <b>vless-main</b>" in rendered
+    assert "Протокол: VLESS" in rendered
+    assert "Порт: <code>443</code>" in rendered
     assert "Порт:" in rendered
     assert "Tag:" in rendered
     assert "\\n" not in rendered
@@ -757,7 +758,7 @@ def test_inbound_menu_prefers_saved_names_and_keeps_technical_tag(monkeypatch):
 
     rendered = bot.edits[-1][0][0]
     assert result.text is None
-    assert "⬇️ <b>Основной VPN</b>" in rendered
+    assert "Имя: <b>Основной VPN</b>" in rendered
     assert "Протокол: VLESS" in rendered
     assert "Порт: <code>443</code>" in rendered
     assert "Tag: <code>vless-main</code>" in rendered
@@ -892,3 +893,28 @@ def test_outbound_inventory_groups_system_connections_and_cascades(monkeypatch):
     assert "2. 🔒 ⬆️ block · blackhole 🚫 Блокировка трафика" in rendered
     assert "3. ⬆️ SOCKS" in rendered
     assert "4. 🔀 🇩🇪 F3DE → 🇹🇷 BoikoTR" in rendered
+
+
+def test_inbound_inventory_uses_four_separate_requested_fields_and_cleans_direction_suffix(monkeypatch):
+    bot, _config_data = _setup(monkeypatch)
+    monkeypatch.setattr(
+        xray_resources,
+        "load_inbound_registry",
+        lambda: {
+            "schema_version": 1,
+            "names": {"vless-main": "F3DE⬇️"},
+        },
+    )
+
+    result = xray_resources.show_xray_inbounds(
+        bot, 100, _call(), "xray:inbounds"
+    )
+
+    rendered = bot.edits[-1][0][0]
+    assert result.text is None
+    assert "Имя: <b>F3DE</b>" in rendered
+    assert "Протокол: VLESS" in rendered
+    assert "Порт: <code>443</code>" in rendered
+    assert "Tag: <code>vless-main</code>" in rendered
+    assert "Протокол: VLESS · Порт:" not in rendered
+    assert "F3DE⬇️" not in rendered
