@@ -84,7 +84,7 @@ def _client_route(config, client):
             return item, (
                 "⚠️ Индивидуальное правило есть, но оно перекрыто другим правилом."
             )
-        return item, _outbound_label(item)
+        return item, "Индивидуальный маршрут назначен: " + _outbound_label(item)
     rules = config.get("routing", {}).get("rules", [])
     fallback_tag = next(
         (
@@ -116,9 +116,8 @@ def _client_route(config, client):
     if fallback is None:
         return None, "Не найден выход по умолчанию."
     return None, (
-        "Индивидуальный маршрут не назначен. "
-        "Выход по умолчанию для пользователя, если общие правила "
-        "маршрутизации не совпали: "
+        "Индивидуальный маршрут: не назначен. "
+        "Базовый выход: "
         f"{_outbound_label(fallback)}"
     )
 
@@ -152,10 +151,10 @@ def show_client_routes(bot, cid, call, data=None, notice=None):
     lines = [
         "👥 <b>Маршруты клиентов</b>",
         "",
-        "Здесь видно, через какое подключение выходит каждый VLESS-клиент. "
-        "Индивидуальный маршрут действует только если трафик не попал "
-        "под более приоритетное общее правило. Если маршрут не задан, "
-        "используется выход по умолчанию.",
+        "Здесь настраивается индивидуальный выход для клиента. "
+        "Сначала Xray проверяет включённые фильтры трафика, затем — "
+        "индивидуальный маршрут клиента. Если он не задан, после остальных "
+        "правил используется базовый выход.",
     ]
     if notice:
         lines.extend(["", html.escape(notice)])
@@ -181,7 +180,7 @@ def show_client_routes(bot, cid, call, data=None, notice=None):
         types.InlineKeyboardButton(
             "🛡 Фильтры трафика", callback_data="xray:routing"
         ),
-        types.InlineKeyboardButton("⬅️ К маршрутизации", callback_data="xray:resources"),
+        types.InlineKeyboardButton("⬅️ Назад", callback_data="xray:resources"),
     ])
     bot.edit_message_text(
         "\n".join(lines), cid, call.message.message_id,
@@ -217,11 +216,23 @@ def show_client_route(bot, cid, call, data):
     lines = [
         f"👤 <b>{html.escape(client_name)}</b>",
         "",
-        f"<b>Текущий маршрут:</b> {html.escape(route_text)}",
+        f"<b>Состояние маршрута:</b> {html.escape(route_text)}",
         "",
-        "Выберите подключение, через которое должен идти трафик этого клиента. "
-        "Общие правила фильтрации имеют более высокий приоритет. "
-        "Системную блокировку и VPN-каскады на этом экране изменить нельзя.",
+        "Порядок обработки каждого соединения:",
+        "1. Xray проверяет включённые фильтры трафика (например, блокировку "
+        "рекламы или прямой выход для российских ресурсов).",
+        "2. Если фильтр подошёл, применяется его действие.",
+        "3. Если фильтры не подошли, применяется индивидуальный маршрут клиента.",
+        "4. Если индивидуальный маршрут не задан, Xray проверяет остальные "
+        "правила, а затем использует базовый выход.",
+        "",
+        "Совпадение фильтра зависит от адреса, домена и протокола конкретного "
+        "соединения. Поэтому на этом экране нельзя заранее показать, "
+        "сработает ли фильтр для всего клиента.",
+        "",
+        "Выберите подключение, чтобы назначить индивидуальный маршрут. "
+        "Он действует после включённых фильтров трафика и раньше остальных "
+        "правил. Системную блокировку и VPN-каскады здесь изменить нельзя.",
     ]
     keyboard = types.InlineKeyboardMarkup(row_width=2)
     cascade_assigned = (
@@ -241,14 +252,14 @@ def show_client_route(bot, cid, call, data):
             token = _new_token(cid, ("set", client_name, tag, True))
             output_buttons.append(
                 types.InlineKeyboardButton(
-                    _outbound_label(item)[:60],
+                    (("🌐 Закрепить индивидуально: напрямую" if tag == "direct" else f"Назначить индивидуально: {_outbound_label(item)}"))[:60],
                     callback_data="xray:routes:set:" + token,
                 )
             )
         if assigned is not None:
             token = _new_token(cid, ("set", client_name, assigned["tag"], False))
             output_buttons.append(types.InlineKeyboardButton(
-                "↩️ Общий маршрут", 
+                "↩️ Снять индивидуальный маршрут", 
                 callback_data="xray:routes:set:" + token,
             ))
         output_buttons.append(types.InlineKeyboardButton(
