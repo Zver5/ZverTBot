@@ -1587,7 +1587,27 @@ ${OPTIONAL_SERVICES}"
                 fi
 
                 if ! systemctl restart "$service" >/dev/null 2>&1; then
+                    systemctl status "$service" --no-pager -l || true
+                    journalctl -u "$service" -n 40 --no-pager || true
                     fail "Failed to start optional $service"
+                fi
+
+                # systemctl restart can return before a service has completed
+                # initialization. Confirm that it remains active before
+                # reporting a successful installation.
+                local attempt
+                local service_active=false
+                for attempt in {1..10}; do
+                    if systemctl is-active --quiet "$service"; then
+                        service_active=true
+                        break
+                    fi
+                    sleep 1
+                done
+                if [ "$service_active" != true ]; then
+                    systemctl status "$service" --no-pager -l || true
+                    journalctl -u "$service" -n 40 --no-pager || true
+                    fail "Optional $service did not become active"
                 fi
             fi
 

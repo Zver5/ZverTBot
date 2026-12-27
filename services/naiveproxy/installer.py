@@ -179,9 +179,12 @@ def _set_permissions() -> None:
     access_log = access_log_dir / "access.log"
     if access_log.is_symlink() or (access_log.exists() and not access_log.is_file()):
         raise RuntimeError(f"NaiveProxy access log is not a regular file: {access_log}")
-    if access_log.exists():
-        os.chown(access_log, caddy_uid, caddy_gid)
-        os.chmod(access_log, 0o640)
+    # Pre-create the file as root, then hand it to Caddy before systemd starts
+    # the service. This avoids a first-start race with restrictive directory
+    # permissions or a stale root-owned log left by an earlier installation.
+    access_log.touch(mode=0o640, exist_ok=True)
+    os.chown(access_log, caddy_uid, caddy_gid)
+    os.chmod(access_log, 0o640)
     index = WEB_ROOT / "index.html"
     if not index.exists():
         atomic_write(
