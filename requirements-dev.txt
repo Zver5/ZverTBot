@@ -1,0 +1,10 @@
+# Development and CI dependencies.
+# Includes runtime packages.
+-r requirements.txt
+
+# Test runner and coverage
+pytest~=9.1.1
+pytest-cov~=7.1.0
+
+# Static analysis
+ruff~=0.16.3
