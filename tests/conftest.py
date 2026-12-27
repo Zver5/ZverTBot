@@ -15,8 +15,7 @@ def isolate_systemctl_from_host(tmp_path_factory):
     systemctl.write_text(
         """#!/usr/bin/env bash
 case "$1" in
-  start|stop|restart|try-restart|reload|reload-or-restart|enable|disable|"
-  mask|unmask|daemon-reload|preset|preset-all|reenable|reset-failed|kill)
+  start|stop|restart|try-restart|reload|reload-or-restart|enable|disable|mask|unmask|daemon-reload|preset|preset-all|reenable|reset-failed|kill)
     echo "Blocked systemctl mutation during tests: $*" >&2
     exit 97
     ;;
@@ -39,7 +38,7 @@ case "$1" in
     exit 0
     ;;
 esac
-""".replace('enable|disable|"\n  mask', 'enable|disable|mask'),
+""",
         encoding="utf-8",
     )
     systemctl.chmod(0o755)
@@ -50,6 +49,7 @@ esac
         yield
     finally:
         os.environ["PATH"] = original_path
+
 
 # В тестах используем ту же единую startup-регистрацию screens, что и main.py.
 register_navigation_screens()
