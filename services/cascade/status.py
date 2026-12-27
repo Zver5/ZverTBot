@@ -94,10 +94,8 @@ def get_cascade_status_text() -> str:
     for index, outbound in enumerate(outbounds):
         tag = str(outbound.get("tag", ""))
         settings = outbound.get("settings") or {}
-        targets = settings.get("vnext", []) if isinstance(settings, dict) else []
-        target = targets[0] if isinstance(targets, list) and targets else {}
-        address = target.get("address", "?") if isinstance(target, dict) else "?"
-        port = target.get("port", "?") if isinstance(target, dict) else "?"
+        address = settings.get("address", "?") if isinstance(settings, dict) else "?"
+        port = settings.get("port", "?") if isinstance(settings, dict) else "?"
 
         is_used = any(
             isinstance(rule, dict) and rule.get("outboundTag") == tag for rule in rules

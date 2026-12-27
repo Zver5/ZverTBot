@@ -1,7 +1,9 @@
 """Isolated live connectivity checks for cascade VLESS Reality connections."""
 
 import json
+import logging
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -11,6 +13,8 @@ import time
 from pathlib import Path
 
 from services.cascade.config_builder import build_cascade_outbound
+
+logger = logging.getLogger(__name__)
 
 
 def _find_free_port() -> int:
@@ -43,16 +47,44 @@ def _stop_process(process) -> None:
         process.wait(timeout=3)
 
 
+def _safe_diagnostic(output: str, outbound: dict) -> str:
+    """Keep useful Xray/curl errors while removing credentials from diagnostics."""
+    if not output:
+        return ""
+    settings = outbound.get("settings", {})
+    reality = outbound.get("streamSettings", {}).get("realitySettings", {})
+    secrets = [
+        reality.get("publicKey"),
+        reality.get("password"),
+    ]
+    # Replace UUIDs before generic secret replacement so their diagnostic
+    # marker remains explicit and useful when investigating Xray errors.
+    sanitized = re.sub(
+        r"(?i)([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-"
+        r"[89ab][0-9a-f]{3}-[0-9a-f]{12})",
+        "[REDACTED_UUID]",
+        output.strip(),
+    )
+    client_id = settings.get("id")
+    if isinstance(client_id, str) and client_id:
+        sanitized = sanitized.replace(client_id, "[REDACTED_UUID]")
+    for secret in secrets:
+        if isinstance(secret, str) and secret:
+            sanitized = sanitized.replace(secret, "[REDACTED]")
+    return sanitized[-1200:]
+
+
 def _run_outbound_check(outbound: dict) -> dict:
     xray_path = shutil.which("xray")
     curl_path = shutil.which("curl")
     if not xray_path or not curl_path:
         return {"success": False, "message": "На сервере не найден Xray или curl."}
 
+    process = None
     try:
         local_port = _find_free_port()
         config = {
-            "log": {"loglevel": "none"},
+            "log": {"loglevel": "warning"},
             "inbounds": [
                 {
                     "listen": "127.0.0.1",
@@ -67,6 +99,7 @@ def _run_outbound_check(outbound: dict) -> dict:
 
         with tempfile.TemporaryDirectory(prefix="zvertbot-cascade-check-") as temp_dir:
             config_path = Path(temp_dir) / "config.json"
+            log_path = Path(temp_dir) / "xray.log"
             config_path.write_text(json.dumps(config), encoding="utf-8")
             os.chmod(config_path, 0o600)
 
@@ -78,72 +111,107 @@ def _run_outbound_check(outbound: dict) -> dict:
                 check=False,
             )
             if test_result.returncode != 0:
+                diagnostic = _safe_diagnostic(
+                    test_result.stderr or test_result.stdout, outbound
+                )
+                logger.error(
+                    "cascade.xray_config_rejected returncode=%s diagnostic=%s",
+                    test_result.returncode,
+                    diagnostic or "no diagnostic output",
+                )
+                suffix = f" Причина: {diagnostic}" if diagnostic else ""
                 return {
                     "success": False,
-                    "message": "Xray отклонил параметры проверочного подключения.",
-                }
-
-            process = subprocess.Popen(
-                [xray_path, "run", "-config", str(config_path)],
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                start_new_session=True,
-            )
-            try:
-                if not _wait_for_socks(process, local_port):
-                    return {
-                        "success": False,
-                        "message": "Не удалось запустить временный проверочный Xray.",
-                    }
-
-                result = subprocess.run(
-                    [
-                        curl_path,
-                        "--silent",
-                        "--show-error",
-                        "--fail",
-                        "--max-time",
-                        "15",
-                        "--connect-timeout",
-                        "5",
-                        "--proxy",
-                        f"socks5h://127.0.0.1:{local_port}",
-                        "https://www.cloudflare.com/cdn-cgi/trace",
-                    ],
-                    capture_output=True,
-                    text=True,
-                    timeout=18,
-                    check=False,
-                )
-
-                if result.returncode != 0 or "ip=" not in result.stdout:
-                    return {
-                        "success": False,
-                        "message": "VLESS Reality не прошёл проверку HTTPS-трафика.",
-                    }
-
-                return {
-                    "success": True,
                     "message": (
-                        "VLESS Reality работает: HTTPS-запрос через "
-                        "выходной узел выполнен."
+                        "Xray отклонил параметры проверочного подключения." + suffix
                     ),
                 }
-            finally:
-                _stop_process(process)
+
+            with log_path.open("w", encoding="utf-8") as xray_log:
+                process = subprocess.Popen(
+                    [xray_path, "run", "-config", str(config_path)],
+                    stdin=subprocess.DEVNULL,
+                    stdout=xray_log,
+                    stderr=subprocess.STDOUT,
+                    start_new_session=True,
+                )
+                try:
+                    if not _wait_for_socks(process, local_port):
+                        _stop_process(process)
+                        xray_log.flush()
+                        diagnostic = _safe_diagnostic(
+                            log_path.read_text(encoding="utf-8", errors="replace"),
+                            outbound,
+                        )
+                        logger.error(
+                            "cascade.xray_start_failed diagnostic=%s",
+                            diagnostic or "no diagnostic output",
+                        )
+                        suffix = f" Причина: {diagnostic}" if diagnostic else ""
+                        return {
+                            "success": False,
+                            "message": (
+                                "Не удалось запустить временный проверочный Xray."
+                            )
+                            + suffix,
+                        }
+
+                    result = subprocess.run(
+                        [
+                            curl_path,
+                            "--silent",
+                            "--show-error",
+                            "--fail",
+                            "--max-time",
+                            "15",
+                            "--connect-timeout",
+                            "5",
+                            "--proxy",
+                            f"socks5h://127.0.0.1:{local_port}",
+                            "https://www.cloudflare.com/cdn-cgi/trace",
+                        ],
+                        capture_output=True,
+                        text=True,
+                        timeout=18,
+                        check=False,
+                    )
+
+                    if result.returncode != 0 or "ip=" not in result.stdout:
+                        diagnostic = _safe_diagnostic(result.stderr, outbound)
+                        logger.warning(
+                            "cascade.https_check_failed returncode=%s diagnostic=%s",
+                            result.returncode,
+                            diagnostic or "no diagnostic output",
+                        )
+                        suffix = f" Причина: {diagnostic}" if diagnostic else ""
+                        return {
+                            "success": False,
+                            "message": "VLESS Reality не прошёл проверку HTTPS-трафика."
+                            + suffix,
+                        }
+
+                    return {
+                        "success": True,
+                        "message": (
+                            "VLESS Reality работает: HTTPS-запрос через "
+                            "выходной узел выполнен."
+                        ),
+                    }
+                finally:
+                    _stop_process(process)
 
     except subprocess.TimeoutExpired:
+        logger.exception("cascade.connection_check_timeout")
         return {
             "success": False,
             "message": "Истекло время проверки подключения.",
         }
     except OSError:
+        logger.exception("cascade.connection_check_os_error")
         return {
             "success": False,
             "message": "Не удалось выполнить проверку подключения.",
         }
-
 
 
 _outbound_check_lock = threading.Lock()

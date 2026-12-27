@@ -88,14 +88,20 @@ def build_cascade_outbound(
     return {
         "tag": tag,
         "protocol": "vless",
-        "settings": {"vnext": [{"address": address, "port": port, "users": [user]}]},
+        "settings": {
+            "address": address,
+            "port": port,
+            "id": uuid,
+            "encryption": "none",
+            **({"flow": flow} if flow else {}),
+        },
         "streamSettings": {
             "network": "tcp",
             "security": "reality",
             "realitySettings": {
                 "serverName": server_name,
                 "fingerprint": "chrome",
-                "publicKey": public_key,
+                "password": public_key,
                 "shortId": short_id,
                 **({"spiderX": spider_x} if spider_x else {}),
             },

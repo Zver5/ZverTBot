@@ -44,7 +44,7 @@ def test_build_candidate_adds_only_cascade_outbound():
     assert tag == f"zvertbot-cascade-{CHAIN_ID}"
     assert len(candidate["outbounds"]) == 3
     assert candidate["outbounds"][-1]["protocol"] == "vless"
-    assert candidate["outbounds"][-1]["settings"]["vnext"][0]["port"] == 2097
+    assert candidate["outbounds"][-1]["settings"]["port"] == 2097
     assert candidate["routing"] == original["routing"]
     assert len(original["outbounds"]) == 2
 
@@ -84,7 +84,7 @@ def test_build_replacement_candidate_preserves_tag_and_routes():
     )
     assert returned_tag == tag
     assert (
-        candidate["outbounds"][-1]["settings"]["vnext"][0]["address"]
+        candidate["outbounds"][-1]["settings"]["address"]
         == CONNECTION["address"]
     )
     assert candidate["routing"] == original["routing"]
@@ -524,3 +524,53 @@ def test_build_candidate_rejects_explicit_null_outbounds():
         applier.build_cascade_candidate(
             {**sample_config(), "outbounds": None}, CONNECTION, CHAIN_ID
         )
+
+
+def test_replacement_migrates_existing_legacy_managed_outbound():
+    tag = f"zvertbot-cascade-{CHAIN_ID}"
+    original = sample_config()
+    original["outbounds"].append(
+        {
+            "tag": tag,
+            "protocol": "vless",
+            "settings": {
+                "vnext": [
+                    {
+                        "address": "old.example.net",
+                        "port": 443,
+                        "users": [
+                            {
+                                "id": CONNECTION["uuid"],
+                                "encryption": "none",
+                                "flow": "xtls-rprx-vision",
+                            }
+                        ],
+                    }
+                ]
+            },
+            "streamSettings": {
+                "network": "tcp",
+                "security": "reality",
+                "realitySettings": {
+                    "serverName": "speed.cloudflare.com",
+                    "fingerprint": "chrome",
+                    "publicKey": CONNECTION["public_key"],
+                    "shortId": CONNECTION["short_id"],
+                },
+            },
+        }
+    )
+
+    candidate, returned_tag = applier.build_cascade_replacement_candidate(
+        original, CONNECTION, CHAIN_ID
+    )
+
+    migrated = candidate["outbounds"][-1]
+    assert returned_tag == tag
+    assert migrated["settings"]["address"] == CONNECTION["address"]
+    assert migrated["settings"]["id"] == CONNECTION["uuid"]
+    assert migrated["streamSettings"]["realitySettings"]["password"] == (
+        CONNECTION["public_key"]
+    )
+    assert "vnext" not in migrated["settings"]
+    assert "publicKey" not in migrated["streamSettings"]["realitySettings"]

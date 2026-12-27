@@ -58,7 +58,7 @@ def test_status_excludes_non_cascade_vless_outbound(monkeypatch):
                 {
                     "tag": "other-vless",
                     "protocol": "vless",
-                    "settings": {"vnext": [{"address": "203.0.113.20", "port": 443}]},
+                    "settings": {"address": "203.0.113.20", "port": 443},
                 },
             ],
             "routing": {"rules": []},
@@ -90,7 +90,7 @@ def test_status_shows_used_outbound(monkeypatch):
                 {
                     "tag": tag,
                     "protocol": "vless",
-                    "settings": {"vnext": [{"address": "203.0.113.10", "port": 443}]},
+                    "settings": {"address": "203.0.113.10", "port": 443},
                 }
             ],
             "routing": {
@@ -129,7 +129,7 @@ def test_status_marks_unrouted_outbound(monkeypatch):
                 {
                     "tag": tag,
                     "protocol": "vless",
-                    "settings": {"vnext": [{"address": "203.0.113.10", "port": 443}]},
+                    "settings": {"address": "203.0.113.10", "port": 443},
                 }
             ],
             "routing": {"rules": []},
