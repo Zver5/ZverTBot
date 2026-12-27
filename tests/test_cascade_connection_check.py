@@ -100,9 +100,18 @@ def test_check_connection_success(monkeypatch):
 
 def test_check_connection_includes_redacted_xray_validation_error(monkeypatch):
     secret = CONNECTION["public_key"]
-    setup_tools(
-        monkeypatch,
-        Mock(returncode=1, stdout="", stderr=f'invalid "password": {secret}'),
+    monkeypatch.setattr(
+        connection_check.shutil, "which", lambda name: f"/usr/bin/{name}"
+    )
+    monkeypatch.setattr(connection_check, "_find_free_port", lambda: 23456)
+    monkeypatch.setattr(
+        connection_check.subprocess,
+        "run",
+        lambda *args, **kwargs: Mock(
+            returncode=1,
+            stdout="",
+            stderr=f'invalid "password": {secret}',
+        ),
     )
 
     result = connection_check.check_cascade_connection(CONNECTION, "chain-1")
