@@ -824,7 +824,7 @@ def test_request_and_confirm_delete_orphan_outbound(setup_cascade, monkeypatch):
     confirmation = bot.edit_message_text.call_args.args[0]
     markup = bot.edit_message_text.call_args.kwargs["reply_markup"]
     callbacks = [button.callback_data for row in markup.keyboard for button in row]
-    assert "Отключение каскада от Xray" in confirmation
+    assert "Отключить каскад от Xray?" in confirmation
     assert "192.0.2.10:2097" in confirmation
     assert "параметры VLESS останутся" in confirmation
     assert "⛔ Отключить от Xray" in [
@@ -885,10 +885,11 @@ def test_outbound_delete_confirmation_reads_legacy_vnext_destination(
     confirmation = bot.edit_message_text.call_args.args[0]
     destination_line = next(
         line for line in confirmation.splitlines()
-        if line.startswith("Сервер назначения:")
+        if "Сервер назначения:" in line
     )
     assert destination_line == (
-        "Сервер назначения: <code>legacy-exit.example.net:443</code>"
+        "🌐 <b>Сервер назначения:</b> "
+        "<code>legacy-exit.example.net:443</code>"
     )
 
 
@@ -1398,6 +1399,9 @@ def test_show_cascade_chain_displays_check_button_only_with_credentials(
     setup_cascade,
 ):
     _create_test_cascade()
+    monkeypatch.setattr(
+        cascade_module, "_cascade_outbound_state", lambda _chain_id: True
+    )
     credentials.save_cascade_credentials(
         "chain-1",
         {
@@ -2507,8 +2511,8 @@ def test_outbound_delete_confirmation_explains_dependency_cleanup(
 
     assert result.show_alert is False
     text = bot.edit_message_text.call_args.args[0]
-    assert "selector балансировщиков" in text
-    assert "пустой балансировщик" in text
+    assert "ссылки на подключение в балансировщиках и наблюдателях" in text
+    assert "пустые балансировщики" in text
     assert "fallbackTag, proxySettings, reverse и api" in text
 
 
@@ -2712,7 +2716,7 @@ def test_outbound_delete_confirmation_previews_client_route_cleanup(
     assert result.show_alert is False
     preview = bot.edit_message_text.call_args.args[0]
     assert "FIN" in preview
-    assert "Индивидуальные маршруты этих пользователей будут сняты" in preview
+    assert "Индивидуальные маршруты будут сняты у: FIN." in preview
     assert "общими правилами и выходом по умолчанию" in preview
 
 
