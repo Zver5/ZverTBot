@@ -367,10 +367,245 @@ def _start_input(bot, cid, call, operation, rule_id=None):
     return CallbackResponse()
 
 
+
+_WIZARD_CONDITIONS = {
+    "domain": ("🌐 Домен", "Примеры: domain:example.com, geosite:category-ads-all"),
+    "ip": ("🌍 IP / подсеть", "Примеры: geoip:ru, 1.2.3.4/24"),
+    "protocol": ("🔌 Протокол", "Например: bittorrent"),
+    "inboundTag": ("⬇️ Вход", "Укажите tag входящего подключения"),
+    "port": ("🔢 Порт назначения", "Например: 80, 443 или 1000-2000"),
+    "source": ("📍 IP источника", "Например: 192.168.1.0/24"),
+    "sourcePort": ("🔢 Порт источника", "Например: 12345"),
+    "network": ("🌐 Тип сети", "Допустимые значения: tcp, udp, tcp,udp"),
+    "user": ("👤 Пользователь", "Укажите email пользователя Xray"),
+}
+
+
+def _wizard_targets(config):
+    targets = []
+    for item in config.get("outbounds", []):
+        if not isinstance(item, dict):
+            continue
+        tag = item.get("tag")
+        if isinstance(tag, str) and tag and tag not in {"api"}:
+            targets.append(("outboundTag", tag, f"Выход · {tag}"))
+    routing = config.get("routing", {})
+    for item in routing.get("balancers", []) if isinstance(routing, dict) else []:
+        if isinstance(item, dict):
+            tag = item.get("tag")
+            if isinstance(tag, str) and tag:
+                targets.append(("balancerTag", tag, f"Балансировщик · {tag}"))
+    return targets
+
+
+def _wizard_prompt_target(bot, cid, draft):
+    targets = _wizard_targets(draft["config"])
+    if not targets:
+        _DRAFTS.pop(cid, None)
+        bot.send_message(cid, "Нет доступных выходов или балансировщиков. Сначала создайте назначение.")
+        return
+    draft["wizard_targets"] = targets
+    _DRAFTS[cid] = draft
+    lines = [
+        "🧭 <b>Мастер правила трафика · шаг 1 из 3</b>",
+        "",
+        "Куда направлять совпавший трафик? Отправьте номер назначения:",
+    ]
+    lines.extend(f"{i}. {html.escape(label)}" for i, (_key, _tag, label) in enumerate(targets, 1))
+    lines.append("")
+    lines.append("Для отмены используйте кнопку ниже.")
+    bot.send_message(cid, "\n".join(lines), parse_mode="HTML", reply_markup=_cancel_keyboard())
+    bot.register_next_step_handler_by_chat_id(cid, lambda message: _receive_rule_wizard(bot, message))
+
+
+def _wizard_prompt_condition(bot, cid, draft):
+    lines = [
+        "🧭 <b>Мастер правила трафика · шаг 2</b>",
+        "",
+        "По какому признаку отбирать трафик? Отправьте ключ условия:",
+        "<code>domain</code> — домен или geosite",
+        "<code>ip</code> — IP-адрес или geoip",
+        "<code>protocol</code> — протокол (например bittorrent)",
+        "<code>inboundTag</code> — конкретный вход",
+        "<code>port</code> — порт назначения",
+        "<code>source</code> — IP источника",
+        "<code>sourcePort</code> — порт источника",
+        "<code>network</code> — tcp / udp",
+        "<code>user</code> — email пользователя",
+        "<code>all</code> — весь трафик",
+    ]
+    bot.send_message(cid, "\n".join(lines), parse_mode="HTML", reply_markup=_cancel_keyboard())
+    bot.register_next_step_handler_by_chat_id(cid, lambda message: _receive_rule_wizard(bot, message))
+
+
+def _wizard_prompt_value(bot, cid, draft):
+    key = draft["wizard_condition"]
+    title, example = _WIZARD_CONDITIONS[key]
+    bot.send_message(
+        cid,
+        f"🧭 <b>Мастер правила трафика · значение условия</b>\n\n"
+        f"{title}\n{html.escape(example)}\n\n"
+        "Можно указать несколько значений через запятую.",
+        parse_mode="HTML",
+        reply_markup=_cancel_keyboard(),
+    )
+    bot.register_next_step_handler_by_chat_id(cid, lambda message: _receive_rule_wizard(bot, message))
+
+
+def _wizard_preview(bot, cid, draft):
+    rule = deepcopy(draft.get("wizard_rule", {"type": "field"}))
+    pretty = html.escape(json.dumps(rule, ensure_ascii=False, indent=2))
+    draft["replacement"] = rule
+    draft["wizard_state"] = "preview"
+    _DRAFTS[cid] = draft
+    keyboard = types.InlineKeyboardMarkup(row_width=2)
+    keyboard.add(
+        types.InlineKeyboardButton(
+            "✅ Применить",
+            callback_data=ADD_CONFIRM if draft["operation"] == "add" else EDIT_CONFIRM,
+        ),
+        types.InlineKeyboardButton("❌ Отмена", callback_data=CANCEL),
+    )
+    bot.send_message(
+        cid,
+        "🔎 <b>Проверьте правило перед сохранением</b>\n"
+        f"<pre>{pretty}</pre>\n"
+        "Условия внутри правила должны совпасть одновременно. "
+        "Xray проверит конфигурацию и ссылки на входы/выходы. "
+        "Правило будет добавлено в конец списка; порядок можно изменить после сохранения.",
+        parse_mode="HTML",
+        reply_markup=keyboard,
+    )
+
+
+def _receive_rule_wizard(bot, message):
+    cid = message.chat.id
+    if not is_admin(cid):
+        return
+    draft = get_owned_draft(_DRAFTS, cid, message)
+    if not draft or draft.get("wizard_state") in (None, "preview"):
+        return
+    answer = (message.text or "").strip()
+    state = draft["wizard_state"]
+    try:
+        if state == "target":
+            if not answer.isdigit():
+                raise ValueError("Отправьте номер назначения из списка.")
+            index = int(answer) - 1
+            targets = draft["wizard_targets"]
+            if not 0 <= index < len(targets):
+                raise ValueError("Такого номера нет в списке.")
+            key, tag, _label = targets[index]
+            rule = deepcopy(draft.get("wizard_rule", {"type": "field"}))
+            rule.pop("outboundTag", None)
+            rule.pop("balancerTag", None)
+            rule[key] = tag
+            draft["wizard_rule"] = rule
+            draft["wizard_state"] = "condition"
+            _DRAFTS[cid] = draft
+            _wizard_prompt_condition(bot, cid, draft)
+            return
+        if state == "condition":
+            if answer == "all":
+                rule = deepcopy(draft["wizard_rule"])
+                for key in _WIZARD_CONDITIONS:
+                    rule.pop(key, None)
+                draft["wizard_rule"] = rule
+                _wizard_preview(bot, cid, draft)
+                return
+            if answer not in _WIZARD_CONDITIONS:
+                raise ValueError("Неизвестное условие. Выберите ключ из списка.")
+            draft["wizard_condition"] = answer
+            draft["wizard_state"] = "value"
+            _DRAFTS[cid] = draft
+            _wizard_prompt_value(bot, cid, draft)
+            return
+        if state == "value":
+            values = [value.strip() for value in answer.split(",") if value.strip()]
+            if not values:
+                raise ValueError("Нужно указать хотя бы одно значение.")
+            if len(values) != len(set(values)):
+                raise ValueError("Повторяющиеся значения не допускаются.")
+            key = draft["wizard_condition"]
+            rule = deepcopy(draft["wizard_rule"])
+            rule[key] = values
+            draft["wizard_rule"] = rule
+            draft["wizard_state"] = "more"
+            _DRAFTS[cid] = draft
+            bot.send_message(
+                cid,
+                "Добавить ещё одно условие? Отправьте его ключ "
+                "(domain, ip, protocol, inboundTag, port, source, sourcePort, network, user) "
+                "или <code>готово</code> для предпросмотра.",
+                parse_mode="HTML",
+                reply_markup=_cancel_keyboard(),
+            )
+            bot.register_next_step_handler_by_chat_id(cid, lambda next_message: _receive_rule_wizard(bot, next_message))
+            return
+        if state == "more":
+            if answer.lower() in {"готово", "нет", "no", "done"}:
+                _wizard_preview(bot, cid, draft)
+                return
+            if answer not in _WIZARD_CONDITIONS:
+                raise ValueError("Укажите ключ условия из списка или отправьте «готово».")
+            draft["wizard_condition"] = answer
+            draft["wizard_state"] = "value"
+            _DRAFTS[cid] = draft
+            _wizard_prompt_value(bot, cid, draft)
+            return
+    except ValueError as error:
+        bot.send_message(cid, f"❌ {html.escape(str(error))}\n\nПовторите ввод:", reply_markup=_cancel_keyboard())
+        bot.register_next_step_handler_by_chat_id(cid, lambda next_message: _receive_rule_wizard(bot, next_message))
+
+
+def _start_rule_wizard(bot, cid, call, operation, rule_id=None):
+    try:
+        config = config_manager.load_xray_config()
+        if not isinstance(config, dict):
+            raise ValueError("Конфигурация Xray должна быть объектом")
+        routing = config.get("routing", {})
+        if not isinstance(routing, dict):
+            raise ValueError("Секция routing должна быть объектом")
+        rules = routing.get("rules", [])
+        if not isinstance(rules, list) or any(not isinstance(rule, dict) for rule in rules):
+            raise ValueError("routing.rules должен быть списком объектов")
+        base_rule = {"type": "field"}
+        if operation == "edit":
+            registry_entry = next(
+                (item for item in load_rule_registry()["rules"] if item["id"] == rule_id),
+                None,
+            )
+            if registry_entry is None:
+                raise ValueError("Запись правила не найдена. Обновите список.")
+            active = [rule for rule in rules if rule_fingerprint(rule) == registry_entry["fingerprint"]]
+            if len(active) != 1:
+                raise ValueError("Правило не найдено однозначно в активной конфигурации.")
+            base_rule = deepcopy(active[0])
+            for key in (*_WIZARD_CONDITIONS, "outboundTag", "balancerTag"):
+                base_rule.pop(key, None)
+        draft = {
+            "owner_id": draft_owner_id(call, cid),
+            "requester": _requester(call.from_user.id),
+            "operation": operation,
+            "rule_id": rule_id,
+            "config": deepcopy(config),
+            "wizard_state": "target",
+            "wizard_rule": base_rule,
+        }
+        _DRAFTS[cid] = draft
+        _wizard_prompt_target(bot, cid, draft)
+    except Exception as error:
+        _DRAFTS.pop(cid, None)
+        return CallbackResponse(
+            f"Не удалось запустить мастер: {html.escape(str(error))}",
+            show_alert=True,
+        )
+    return CallbackResponse()
+
 def start_add_rule(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
-    return _start_input(bot, cid, call, "add")
+    return _start_rule_wizard(bot, cid, call, "add")
 
 
 def start_edit_rule(bot, cid, call, data):
@@ -383,7 +618,7 @@ def start_edit_rule(bot, cid, call, data):
             "Правило не найдено или принадлежит другому владельцу.",
             show_alert=True,
         )
-    return _start_input(bot, cid, call, "edit", entry["id"])
+    return _start_rule_wizard(bot, cid, call, "edit", entry["id"])
 
 
 def _receive_rule(bot, message):
