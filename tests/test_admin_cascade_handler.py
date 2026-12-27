@@ -1081,7 +1081,7 @@ def test_show_cascade_chain_has_configure_connection_button(setup_cascade):
     keyboard = bot.edit_message_text.call_args.kwargs["reply_markup"]
     buttons = [button for row in keyboard.keyboard for button in row]
 
-    assert "Параметры VLESS не сохранены" in text
+    assert "Не добавлено в конфигурацию Xray" in text
     assert "Состояние каскада" not in text
     assert any(button.text == "🔌 Добавить подключение" for button in buttons)
     assert any(
