@@ -147,7 +147,7 @@ def show_routing_policy(bot, cid, call, data, notice=None):
     back_button = types.InlineKeyboardButton(
         "⬅️ Назад", 
         callback_data=(
-            CASCADE_ADVANCED_CALLBACK if legacy else "xray:routing:rules"
+            CASCADE_ADVANCED_CALLBACK if legacy else "xray:routing"
         ),
     )
     if apply_button is not None:
