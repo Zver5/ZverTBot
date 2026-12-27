@@ -375,3 +375,39 @@ def test_rule_wizard_rejects_unknown_destination_number(monkeypatch):
 
     assert "Такого номера нет" in bot.sent[-1][0][1]
     assert handler._DRAFTS[100]["wizard_state"] == "target"
+
+
+def test_rule_wizard_uses_xray_scalar_format_for_port_and_network(monkeypatch):
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(handler, "is_admin", lambda _cid: True)
+    monkeypatch.setattr(handler, "_DRAFTS", TTLDict(ttl=900))
+
+    class FakeBot:
+        def send_message(self, *args, **kwargs):
+            pass
+
+        def register_next_step_handler_by_chat_id(self, *_args):
+            pass
+
+    bot = FakeBot()
+    for key, answer, expected in (
+        ("port", "80, 443", "80,443"),
+        ("sourcePort", "1000-2000", "1000-2000"),
+        ("network", "tcp,udp", "tcp,udp"),
+    ):
+        handler._DRAFTS[100] = {
+            "owner_id": 7,
+            "operation": "add",
+            "wizard_state": "value",
+            "wizard_condition": key,
+            "wizard_rule": {"type": "field", "outboundTag": "direct"},
+        }
+        message = SimpleNamespace(
+            chat=SimpleNamespace(id=100),
+            from_user=SimpleNamespace(id=7),
+            text=answer,
+        )
+        handler._receive_rule_wizard(bot, message)
+        assert handler._DRAFTS[100]["wizard_rule"][key] == expected
+        assert isinstance(handler._DRAFTS[100]["wizard_rule"][key], str)
