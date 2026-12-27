@@ -1671,18 +1671,53 @@ def _render_cascade_chain(bot, cid, call, data, manage_clients=False):
             )
         )
 
-    _add_buttons_two_per_row(keyboard, [
-        *action_buttons,
-        types.InlineKeyboardButton(
-            "👥 Назначить пользователям",
-            callback_data=f"{CASCADE_CHAIN_CLIENTS_CALLBACK_PREFIX}{chain_id}",
-        ),
-        types.InlineKeyboardButton(
-            ("🔌 Изменить подключение" if connection else "🔌 Добавить подключение"),
-            callback_data=f"{CASCADE_CHAIN_CONFIGURE_CALLBACK_PREFIX}{chain_id}",
-        ),
-        types.InlineKeyboardButton("⬅️ Назад", callback_data=CASCADE_CHAINS_CALLBACK),
-    ])
+    if outbound_state is True:
+        action_buttons.insert(
+            0,
+            types.InlineKeyboardButton(
+                "🧪 Проверить подключение",
+                callback_data=f"{CASCADE_CHAIN_CHECK_CALLBACK_PREFIX}{chain_id}",
+            ),
+        )
+        action_buttons.insert(
+            1,
+            types.InlineKeyboardButton(
+                "👥 Назначить клиентам",
+                callback_data=f"{CASCADE_CHAIN_CLIENTS_CALLBACK_PREFIX}{chain_id}",
+            ),
+        )
+    if connection:
+        action_buttons.append(
+            types.InlineKeyboardButton(
+                "🔧 Изменить параметры VLESS",
+                callback_data=f"{CASCADE_CHAIN_CONFIGURE_CALLBACK_PREFIX}{chain_id}",
+            )
+        )
+        if outbound_state is False:
+            action_buttons.insert(
+                0,
+                types.InlineKeyboardButton(
+                    "🔌 Восстановить подключение в Xray",
+                    callback_data=f"{CASCADE_CHAIN_CONFIGURE_CALLBACK_PREFIX}{chain_id}:restore",
+                ),
+            )
+    else:
+        action_buttons.append(
+            types.InlineKeyboardButton(
+                "🔌 Добавить подключение",
+                callback_data=f"{CASCADE_CHAIN_CONFIGURE_CALLBACK_PREFIX}{chain_id}",
+            )
+        )
+
+    _add_buttons_two_per_row(
+        keyboard,
+        [
+            *action_buttons,
+            types.InlineKeyboardButton(
+                "⬅️ Назад", callback_data=CASCADE_CHAINS_CALLBACK
+            ),
+        ],
+    )
     bot.edit_message_text(
         screen_text,
         cid,
@@ -1823,11 +1858,51 @@ def start_configure_cascade_connection(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
 
-    chain_id = data.removeprefix(CASCADE_CHAIN_CONFIGURE_CALLBACK_PREFIX)
+    action = data.removeprefix(CASCADE_CHAIN_CONFIGURE_CALLBACK_PREFIX)
+    restore_requested = action.endswith(":restore")
+    chain_id = action.removesuffix(":restore") if restore_requested else action
     registry = load_registry()
     chain = registry["chains"].get(chain_id)
     if chain is None:
         return CallbackResponse("Каскад не найден", show_alert=True)
+
+    if restore_requested:
+        outbound_state = _cascade_outbound_state(chain_id)
+        if outbound_state is not False:
+            return CallbackResponse(
+                "Восстановление доступно только когда outbound отсутствует в Xray.",
+                show_alert=True,
+            )
+        try:
+            connection = get_cascade_credentials(chain_id)
+        except Exception:
+            return CallbackResponse(
+                "Не удалось прочитать сохранённые параметры VLESS.",
+                show_alert=True,
+            )
+        if not connection:
+            return CallbackResponse(
+                "Сохранённые параметры VLESS не найдены. Добавьте подключение заново.",
+                show_alert=True,
+            )
+        try:
+            apply_result = apply_cascade_connection_update(chain_id, connection)
+        except Exception as error:
+            return CallbackResponse(
+                "Не удалось восстановить подключение в Xray: "
+                f"{html.escape(str(error))}",
+                show_alert=True,
+            )
+        show_cascade_chain(
+            bot,
+            cid,
+            call,
+            f"{CASCADE_CHAIN_VIEW_CALLBACK_PREFIX}{chain_id}",
+        )
+        return CallbackResponse(
+            "Подключение восстановлено в Xray. "
+            f"Резервная копия: {apply_result['backup']}"
+        )
 
     node_ids = chain.get("node_ids", [])
     exit_node = registry["nodes"].get(node_ids[1], {}) if len(node_ids) > 1 else {}
