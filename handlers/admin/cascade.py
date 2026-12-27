@@ -1672,7 +1672,9 @@ def _render_cascade_chain(bot, cid, call, data, manage_clients=False):
         action_buttons.append(
             types.InlineKeyboardButton(
                 "🔌 Восстановить подключение в Xray",
-                callback_data=f"{CASCADE_CHAIN_CONFIGURE_CALLBACK_PREFIX}{chain_id}:restore",
+                callback_data=(
+                    f"{CASCADE_CHAIN_CONFIGURE_CALLBACK_PREFIX}{chain_id}:restore"
+                ),
             )
         )
     if outbound_state is True and connection:
