@@ -262,7 +262,7 @@ def _begin(bot, cid, call, operation, tag=None):
     }
     if operation == "add":
         prompt = (
-            "⚖️ <b>Новый пул выходов</b>\n\n"
+            "⚖️ <b>Новая группа подключений</b>\n\n"
             "Создайте группу из нескольких подключений. Укажите её техническое имя, "
             "начала tag основных подключений и tag резервного выхода.\n\n"
             "Отправьте значения в одной строке через точку с запятой:\n"
@@ -277,10 +277,10 @@ def _begin(bot, cid, call, operation, tag=None):
         fallback = html.escape(str(item.get("fallbackTag") or "-"))
         prompt = (
             f"✏️ <b>Изменение группы {html.escape(tag)}</b>\n\n"
-            "Selector — префиксы tag исходящих подключений; например, "
+            "Основные подключения задаются по началу tag. Например, "
             "<code>eu-</code> включает <code>eu-main</code>. Fallback — "
-            "резервный выход.\n\n"
-            "Отправьте:\n"
+            "резервное подключение.\n\n"
+            "Отправьте значения в одной строке через точку с запятой:\n"
             "<code>tag; префиксы selector через запятую; fallbackTag</code>\n"
             f"Сейчас selector: <code>{selectors}</code>; fallback: "
             f"<code>{fallback}</code>. Tag пула менять нельзя."
@@ -363,7 +363,7 @@ def _receive(bot, message):
         fallback_text = html.escape(item.get("fallbackTag") or "не задан")
         bot.edit_message_text(
             "🔎 <b>Проверьте группу перед сохранением</b>\n"
-            f"Операция: {'создание' if draft['operation'] == 'add' else 'изменение'}\n"
+            f"Действие: {'создание' if draft['operation'] == 'add' else 'изменение'}\n"
             f"Tag: <code>{html.escape(tag)}</code>\n"
             f"Основные подключения (по началу tag): <code>{selector_text}</code>\n"
             f"Резервное подключение: <code>{fallback_text}</code>\n\n"
