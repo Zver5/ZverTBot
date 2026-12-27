@@ -247,9 +247,14 @@ def show_client_route(bot, cid, call, data):
             ):
                 continue
             token = _new_token(cid, ("set", client_name, tag, True))
+            label = (
+                "🌐 Назначить индивидуально: напрямую"
+                if tag == "direct"
+                else f"Назначить индивидуально: {_outbound_label(item)}"
+            )
             output_buttons.append(
                 types.InlineKeyboardButton(
-                    (("🌐 Закрепить индивидуально: напрямую" if tag == "direct" else f"Назначить индивидуально: {_outbound_label(item)}"))[:60],
+                    label[:60],
                     callback_data="xray:routes:set:" + token,
                 )
             )
