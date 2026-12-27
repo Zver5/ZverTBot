@@ -88,7 +88,13 @@ def build_cascade_outbound(
     return {
         "tag": tag,
         "protocol": "vless",
-        "settings": {"vnext": [{"address": address, "port": port, "users": [user]}]},
+        "settings": {
+            "address": address,
+            "port": port,
+            "id": uuid,
+            "encryption": "none",
+            **({"flow": flow} if flow else {}),
+        },
         "streamSettings": {
             "network": "tcp",
             "security": "reality",
