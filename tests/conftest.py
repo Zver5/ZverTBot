@@ -90,7 +90,10 @@ def _is_host_mutation(args, *, shell=False):
     if executable == "awg" or executable == "wg":
         return bool(argv) and argv[0] not in {"show", "showconf", "genkey", "pubkey"}
     if executable == "apt-get":
-        return bool(argv) and argv[0] in {"clean", "autoremove", "remove", "purge", "install", "upgrade", "dist-upgrade"}
+        return bool(argv) and argv[0] in {
+            "clean", "autoremove", "remove", "purge", "install", "upgrade",
+            "dist-upgrade",
+        }
     if executable == "sysctl":
         return "-w" in argv or "--write" in argv
     if executable == "journalctl":
