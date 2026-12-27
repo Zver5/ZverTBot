@@ -15,10 +15,10 @@ from core.navigation import (
     CASCADE_POLICY_APPLY_CALLBACK,
     CASCADE_POLICY_CALLBACK,
     CASCADE_POLICY_TOGGLE_CALLBACK_PREFIX,
+    XRAY_RESOURCES_CALLBACK,
     XRAY_ROUTING_APPLY_CALLBACK,
     XRAY_ROUTING_CALLBACK,
     XRAY_ROUTING_TOGGLE_CALLBACK_PREFIX,
-    XRAY_RESOURCES_CALLBACK,
 )
 from services.xray.routing_applier import apply_routing_policy
 from services.xray.routing_manager import (
