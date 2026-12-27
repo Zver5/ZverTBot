@@ -230,7 +230,7 @@ git clone https://github.com/Zver5/ZverTBot.git
 cd ZverTBot
 
 python3 -m venv .venv
-.venv/bin/pip install -r requirements-dev.txt
+.venv/bin/python -m pip install --require-hashes -r requirements-dev.lock
 
 cp .env.example .env
 ```
@@ -316,6 +316,8 @@ ZverTBot/
 ├── main.py        # точка входа
 ├── requirements.txt       # runtime dependencies
 ├── requirements-dev.txt   # development and test dependencies
+├── requirements.lock      # hash-verified runtime dependency lock
+├── requirements-dev.lock  # hash-verified development dependency lock
 ├── .env.example
 ├── .gitignore
 └── LICENSE
@@ -328,7 +330,19 @@ Runtime-файлы и данные конкретного VPS размещают
 Подготовка окружения разработчика (включает runtime-, test- и lint-зависимости):
 
 ```bash
-.venv/bin/pip install -r requirements-dev.txt
+.venv/bin/python -m pip install --require-hashes -r requirements-dev.lock
+```
+
+Lock-файлы обновляются воспроизводимым скриптом (pip и pip-tools закреплены):
+
+```bash
+./scripts/update-dependency-locks.sh
+```
+
+Для явного обновления всех допустимых версий зависимостей:
+
+```bash
+UPGRADE=1 ./scripts/update-dependency-locks.sh
 ```
 
 Для запуска полного набора автоматических тестов:
