@@ -146,7 +146,6 @@ def test_access_log_directory_is_owned_by_caddy_and_writable(monkeypatch, tmp_pa
 def test_access_log_permissions_are_repaired_when_file_already_exists(
     monkeypatch, tmp_path
 ):
-    import os
     from pathlib import Path
 
     log_dir = tmp_path / "var" / "log" / "naiveproxy"
