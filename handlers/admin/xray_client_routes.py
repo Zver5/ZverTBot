@@ -177,9 +177,6 @@ def show_client_routes(bot, cid, call, data=None, notice=None):
 
     add_buttons_two_per_row(keyboard, [
         *summaries_buttons,
-        types.InlineKeyboardButton(
-            "🛡 Фильтры трафика", callback_data="xray:routing"
-        ),
         types.InlineKeyboardButton("⬅️ Назад", callback_data="xray:resources"),
     ])
     bot.edit_message_text(
