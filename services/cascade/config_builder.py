@@ -95,7 +95,7 @@ def build_cascade_outbound(
             "realitySettings": {
                 "serverName": server_name,
                 "fingerprint": "chrome",
-                "publicKey": public_key,
+                "password": public_key,
                 "shortId": short_id,
                 **({"spiderX": spider_x} if spider_x else {}),
             },
