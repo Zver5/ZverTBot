@@ -36,7 +36,7 @@ def test_outbound_inventory_exposes_view_and_create_actions(monkeypatch):
 
     assert result.text is None
     text = bot.edits[-1][0][0]
-    assert "Выходы из VPN (2)" in text
+    assert "Исходящие подключения (2)" in text
     buttons = [
         button
         for row in bot.edits[-1][1]["reply_markup"].keyboard
