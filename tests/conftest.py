@@ -7,6 +7,7 @@ import pytest
 import data.storage as storage
 from handlers.navigation_registry import register_navigation_screens
 
+
 @pytest.fixture(scope="session", autouse=True)
 def isolate_systemctl_from_host(tmp_path_factory):
     """Block host service mutations for every pytest subprocess."""
@@ -15,7 +16,8 @@ def isolate_systemctl_from_host(tmp_path_factory):
     systemctl.write_text(
         """#!/usr/bin/env bash
 case "$1" in
-  start|stop|restart|try-restart|reload|reload-or-restart|enable|disable|mask|unmask|daemon-reload|preset|preset-all|reenable|reset-failed|kill)
+  start|stop|restart|try-restart|reload|reload-or-restart|enable|disable|mask|unmask|\\
+  daemon-reload|preset|preset-all|reenable|reset-failed|kill)
     echo "Blocked systemctl mutation during tests: $*" >&2
     exit 97
     ;;
