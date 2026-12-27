@@ -273,61 +273,12 @@ def show_xray_resources(bot, cid, call, data, notice=None):
 
     _RESOURCE_TOKENS[cid] = {}
     _DELETE_DRAFTS[cid] = {}
-    try:
-        inbound_names = load_inbound_registry()["names"]
-        names_unavailable = False
-    except Exception:
-        inbound_names = {}
-        names_unavailable = True
-    user_inbounds = [
-        item for item in inbounds
-        if isinstance(item, dict) and not _api_inbound(config, item)
-    ]
-    cascade_outbounds = [
-        item for item in outbounds
-        if isinstance(item, dict) and _cascade_outbound(item)
-    ]
-    cascade_names = _cascade_display_names(cascade_outbounds)
-
     lines = [
-        "🚦 <b>Маршрутизация сервера</b>",
+        "🧭 <b>Маршрутизация</b>",
         "",
-        "Здесь настраивается, как пользователи подключаются к серверу "
-        "и куда направляется их трафик.",
-        "",
-        f"⬇️ <b>Входящие подключения ({len(user_inbounds)})</b>",
+        "Настройте входящие и исходящие подключения, маршруты для клиентов "
+        "и правила обработки трафика. Выберите нужный раздел ниже.",
     ]
-    for index, item in enumerate(user_inbounds, start=1):
-        protocol = html.escape(str(item.get("protocol", "не указан")).upper())
-        port = html.escape(str(item.get("port", "—")))
-        tag = str(item.get("tag", "без tag"))
-        name = inbound_names.get(tag, tag)
-        lines.extend([
-            f"{index}. Имя: <b>{html.escape(name)}</b>",
-            f"   Протокол: {protocol}",
-            f"   Порт: <code>{port}</code>",
-            f"   Tag: <code>{html.escape(tag)}</code>",
-            "",
-        ])
-    if lines[-1] == "":
-        lines.pop()
-    if not user_inbounds:
-        lines.append("Пока нет входящих подключений.")
-
-    lines.extend(["", f"🔗 <b>Каскады ({len(cascade_outbounds)})</b>"])
-    if cascade_outbounds:
-        for index, item in enumerate(cascade_outbounds, start=1):
-            name = cascade_names.get(item.get("tag"))
-            lines.append(
-                f"{index}. {html.escape(name or '🔀 Каскад без названия')}"
-            )
-    else:
-        lines.append(
-            "Пока каскадов нет. Создайте их в разделе VPN-каскады."
-        )
-
-    if names_unavailable:
-        lines.extend(["", "⚠️ Реестр названий недоступен; показаны технические Tag."])
     if notice:
         lines.extend(["", f"ℹ️ {html.escape(notice)}"])
 
@@ -340,10 +291,14 @@ def show_xray_resources(bot, cid, call, data, notice=None):
             "⬆️ Исходящие подключения", callback_data=XRAY_OUTBOUNDS_CALLBACK
         ),
         types.InlineKeyboardButton(
-            "👥 Маршруты пользователей", callback_data="xray:routes:clients"
+            "👥 Маршруты клиентов", callback_data="xray:routes:clients"
+        ),
+        types.InlineKeyboardButton("⚖️ Балансировщики", callback_data="xray:balancers"),
+        types.InlineKeyboardButton(
+            "🛡 Фильтры трафика", callback_data="xray:routing"
         ),
         types.InlineKeyboardButton(
-            "🚦 Правила", callback_data="xray:routing:rules"
+            "📋 Правила трафика", callback_data="xray:routing:rules"
         ),
         types.InlineKeyboardButton("⬅️ Назад", callback_data="nav:home"),
     ])
@@ -381,9 +336,9 @@ def show_xray_outbounds(bot, cid, call, data, notice=None):
     lines = [
         f"⬆️ <b>Исходящие подключения ({len(outbounds)})</b>",
         "",
-        "Выходы, через которые Xray отправляет трафик. Системные ресурсы "
-        "доступны только для просмотра; каскадные подключения открываются "
-        "по названию маршрута.",
+        "Это подключения, через которые Xray отправляет трафик дальше. "
+        "Системные выходы защищены от изменения. Выберите подключение, "
+        "чтобы посмотреть его параметры.",
     ]
     if notice:
         lines.extend(["", html.escape(notice)])
@@ -391,44 +346,57 @@ def show_xray_outbounds(bot, cid, call, data, notice=None):
     keyboard = types.InlineKeyboardMarkup(row_width=2)
     resource_buttons = []
     cascade_buttons = []
-    for index, item in enumerate(outbounds):
-        tag = item.get("tag")
-        if not isinstance(tag, str) or not tag.strip():
-            lines.extend([
-                "",
-                f"⚠️ Некорректный outbound #{index + 1}: отсутствует tag",
-            ])
+    api = config.get("api")
+    api_tag = api.get("tag") if isinstance(api, dict) else None
+    groups = (
+        ("Системные:", [item for item in outbounds if _system_outbound(item)]),
+        ("Подключения:", [
+            item for item in outbounds
+            if not _system_outbound(item) and not _cascade_outbound(item)
+        ]),
+        ("Каскады:", [item for item in outbounds if _cascade_outbound(item)]),
+    )
+    number = 0
+    for heading, group_items in groups:
+        if not group_items:
             continue
-        label = _resource_button_label(
-            item, "outbound", config=config, cascade_names=cascade_names
-        )
-        lines.extend(["", f"{index + 1}. {html.escape(label)}"])
-        api = config.get("api")
-        api_tag = api.get("tag") if isinstance(api, dict) else None
-        read_only = (
-            _system_outbound(item)
-            or _cascade_outbound(item)
-            or tag == api_tag
-        )
-        if _cascade_outbound(item):
-            chain_id = tag.removeprefix("zvertbot-cascade-")
-            cascade_buttons.append(types.InlineKeyboardButton(
-                label[:60],
-                callback_data=CASCADE_CHAIN_VIEW_CALLBACK_PREFIX + chain_id,
-            ))
-        elif not read_only:
-            token = _register_resource_token(cid, "outbound", tag)
-            resource_buttons.append(types.InlineKeyboardButton(
-                label[:60],
-                callback_data=f"{XRAY_RESOURCE_VIEW_CALLBACK_PREFIX}outbound:{token}",
-            ))
+        lines.extend(["", f"<b>{heading}</b>"])
+        for item in group_items:
+            tag = item.get("tag")
+            number += 1
+            if not isinstance(tag, str) or not tag.strip():
+                lines.append(
+                    f"{number}. ⚠️ Некорректное подключение: отсутствует tag"
+                )
+                continue
+            label = _resource_button_label(
+                item, "outbound", config=config, cascade_names=cascade_names
+            )
+            lines.append(f"{number}. {html.escape(label)}")
+            read_only = (
+                _system_outbound(item)
+                or _cascade_outbound(item)
+                or tag == api_tag
+            )
+            if _cascade_outbound(item):
+                chain_id = tag.removeprefix("zvertbot-cascade-")
+                cascade_buttons.append(types.InlineKeyboardButton(
+                    label[:60],
+                    callback_data=CASCADE_CHAIN_VIEW_CALLBACK_PREFIX + chain_id,
+                ))
+            elif not read_only:
+                token = _register_resource_token(cid, "outbound", tag)
+                resource_buttons.append(types.InlineKeyboardButton(
+                    label[:60],
+                    callback_data=f"{XRAY_RESOURCE_VIEW_CALLBACK_PREFIX}outbound:{token}",
+                ))
 
     if not outbounds:
         lines.extend(["", "Пока нет исходящих подключений."])
     actions = [*resource_buttons, *cascade_buttons]
     if _has_external_outbound_templates(config):
         actions.append(types.InlineKeyboardButton(
-            "➕ Добавить", callback_data=XRAY_RESOURCE_ADD_OUTBOUND_CALLBACK
+            "➕ Добавить выход", callback_data=XRAY_RESOURCE_ADD_OUTBOUND_CALLBACK
         ))
     actions.append(types.InlineKeyboardButton(
         "⬅️ Назад", callback_data=XRAY_RESOURCES_CALLBACK
@@ -473,7 +441,8 @@ def show_xray_inbounds(bot, cid, call, data, notice=None):
     lines = [
         f"⬇️ <b>Входящие подключения ({len(inbounds)})</b>",
         "",
-        "Входы, на которых сервер принимает подключения VPN-клиентов.",
+        "Точки входа, к которым подключаются VPN-клиенты.",
+        "Здесь можно добавить или удалить доступный вход.",
         "",
     ]
     for item in inbounds:
@@ -481,10 +450,14 @@ def show_xray_inbounds(bot, cid, call, data, notice=None):
         name = inbound_names.get(tag, tag)
         protocol = html.escape(str(item.get("protocol", "не указан")).upper())
         port = html.escape(str(item.get("port", "—")))
+        # Direction is already communicated by the inbound section; keep
+        # saved display names free of a duplicated trailing direction marker.
+        display_name = name.removesuffix("⬇️").removesuffix("⬇").strip()
         lines.extend([
-            f"⬇️ <b>{html.escape(name)}</b>",
-            f"  Протокол: {protocol} · Порт: <code>{port}</code>",
-            f"  Tag: <code>{html.escape(tag)}</code>",
+            f"Имя: <b>{html.escape(display_name)}</b>",
+            f"Протокол: {protocol}",
+            f"Порт: <code>{port}</code>",
+            f"Tag: <code>{html.escape(tag)}</code>",
             "",
         ])
     if lines[-1] == "":
@@ -498,10 +471,10 @@ def show_xray_inbounds(bot, cid, call, data, notice=None):
     keyboard = types.InlineKeyboardMarkup(row_width=2)
     add_buttons_two_per_row(keyboard, [
         types.InlineKeyboardButton(
-            "➕ Добавить", callback_data=XRAY_RESOURCE_ADD_INBOUND_CALLBACK
+            "➕ Добавить вход", callback_data=XRAY_RESOURCE_ADD_INBOUND_CALLBACK
         ),
         types.InlineKeyboardButton(
-            "🗑 Удалить", callback_data="xray:inbounds:delete"
+            "🗑 Удалить вход", callback_data="xray:inbounds:delete"
         ),
         types.InlineKeyboardButton("⬅️ Назад", callback_data=XRAY_RESOURCES_CALLBACK),
     ])
@@ -525,10 +498,10 @@ def show_xray_inbound_delete_list(bot, cid, call, data):
         )
     _RESOURCE_TOKENS[cid] = {}
     lines = [
-        "🗑 <b>Удаление входящего подключения</b>",
+        "🗑 <b>Удаление входа VPN</b>",
         "",
-        "Выберите подключение. Перед удалением бот проверит зависимости "
-        "и покажет, какие правила маршрутизации будут затронуты.",
+        "Выберите вход, который хотите удалить. Перед подтверждением бот "
+        "проверит, какие правила используют его, и покажет последствия.",
     ]
     try:
         inbound_names = load_inbound_registry()["names"]

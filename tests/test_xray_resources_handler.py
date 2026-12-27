@@ -74,7 +74,7 @@ def _token(cid, resource_type, tag):
     return xray_resources._register_resource_token(cid, resource_type, tag)
 
 
-def test_resource_inventory_lists_server_inbounds_and_outbounds(monkeypatch):
+def test_routing_overview_is_navigation_only_and_has_one_entry_per_section(monkeypatch):
     bot, _config_data = _setup(monkeypatch)
 
     result = xray_resources.show_xray_resources(
@@ -83,25 +83,26 @@ def test_resource_inventory_lists_server_inbounds_and_outbounds(monkeypatch):
 
     text, kwargs = bot.edits[-1]
     assert result.text is None
-    assert "Входящие подключения (2)" in text[0]
-    assert "🚦" in text[0]
-    assert "Маршрутизация сервера" in text[0]
-    assert "Каскады (0)" in text[0]
-    assert "Исходящие подключения" not in text[0]
-    assert "Встроенные функции Xray" not in text[0]
+    assert "🧭 <b>Маршрутизация</b>" in text[0]
+    assert "Входящие подключения (" not in text[0]
+    assert "Исходящие подключения (" not in text[0]
+    assert "Каскады (" not in text[0]
     callbacks = [
         button.callback_data
         for row in kwargs["reply_markup"].keyboard
         for button in row
     ]
-    assert not any("xray:resource:view:inbound:" in callback for callback in callbacks)
-    assert "xray:outbounds" in callbacks
-    assert not any(
-        callback.startswith("xray:resource:view:outbound:")
-        for callback in callbacks
-    )
+    for section in (
+        "xray:inbounds",
+        "xray:outbounds",
+        "xray:routes:clients",
+        "xray:routing",
+        "xray:routing:rules",
+        "xray:balancers",
+    ):
+        assert callbacks.count(section) == 1
+    assert callbacks.count("nav:home") == 1
     assert all(len(callback.encode()) <= 64 for callback in callbacks)
-    assert "xray:inbounds" in callbacks
 
 
 def test_primary_vpn_inbound_is_visible_and_not_editable(monkeypatch):
@@ -302,7 +303,7 @@ def test_cascade_outbound_is_summarized_without_technical_tag(monkeypatch):
         lambda: {"chains": {"chain123": {"name": "Finland → WAWA"}}},
     )
 
-    xray_resources.show_xray_resources(bot, 100, _call(), "xray:resources")
+    xray_resources.show_xray_outbounds(bot, 100, _call(), "xray:outbounds")
 
     rendered, kwargs = bot.edits[-1][0][0], bot.edits[-1][1]
     labels = [
@@ -338,7 +339,7 @@ def test_cascade_outbound_detail_links_to_cascade_management(monkeypatch):
         lambda: {"chains": {"chain123": {"name": "Finland → WAWA"}}},
     )
 
-    xray_resources.show_xray_resources(bot, 100, _call(), "xray:resources")
+    xray_resources.show_xray_outbounds(bot, 100, _call(), "xray:outbounds")
     token = _token(100, "outbound", tag)
     result = xray_resources.show_xray_resource(
         bot, 100, _call(), f"xray:resource:view:outbound:{token}"
@@ -505,7 +506,7 @@ def test_resource_inventory_shows_balancer_navigation_once(monkeypatch):
         for row in bot.edits[-1][1]["reply_markup"].keyboard
         for button in row
     ]
-    assert callbacks.count("xray:balancers") == 0
+    assert callbacks.count("xray:balancers") == 1
     assert callbacks.count("xray:routing:rules") == 1
     routing_button = next(
         button
@@ -513,7 +514,7 @@ def test_resource_inventory_shows_balancer_navigation_once(monkeypatch):
         for button in row
         if button.callback_data == "xray:routing:rules"
     )
-    assert routing_button.text == "🚦 Правила"
+    assert routing_button.text == "📋 Правила трафика"
 
 
 def test_outbound_button_uses_server_endpoint_instead_of_tag(monkeypatch):
@@ -634,8 +635,9 @@ def test_cascade_management_is_not_exposed_in_xray_resources(monkeypatch):
         for row in kwargs["reply_markup"].keyboard
         for button in row
     ]
-    assert "Пока каскадов нет" in rendered
+    assert "Пока каскадов нет" not in rendered
     assert "cascade:chains" not in callbacks
+    assert "xray:balancers" in callbacks
 
 
 def test_cascade_summary_shows_entry_and_exit_server_names(monkeypatch):
@@ -659,10 +661,10 @@ def test_cascade_summary_shows_entry_and_exit_server_names(monkeypatch):
         },
     )
 
-    xray_resources.show_xray_resources(bot, 100, _call(), "xray:resources")
+    xray_resources.show_xray_outbounds(bot, 100, _call(), "xray:outbounds")
 
     rendered = bot.edits[-1][0][0]
-    assert "1. 🔀 🇩🇪 F3DE → 🇹🇷 TR" in rendered
+    assert "4. 🔀 🇩🇪 F3DE → 🇹🇷 TR" in rendered
     assert "Old internal label" not in rendered
 
 
@@ -685,13 +687,14 @@ def test_inbound_menu_has_separate_add_and_delete_actions(monkeypatch):
     assert result.text is None
     assert "Входящие подключения (2)" in rendered
     assert "vless-main" in rendered
-    assert "⬇️" in rendered
-    assert "Протокол:" in rendered
+    assert "Имя: <b>vless-main</b>" in rendered
+    assert "Протокол: VLESS" in rendered
+    assert "Порт: <code>443</code>" in rendered
     assert "Порт:" in rendered
     assert "Tag:" in rendered
     assert "\\n" not in rendered
-    assert "➕ Добавить" in labels
-    assert "🗑 Удалить" in labels
+    assert "➕ Добавить вход" in labels
+    assert "🗑 Удалить вход" in labels
     assert "xray:resource:add_inbound" in callbacks
     assert "xray:inbounds:delete" in callbacks
 
@@ -756,7 +759,7 @@ def test_inbound_menu_prefers_saved_names_and_keeps_technical_tag(monkeypatch):
 
     rendered = bot.edits[-1][0][0]
     assert result.text is None
-    assert "⬇️ <b>Основной VPN</b>" in rendered
+    assert "Имя: <b>Основной VPN</b>" in rendered
     assert "Протокол: VLESS" in rendered
     assert "Порт: <code>443</code>" in rendered
     assert "Tag: <code>vless-main</code>" in rendered
@@ -779,19 +782,10 @@ def test_routing_overview_uses_requested_inbound_format_and_two_columns(monkeypa
     xray_resources.show_xray_resources(bot, 100, _call(), "xray:resources")
 
     rendered, kwargs = bot.edits[-1][0][0], bot.edits[-1][1]
-    assert "⬇️ <b>Входящие подключения (2)</b>" in rendered
-    assert (
-        "1. Имя: <b>zvertbot-vless-in-2097</b>\n"
-        "   Протокол: VLESS\n"
-        "   Порт: <code>2097</code>\n"
-        "   Tag: <code>zvertbot-vless-in-2097</code>"
-    ) in rendered
-    assert (
-        "2. Имя: <b>ZverRU</b>\n"
-        "   Протокол: VLESS\n"
-        "   Порт: <code>53243</code>\n"
-        "   Tag: <code>in-24167-tcp</code>"
-    ) in rendered
+    assert "🧭 <b>Маршрутизация</b>" in rendered
+    assert "⬇️ <b>Входящие подключения (2)</b>" not in rendered
+    assert "zvertbot-vless-in-2097" not in rendered
+    assert "ZverRU" not in rendered
     assert "0.0.0.0:2097" not in rendered
     assert "0.0.0.0:53243" not in rendered
     inbound_button = next(
@@ -810,8 +804,12 @@ def test_routing_overview_uses_requested_inbound_format_and_two_columns(monkeypa
     assert outbound_button.text == "⬆️ Исходящие подключения"
     assert outbound_button.text != inbound_button.text
     assert "📥" not in rendered
-    assert "⬇️" in rendered
-    assert all(len(row) <= 2 for row in kwargs["reply_markup"].keyboard)
+    assert "⬇️" not in rendered
+    rows = kwargs["reply_markup"].keyboard
+    assert all(len(row) <= 2 for row in rows)
+    assert [
+        button.callback_data for button in rows[2]
+    ] == ["xray:routing", "xray:routing:rules"]
 
 
 def test_inbound_management_and_delete_lists_use_two_columns(monkeypatch):
@@ -851,3 +849,77 @@ def test_inbound_delete_menu_uses_saved_display_names(monkeypatch):
         for button in row
     ]
     assert "⬇️ Основной VPN · VLESS · 443" in labels
+
+
+def test_inbound_inventory_uses_requested_short_description(monkeypatch):
+    bot, _config_data = _setup(monkeypatch)
+
+    result = xray_resources.show_xray_inbounds(
+        bot, 100, _call(), "xray:inbounds"
+    )
+
+    rendered = bot.edits[-1][0][0]
+    assert result.text is None
+    assert "⬇️ <b>Входящие подключения (2)</b>" in rendered
+    assert "Точки входа, к которым подключаются VPN-клиенты." in rendered
+    assert "Здесь можно добавить или удалить доступный вход." in rendered
+
+
+def test_outbound_inventory_groups_system_connections_and_cascades(monkeypatch):
+    bot, config = _setup(monkeypatch)
+    config["outbounds"] = [
+        {"tag": "direct", "protocol": "freedom"},
+        {"tag": "block", "protocol": "blackhole"},
+        {"tag": "proxy-main", "protocol": "socks"},
+        {"tag": "zvertbot-cascade-chain123", "protocol": "vless"},
+    ]
+    monkeypatch.setattr(
+        xray_resources,
+        "load_cascade_registry",
+        lambda: {
+            "chains": {"chain123": {"name": "🇩🇪 F3DE → 🇹🇷 BoikoTR"}},
+            "nodes": {},
+        },
+    )
+
+    result = xray_resources.show_xray_outbounds(
+        bot, 100, _call(), "xray:outbounds"
+    )
+
+    rendered = bot.edits[-1][0][0]
+    assert result.text is None
+    assert "⬆️ <b>Исходящие подключения (4)</b>" in rendered
+    assert "<b>Системные:</b>" in rendered
+    assert "<b>Подключения:</b>" in rendered
+    assert "<b>Каскады:</b>" in rendered
+    assert rendered.index("<b>Системные:</b>") < rendered.index("<b>Подключения:</b>")
+    assert rendered.index("<b>Подключения:</b>") < rendered.index("<b>Каскады:</b>")
+    assert "1. 🔒 ⬆️ direct · freedom 🌐 Прямое подключение" in rendered
+    assert "2. 🔒 ⬆️ block · blackhole 🚫 Блокировка трафика" in rendered
+    assert "3. ⬆️ SOCKS" in rendered
+    assert "4. 🔀 🇩🇪 F3DE → 🇹🇷 BoikoTR" in rendered
+
+
+def test_inbound_inventory_uses_four_fields_and_cleans_direction_suffix(monkeypatch):
+    bot, _config_data = _setup(monkeypatch)
+    monkeypatch.setattr(
+        xray_resources,
+        "load_inbound_registry",
+        lambda: {
+            "schema_version": 1,
+            "names": {"vless-main": "F3DE⬇️"},
+        },
+    )
+
+    result = xray_resources.show_xray_inbounds(
+        bot, 100, _call(), "xray:inbounds"
+    )
+
+    rendered = bot.edits[-1][0][0]
+    assert result.text is None
+    assert "Имя: <b>F3DE</b>" in rendered
+    assert "Протокол: VLESS" in rendered
+    assert "Порт: <code>443</code>" in rendered
+    assert "Tag: <code>vless-main</code>" in rendered
+    assert "Протокол: VLESS · Порт:" not in rendered
+    assert "F3DE⬇️" not in rendered

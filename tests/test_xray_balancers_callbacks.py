@@ -84,7 +84,7 @@ def test_balancer_edit_preserves_advanced_fields(monkeypatch):
     assert bot.sent == []
     assert len(bot.edits) == 2
     assert all(edit[0][2] == 1 for edit in bot.edits)
-    assert "Предпросмотр пула" in bot.edits[-1][0][0]
+    assert "Проверьте балансировщик перед сохранением" in bot.edits[-1][0][0]
 
     replacement = xray_balancers._DRAFTS[cid]["replacement"]
     assert replacement["strategy"] == config["routing"]["balancers"][0]["strategy"]
@@ -276,10 +276,47 @@ def test_balancer_list_has_clear_selector_and_fallback_layout(monkeypatch):
     response = xray_balancers.show_balancers(bot, 123, call)
 
     assert response.show_alert is False
-    assert "🎯 <b>SELECTOR · ОСНОВНЫЕ ВЫХОДЫ</b>" in bot.text
-    assert "🛟 <b>FALLBACK · РЕЗЕРВНЫЙ ВЫХОД</b>" in bot.text
+    assert "🎯 <b>Основные подключения</b>" in bot.text
+    assert "🛟 <b>Резервное подключение</b>" in bot.text
     assert "eu-main" in bot.text
     assert "eu-backup" in bot.text
     assert "1. <b>⚖️ eu-pool</b>" in bot.text
     assert "   🎯 Selector: <code>eu-</code>" in bot.text
     assert "   🛟 Fallback: <code>direct</code>" in bot.text
+
+
+def test_balancer_list_uses_simple_create_button_and_plain_language(monkeypatch):
+    from types import SimpleNamespace
+
+    from handlers.admin import xray_balancers
+
+    class Bot:
+        def edit_message_text(self, text, *_args, **kwargs):
+            self.text = text
+            self.keyboard = kwargs["reply_markup"].keyboard
+
+    bot = Bot()
+    monkeypatch.setattr(xray_balancers, "is_admin", lambda _cid: True)
+    monkeypatch.setattr(
+        xray_balancers.config_manager,
+        "load_xray_config",
+        lambda: {
+            "routing": {
+                "rules": [],
+                "balancers": [],
+            }
+        },
+    )
+
+    response = xray_balancers.show_balancers(
+        bot, 123, SimpleNamespace(message=SimpleNamespace(message_id=1))
+    )
+
+    labels = [button.text for row in bot.keyboard for button in row]
+    assert response.show_alert is False
+    assert "Группа объединяет несколько внешних подключений." in bot.text
+    assert "Укажите имя подключения (tag)." in bot.text
+    assert "Указывайте имя tag подключений." in bot.text
+    assert "Это техническая настройка" not in bot.text
+    assert "➕ Создать" in labels
+    assert "Создать балансировщик" not in labels

@@ -55,8 +55,8 @@ def test_route_list_explains_individual_and_default_routes(monkeypatch):
     assert "alice" in rendered
     assert "SOCKS · proxy-eu" in rendered
     assert "bob" in rendered
-    assert "выход по умолчанию" in rendered
-    assert "общие правила маршрутизации не совпали" in rendered
+    assert "Базовый выход:" in rendered
+    assert "включённые фильтры трафика" in rendered
     assert "Напрямую через этот сервер" in rendered
     buttons = [
         button.text
@@ -89,9 +89,8 @@ def test_client_route_screen_offers_only_real_external_destinations(monkeypatch)
         for button in row
     ]
     assert result.text is None
-    assert any("Напрямую" in label for label in labels)
+    assert any("индивидуально: напрямую" in label.lower() for label in labels)
     assert any("proxy-eu" in label for label in labels)
-    assert any("Напрямую" in label for label in labels)
     assert not any("Блокировка" in label for label in labels)
 
 
@@ -159,7 +158,7 @@ def test_cascade_assigned_client_cannot_be_changed_from_generic_route_menu(
         for row in bot.edits[-1][1]["reply_markup"].keyboard
         for button in row
     ]
-    assert "мастер каскадов" in bot.edits[-1][0][0]
+    assert "Изменяйте его в разделе «VPN-каскады»" in bot.edits[-1][0][0]
     assert not any("SOCKS" in label or "Напрямую" in label for label in labels)
 
 
@@ -214,5 +213,5 @@ def test_assigned_route_has_short_reset_button_label(monkeypatch):
         for row in bot.edits[-1][1]["reply_markup"].keyboard
         for button in row
     ]
-    assert "↩️ Общий маршрут" in labels
-    assert "↩️ Вернуть общий маршрут" not in labels
+    assert "↩️ Снять индивидуальный маршрут" in labels
+    assert "↩️ Общий маршрут" not in labels

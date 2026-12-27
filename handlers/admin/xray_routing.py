@@ -15,6 +15,7 @@ from core.navigation import (
     CASCADE_POLICY_APPLY_CALLBACK,
     CASCADE_POLICY_CALLBACK,
     CASCADE_POLICY_TOGGLE_CALLBACK_PREFIX,
+    XRAY_RESOURCES_CALLBACK,
     XRAY_ROUTING_APPLY_CALLBACK,
     XRAY_ROUTING_CALLBACK,
     XRAY_ROUTING_TOGGLE_CALLBACK_PREFIX,
@@ -53,16 +54,16 @@ def show_routing_policy(bot, cid, call, data, notice=None):
     desired = policy["desired"]
     applied = policy["applied"]
     lines = [
-        "🚦 <b>Политика фильтрации</b>",
+        "🛡 <b>Фильтры трафика</b>",
         "",
-        "Эти правила действуют для всех пользователей, если их трафик "
-        "подходит под условие.",
-        "DIRECT — пропустить трафик напрямую через текущий VPN-сервер.",
-        "BLOCK — заблокировать соединение.",
+        "Эти общие фильтры применяются ко всем клиентам, чей трафик "
+        "подходит под условие. Включите нужные фильтры, затем примените изменения.",
+        "Напрямую — отправить трафик через текущий VPN-сервер, без внешнего прокси.",
+        "Блокировать — запретить такое соединение.",
         "",
-        "Приоритет обработки (сверху вниз):",
-        "Служебные правила API → BLOCK→ DIRECT → индивидуальные правила "
-        "→ остальные правила.",
+        "Порядок обработки правил:",
+        "Служебные правила API → блокировка и прямые маршруты → "
+        "индивидуальные маршруты клиентов → остальные правила.", 
         "🔒 Служебные правила API — всегда включены",
         "",
     ]
@@ -95,24 +96,18 @@ def show_routing_policy(bot, cid, call, data, notice=None):
             )
         )
 
-    if desired != applied:
-        for index in range(0, len(toggle_buttons), 2):
-            keyboard.row(*toggle_buttons[index : index + 2])
-    else:
-        # Pair the final toggle with Back instead of leaving a one-button row.
-        for index in range(0, len(toggle_buttons) - 1, 2):
-            keyboard.row(*toggle_buttons[index : index + 2])
+    keyboard.add(*toggle_buttons)
 
     if desired != applied:
         lines.extend(
             [
                 "",
-                "⚠️ Изменения сохранены, но ещё не применены к Xray.",
-                "Нажмите кнопку ниже, чтобы новые настройки начали действовать.",
+                "⚠️ Изменения сохранены, но пока не действуют.",
+                "Нажмите «Применить изменения», чтобы передать настройки в Xray.",
             ]
         )
         apply_button = types.InlineKeyboardButton(
-            "💾 Применить политику и перезапустить Xray",
+            "💾 Применить изменения и перезапустить Xray", 
             callback_data=(
                 CASCADE_POLICY_APPLY_CALLBACK
                 if legacy
@@ -124,8 +119,8 @@ def show_routing_policy(bot, cid, call, data, notice=None):
         lines.extend(
             [
                 "",
-                "✅ Сохранённые настройки уже применены в Xray.",
-                "Дополнительное применение сейчас не требуется.",
+                "✅ Все сохранённые настройки уже действуют в Xray.",
+                "Повторно применять настройки не нужно.",
             ]
         )
 
@@ -147,13 +142,13 @@ def show_routing_policy(bot, cid, call, data, notice=None):
     back_button = types.InlineKeyboardButton(
         "⬅️ Назад",
         callback_data=(
-            CASCADE_ADVANCED_CALLBACK if legacy else "xray:routing:rules"
+            CASCADE_ADVANCED_CALLBACK if legacy else XRAY_RESOURCES_CALLBACK
         ),
     )
     if apply_button is not None:
-        keyboard.row(apply_button, back_button)
+        keyboard.add(apply_button, back_button)
     else:
-        keyboard.row(toggle_buttons[-1], back_button)
+        keyboard.add(back_button)
 
     bot.edit_message_text(
         "\n".join(lines),

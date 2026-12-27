@@ -88,20 +88,21 @@ def show_balancers(bot, cid, call, data=None, notice=None):
 
     _TOKENS[cid] = {}
     lines = [
-        "⚖️ <b>Балансировщики Xray</b>",
+        "⚖️ <b>Балансировщики</b>",
         "",
-        "Объединяют несколько исходящих подключений в одну группу "
-        "и распределяют между ними трафик.",
+        "Группа объединяет несколько внешних подключений. Xray выбирает "
+        "подходящий выход из этой группы, а резервный выход используется, "
+        "если основные подключения недоступны.",
         "",
-        "🎯 <b>SELECTOR · ОСНОВНЫЕ ВЫХОДЫ</b>",
-        "Список префиксов tag. В группу попадут все outbound, "
-        "чьи теги начинаются с одного из этих префиксов.",
+        "🎯 <b>Основные подключения</b>",
+        "Укажите имя подключения (tag). В балансировщик попадут все "
+        "подключения, чьи tag начинаются с одного из указанных значений.",
         "Пример: <code>eu-</code> выберет <code>eu-main</code> "
         "и <code>eu-backup</code>.",
         "",
-        "🛟 <b>FALLBACK · РЕЗЕРВНЫЙ ВЫХОД</b>",
-        "Отдельный outbound, который Xray использует как запасной "
-        "вариант для группы.",
+        "🛟 <b>Резервное подключение</b>",
+        "Подключение, которое Xray использует как запасное, если "
+        "основные подключения недоступны. Указывайте имя tag подключений.",
     ]
     if notice:
         lines.extend(["", html.escape(notice)])
@@ -123,7 +124,7 @@ def show_balancers(bot, cid, call, data=None, notice=None):
         ])
         token = _token(cid, tag)
         button = types.InlineKeyboardButton(
-            f"⚖️ Пул · {tag[:24]}",
+            f"⚖️ Группа · {tag[:24]}",
             callback_data=f"{XRAY_BALANCER_VIEW_PREFIX}{token}",
         )
         item_buttons.append(button)
@@ -131,7 +132,7 @@ def show_balancers(bot, cid, call, data=None, notice=None):
     add_buttons_two_per_row(keyboard, [
         *item_buttons,
         types.InlineKeyboardButton(
-            "➕ Добавить", callback_data="xray:balancer:add"
+            "➕ Создать", callback_data="xray:balancer:add"
         ),
         types.InlineKeyboardButton(
             "⬅️ Назад", callback_data="xray:resources"
@@ -194,9 +195,9 @@ def show_balancer(bot, cid, call, data):
     message = (
         "⚖️ <b>Настройки балансировщика</b>\n\n"
         f"Tag: <code>{html.escape(tag)}</code>\n"
-        f"🎯 <b>Selector · основные выходы</b>\n<code>{selector}</code>\n"
-        f"🛟 <b>Fallback · резервный выход</b>\n<code>{fallback}</code>\n"
-        f"Маршрутов, использующих пул: {len(references)}"
+        f"🎯 <b>Основные подключения</b>\n<code>{selector}</code>\n"
+        f"🛟 <b>Резервное подключение</b>\n<code>{fallback}</code>\n"
+        f"Правил, использующих этот балансировщик: {len(references)}"
     )
 
     keyboard = types.InlineKeyboardMarkup(row_width=2)
@@ -261,11 +262,11 @@ def _begin(bot, cid, call, operation, tag=None):
     }
     if operation == "add":
         prompt = (
-            "⚖️ <b>Новый пул выходов</b>\n\n"
-            "Пул объединяет исходящие подключения. Selector задаёт префиксы "
-            "их tag: например, <code>eu-</code> выберет <code>eu-main</code> "
-            "и <code>eu-backup</code>. Fallback — запасной выход.\n\n"
-            "Отправьте одной строкой:\n"
+            "⚖️ <b>Новая группа подключений</b>\n\n"
+            "Создайте балансировщик из нескольких подключений. Укажите его "
+            "техническое имя, начала tag основных подключений и tag "
+            "резервного выхода.\n\n"
+            "Отправьте значения в одной строке через точку с запятой:\n"
             "<code>tag; префиксы selector через запятую; fallbackTag</code>\n"
             "Пример: <code>pool-eu; eu-, finland-; direct</code>. "
             "Если резервный выход не нужен, укажите <code>-</code>."
@@ -276,11 +277,11 @@ def _begin(bot, cid, call, operation, tag=None):
         selectors = _selector_label(item.get("selector", []))
         fallback = html.escape(str(item.get("fallbackTag") or "-"))
         prompt = (
-            f"✏️ <b>Изменение пула {html.escape(tag)}</b>\n\n"
-            "Selector — префиксы tag исходящих подключений; например, "
+            f"✏️ <b>Изменение балансировщика {html.escape(tag)}</b>\n\n"
+            "Основные подключения задаются по началу tag. Например, "
             "<code>eu-</code> включает <code>eu-main</code>. Fallback — "
-            "резервный выход.\n\n"
-            "Отправьте:\n"
+            "резервное подключение.\n\n"
+            "Отправьте значения в одной строке через точку с запятой:\n"
             "<code>tag; префиксы selector через запятую; fallbackTag</code>\n"
             f"Сейчас selector: <code>{selectors}</code>; fallback: "
             f"<code>{fallback}</code>. Tag пула менять нельзя."
@@ -362,11 +363,11 @@ def _receive(bot, message):
         selector_text = html.escape(", ".join(selectors))
         fallback_text = html.escape(item.get("fallbackTag") or "не задан")
         bot.edit_message_text(
-            "🔎 <b>Предпросмотр пула</b>\n"
-            f"Операция: {'создание' if draft['operation'] == 'add' else 'изменение'}\n"
+            "🔎 <b>Проверьте балансировщик перед сохранением</b>\n"
+            f"Действие: {'создание' if draft['operation'] == 'add' else 'изменение'}\n"
             f"Tag: <code>{html.escape(tag)}</code>\n"
-            f"Выходы по префиксам: <code>{selector_text}</code>\n"
-            f"Резервный выход: <code>{fallback_text}</code>\n\n"
+            f"Основные подключения (по началу tag): <code>{selector_text}</code>\n"
+            f"Резервное подключение: <code>{fallback_text}</code>\n\n"
             "Перед применением конфигурация будет проверена Xray.",
             cid,
             draft["message_id"],
@@ -413,7 +414,7 @@ def confirm_change(bot, cid, call, data):
     bot.clear_step_handler_by_chat_id(cid)
     notice = (
         f"{result['operation']}: {result['tag']}; "
-        f"backup: {result['backup'] or 'не потребовался'}"
+        f"Резервная копия: {result['backup'] or 'не потребовалась'}"
     )
     return show_balancers(bot, cid, call, notice=notice)
 

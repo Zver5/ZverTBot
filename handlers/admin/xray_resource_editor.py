@@ -321,14 +321,14 @@ def _receive_value(bot, message):
     )
     bot.send_message(
         cid,
-        "🔎 <b>Предпросмотр изменения</b>\n\n"
+        "🔎 <b>Проверьте изменение</b>\n\n"
         f"Ресурс: <code>{html.escape(draft['tag'])}</code>\n"
         f"Поле: <code>{label}</code>\n"
         f"Было: <code>{old_text}</code>\n"
         f"Станет: <code>{new_text}</code>\n\n"
-        "Tag, ссылки маршрутизации и другие ресурсы не меняются. "
-        "Перед сохранением Xray проверит всю конфигурацию; при ошибке "
-        "транзакция выполнит откат.",
+        "Имя подключения, правила маршрутизации и другие ресурсы не изменятся. "
+        "Перед сохранением Xray проверит всю конфигурацию. Если проверка "
+        "не пройдёт, изменения будут отменены.",
         parse_mode="HTML",
         reply_markup=keyboard,
     )
@@ -372,7 +372,7 @@ def confirm_edit_resource(bot, cid, call, data):
         call,
         XRAY_RESOURCES_CALLBACK,
         notice=(
-            f"{draft['resource_type'].capitalize()} {draft['tag']} изменён. "
+            f"Подключение {draft['tag']} изменено. "
             f"Резервная копия: {result['backup'] or 'не потребовалась'}"
         ),
     )

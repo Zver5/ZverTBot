@@ -218,7 +218,7 @@ def test_server_inbound_inventory_is_informational_without_buttons(monkeypatch):
     monkeypatch.setattr(
         xray_resources.config_manager, "load_xray_config", lambda: config
     )
-    xray_resources.show_xray_resources(bot, 7, _call(), "xray:resources")
+    xray_resources.show_xray_inbounds(bot, 7, _call(), "xray:inbounds")
     text = bot.edits[-1][0][0]
     keyboard = bot.edits[-1][1]["reply_markup"]
     callbacks = [
@@ -232,8 +232,8 @@ def test_server_inbound_inventory_is_informational_without_buttons(monkeypatch):
     assert "0.0.0.0:443" not in text
     assert "vless-main" in text
     assert all("xray:resource:view:inbound:" not in value for value in callbacks)
-    assert "xray:inbounds" in callbacks
-    assert "xray:resource:add_inbound" not in callbacks
+    assert "xray:resources" in callbacks
+    assert "xray:resource:add_inbound" in callbacks
 
 
 def test_generated_inbound_tag_retries_when_identifier_is_already_used(monkeypatch):

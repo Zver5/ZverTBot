@@ -269,7 +269,12 @@ def test_rule_list_uses_short_human_readable_descriptions(monkeypatch):
     handler.show_routing_rules(bot, 100, call)
 
     rendered = bot.edits[-1][0][0]
-    assert "🚦 <b>Правила маршрутизации</b>" in rendered
+    keyboard = bot.edits[-1][1]["reply_markup"].keyboard
+    assert [len(row) for row in keyboard] == [2]
+    assert keyboard[-1][0].text == "➕ Создать правило"
+    assert keyboard[-1][1].text == "⬅️ Назад"
+    assert keyboard[-1][1].callback_data == "xray:resources"
+    assert "📋 <b>Правила трафика</b>" in rendered
     assert "🔒 #1 · Служебный API" in rendered
     assert "🔐 #2 · домены: geosite:category-ads-all → BLOCK" in rendered
     assert "🔐 #3 · протоколы: bittorrent → BLOCK" in rendered
@@ -278,3 +283,131 @@ def test_rule_list_uses_short_human_readable_descriptions(monkeypatch):
     assert "global_policy" not in rendered
     assert "владелец:" not in rendered
     assert "только просмотр" not in rendered
+
+
+
+def test_rule_wizard_builds_preview_from_guided_answers(monkeypatch):
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(handler, "is_admin", lambda _cid: True)
+    monkeypatch.setattr(handler, "_DRAFTS", TTLDict(ttl=900))
+    config = {
+        "inbounds": [{"tag": "vless-in", "protocol": "vless", "port": 443}],
+        "outbounds": [
+            {"tag": "direct", "protocol": "freedom"},
+            {"tag": "block", "protocol": "blackhole"},
+        ],
+        "routing": {"rules": [], "balancers": []},
+    }
+    monkeypatch.setattr(handler.config_manager, "load_xray_config", lambda: config)
+
+    class FakeBot:
+        def __init__(self):
+            self.sent = []
+            self.next_steps = []
+
+        def send_message(self, *args, **kwargs):
+            self.sent.append((args, kwargs))
+
+        def register_next_step_handler_by_chat_id(self, cid, callback):
+            self.next_steps.append((cid, callback))
+
+    bot = FakeBot()
+    call = SimpleNamespace(from_user=SimpleNamespace(id=7))
+    response = handler.start_add_rule(bot, 100, call, handler.ADD)
+
+    assert response.show_alert is False
+    assert "Мастер правила трафика" in bot.sent[-1][0][1]
+    assert "domain" not in bot.sent[-1][0][1]
+
+    def answer(value):
+        message = SimpleNamespace(
+            chat=SimpleNamespace(id=100),
+            from_user=SimpleNamespace(id=7),
+            text=value,
+        )
+        handler._receive_rule_wizard(bot, message)
+
+    answer("1")
+    answer("domain")
+    answer("example.com, geosite:category-ads-all")
+    answer("готово")
+
+    draft = handler._DRAFTS[100]
+    assert draft["wizard_state"] == "preview"
+    assert draft["replacement"] == {
+        "type": "field",
+        "outboundTag": "direct",
+        "domain": ["example.com", "geosite:category-ads-all"],
+    }
+    assert "Проверьте правило" in bot.sent[-1][0][1]
+    assert "<pre>" in bot.sent[-1][0][1]
+
+
+def test_rule_wizard_rejects_unknown_destination_number(monkeypatch):
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(handler, "is_admin", lambda _cid: True)
+    monkeypatch.setattr(handler, "_DRAFTS", TTLDict(ttl=900))
+    handler._DRAFTS[100] = {
+        "owner_id": 7,
+        "operation": "add",
+        "wizard_state": "target",
+        "wizard_targets": [("outboundTag", "direct", "Выход · direct")],
+    }
+
+    class FakeBot:
+        def __init__(self):
+            self.sent = []
+        def send_message(self, *args, **kwargs):
+            self.sent.append((args, kwargs))
+        def register_next_step_handler_by_chat_id(self, *_args):
+            pass
+
+    bot = FakeBot()
+    message = SimpleNamespace(
+        chat=SimpleNamespace(id=100),
+        from_user=SimpleNamespace(id=7),
+        text="9",
+    )
+
+    handler._receive_rule_wizard(bot, message)
+
+    assert "Такого номера нет" in bot.sent[-1][0][1]
+    assert handler._DRAFTS[100]["wizard_state"] == "target"
+
+
+def test_rule_wizard_uses_xray_scalar_format_for_port_and_network(monkeypatch):
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(handler, "is_admin", lambda _cid: True)
+    monkeypatch.setattr(handler, "_DRAFTS", TTLDict(ttl=900))
+
+    class FakeBot:
+        def send_message(self, *args, **kwargs):
+            pass
+
+        def register_next_step_handler_by_chat_id(self, *_args):
+            pass
+
+    bot = FakeBot()
+    for key, answer, expected in (
+        ("port", "80, 443", "80,443"),
+        ("sourcePort", "1000-2000", "1000-2000"),
+        ("network", "tcp,udp", "tcp,udp"),
+    ):
+        handler._DRAFTS[100] = {
+            "owner_id": 7,
+            "operation": "add",
+            "wizard_state": "value",
+            "wizard_condition": key,
+            "wizard_rule": {"type": "field", "outboundTag": "direct"},
+        }
+        message = SimpleNamespace(
+            chat=SimpleNamespace(id=100),
+            from_user=SimpleNamespace(id=7),
+            text=answer,
+        )
+        handler._receive_rule_wizard(bot, message)
+        assert handler._DRAFTS[100]["wizard_rule"][key] == expected
+        assert isinstance(handler._DRAFTS[100]["wizard_rule"][key], str)
