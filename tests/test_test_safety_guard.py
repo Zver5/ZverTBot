@@ -31,6 +31,15 @@ def test_host_mutations_are_blocked_before_execution(command):
         subprocess.run(command, check=False)
 
 
+def test_mutation_inside_compound_shell_command_is_blocked():
+    with pytest.raises(RuntimeError, match="Blocked host service/network mutation"):
+        subprocess.run(
+            "echo harmless; /usr/bin/systemctl restart xray",
+            shell=True,
+            check=False,
+        )
+
+
 def test_absolute_iptables_is_blocked_before_execution():
     with pytest.raises(RuntimeError, match="Blocked host service/network mutation"):
         subprocess.Popen(["/usr/sbin/iptables", "-F"])
