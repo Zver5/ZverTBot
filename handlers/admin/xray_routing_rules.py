@@ -269,7 +269,7 @@ def show_routing_rules(bot, cid, call, data=None, notice=None):
 
     keyboard.row(
         types.InlineKeyboardButton(
-            "➕ Добавить правило", callback_data="xray:routing:rule:add"
+            "➕ Добавить вручную (JSON)", callback_data="xray:routing:rule:add"
         ),
         types.InlineKeyboardButton(
             "⚖️ Группы подключений", callback_data="xray:balancers"
@@ -336,14 +336,14 @@ def _start_input(bot, cid, call, operation, rule_id=None):
         except Exception as error:
             _DRAFTS.pop(cid, None)
             return CallbackResponse(
-                "Не удалось прочитать реестр routing rules: "
+                "Не удалось прочитать реестр правил трафика: "
                 f"{html.escape(str(error))}",
                 show_alert=True,
             )
         if registry_entry is None:
             _DRAFTS.pop(cid, None)
             return CallbackResponse(
-                "Запись правила исчезла из реестра. Обновите список.",
+                "Запись правила больше не найдена. Обновите список и повторите действие.",
                 show_alert=True,
             )
         active = [
@@ -353,13 +353,13 @@ def _start_input(bot, cid, call, operation, rule_id=None):
         if len(active) != 1:
             _DRAFTS.pop(cid, None)
             return CallbackResponse(
-                "Активное правило отсутствует или неоднозначно.",
+                "Правило не найдено однозначно в активной конфигурации. Обновите список.",
                 show_alert=True,
             )
         prompt = (
-            f"Отправьте новое JSON-содержимое правила "
+            f"Отправьте новое содержимое правила в формате JSON "
             f"<code>{html.escape(rule_id)}</code>. "
-            "ID и владелец сохранятся. Ссылки на inbound/outbound/balancer "
+            "Идентификатор и владелец сохранятся. Ссылки на входы, выходы и группы "
             "будут проверены."
         )
     bot.send_message(
@@ -516,7 +516,7 @@ def request_delete_rule(bot, cid, call, data):
         ),
     )
     bot.edit_message_text(
-        f"Удалить принадлежащее вам правило <code>{html.escape(entry['id'])}</code>? "
+        f"Удалить ваше правило <code>{html.escape(entry['id'])}</code>? "
         "Другие правила и владельцы не затрагиваются.",
         cid,
         call.message.message_id,
