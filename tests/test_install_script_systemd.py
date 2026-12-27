@@ -116,7 +116,15 @@ def test_install_script_does_not_silently_ignore_systemd_failures():
 
     assert 'systemctl enable "$service"' in create_service
     assert 'systemctl restart "$service"' in create_service
-    assert "|| true" not in create_service
+    # Diagnostic commands are best-effort; service management itself must fail loudly.
+    assert not any(
+        "systemctl enable" in line and "|| true" in line
+        for line in create_service.splitlines()
+    )
+    assert not any(
+        "systemctl restart" in line and "|| true" in line
+        for line in create_service.splitlines()
+    )
 
 
 def test_install_script_protects_existing_env_file():
