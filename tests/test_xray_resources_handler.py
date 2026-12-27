@@ -664,7 +664,7 @@ def test_cascade_summary_shows_entry_and_exit_server_names(monkeypatch):
     xray_resources.show_xray_outbounds(bot, 100, _call(), "xray:outbounds")
 
     rendered = bot.edits[-1][0][0]
-    assert "1. 🔀 🇩🇪 F3DE → 🇹🇷 TR" in rendered
+    assert "4. 🔀 🇩🇪 F3DE → 🇹🇷 TR" in rendered
     assert "Old internal label" not in rendered
 
 
