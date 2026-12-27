@@ -102,8 +102,7 @@ def show_balancers(bot, cid, call, data=None, notice=None):
         "",
         "🛟 <b>Резервное подключение</b>",
         "Подключение, которое Xray использует как запасное, если основные выходы недоступны. "
-        "Это техническая настройка: указывайте точные tag подключений.", 
-        "вариант для группы.",
+        "Это техническая настройка: указывайте точные tag подключений.",
     ]
     if notice:
         lines.extend(["", html.escape(notice)])
@@ -125,7 +124,7 @@ def show_balancers(bot, cid, call, data=None, notice=None):
         ])
         token = _token(cid, tag)
         button = types.InlineKeyboardButton(
-            f"⚖️ Пул · {tag[:24]}",
+            f"⚖️ Группа · {tag[:24]}",
             callback_data=f"{XRAY_BALANCER_VIEW_PREFIX}{token}",
         )
         item_buttons.append(button)
@@ -196,9 +195,9 @@ def show_balancer(bot, cid, call, data):
     message = (
         "⚖️ <b>Настройки группы подключений</b>\n\n"
         f"Tag: <code>{html.escape(tag)}</code>\n"
-        f"🎯 <b>Selector · основные выходы</b>\n<code>{selector}</code>\n"
-        f"🛟 <b>Fallback · резервный выход</b>\n<code>{fallback}</code>\n"
-        f"Маршрутов, использующих пул: {len(references)}"
+        f"🎯 <b>Основные подключения</b>\n<code>{selector}</code>\n"
+        f"🛟 <b>Резервное подключение</b>\n<code>{fallback}</code>\n"
+        f"Правил, использующих эту группу: {len(references)}"
     )
 
     keyboard = types.InlineKeyboardMarkup(row_width=2)
@@ -414,7 +413,7 @@ def confirm_change(bot, cid, call, data):
     bot.clear_step_handler_by_chat_id(cid)
     notice = (
         f"{result['operation']}: {result['tag']}; "
-        f"backup: {result['backup'] or 'не потребовался'}"
+        f"Резервная копия: {result['backup'] or 'не потребовалась'}"
     )
     return show_balancers(bot, cid, call, notice=notice)
 
