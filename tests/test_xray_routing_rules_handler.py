@@ -269,6 +269,10 @@ def test_rule_list_uses_short_human_readable_descriptions(monkeypatch):
     handler.show_routing_rules(bot, 100, call)
 
     rendered = bot.edits[-1][0][0]
+    keyboard = bot.edits[-1][1]["reply_markup"].keyboard
+    assert all(len(row) == 1 for row in keyboard)
+    assert keyboard[-1][0].text == "⬅️ Назад"
+    assert keyboard[-1][0].callback_data == "xray:resources"
     assert "📋 <b>Правила трафика</b>" in rendered
     assert "🔒 #1 · Служебный API" in rendered
     assert "🔐 #2 · домены: geosite:category-ads-all → BLOCK" in rendered
