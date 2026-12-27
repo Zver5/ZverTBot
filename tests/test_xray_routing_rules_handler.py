@@ -269,7 +269,7 @@ def test_rule_list_uses_short_human_readable_descriptions(monkeypatch):
     handler.show_routing_rules(bot, 100, call)
 
     rendered = bot.edits[-1][0][0]
-    assert "🚦 <b>Правила маршрутизации</b>" in rendered
+    assert "📋 <b>Правила трафика</b>" in rendered
     assert "🔒 #1 · Служебный API" in rendered
     assert "🔐 #2 · домены: geosite:category-ads-all → BLOCK" in rendered
     assert "🔐 #3 · протоколы: bittorrent → BLOCK" in rendered
