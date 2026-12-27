@@ -3,7 +3,7 @@ from types import SimpleNamespace
 from handlers.admin import xray_routing as handler
 
 
-def test_global_policy_buttons_are_short_and_paired_with_back(monkeypatch):
+def test_global_policy_buttons_are_short_and_stacked_above_back(monkeypatch):
     monkeypatch.setattr(handler, "is_admin", lambda _cid: True)
     state = {
         "ads_block": True,
@@ -37,13 +37,14 @@ def test_global_policy_buttons_are_short_and_paired_with_back(monkeypatch):
         "Выкл: Российские домены",
         "⬅️ Назад",
     ]
-    assert [len(row) for row in bot.keyboard] == [2, 2, 2]
+    assert [len(row) for row in bot.keyboard] == [1, 1, 1, 1, 1, 1]
+    assert bot.keyboard[-1][0].callback_data == "xray:resources"
     assert not any(
         "→" in label or "BLOCK" in label or "DIRECT" in label for label in labels
     )
 
 
-def test_global_policy_apply_and_back_share_one_row(monkeypatch):
+def test_global_policy_apply_and_back_use_separate_rows(monkeypatch):
     monkeypatch.setattr(handler, "is_admin", lambda _cid: True)
     desired = {
         "ads_block": True,
@@ -69,8 +70,7 @@ def test_global_policy_apply_and_back_share_one_row(monkeypatch):
 
     handler.show_routing_policy(bot, 100, call, "xray:routing")
 
-    assert all(len(row) <= 2 for row in bot.keyboard)
-    assert [button.text for button in bot.keyboard[-1]] == [
-        "💾 Применить изменения и перезапустить Xray",
-        "⬅️ Назад",
-    ]
+    assert [len(row) for row in bot.keyboard] == [1, 1, 1, 1, 1, 1, 1]
+    assert bot.keyboard[-2][0].text == "💾 Применить изменения и перезапустить Xray"
+    assert bot.keyboard[-1][0].text == "⬅️ Назад"
+    assert bot.keyboard[-1][0].callback_data == "xray:resources"
