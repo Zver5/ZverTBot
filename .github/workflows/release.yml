@@ -27,15 +27,19 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: requirements.txt
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+            requirements.lock
+            requirements-dev.lock
 
       - name: Install project and test dependencies
         run: |
           sudo apt-get update
           sudo apt-get install --yes rsync
           python -m venv .venv
-          .venv/bin/python -m pip install --upgrade pip
-          .venv/bin/python -m pip install -r requirements.txt
+          .venv/bin/python -m pip install --upgrade "pip==26.3.1"
+          .venv/bin/python -m pip install --require-hashes -r requirements-dev.lock
 
       - name: Prepare isolated test environment
         run: |
