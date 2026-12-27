@@ -75,6 +75,8 @@ def _is_host_mutation(args, *, shell=False):
             }
             action = next((arg for arg in argv if not arg.startswith("-")), "")
             return bool(action) and action not in read_only
+        if executable in {"service", "rc-service"}:
+            return len(argv) > 1 and argv[1] not in {"status", "help"}
         return True
 
     if executable in {
