@@ -312,7 +312,7 @@ def show_xray_resources(bot, cid, call, data, notice=None):
     if lines[-1] == "":
         lines.pop()
     if not user_inbounds:
-        lines.append("Пока нет входящих подключений.")
+        lines.append("Пока нет входов VPN.")
 
     lines.extend(["", f"🔗 <b>Каскады ({len(cascade_outbounds)})</b>"])
     if cascade_outbounds:
@@ -425,11 +425,11 @@ def show_xray_outbounds(bot, cid, call, data, notice=None):
             ))
 
     if not outbounds:
-        lines.extend(["", "Пока нет исходящих подключений."])
+        lines.extend(["", "Пока нет внешних выходов."])
     actions = [*resource_buttons, *cascade_buttons]
     if _has_external_outbound_templates(config):
         actions.append(types.InlineKeyboardButton(
-            "➕ Добавить", callback_data=XRAY_RESOURCE_ADD_OUTBOUND_CALLBACK
+            "➕ Добавить выход", callback_data=XRAY_RESOURCE_ADD_OUTBOUND_CALLBACK
         ))
     actions.append(types.InlineKeyboardButton(
         "⬅️ Назад", callback_data=XRAY_RESOURCES_CALLBACK
@@ -500,10 +500,10 @@ def show_xray_inbounds(bot, cid, call, data, notice=None):
     keyboard = types.InlineKeyboardMarkup(row_width=2)
     add_buttons_two_per_row(keyboard, [
         types.InlineKeyboardButton(
-            "➕ Добавить", callback_data=XRAY_RESOURCE_ADD_INBOUND_CALLBACK
+            "➕ Добавить вход", callback_data=XRAY_RESOURCE_ADD_INBOUND_CALLBACK
         ),
         types.InlineKeyboardButton(
-            "🗑 Удалить", callback_data="xray:inbounds:delete"
+            "🗑 Удалить вход", callback_data="xray:inbounds:delete"
         ),
         types.InlineKeyboardButton("⬅️ Назад", callback_data=XRAY_RESOURCES_CALLBACK),
     ])
