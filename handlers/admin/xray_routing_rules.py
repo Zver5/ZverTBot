@@ -448,8 +448,15 @@ def _wizard_prompt_condition(bot, cid, draft):
         "<code>user</code> — email пользователя",
         "<code>all</code> — весь трафик",
     ]
-    bot.send_message(cid, "\n".join(lines), parse_mode="HTML", reply_markup=_cancel_keyboard())
-    bot.register_next_step_handler_by_chat_id(cid, lambda message: _receive_rule_wizard(bot, message))
+    bot.send_message(
+        cid,
+        "\n".join(lines),
+        parse_mode="HTML",
+        reply_markup=_cancel_keyboard(),
+    )
+    bot.register_next_step_handler_by_chat_id(
+        cid, lambda message: _receive_rule_wizard(bot, message)
+    )
 
 
 def _wizard_prompt_value(bot, cid, draft):
@@ -463,7 +470,9 @@ def _wizard_prompt_value(bot, cid, draft):
         parse_mode="HTML",
         reply_markup=_cancel_keyboard(),
     )
-    bot.register_next_step_handler_by_chat_id(cid, lambda message: _receive_rule_wizard(bot, message))
+    bot.register_next_step_handler_by_chat_id(
+        cid, lambda message: _receive_rule_wizard(bot, message)
+    )
 
 
 def _wizard_preview(bot, cid, draft):
@@ -580,7 +589,10 @@ def _receive_rule_wizard(bot, message):
             f"❌ {html.escape(str(error))}\n\nПовторите ввод:",
             reply_markup=_cancel_keyboard(),
         )
-        bot.register_next_step_handler_by_chat_id(cid, lambda next_message: _receive_rule_wizard(bot, next_message))
+        bot.register_next_step_handler_by_chat_id(
+            cid,
+            lambda next_message: _receive_rule_wizard(bot, next_message),
+        )
 
 
 def _start_rule_wizard(bot, cid, call, operation, rule_id=None):
