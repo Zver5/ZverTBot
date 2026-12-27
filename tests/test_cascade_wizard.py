@@ -167,19 +167,11 @@ def test_apply_cascade_setup_reuses_existing_managed_outbound(cascade_apply_env)
             "tag": tag,
             "protocol": "vless",
             "settings": {
-                "vnext": [
-                    {
-                        "address": "old-exit.example.net",
-                        "port": 443,
-                        "users": [
-                            {
-                                "id": "33333333-3333-4333-8333-333333333333",
-                                "encryption": "none",
-                                "flow": "xtls-rprx-vision",
-                            }
-                        ],
-                    }
-                ],
+                "address": "old-exit.example.net",
+                "port": 443,
+                "id": "33333333-3333-4333-8333-333333333333",
+                "encryption": "none",
+                "flow": "xtls-rprx-vision",
             },
             "streamSettings": {
                 "network": "tcp",
@@ -187,7 +179,7 @@ def test_apply_cascade_setup_reuses_existing_managed_outbound(cascade_apply_env)
                 "realitySettings": {
                     "serverName": "old.example.net",
                     "fingerprint": "chrome",
-                    "publicKey": "old-public-key",
+                    "password": "old-public-key",
                     "shortId": "abcd1234",
                 },
             },
@@ -213,7 +205,7 @@ def test_apply_cascade_setup_reuses_existing_managed_outbound(cascade_apply_env)
     assert sum(item.get("tag") == tag for item in config["outbounds"]) == 1
     managed = next(item for item in config["outbounds"] if item.get("tag") == tag)
     assert managed["protocol"] == "vless"
-    assert managed["settings"]["vnext"][0]["address"] == "exit.example.net"
+    assert managed["settings"]["address"] == "exit.example.net"
     assert any(
         rule.get("user") == ["alice"] and rule.get("outboundTag") == tag
         for rule in config["routing"]["rules"]
@@ -293,8 +285,8 @@ def test_apply_cascade_connection_update_replaces_xray_and_credentials(
         for item in saved["outbounds"]
         if item.get("tag") == result["outbound_tag"]
     )
-    assert outbound["settings"]["vnext"][0]["address"] == connection["address"]
-    assert outbound["settings"]["vnext"][0]["users"][0]["id"] == connection["uuid"]
+    assert outbound["settings"]["address"] == connection["address"]
+    assert outbound["settings"]["id"] == connection["uuid"]
     assert stored_credentials[chain_id] == connection
     assert saved["routing"] == original["routing"]
     assert Path(result["backup"]).is_file()
