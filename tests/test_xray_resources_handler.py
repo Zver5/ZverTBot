@@ -779,7 +779,8 @@ def test_routing_overview_uses_requested_inbound_format_and_two_columns(monkeypa
     xray_resources.show_xray_resources(bot, 100, _call(), "xray:resources")
 
     rendered, kwargs = bot.edits[-1][0][0], bot.edits[-1][1]
-    assert "⬇️ <b>Входы VPN (2)</b>" in rendered
+    assert "🚦 <b>Маршрутизация сервера</b>" in rendered
+    assert "⬇️ <b>Входящие подключения (2)</b>" in rendered
     assert (
         "1. Имя: <b>zvertbot-vless-in-2097</b>\n"
         "   Протокол: VLESS\n"
