@@ -151,22 +151,31 @@ NAV_CALLBACK_CONSTANTS = {
 }
 
 
-def _extract_constant_prefix(node: ast.AST) -> str | None:
+def _extract_constant_prefix(
+    node: ast.AST, local_constants: dict[str, str] | None = None
+) -> str | None:
     """
     Извлекает статическую часть callback_data.
 
     Поддерживает:
         "nav:back"
         NAV_MANAGE_CALLBACK
+        module-level string constants
         f"do_bind_{target}_{user}"
         "bind_existing_" + target
         "qr:" + value
     """
+    local_constants = local_constants or {}
+
     if isinstance(node, ast.Constant) and isinstance(node.value, str):
         return node.value
 
     if isinstance(node, ast.Name):
-        return getattr(callback_prefixes, node.id, NAV_CALLBACK_CONSTANTS.get(node.id))
+        return getattr(
+            callback_prefixes,
+            node.id,
+            NAV_CALLBACK_CONSTANTS.get(node.id, local_constants.get(node.id)),
+        )
 
     if isinstance(node, ast.JoinedStr):
         parts = []
@@ -181,7 +190,9 @@ def _extract_constant_prefix(node: ast.AST) -> str | None:
                     constant = getattr(
                         callback_prefixes,
                         value.value.id,
-                        NAV_CALLBACK_CONSTANTS.get(value.value.id),
+                        NAV_CALLBACK_CONSTANTS.get(
+                            value.value.id, local_constants.get(value.value.id)
+                        ),
                     )
                     if constant is not None:
                         parts.append(constant)
@@ -193,15 +204,17 @@ def _extract_constant_prefix(node: ast.AST) -> str | None:
         return "".join(parts)
 
     if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
-        left = _extract_constant_prefix(node.left)
+        left = _extract_constant_prefix(node.left, local_constants)
         if left is not None:
             return left
 
     return None
 
 
-def _normalize_callback(node: ast.AST) -> str | None:
-    value = _extract_constant_prefix(node)
+def _normalize_callback(
+    node: ast.AST, local_constants: dict[str, str] | None = None
+) -> str | None:
+    value = _extract_constant_prefix(node, local_constants)
 
     if value is None:
         return None
@@ -362,11 +375,41 @@ def _enclosing_function_name(node, parent_map):
     return None
 
 
+def _module_string_constants(tree: ast.Module) -> dict[str, str]:
+    """Collect literal string constants declared at module scope."""
+    constants = {}
+
+    for node in tree.body:
+        if isinstance(node, ast.Assign):
+            targets = node.targets
+            value_node = node.value
+        elif isinstance(node, ast.AnnAssign):
+            targets = [node.target]
+            value_node = node.value
+        else:
+            continue
+
+        try:
+            value = ast.literal_eval(value_node)
+        except (ValueError, TypeError, SyntaxError):
+            continue
+
+        if not isinstance(value, str):
+            continue
+
+        for target in targets:
+            if isinstance(target, ast.Name):
+                constants[target.id] = value
+
+    return constants
+
+
 def _find_callback_data():
     found = []
 
     for path in _python_files():
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        local_constants = _module_string_constants(tree)
         parent_map, parameter_values = _parameter_callback_values(tree)
 
         for node in ast.walk(tree):
@@ -394,7 +437,7 @@ def _find_callback_data():
             callback_nodes = _expand_callback_candidates(callback_node)
 
             for candidate in callback_nodes:
-                normalized = _normalize_callback(candidate)
+                normalized = _normalize_callback(candidate, local_constants)
 
                 if normalized is not None:
                     callbacks = [normalized]
@@ -478,6 +521,21 @@ def test_no_unparseable_callback_data():
     assert not unknown, (
         "Не удалось определить статическую часть callback_data:\n"
         + "\n".join(f"  - {item}" for item in unknown)
+    )
+
+
+def test_module_string_constants_are_resolved_for_callback_data():
+    tree = ast.parse(
+        "ADD_CONFIRM = 'xray:routing:rule:add_confirm'\\n"
+        "CANCEL: str = 'xray:routing:rule:cancel'\\n"
+    )
+    constants = _module_string_constants(tree)
+
+    assert _normalize_callback(ast.Name(id="ADD_CONFIRM"), constants) == (
+        "xray:routing:rule:add_confirm"
+    )
+    assert _normalize_callback(ast.Name(id="CANCEL"), constants) == (
+        "xray:routing:rule:cancel"
     )
 
 
