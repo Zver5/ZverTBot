@@ -7,6 +7,50 @@ import pytest
 import data.storage as storage
 from handlers.navigation_registry import register_navigation_screens
 
+@pytest.fixture(scope="session", autouse=True)
+def isolate_systemctl_from_host(tmp_path_factory):
+    """Block host service mutations for every pytest subprocess."""
+    bin_dir = tmp_path_factory.mktemp("zvertbot-test-bin")
+    systemctl = bin_dir / "systemctl"
+    systemctl.write_text(
+        """#!/usr/bin/env bash
+case "$1" in
+  start|stop|restart|try-restart|reload|reload-or-restart|enable|disable|"
+  mask|unmask|daemon-reload|preset|preset-all|reenable|reset-failed|kill)
+    echo "Blocked systemctl mutation during tests: $*" >&2
+    exit 97
+    ;;
+  list-unit-files)
+    printf '%s\\n' 'awg-quick@.service enabled'
+    ;;
+  list-units)
+    printf '%s\\n' 'awg-quick@awg0.service loaded active running AmneziaWG'
+    ;;
+  is-active)
+    printf '%s\\n' 'active'
+    ;;
+  is-enabled)
+    printf '%s\\n' 'enabled'
+    ;;
+  show)
+    printf '%s\\n' '1'
+    ;;
+  *)
+    exit 0
+    ;;
+esac
+""".replace('enable|disable|"\n  mask', 'enable|disable|mask'),
+        encoding="utf-8",
+    )
+    systemctl.chmod(0o755)
+
+    original_path = os.environ.get("PATH", "")
+    os.environ["PATH"] = f"{bin_dir}{os.pathsep}{original_path}"
+    try:
+        yield
+    finally:
+        os.environ["PATH"] = original_path
+
 # В тестах используем ту же единую startup-регистрацию screens, что и main.py.
 register_navigation_screens()
 
