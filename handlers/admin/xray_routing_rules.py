@@ -215,10 +215,10 @@ def show_routing_rules(bot, cid, call, data=None, notice=None):
         for index in item["active_indexes"]
     }
     lines = [
-        "🚦 <b>Правила маршрутизации</b>",
+        "📋 <b>Правила трафика</b>",
         "",
         f"Активных правил: <b>{len(rules)}</b>",
-        "Порядок важен: первое совпавшее правило имеет приоритет.",
+        "Правила проверяются сверху вниз: срабатывает первое совпавшее. Поэтому порядок влияет на то, куда попадёт трафик.", 
     ]
     if notice:
         lines.extend(["", html.escape(notice)])
@@ -272,14 +272,14 @@ def show_routing_rules(bot, cid, call, data=None, notice=None):
             "➕ Добавить правило", callback_data="xray:routing:rule:add"
         ),
         types.InlineKeyboardButton(
-            "⚖️ Балансировщики", callback_data="xray:balancers"
+            "⚖️ Группы подключений", callback_data="xray:balancers"
         ),
     )
     keyboard.row(
         types.InlineKeyboardButton(
-            "🚦 Политика фильтрации", callback_data="xray:routing"
+            "🛡 Фильтры трафика", callback_data="xray:routing"
         ),
-        types.InlineKeyboardButton("⬅️ Назад", callback_data="xray:resources"),
+        types.InlineKeyboardButton("⬅️ К маршрутизации", callback_data="xray:resources"),
     )
     bot.edit_message_text(
         "\n".join(lines),
@@ -319,7 +319,7 @@ def _start_input(bot, cid, call, operation, rule_id=None):
     _DRAFTS[cid] = draft
     if operation == "add":
         prompt = (
-            "Отправьте новое routing rule в формате JSON.\n"
+            "Отправьте правило трафика в формате JSON. Это расширенный режим для ручной настройки Xray.\n"
             "Пример: <code>{\"type\":\"field\",\"domain\":["
             "\"geosite:category-ads-all\"], "
             "\"outboundTag\":\"block\"}</code>"
@@ -419,10 +419,10 @@ def _receive_rule(bot, message):
         )
         bot.send_message(
             cid,
-            "🔎 <b>Предпросмотр routing rule</b>\n"
+            "🔎 <b>Проверка правила перед сохранением</b>\n"
             f"<pre>{pretty}</pre>\n"
-            "Ссылки будут проверены, candidate — валидирован Xray. "
-            "При изменении конфигурации после предпросмотра операция будет отклонена.",
+            "Бот проверит ссылки на входы, выходы и группы, затем проверит конфигурацию в Xray. "
+            "Если конфигурация изменилась после этого просмотра, сохранение будет отменено — откройте мастер заново.",
             parse_mode="HTML",
             reply_markup=keyboard,
         )
