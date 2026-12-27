@@ -218,7 +218,7 @@ def test_server_inbound_inventory_is_informational_without_buttons(monkeypatch):
     monkeypatch.setattr(
         xray_resources.config_manager, "load_xray_config", lambda: config
     )
-    xray_resources.show_xray_resources(bot, 7, _call(), "xray:resources")
+    xray_resources.show_xray_inbounds(bot, 7, _call(), "xray:inbounds")
     text = bot.edits[-1][0][0]
     keyboard = bot.edits[-1][1]["reply_markup"]
     callbacks = [
