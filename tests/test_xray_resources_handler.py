@@ -74,7 +74,7 @@ def _token(cid, resource_type, tag):
     return xray_resources._register_resource_token(cid, resource_type, tag)
 
 
-def test_resource_inventory_lists_server_inbounds_and_outbounds(monkeypatch):
+def test_routing_overview_is_navigation_only_and_has_one_entry_per_section(monkeypatch):
     bot, _config_data = _setup(monkeypatch)
 
     result = xray_resources.show_xray_resources(
@@ -83,25 +83,26 @@ def test_resource_inventory_lists_server_inbounds_and_outbounds(monkeypatch):
 
     text, kwargs = bot.edits[-1]
     assert result.text is None
-    assert "Входящие подключения (2)" in text[0]
-    assert "🚦" in text[0]
-    assert "Маршрутизация сервера" in text[0]
-    assert "Каскады (0)" in text[0]
-    assert "Исходящие подключения" not in text[0]
-    assert "Встроенные функции Xray" not in text[0]
+    assert "🧭 <b>Маршрутизация</b>" in text[0]
+    assert "Входящие подключения (" not in text[0]
+    assert "Исходящие подключения (" not in text[0]
+    assert "Каскады (" not in text[0]
     callbacks = [
         button.callback_data
         for row in kwargs["reply_markup"].keyboard
         for button in row
     ]
-    assert not any("xray:resource:view:inbound:" in callback for callback in callbacks)
-    assert "xray:outbounds" in callbacks
-    assert not any(
-        callback.startswith("xray:resource:view:outbound:")
-        for callback in callbacks
-    )
+    for section in (
+        "xray:inbounds",
+        "xray:outbounds",
+        "xray:routes:clients",
+        "xray:routing",
+        "xray:routing:rules",
+        "xray:balancers",
+    ):
+        assert callbacks.count(section) == 1
+    assert callbacks.count("nav:home") == 1
     assert all(len(callback.encode()) <= 64 for callback in callbacks)
-    assert "xray:inbounds" in callbacks
 
 
 def test_primary_vpn_inbound_is_visible_and_not_editable(monkeypatch):
@@ -165,7 +166,7 @@ def test_outbound_inventory_formats_system_exits_without_detail_buttons(monkeypa
         for button in row
     ]
     assert result.text is None
-    assert "⬆️ <b>Выходы из VPN (2)</b>" in rendered
+    assert "⬆️ <b>Исходящие подключения (2)</b>" in rendered
     assert "1. 🔒 ⬆️ direct · freedom 🌐 Прямое подключение" in rendered
     assert "2. 🔒 ⬆️ block · blackhole 🚫 Блокировка трафика" in rendered
     assert labels == ["⬅️ Назад"]
@@ -683,7 +684,7 @@ def test_inbound_menu_has_separate_add_and_delete_actions(monkeypatch):
         for button in row
     ]
     assert result.text is None
-    assert "Входы VPN (2)" in rendered
+    assert "Входящие подключения (2)" in rendered
     assert "vless-main" in rendered
     assert "⬇️" in rendered
     assert "Протокол:" in rendered
@@ -779,20 +780,10 @@ def test_routing_overview_uses_requested_inbound_format_and_two_columns(monkeypa
     xray_resources.show_xray_resources(bot, 100, _call(), "xray:resources")
 
     rendered, kwargs = bot.edits[-1][0][0], bot.edits[-1][1]
-    assert "🚦 <b>Маршрутизация сервера</b>" in rendered
-    assert "⬇️ <b>Входящие подключения (2)</b>" in rendered
-    assert (
-        "1. Имя: <b>zvertbot-vless-in-2097</b>\n"
-        "   Протокол: VLESS\n"
-        "   Порт: <code>2097</code>\n"
-        "   Tag: <code>zvertbot-vless-in-2097</code>"
-    ) in rendered
-    assert (
-        "2. Имя: <b>ZverRU</b>\n"
-        "   Протокол: VLESS\n"
-        "   Порт: <code>53243</code>\n"
-        "   Tag: <code>in-24167-tcp</code>"
-    ) in rendered
+    assert "🧭 <b>Маршрутизация</b>" in rendered
+    assert "⬇️ <b>Входящие подключения (2)</b>" not in rendered
+    assert "zvertbot-vless-in-2097" not in rendered
+    assert "ZverRU" not in rendered
     assert "0.0.0.0:2097" not in rendered
     assert "0.0.0.0:53243" not in rendered
     inbound_button = next(
@@ -801,14 +792,14 @@ def test_routing_overview_uses_requested_inbound_format_and_two_columns(monkeypa
         for button in row
         if button.callback_data == "xray:inbounds"
     )
-    assert inbound_button.text == "⬇️ Входы VPN"
+    assert inbound_button.text == "⬇️ Входящие подключения"
     outbound_button = next(
         button
         for row in kwargs["reply_markup"].keyboard
         for button in row
         if button.callback_data == "xray:outbounds"
     )
-    assert outbound_button.text == "⬆️ Выходы из VPN"
+    assert outbound_button.text == "⬆️ Исходящие подключения"
     assert outbound_button.text != inbound_button.text
     assert "📥" not in rendered
     assert "⬇️" in rendered
