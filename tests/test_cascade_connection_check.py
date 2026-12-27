@@ -18,19 +18,11 @@ OUTBOUND = {
     "tag": "zvertbot-cascade-chain-1",
     "protocol": "vless",
     "settings": {
-        "vnext": [
-            {
-                "address": "exit.example.net",
-                "port": 2097,
-                "users": [
-                    {
-                        "id": CONNECTION["uuid"],
-                        "encryption": "none",
-                        "flow": "xtls-rprx-vision",
-                    }
-                ],
-            }
-        ]
+        "address": "exit.example.net",
+        "port": 2097,
+        "id": CONNECTION["uuid"],
+        "encryption": "none",
+        "flow": "xtls-rprx-vision",
     },
     "streamSettings": {
         "network": "tcp",
