@@ -895,7 +895,7 @@ def test_outbound_inventory_groups_system_connections_and_cascades(monkeypatch):
     assert "4. 🔀 🇩🇪 F3DE → 🇹🇷 BoikoTR" in rendered
 
 
-def test_inbound_inventory_uses_four_separate_requested_fields_and_cleans_direction_suffix(monkeypatch):
+def test_inbound_inventory_uses_four_fields_and_cleans_direction_suffix(monkeypatch):
     bot, _config_data = _setup(monkeypatch)
     monkeypatch.setattr(
         xray_resources,
