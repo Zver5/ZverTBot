@@ -1396,7 +1396,7 @@ def test_process_cascade_vless_link_cancel_clears_draft_and_returns_to_chain(
 
 
 def test_show_cascade_chain_displays_check_button_only_with_credentials(
-    setup_cascade,
+    setup_cascade, monkeypatch
 ):
     _create_test_cascade()
     monkeypatch.setattr(
