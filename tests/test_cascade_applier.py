@@ -91,11 +91,32 @@ def test_build_replacement_candidate_preserves_tag_and_routes():
     assert original["outbounds"][-1] == original_managed
 
 
-def test_build_replacement_requires_existing_managed_outbound():
-    with pytest.raises(ValueError, match="ровно один outbound"):
-        applier.build_cascade_replacement_candidate(
-            sample_config(), CONNECTION, CHAIN_ID
-        )
+def test_build_replacement_recreates_missing_managed_outbound():
+    original = sample_config()
+
+    candidate, returned_tag = applier.build_cascade_replacement_candidate(
+        original, CONNECTION, CHAIN_ID
+    )
+
+    assert returned_tag == f"zvertbot-cascade-{CHAIN_ID}"
+    assert len(candidate["outbounds"]) == len(original["outbounds"]) + 1
+    assert candidate["outbounds"][-1]["tag"] == returned_tag
+    assert candidate["outbounds"][-1]["settings"]["address"] == CONNECTION["address"]
+    assert original["outbounds"] == sample_config()["outbounds"]
+
+
+def test_build_replacement_rejects_ambiguous_managed_outbounds():
+    original = sample_config()
+    tag = f"zvertbot-cascade-{CHAIN_ID}"
+    original["outbounds"].extend(
+        [
+            applier.build_cascade_outbound(tag=tag, **CONNECTION),
+            applier.build_cascade_outbound(tag=tag, **CONNECTION),
+        ]
+    )
+
+    with pytest.raises(ValueError, match="несколько выходных подключений"):
+        applier.build_cascade_replacement_candidate(original, CONNECTION, CHAIN_ID)
 
 
 def test_build_removal_removes_owned_route_and_preserves_unrelated_fin_rule():
