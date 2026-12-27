@@ -68,14 +68,6 @@ def setup_cascade(tmp_path, monkeypatch):
     cascade_module.CASCADE_CONNECTION_DRAFTS.clear()
 
 
-@pytest.mark.parametrize(
-    ("role", "expected_roles"),
-    [
-        ("entry", ["entry"]),
-        ("exit", ["exit"]),
-        ("both", ["entry", "exit"]),
-    ],
-)
 def test_process_cascade_node_name_asks_role_before_host(setup_cascade, monkeypatch):
     monkeypatch.setattr(cascade_module, "safe_delete", lambda *args: None)
     message = Mock()
@@ -94,6 +86,14 @@ def test_process_cascade_node_name_asks_role_before_host(setup_cascade, monkeypa
     cascade_module.telegram_bot.register_next_step_handler_by_chat_id.assert_not_called()
 
 
+@pytest.mark.parametrize(
+    ("role", "expected_roles"),
+    [
+        ("entry", ["entry"]),
+        ("exit", ["exit"]),
+        ("both", ["entry", "exit"]),
+    ],
+)
 def test_role_callback_is_selected_before_address(setup_cascade, role, expected_roles):
     cid = 123
     cascade_module.CASCADE_NODE_DRAFTS[cid] = {"name": "Test node"}
