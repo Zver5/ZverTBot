@@ -150,14 +150,17 @@ def _is_managed_cascade_outbound(outbound: dict, expected_tag: str) -> bool:
     reality = stream.get("realitySettings")
     if not isinstance(reality, dict):
         return False
-    if set(reality) not in (
-        {"serverName", "fingerprint", "publicKey", "shortId"},
-        {"serverName", "fingerprint", "publicKey", "shortId", "spiderX"},
+    required_reality_fields = {"serverName", "fingerprint", "shortId"}
+    key_fields = {"password", "publicKey"}
+    if (
+        not required_reality_fields.issubset(reality)
+        or len(key_fields.intersection(reality)) != 1
+        or set(reality) - required_reality_fields - key_fields - {"spiderX"}
     ):
         return False
 
     server_name = reality.get("serverName")
-    public_key = reality.get("publicKey")
+    public_key = reality.get("password", reality.get("publicKey"))
     short_id = reality.get("shortId")
 
     if (
