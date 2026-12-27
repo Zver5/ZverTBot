@@ -159,7 +159,7 @@ def test_cascade_assigned_client_cannot_be_changed_from_generic_route_menu(
         for row in bot.edits[-1][1]["reply_markup"].keyboard
         for button in row
     ]
-    assert "мастер каскадов" in bot.edits[-1][0][0]
+    assert "Изменяйте его в разделе «VPN-каскады»" in bot.edits[-1][0][0]
     assert not any("SOCKS" in label or "Напрямую" in label for label in labels)
 
 
