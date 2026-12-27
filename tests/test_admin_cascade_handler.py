@@ -2535,13 +2535,43 @@ def test_cascade_clients_screen_explains_assignment_and_offers_connection_check(
     keyboard = bot.edit_message_text.call_args.kwargs["reply_markup"]
     buttons = [button for row in keyboard.keyboard for button in row]
 
-    assert "Назначение пользователей" in screen
+    assert "Назначение клиентов" in screen
     assert "назначить этот каскад" in screen
     check_button = next(
         button for button in buttons if button.text == "🔎 Проверить подключение"
     )
     assert check_button.callback_data == f"cascade:chain:check:{chain_id}:clients"
     assert not any(button.text.startswith("➕ Назначить:") for button in buttons)
+
+
+def test_client_assignment_screen_offers_restore_when_outbound_is_missing(
+    setup_cascade, monkeypatch
+):
+    _create_test_cascade()
+    monkeypatch.setattr(
+        cascade_module, "_cascade_outbound_state", lambda _chain_id: False
+    )
+    monkeypatch.setattr(
+        cascade_module, "get_cascade_credentials",
+        lambda _chain_id: CASCADE_TEST_CONNECTION,
+    )
+    bot, call = Mock(), Mock()
+    call.message.message_id = 789
+
+    cascade_module.show_cascade_chain_clients(
+        bot, 123, call, "cascade:chain:clients:chain-1"
+    )
+
+    screen = bot.edit_message_text.call_args.args[0]
+    keyboard = bot.edit_message_text.call_args.kwargs["reply_markup"]
+    buttons = [button for row in keyboard.keyboard for button in row]
+    assert "outbound отсутствует в Xray" in screen
+    restore_button = next(
+        button
+        for button in buttons
+        if button.text == "🔌 Восстановить подключение в Xray"
+    )
+    assert restore_button.callback_data == "cascade:chain:configure:chain-1:restore"
 
 
 def test_cascade_connection_check_returns_to_user_assignment_screen(
