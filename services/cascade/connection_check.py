@@ -54,20 +54,23 @@ def _safe_diagnostic(output: str, outbound: dict) -> str:
     settings = outbound.get("settings", {})
     reality = outbound.get("streamSettings", {}).get("realitySettings", {})
     secrets = [
-        settings.get("id"),
         reality.get("publicKey"),
         reality.get("password"),
     ]
-    sanitized = output.strip()
-    for secret in secrets:
-        if isinstance(secret, str) and secret:
-            sanitized = sanitized.replace(secret, "[REDACTED]")
+    # Replace UUIDs before generic secret replacement so their diagnostic
+    # marker remains explicit and useful when investigating Xray errors.
     sanitized = re.sub(
         r"(?i)([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-"
         r"[89ab][0-9a-f]{3}-[0-9a-f]{12})",
         "[REDACTED_UUID]",
-        sanitized,
+        output.strip(),
     )
+    client_id = settings.get("id")
+    if isinstance(client_id, str) and client_id:
+        sanitized = sanitized.replace(client_id, "[REDACTED_UUID]")
+    for secret in secrets:
+        if isinstance(secret, str) and secret:
+            sanitized = sanitized.replace(secret, "[REDACTED]")
     return sanitized[-1200:]
 
 
