@@ -66,7 +66,7 @@ def _is_cached_group_admin(chat_id, user_id, bot) -> bool:
 
 
 def _cache_group_admin(chat_id, user_id, bot) -> None:
-    key = (id(bot), str(chat_id), str(user_id))
+    key = (bot, str(chat_id), str(user_id))
     expires_at = time.monotonic() + _ADMIN_ACTOR_CACHE_TTL_SECONDS
     with _admin_actor_cache_lock:
         _admin_actor_cache[key] = expires_at
