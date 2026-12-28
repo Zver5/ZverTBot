@@ -259,7 +259,7 @@ def test_main_menu_has_single_xray_management_entry(monkeypatch):
     )
     monkeypatch.setattr(keyboards, "get_installed_protocols", lambda: ["xray"])
 
-    buttons = get_buttons(keyboards.main_menu_kb())
+    buttons = get_buttons(keyboards.main_menu_kb(total_clients=0, configurable_protocols=['xray', 'awg'], installed_protocols=['xray']))
     xray_buttons = [
         button for button in buttons
         if button.callback_data in {"xray:resources", "xray:routing"}
@@ -290,7 +290,7 @@ def test_main_menu_shows_total_clients_count(monkeypatch):
         lambda: {"available_version": None},
     )
 
-    buttons = get_buttons(keyboards.main_menu_kb())
+    buttons = get_buttons(keyboards.main_menu_kb(total_clients=5))
     client_button = next(
         b for b in buttons if b.callback_data == keyboards.NAV_CLIENTS_CALLBACK
     )
@@ -314,7 +314,7 @@ def test_clients_menu_shows_total_clients_count(monkeypatch):
 
     monkeypatch.setattr(keyboards, "get_users_list", fake_get_users_list)
 
-    buttons = get_buttons(keyboards.clients_menu_kb())
+    buttons = get_buttons(keyboards.clients_menu_kb(total_clients=4))
     client_button = next(
         b for b in buttons if b.callback_data == keyboards.NAV_CLIENTS_MANAGE_CALLBACK
     )
@@ -331,7 +331,7 @@ def test_main_menu_shows_zero_clients_count(monkeypatch):
         lambda: {"available_version": None},
     )
 
-    buttons = get_buttons(keyboards.main_menu_kb())
+    buttons = get_buttons(keyboards.main_menu_kb(total_clients=0))
     client_button = next(
         b for b in buttons if b.callback_data == keyboards.NAV_CLIENTS_CALLBACK
     )
@@ -346,7 +346,7 @@ def test_main_menu_hides_update_button_without_update(monkeypatch):
         lambda: {"available_version": None},
     )
 
-    buttons = get_buttons(keyboards.main_menu_kb())
+    buttons = get_buttons(keyboards.main_menu_kb(available_version=None))
 
     assert not any(b.callback_data == "nav:update" for b in buttons)
 
@@ -358,7 +358,7 @@ def test_main_menu_shows_update_button_when_update_available(monkeypatch):
         lambda: {"available_version": "1.6.0"},
     )
 
-    buttons = get_buttons(keyboards.main_menu_kb())
+    buttons = get_buttons(keyboards.main_menu_kb(available_version='1.6.0'))
 
     update_buttons = [b for b in buttons if b.callback_data == "nav:update"]
     assert len(update_buttons) == 1
