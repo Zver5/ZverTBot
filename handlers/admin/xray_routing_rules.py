@@ -504,7 +504,7 @@ def _wizard_preview(bot, cid, draft):
 
 def _receive_rule_wizard(bot, message):
     cid = message.chat.id
-    if not is_admin_actor(cid, message.from_user.id, bot):
+    if not is_admin_actor(cid, getattr(getattr(message, "from_user", None), "id", None), bot):
         bot.register_next_step_handler_by_chat_id(
             cid, lambda next_message: _receive_rule_wizard(bot, next_message)
         )
@@ -690,7 +690,7 @@ def start_edit_rule(bot, cid, call, data):
 
 def _receive_rule(bot, message):
     cid = message.chat.id
-    if not is_admin_actor(cid, message.from_user.id, bot):
+    if not is_admin_actor(cid, getattr(getattr(message, "from_user", None), "id", None), bot):
         bot.register_next_step_handler_by_chat_id(
             cid, lambda next_message: _receive_rule(bot, next_message)
         )
