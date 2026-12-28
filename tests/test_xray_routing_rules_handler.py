@@ -1,5 +1,15 @@
 from handlers.admin import xray_routing_rules as handler
+import pytest
 from utils.ttl_dict import TTLDict
+
+
+@pytest.fixture(autouse=True)
+def allow_legacy_admin_actor_checks(monkeypatch):
+    monkeypatch.setattr(
+        handler,
+        "is_admin_actor",
+        lambda chat_id, user_id, bot: handler.is_admin(chat_id),
+    )
 
 
 def test_rule_tokens_expire_and_are_scoped_per_chat(monkeypatch):
