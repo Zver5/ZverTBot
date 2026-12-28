@@ -342,7 +342,7 @@ def test_authorize_qr_select_allows_owned_client():
             return_value=["alice"],
         ),
     ):
-        assert router.authorize(123, route, "qr_select_alice_both") is True
+        assert router.authorize(123, route, "qr_select_alice_both", 123) is True
 
 
 def test_authorize_qr_select_denies_unowned_client():
@@ -361,7 +361,7 @@ def test_authorize_qr_select_denies_unowned_client():
             return_value=["bob"],
         ),
     ):
-        assert router.authorize(123, route, "qr_select_alice_both") is False
+        assert router.authorize(123, route, "qr_select_alice_both", 123) is False
 
 
 def test_authorize_client_denies_non_client():
@@ -373,7 +373,7 @@ def test_authorize_client_denies_non_client():
     )
 
     with patch("core.access.is_client", return_value=False):
-        assert router.authorize(123, route, "client:account:alice") is False
+        assert router.authorize(123, route, "client:account:alice", 123) is False
 
 
 def test_authorize_client_denies_empty_username():
@@ -425,7 +425,7 @@ def test_authorize_client_allows_owned_username():
             return_value=["alice"],
         ) as get_client_list,
     ):
-        assert router.authorize(123, route, "client:conf:alice") is True
+        assert router.authorize(123, route, "client:conf:alice", 123) is True
         get_client_list.assert_called_once_with(123)
 
 
@@ -444,7 +444,7 @@ def test_authorize_client_conf_ru_allows_owned_username():
             return_value=["alice"],
         ),
     ):
-        assert router.authorize(123, route, "client:conf_ru:alice") is True
+        assert router.authorize(123, route, "client:conf_ru:alice", 123) is True
 
 
 def test_authorize_client_allows_non_account_prefix():
@@ -456,7 +456,7 @@ def test_authorize_client_allows_non_account_prefix():
     )
 
     with patch("core.access.is_client", return_value=True):
-        assert router.authorize(123, route, "client:help:whatever") is True
+        assert router.authorize(123, route, "client:help:whatever", 123) is True
 
 
 def test_authorize_denies_unknown_access_level():
@@ -823,7 +823,7 @@ def test_authorize_qr_select_star_payload_owned_client():
             return_value=["alice"],
         ),
     ):
-        assert router.authorize(123, route, "qr_select_alice*awg") is True
+        assert router.authorize(123, route, "qr_select_alice*awg", 123) is True
 
 
 def test_authorize_qr_select_plain_payload_owned_client():
@@ -842,7 +842,7 @@ def test_authorize_qr_select_plain_payload_owned_client():
             return_value=["alice"],
         ),
     ):
-        assert router.authorize(123, route, "qr_select_alice") is True
+        assert router.authorize(123, route, "qr_select_alice", 123) is True
 
 
 def test_authorize_qr_select_empty_username_denied():
@@ -872,7 +872,7 @@ def test_authorize_client_or_admin_non_qr_returns_true_for_client():
         patch("core.access.is_admin", return_value=False),
         patch("core.access.is_client", return_value=True),
     ):
-        assert router.authorize(123, route, "some:prefix:value") is True
+        assert router.authorize(123, route, "some:prefix:value", 123) is True
 
 
 def test_authorize_client_or_admin_denies_non_client():
@@ -887,4 +887,4 @@ def test_authorize_client_or_admin_denies_non_client():
         patch("core.access.is_admin", return_value=False),
         patch("core.access.is_client", return_value=False),
     ):
-        assert router.authorize(123, route, "some:prefix:value") is False
+        assert router.authorize(123, route, "some:prefix:value", 123) is False
