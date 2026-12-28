@@ -56,6 +56,24 @@ def _file_lock(path: str | os.PathLike, *, exclusive: bool):
             fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
 
 
+def _preserve_corrupt_file(path: Path) -> Path | None:
+    """Preserve an unreadable or structurally invalid JSON file unchanged."""
+    timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    preserved = path.with_name(
+        f"{path.name}.corrupt-{timestamp}-{uuid.uuid4().hex[:8]}"
+    )
+    try:
+        shutil.copy2(path, preserved)
+    except OSError as error:
+        logger.error(
+            "storage.corrupt.preserve_failed | path=%s | error=%s",
+            path,
+            error,
+        )
+        return None
+    return preserved
+
+
 def _read_json_unlocked(path: Path, default):
     if not path.exists():
         return copy.deepcopy(default)
@@ -64,26 +82,27 @@ def _read_json_unlocked(path: Path, default):
         with path.open(encoding="utf-8") as file:
             data = json.load(file)
     except (json.JSONDecodeError, UnicodeDecodeError) as error:
-        timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-        preserved = path.with_name(
-            f"{path.name}.corrupt-{timestamp}-{uuid.uuid4().hex[:8]}"
+        preserved = _preserve_corrupt_file(path)
+        preservation = (
+            f"original preserved at {preserved}"
+            if preserved is not None
+            else "failed to preserve original file"
         )
-        try:
-            shutil.copy2(path, preserved)
-        except OSError as preserve_error:
-            logger.error(
-                "storage.corrupt.preserve_failed | path=%s | error=%s",
-                path,
-                preserve_error,
-            )
         raise StorageCorruptionError(
-            f"JSON store is corrupted: {path}; original preserved at {preserved}"
+            f"JSON store is corrupted: {path}; {preservation}"
         ) from error
 
     if not isinstance(data, type(default)):
+        preserved = _preserve_corrupt_file(path)
+        preservation = (
+            f"original preserved at {preserved}"
+            if preserved is not None
+            else "failed to preserve original file"
+        )
         raise StorageCorruptionError(
             f"Unexpected JSON root type in {path}: expected "
-            f"{type(default).__name__}, got {type(data).__name__}"
+            f"{type(default).__name__}, got {type(data).__name__}; "
+            f"{preservation}"
         )
     return data
 
