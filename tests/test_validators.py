@@ -185,6 +185,46 @@ def test_is_username_unique_awg_returns_false_on_invalid_registry(tmp_path):
     assert is_username_unique_awg("Alice", str(registry_path)) is False
 
 
+def test_is_username_unique_vless_rejects_existing_hysteria_username(
+    tmp_path, monkeypatch
+):
+    import json
+
+    from utils import validators
+
+    hysteria_path = tmp_path / "hysteria.json"
+    hysteria_path.write_text(
+        json.dumps({"auth": {"userpass": {"Alice": "secret"}}}),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(validators, "HYSTERIA_CONF", hysteria_path)
+    monkeypatch.setattr(validators, "NAIVEPROXY_CONF", tmp_path / "missing-naive.json")
+
+    assert validators.is_username_unique_vless(
+        "ALICE", str(tmp_path / "missing-xray.json")
+    ) is False
+
+
+def test_is_username_unique_awg_rejects_existing_hysteria_username(
+    tmp_path, monkeypatch
+):
+    import json
+
+    from utils import validators
+
+    hysteria_path = tmp_path / "hysteria.json"
+    hysteria_path.write_text(
+        json.dumps({"auth": {"userpass": {"Alice": "secret"}}}),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(validators, "HYSTERIA_CONF", hysteria_path)
+    monkeypatch.setattr(validators, "NAIVEPROXY_CONF", tmp_path / "missing-naive.json")
+
+    assert validators.is_username_unique_awg(
+        "ALICE", str(tmp_path / "missing-awg.json")
+    ) is False
+
+
 def test_is_username_unique_hysteria_checks_case_insensitive_match(tmp_path):
     import json
 
