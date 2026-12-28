@@ -238,3 +238,11 @@ def get_cascade_location_flag(location):
     ):
         return flag
     return None
+
+
+
+def get_cascade_node_flag(node, default="🖥"):
+    """Return a node's country flag, or the supplied fallback for unknown nodes."""
+    if not isinstance(node, dict):
+        return default
+    return get_cascade_location_flag(node.get("location")) or default

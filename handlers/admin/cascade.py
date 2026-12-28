@@ -53,7 +53,7 @@ from services.cascade.credentials import get_cascade_credentials
 from services.cascade.formatting import format_cascade_route_label
 from services.cascade.location import (
     format_cascade_location,
-    get_cascade_location_flag,
+    get_cascade_node_flag,
 )
 from services.cascade.models import validate_cascade_host
 from services.cascade.repository import (
@@ -486,11 +486,11 @@ def show_cascade_outbounds(bot, cid, call, data):
                 )
                 route_exit_name = exit_name or display_name
                 route_entry_label = (
-                    f"{get_cascade_location_flag(entry_node.get('location')) or '🖥'} "
+                    f"{get_cascade_node_flag(entry_node)} "
                     f"{html.escape(entry_name)}"
                 )
                 route_exit_label = (
-                    f"{get_cascade_location_flag(exit_node.get('location')) or '🖥'} "
+                    f"{get_cascade_node_flag(exit_node)} "
                     f"{html.escape(route_exit_name)}"
                 )
                 lines.append(
