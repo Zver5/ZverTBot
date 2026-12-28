@@ -61,7 +61,6 @@ from utils.logger import logger
 from utils.notifications import log_action
 from utils.validators import validate_username
 
-
 # Backwards-compatible module-level helper for existing integrations/tests.
 is_admin = _is_admin
 
