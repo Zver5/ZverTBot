@@ -1,5 +1,6 @@
-from handlers.admin import xray_routing_rules as handler
 import pytest
+
+from handlers.admin import xray_routing_rules as handler
 from utils.ttl_dict import TTLDict
 
 
