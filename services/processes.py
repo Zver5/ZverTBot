@@ -143,7 +143,10 @@ def kill_process_by_pid(pid):
         pidfd_open = getattr(os, "pidfd_open", None)
         pidfd_send_signal = getattr(signal, "pidfd_send_signal", None)
         if not callable(pidfd_open) or not callable(pidfd_send_signal):
-            return False, "❌ Безопасное завершение процессов не поддерживается ядром/Python"
+            return (
+                False,
+                "❌ Безопасное завершение процессов не поддерживается ядром/Python",
+            )
 
         try:
             pidfd = pidfd_open(process_id, 0)
@@ -165,7 +168,10 @@ def kill_process_by_pid(pid):
             )
             if process_name.casefold() in PROTECTED_PROCESS_NAMES:
                 return False, f"❌ Защищённый системный процесс: {process_name}"
-            if "/opt/ZverTBot/" in command_line or "zvertbot" in command_line.casefold():
+            if (
+                "/opt/ZverTBot/" in command_line
+                or "zvertbot" in command_line.casefold()
+            ):
                 return False, "❌ Нельзя завершать процессы самого ZverTBot"
 
             poller = select.poll()

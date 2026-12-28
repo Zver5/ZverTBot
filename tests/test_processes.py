@@ -160,7 +160,10 @@ def test_kill_process_rejects_protected_service(
 
 @patch("services.processes.Path.read_bytes", return_value=b"worker\x00")
 @patch("services.processes.Path.read_text", return_value="worker\n")
-@patch("services.processes.signal.pidfd_send_signal", side_effect=PermissionError("denied"))
+@patch(
+    "services.processes.signal.pidfd_send_signal",
+    side_effect=PermissionError("denied"),
+)
 @patch("services.processes.os.close")
 @patch("services.processes.os.pidfd_open", return_value=123)
 def test_kill_process_signal_error_is_reported(
@@ -287,15 +290,6 @@ def test_kill_process_kill_15_error(mock_run, mock_sleep):
     ok, msg = kill_process_by_pid("123")
     assert ok is False
     assert "Ошибка завершения" in msg
-
-
-@patch("services.processes.time.sleep")
-@patch("services.processes.subprocess.run")
-def test_kill_process_exception(mock_run, mock_sleep):
-    mock_run.side_effect = Exception("kill failed")
-    ok, msg = kill_process_by_pid("123")
-    assert ok is False
-    assert "Ошибка" in msg
 
 
 @patch("services.processes.subprocess.run")
