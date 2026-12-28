@@ -276,15 +276,23 @@ def deploy_archive(archive, workdir, progress, version):
 
     progress.install(65, "Файлы ZverTBot обновлены")
 
-    requirements = ROOT / "requirements.txt"
-    pip = ROOT / ".venv/bin/pip"
+    requirements = ROOT / "requirements.lock"
+    python = ROOT / ".venv/bin/python"
     if not requirements.is_file():
-        raise RuntimeError("После обновления не найден requirements.txt")
-    if not pip.is_file():
-        raise RuntimeError("Не найден pip виртуального окружения .venv")
+        raise RuntimeError("После обновления не найден requirements.lock")
+    if not python.is_file():
+        raise RuntimeError("Не найден Python виртуального окружения .venv")
 
     subprocess.run(
-        [str(pip), "install", "-r", str(requirements)],
+        [
+            str(python),
+            "-m",
+            "pip",
+            "install",
+            "--require-hashes",
+            "-r",
+            str(requirements),
+        ],
         cwd=ROOT,
         check=True,
         timeout=900,
