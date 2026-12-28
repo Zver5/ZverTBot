@@ -56,18 +56,36 @@ def test_add_user_rejects_case_insensitive_duplicate(monkeypatch):
     assert state["restarts"] == 0
 
 
-def test_rotate_credentials_changes_user_and_salamander_passwords(monkeypatch):
+def test_rotate_credentials_changes_only_selected_user_password(monkeypatch):
     state = setup_manager(monkeypatch)
-    original_user_password = state["config"]["auth"]["userpass"]["alice"]
+    state["config"]["auth"]["userpass"]["bob"] = "bob-secret"
     original_obfs_password = state["config"]["obfs"]["salamander"]["password"]
+    original_bob_password = state["config"]["auth"]["userpass"]["bob"]
+    original_alice_password = state["config"]["auth"]["userpass"]["alice"]
 
     ok, message = manager.hysteria_rotate_credentials("alice")
 
     assert ok
-    assert message == "Пароль клиента и секрет Salamander обновлены"
-    assert state["config"]["auth"]["userpass"]["alice"] != original_user_password
-    assert state["config"]["obfs"]["salamander"]["password"] != original_obfs_password
+    assert message == "Пароль клиента обновлён"
+    assert state["config"]["auth"]["userpass"]["alice"] != original_alice_password
+    assert state["config"]["auth"]["userpass"]["bob"] == original_bob_password
+    assert state["config"]["obfs"]["salamander"]["password"] == original_obfs_password
     assert state["restarts"] == 1
+
+
+def test_rotate_credentials_keeps_other_users_connection_link_valid(monkeypatch):
+    from services.hysteria import link_generator
+
+    state = setup_manager(monkeypatch)
+    state["config"]["auth"]["userpass"]["bob"] = "bob-secret"
+    monkeypatch.setattr(link_generator, "load_hysteria_config", lambda: deepcopy(state["config"]))
+    monkeypatch.setattr(link_generator, "SERVER_IP", "203.0.113.10")
+    old_bob_link = link_generator.hysteria_get_link("bob")
+
+    ok, _message = manager.hysteria_rotate_credentials("alice")
+
+    assert ok
+    assert link_generator.hysteria_get_link("bob") == old_bob_link
 
 
 def test_rotate_credentials_rolls_back_after_restart_failure(monkeypatch):
