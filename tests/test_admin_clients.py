@@ -922,7 +922,9 @@ def test_process_search_input_found(monkeypatch):
 
     monkeypatch.setattr(clients, "is_admin", lambda cid: True)
     monkeypatch.setattr(clients, "get_users_list", lambda proto: ["alice", "bob"])
-    monkeypatch.setattr(clients, "build_protocol_list_keyboard", lambda proto, users: "KB")
+    monkeypatch.setattr(
+        clients, "build_protocol_list_keyboard", lambda proto, users: "KB"
+    )
     monkeypatch.setattr(clients, "safe_delete", lambda *args: None)
 
     clients.INPUT_REQUEST_MSGS[123] = 999
