@@ -1,5 +1,6 @@
 import hashlib
 from html.parser import HTMLParser
+from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
@@ -8,6 +9,7 @@ import handlers.admin.cascade as cascade_module
 import handlers.admin.xray_routing as xray_routing_module
 from services.cascade import connection_status, credentials, repository
 from services.cascade.config_builder import build_cascade_outbound
+from utils.ttl_dict import TTLDict
 
 CASCADE_TEST_CONNECTION = {
     "address": "192.0.2.10",
@@ -66,6 +68,87 @@ def setup_cascade(tmp_path, monkeypatch):
     cascade_module.CASCADE_NODE_DRAFTS.clear()
     cascade_module.CASCADE_CHAIN_DRAFTS.clear()
     cascade_module.CASCADE_CONNECTION_DRAFTS.clear()
+
+
+def test_connection_input_draft_rejects_a_different_admin(setup_cascade, monkeypatch):
+    cid = 123
+    draft = {"owner_id": 111, "chain_id": "chain-1"}
+    cascade_module.CASCADE_CONNECTION_DRAFTS[cid] = draft
+    message = SimpleNamespace(
+        chat=SimpleNamespace(id=cid),
+        from_user=SimpleNamespace(id=222),
+        message_id=456,
+        text="vless://must-not-be-processed",
+    )
+    safe_delete = Mock()
+    parse_link = Mock()
+    monkeypatch.setattr(cascade_module, "safe_delete", safe_delete)
+    monkeypatch.setattr(cascade_module, "parse_vless_reality_link", parse_link)
+
+    cascade_module.process_cascade_vless_link(message)
+
+    assert cascade_module.CASCADE_CONNECTION_DRAFTS[cid] is draft
+    safe_delete.assert_not_called()
+    parse_link.assert_not_called()
+    cascade_module.telegram_bot.register_next_step_handler_by_chat_id.assert_called_once_with(
+        cid, cascade_module.process_cascade_vless_link
+    )
+    assert "другой администратор" in (
+        cascade_module.telegram_bot.send_message.call_args.args[1]
+    )
+
+
+def test_connection_cancel_cannot_clear_another_admins_draft(setup_cascade):
+    cid = 123
+    draft = {"owner_id": 111, "chain_id": "chain-1"}
+    cascade_module.CASCADE_CONNECTION_DRAFTS[cid] = draft
+    bot = Mock()
+    call = SimpleNamespace(
+        from_user=SimpleNamespace(id=222),
+        message=SimpleNamespace(message_id=789),
+    )
+
+    result = cascade_module.cancel_cascade_connection(
+        bot, cid, call, "cascade:connection:cancel"
+    )
+
+    assert result.show_alert is True
+    assert cascade_module.CASCADE_CONNECTION_DRAFTS[cid] is draft
+    bot.clear_step_handler_by_chat_id.assert_not_called()
+
+
+def test_expired_connection_draft_clears_stale_prompt_and_rejects_input(
+    setup_cascade, monkeypatch
+):
+    from core.state import INPUT_REQUEST_MSGS
+
+    now = [0.0]
+    drafts = TTLDict(ttl=10, clock=lambda: now[0])
+    drafts[123] = {"owner_id": 111, "chain_id": "chain-1"}
+    monkeypatch.setattr(cascade_module, "CASCADE_CONNECTION_DRAFTS", drafts)
+    INPUT_REQUEST_MSGS[123] = 789
+    message = SimpleNamespace(
+        chat=SimpleNamespace(id=123),
+        from_user=SimpleNamespace(id=111),
+        message_id=456,
+        text="vless://expired",
+    )
+    safe_delete = Mock()
+    apply_update = Mock()
+    monkeypatch.setattr(cascade_module, "safe_delete", safe_delete)
+    monkeypatch.setattr(cascade_module, "apply_cascade_connection_update", apply_update)
+    now[0] = 10.0
+
+    try:
+        cascade_module.process_cascade_vless_link(message)
+
+        assert 123 not in drafts
+        assert 123 not in INPUT_REQUEST_MSGS
+        safe_delete.assert_not_called()
+        apply_update.assert_not_called()
+        assert "истекла" in cascade_module.telegram_bot.send_message.call_args.args[1]
+    finally:
+        INPUT_REQUEST_MSGS.pop(123, None)
 
 
 def test_process_cascade_node_name_asks_role_before_host(setup_cascade, monkeypatch):
