@@ -6,7 +6,7 @@ import weakref
 
 
 _DRAFT_LOCKS = weakref.WeakValueDictionary()
-_DRAFT_LOCKS_GUARD = threading.threading.RLock()
+_DRAFT_LOCKS_GUARD = threading.RLock()
 
 
 def admin_draft_lock(chat_id_getter):
@@ -19,7 +19,7 @@ def admin_draft_lock(chat_id_getter):
             with _DRAFT_LOCKS_GUARD:
                 lock = _DRAFT_LOCKS.get(chat_id)
                 if lock is None:
-                    lock = RLock()
+                    lock = threading.RLock()
                     _DRAFT_LOCKS[chat_id] = lock
             with lock:
                 return func(*args, **kwargs)
