@@ -66,6 +66,8 @@ def handle_network_callback(bot, cid, call, data):
     if data.startswith(MTR_TARGET_PREFIX):
         target = data.removeprefix(MTR_TARGET_PREFIX)
 
+        # A preset target supersedes the pending free-text input handler.
+        bot.clear_step_handler_by_chat_id(cid)
         bot.answer_callback_query(
             call.id,
             "📡 MTR запущен",
