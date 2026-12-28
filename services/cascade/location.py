@@ -225,3 +225,16 @@ def format_cascade_location(location):
         return value
 
     return value
+
+
+
+def get_cascade_location_flag(location):
+    """Return a country flag for a recognized location, otherwise None."""
+    formatted = format_cascade_location(location)
+    flag = formatted.split(maxsplit=1)[0] if formatted else ""
+    if (
+        len(flag) == 2
+        and all(0x1F1E6 <= ord(char) <= 0x1F1FF for char in flag)
+    ):
+        return flag
+    return None
