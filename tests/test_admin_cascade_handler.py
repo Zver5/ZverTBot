@@ -3355,3 +3355,27 @@ def test_delete_cascade_keeps_metadata_when_xray_apply_fails(
     assert repository.load_registry()["chains"]["chain-1"]["name"] == "WAWA-DE"
     assert credentials.get_cascade_credentials("chain-1") == saved_credentials
     assert connection_status.get_connection_check("chain-1") == saved_check
+
+
+def test_draft_owner_id_uses_integer_telegram_actor_id():
+    source = Mock()
+    source.from_user.id = 456
+
+    assert cascade_module.draft_owner_id(source, 123) == 456
+
+
+def test_draft_owner_id_falls_back_to_chat_for_non_integer_test_double():
+    source = Mock()
+
+    assert cascade_module.draft_owner_id(source, 123) == 123
+
+
+def test_get_owned_draft_returns_only_matching_actor():
+    store = {123: {"owner_id": 456, "value": "secret"}}
+    owner = Mock()
+    owner.from_user.id = 456
+    other = Mock()
+    other.from_user.id = 789
+
+    assert cascade_module.get_owned_draft(store, 123, owner) is store[123]
+    assert cascade_module.get_owned_draft(store, 123, other) is None
