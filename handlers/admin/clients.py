@@ -46,10 +46,12 @@ from services.xray.config_manager import (
     load_xray_config,
 )
 from services.xray.link_generator import xray_get_link_for_port
+from handlers.admin.menu_keyboards import (
+    build_clients_menu_keyboard,
+    build_main_menu_keyboard,
+)
 from ui.keyboards import (
     client_card_kb,
-    clients_menu_kb,
-    main_menu_kb,
     protocol_list_kb,
 )
 from ui.messages import build_client_card
@@ -498,7 +500,7 @@ def handle_add_input(message, add_type):
         return
     username = message.text.strip()
     if not username:
-        bot.send_message(cid, "❌ Пустое имя", reply_markup=main_menu_kb())
+        bot.send_message(cid, "❌ Пустое имя", reply_markup=build_main_menu_keyboard())
         return
     progress_msg = bot.send_message(cid, f"⏳ Создаю клиента {username}...")
     if add_type == "add_vless":
@@ -533,12 +535,12 @@ def handle_add_input(message, add_type):
     else:
         safe_delete(bot, cid, progress_msg.message_id)
         bot.send_message(
-            cid, "❌ Ошибка: неизвестный протокол", reply_markup=main_menu_kb()
+            cid, "❌ Ошибка: неизвестный протокол", reply_markup=build_main_menu_keyboard()
         )
         return
     if not ok:
         safe_delete(bot, cid, progress_msg.message_id)
-        bot.send_message(cid, res, reply_markup=main_menu_kb())
+        bot.send_message(cid, res, reply_markup=build_main_menu_keyboard())
         return
     try:
         bot.clear_step_handler_by_chat_id(cid)
@@ -682,7 +684,7 @@ def process_rename_menu(message):
             cid,
             "👥 *Клиенты*",
             parse_mode="Markdown",
-            reply_markup=clients_menu_kb(),
+            reply_markup=build_clients_menu_keyboard(),
         )
 
 
