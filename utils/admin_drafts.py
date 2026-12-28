@@ -1,7 +1,34 @@
-"""Short-lived, chat-scoped admin workflow drafts with actor ownership."""
+from functools import wraps
+from threading import RLock
+from weakref import WeakValueDictionary
+
+
+_DRAFT_LOCKS = WeakValueDictionary()
+_DRAFT_LOCKS_GUARD = RLock()
+
+
+def admin_draft_lock(chat_id_getter):
+    """Serialize draft transitions per chat without blocking other chats."""
+
+    def decorator(func):
+        @wraps(func)
+        def wrapper(*args, **kwargs):
+            chat_id = chat_id_getter(*args, **kwargs)
+            with _DRAFT_LOCKS_GUARD:
+                lock = _DRAFT_LOCKS.get(chat_id)
+                if lock is None:
+                    lock = RLock()
+                    _DRAFT_LOCKS[chat_id] = lock
+            with lock:
+                return func(*args, **kwargs)
+
+        return wrapper
+
+    return decorator
+
 
 def draft_owner_id(source, chat_id):
-    """Return the Telegram actor ID, falling back for private-chat test doubles."""
+    """Return the initiating Telegram user ID, falling back to the chat ID."""
     user = getattr(source, "from_user", None)
     actor_id = getattr(user, "id", None)
     if isinstance(actor_id, int) and not isinstance(actor_id, bool):
@@ -10,9 +37,9 @@ def draft_owner_id(source, chat_id):
 
 
 def get_owned_draft(store, chat_id, source):
-    """Return a live draft only to the admin who started that workflow."""
+    """Return a draft only when the incoming Telegram actor owns it."""
     draft = store.get(chat_id)
-    if not isinstance(draft, dict):
+    if draft is None:
         return None
     if draft.get("owner_id") != draft_owner_id(source, chat_id):
         return None
