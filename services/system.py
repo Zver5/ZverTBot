@@ -16,32 +16,35 @@ from utils.logger import logger
 
 
 def run_disk_cleanup():
-    """Очистка диска: apt clean, journalctl vacuum, удаление старых логов"""
+    """Clean apt cache and old ZverTBot logs without pruning system journals."""
     try:
         BT = chr(96)
         st_before = os.statvfs("/")
         used_before = (st_before.f_blocks - st_before.f_bavail) * st_before.f_frsize
 
-        subprocess.run(["apt-get", "clean", "-y"], check=True, capture_output=True)
         subprocess.run(
-            ["journalctl", "--vacuum-size=50M"],
+            ["apt-get", "clean"],
             check=True,
             capture_output=True,
+            timeout=120,
         )
         subprocess.run(
             [
                 "find",
                 LOG_DIR,
+                "-maxdepth",
+                "1",
                 "-type",
                 "f",
                 "-name",
-                "*.gz",
+                "zvertbot*.gz",
                 "-mtime",
-                "+7",
+                "+30",
                 "-delete",
             ],
             check=True,
             capture_output=True,
+            timeout=30,
         )
 
         st_after = os.statvfs("/")

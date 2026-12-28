@@ -31,6 +31,37 @@ def test_disk_cleanup_success(mock_stat, mock_run):
 
 @patch("services.system.subprocess.run")
 @patch("services.system.os.statvfs")
+def test_disk_cleanup_only_removes_old_zvertbot_compressed_logs(
+    mock_stat, mock_run
+):
+    mock_stat.side_effect = [
+        FakeStat(1000, 200, 1024),
+        FakeStat(1000, 300, 1024),
+    ]
+
+    text = run_disk_cleanup()
+
+    assert "Очистка завершена" in text
+    commands = [call.args[0] for call in mock_run.call_args_list]
+    assert commands[0] == ["apt-get", "clean"]
+    assert commands[1] == [
+        "find",
+        "/var/log",
+        "-maxdepth",
+        "1",
+        "-type",
+        "f",
+        "-name",
+        "zvertbot*.gz",
+        "-mtime",
+        "+30",
+        "-delete",
+    ]
+    assert all(command[0] != "journalctl" for command in commands)
+
+
+@patch("services.system.subprocess.run")
+@patch("services.system.os.statvfs")
 def test_disk_cleanup_exception(mock_stat, mock_run):
     mock_stat.side_effect = Exception("disk error")
 
