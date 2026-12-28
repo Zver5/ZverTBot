@@ -1159,6 +1159,54 @@ def test_wizard_text_input_rejects_foreign_admin_and_rearms_owner_handler(
     wizard.CASCADE_WIZARD_DRAFTS.pop(cid, None)
 
 
+def test_expired_wizard_callback_clears_only_its_own_input_prompt(monkeypatch):
+    now = [100.0]
+    cid = 9908
+    drafts = TTLDict(ttl=5, clock=lambda: now[0])
+    drafts[cid] = {
+        "owner_id": cid,
+        "stage": "client_select",
+        "clients": [{"name": "alice"}],
+        "selected_clients": set(),
+    }
+    monkeypatch.setattr(wizard, "CASCADE_WIZARD_DRAFTS", drafts)
+    monkeypatch.setattr(wizard, "is_admin", lambda chat_id: True)
+    bot = Mock()
+    monkeypatch.setattr(wizard, "telegram_bot", bot)
+    call = Mock()
+    call.message.message_id = 5678
+    wizard.INPUT_REQUEST_MSGS[cid] = 5678
+    now[0] = 105.0
+
+    try:
+        response = wizard.handle_wizard_select_all(
+            Mock(), cid, call, "cascade:wizard:clients:all"
+        )
+
+        assert response.show_alert is True
+        assert cid not in drafts
+        assert cid not in wizard.INPUT_REQUEST_MSGS
+        bot.clear_step_handler_by_chat_id.assert_called_once_with(cid)
+    finally:
+        wizard.INPUT_REQUEST_MSGS.pop(cid, None)
+
+
+def test_in_progress_recovery_notice_explains_interrupted_operation():
+    record = {
+        "chain_id": "interrupted-chain",
+        "status": "in_progress",
+        "failure_type": None,
+        "created_at": "2026-12-28T12:00:00+00:00",
+        "details": "Preparing Entry -> Exit",
+    }
+
+    notice = wizard._format_recovery_notice(record)
+
+    assert "операция была прервана до завершения" in notice
+    assert "interrupted-chain" in notice
+    assert "ручной проверки" in notice
+
+
 def test_expired_wizard_text_input_is_rejected_without_state_mutation(monkeypatch):
     now = [100.0]
     cid = 9905
