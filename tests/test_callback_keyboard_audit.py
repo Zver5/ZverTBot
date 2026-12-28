@@ -502,7 +502,7 @@ def test_all_inline_keyboard_callbacks_have_routes():
             f"{item['path']}:{item['line']} {item['source']} -> {callback!r}"
         )
 
-    assert not missing, "Найдены callback_data без маршрута:\n" + "\n".join(
+    assert not missing, "Найдены callback_data без маршрута:\\n" + "\\n".join(
         f"  - {item}" for item in missing
     )
 
@@ -515,10 +515,9 @@ def test_no_unparseable_callback_data():
             unknown.append(f"{item['path']}:{item['line']} {item['source']}")
 
     assert not unknown, (
-        "Не удалось определить статическую часть callback_data:\n"
-        + "\n".join(f"  - {item}" for item in unknown)
+        "Не удалось определить статическую часть callback_data:\\n"
+        + "\\n".join(f"  - {item}" for item in unknown)
     )
-
 
 
 def test_inline_keyboard_rows_are_limited_to_two_buttons():
@@ -586,8 +585,8 @@ def test_inline_keyboard_rows_are_limited_to_two_buttons():
                         )
 
     assert not violations, (
-        "Найдены клавиатуры с более чем двумя кнопками в строке:\\n"
-        + "\\n".join(f"  - {item}" for item in violations)
+        "Найдены клавиатуры с более чем двумя кнопками в строке:\n"
+        + "\n".join(f"  - {item}" for item in violations)
     )
 
 
@@ -596,9 +595,12 @@ def test_main_menu_uses_single_server_wide_xray_entry(monkeypatch):
     monkeypatch.setattr(keyboards, "get_users_list", lambda _protocol: [])
     monkeypatch.setattr(keyboards, "get_configurable_protocols", lambda: ["xray"])
     monkeypatch.setattr(keyboards, "get_installed_protocols", lambda: ["xray"])
-    monkeypatch.setattr(keyboards, "get_update_info", lambda: {})
 
-    markup = keyboards.main_menu_kb()
+    markup = keyboards.main_menu_kb(
+        total_clients=0,
+        configurable_protocols=['xray'],
+        installed_protocols=['xray'],
+    )
     buttons = [button for row in markup.keyboard for button in row]
     callbacks = [button.callback_data for button in buttons]
 

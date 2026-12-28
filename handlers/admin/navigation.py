@@ -36,6 +36,10 @@ from core.navigation import (
     navigation,
 )
 from core.state import LAST_MAIN_MENU_MSGS
+from handlers.admin.menu_keyboards import (
+    build_clients_menu_keyboard,
+    build_main_menu_keyboard,
+)
 from services.llm_diagnosis import get_llm_configuration_error
 from services.vpn_config_status import get_installed_protocols
 from ui.keyboards import (
@@ -44,9 +48,7 @@ from ui.keyboards import (
     backups_menu_kb,
     cascade_menu_kb,
     clients_manage_menu_kb,
-    clients_menu_kb,
     create_menu_kb,
-    main_menu_kb,
     manage_menu_kb,
     network_menu_kb,
     system_menu_kb,
@@ -146,7 +148,7 @@ def _cascade_screen_text():
 
 
 _STATIC_SCREENS = {
-    ADMIN_HOME: _render_static_screen(get_help_text, main_menu_kb),
+    ADMIN_HOME: _render_static_screen(get_help_text, build_main_menu_keyboard),
     ADMIN_VPN_CONFIG: _render_static_screen(
         lambda: (
             "⚙️ Создание серверного конфига\n\n"
@@ -161,7 +163,7 @@ _STATIC_SCREENS = {
     ),
     ADMIN_CLIENTS: _render_static_screen(
         lambda: "👥 *Клиенты*",
-        clients_menu_kb,
+        build_clients_menu_keyboard,
     ),
     ADMIN_CLIENTS_MANAGE: _render_static_screen(
         _clients_manage_screen_text,
@@ -305,7 +307,7 @@ def refresh_admin_main_menu_keyboards(bot):
             bot.edit_message_reply_markup(
                 chat_id=cid,
                 message_id=message_id,
-                reply_markup=main_menu_kb(),
+                reply_markup=build_main_menu_keyboard(),
             )
             refreshed += 1
         except Exception as exc:

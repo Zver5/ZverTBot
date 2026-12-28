@@ -64,7 +64,6 @@ from core.navigation import (
     XRAY_RESOURCES_CALLBACK,
 )
 from services.client_service import get_users_list
-from services.update_checker import get_update_info
 from services.vpn_config_status import (
     get_configurable_protocols,
     get_installed_protocols,
@@ -80,12 +79,16 @@ def add_buttons_two_per_row(keyboard, buttons):
         keyboard.row(*buttons[index : index + 2])
 
 
-def main_menu_kb():
+def main_menu_kb(
+    *,
+    total_clients: int = 0,
+    configurable_protocols=(),
+    installed_protocols=(),
+    available_version: str | None = None,
+):
+    """Build the admin home keyboard from an explicit, preloaded state snapshot."""
     kb = types.InlineKeyboardMarkup(row_width=2)
-    total_clients = sum(
-        len(get_users_list(proto))
-        for proto in ("vless", "awg", "hysteria", "naiveproxy")
-    )
+    installed = set(installed_protocols)
 
     kb.add(
         types.InlineKeyboardButton(
@@ -114,8 +117,7 @@ def main_menu_kb():
         types.InlineKeyboardButton("💾 Бэкапы", callback_data=NAV_BACKUPS_CALLBACK),
     )
 
-    configurable_protocols = get_configurable_protocols()
-    xray_installed = "xray" in set(get_installed_protocols())
+    xray_installed = "xray" in installed
 
     if configurable_protocols and xray_installed:
         kb.add(
@@ -143,11 +145,10 @@ def main_menu_kb():
             )
         )
 
-    update_info = get_update_info()
-    if update_info.get("available_version"):
+    if available_version:
         kb.add(
             types.InlineKeyboardButton(
-                f"🚀 Доступно обновление v{update_info['available_version']}",
+                f"🚀 Доступно обновление v{available_version}",
                 callback_data=NAV_UPDATE_CALLBACK,
             )
         )
@@ -268,12 +269,9 @@ def create_menu_kb():
     return kb
 
 
-def clients_menu_kb():
+def clients_menu_kb(*, total_clients: int = 0):
+    """Build the clients menu from a precomputed total client count."""
     kb = types.InlineKeyboardMarkup(row_width=2)
-    total_clients = sum(
-        len(get_users_list(proto))
-        for proto in ("vless", "awg", "hysteria", "naiveproxy")
-    )
 
     kb.add(
         types.InlineKeyboardButton("👤 Создать", callback_data=NAV_CREATE_CALLBACK),

@@ -22,7 +22,7 @@ def test_start_admin(mock_bot):
     with (
         patch("handlers.commands.is_admin", return_value=True),
         patch("handlers.commands.is_client", return_value=False),
-        patch("handlers.commands.main_menu_kb", return_value="KB"),
+        patch("handlers.commands.build_main_menu_keyboard", return_value="KB"),
         patch("handlers.commands.get_help_text", return_value="HELP"),
         patch("handlers.commands.navigation.start"),
     ):
@@ -574,7 +574,7 @@ def test_start_clear_step_handler_exception(mock_bot):
         ),
         patch("handlers.commands.is_admin", return_value=True),
         patch("handlers.commands.is_client", return_value=False),
-        patch("handlers.commands.main_menu_kb", return_value="KB"),
+        patch("handlers.commands.build_main_menu_keyboard", return_value="KB"),
         patch("handlers.commands.get_help_text", return_value="HELP"),
         patch("handlers.commands.navigation.start"),
     ):
@@ -593,7 +593,7 @@ def test_start_admin_deletes_previous_menu(mock_bot):
         with (
             patch("handlers.commands.is_admin", return_value=True),
             patch("handlers.commands.is_client", return_value=False),
-            patch("handlers.commands.main_menu_kb", return_value="KB"),
+            patch("handlers.commands.build_main_menu_keyboard", return_value="KB"),
             patch("handlers.commands.get_help_text", return_value="HELP"),
             patch("handlers.commands.navigation.start"),
             patch("handlers.commands.safe_delete") as mock_delete,

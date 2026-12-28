@@ -21,7 +21,11 @@ def extract_callbacks(kb):
 def test_all_keyboard_callbacks_have_handlers():
 
     keyboards_to_check = [
-        keyboards.main_menu_kb(),
+        keyboards.main_menu_kb(
+            total_clients=0,
+            configurable_protocols=['xray'],
+            installed_protocols=['xray'],
+        ),
         keyboards.create_menu_kb(),
         keyboards.clients_menu_kb(),
         keyboards.manage_menu_kb(),
