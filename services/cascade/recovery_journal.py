@@ -35,11 +35,11 @@ def _validate_record(record: object) -> dict:
         "details",
     }
     current_fields = legacy_fields | {"status"}
+    if type(schema_version) is not int or schema_version not in {1, 2}:
+        raise RuntimeError("Неизвестная версия журнала восстановления каскада")
     expected_fields = legacy_fields if schema_version == 1 else current_fields
     if set(record) != expected_fields:
         raise RuntimeError("В журнале восстановления каскада неверный набор полей")
-    if type(schema_version) is not int or schema_version not in {1, 2}:
-        raise RuntimeError("Неизвестная версия журнала восстановления каскада")
     if record.get("action") != "cascade_setup":
         raise RuntimeError("Неизвестная операция в журнале восстановления каскада")
 
@@ -62,7 +62,10 @@ def _validate_record(record: object) -> dict:
         raise RuntimeError("В журнале указан некорректный ID каскада")
 
     status = "recovery_required" if schema_version == 1 else record.get("status")
-    if status not in {"in_progress", "recovery_required"}:
+    if not isinstance(status, str) or status not in {
+        "in_progress",
+        "recovery_required",
+    }:
         raise RuntimeError("В журнале указан неизвестный статус операции")
 
     failure_type = record.get("failure_type")
