@@ -105,7 +105,10 @@ class TestHandleListsDeleteCallback:
         with (
             patch("handlers.admin.clients.threading.Thread") as mock_thread,
             patch("handlers.admin.clients.get_users_list", return_value=[]),
-            patch("handlers.admin.clients.build_protocol_list_keyboard", return_value="KB"),
+            patch(
+                "handlers.admin.clients.build_protocol_list_keyboard",
+                return_value="KB",
+            ),
         ):
             result = handle_lists_delete_callback(
                 mock_bot, 111222, mock_call, "confirm_del:vless:user1"
