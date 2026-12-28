@@ -138,7 +138,7 @@ def handle_fail2ban_callback(bot, cid, call, data):
 def process_fail2ban_unban(bot, prompt_message_id, message):
     """Обрабатывает ввод IP для разбана"""
     cid = message.chat.id
-    if not is_admin_actor(cid, message.from_user.id, bot):
+    if not is_admin_actor(cid, getattr(getattr(message, "from_user", None), "id", None), bot):
         bot.register_next_step_handler_by_chat_id(
             cid, partial(process_fail2ban_unban, bot, prompt_message_id)
         )
