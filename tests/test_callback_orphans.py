@@ -236,7 +236,9 @@ def test_report_orphan_callback_routes():
         for callback in orphans:
             print(f"  {callback}")
 
-    assert not orphans, "Exact callback routes have no source references: " + ", ".join(orphans)
+    assert not orphans, (
+        "Exact callback routes have no source references: " + ", ".join(orphans)
+    )
 
 
 def test_report_orphan_callback_prefixes():
@@ -260,4 +262,7 @@ def test_report_orphan_callback_prefixes():
         for prefix in sorted(orphans):
             print(f"  {prefix}")
 
-    assert not orphans, "Callback prefixes have no source references: " + ", ".join(sorted(orphans))
+    assert not orphans, (
+        "Callback prefixes have no source references: "
+        + ", ".join(sorted(orphans))
+    )
