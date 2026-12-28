@@ -3,7 +3,6 @@ from unittest.mock import patch
 from ui import keyboards
 
 
-
 def get_buttons(kb):
     """
     Возвращает список кнопок из InlineKeyboardMarkup
@@ -15,7 +14,6 @@ def get_buttons(kb):
             result.append(button)
 
     return result
-
 
 
 def test_manage_menu_has_no_duplicates():
@@ -33,7 +31,6 @@ def test_manage_menu_has_no_duplicates():
     )
 
 
-
 def test_system_menu_has_no_duplicates():
     kb = keyboards.system_menu_kb()
 
@@ -47,7 +44,6 @@ def test_system_menu_has_no_duplicates():
     assert len(callbacks) == len(set(callbacks)), (
         f"Duplicate callback_data found: {callbacks}"
     )
-
 
 
 def test_manage_menu_required_buttons():
@@ -69,7 +65,6 @@ def test_manage_menu_required_buttons():
     assert not missing, f"Missing manage menu callbacks: {missing}"
 
 
-
 def test_system_menu_required_buttons():
     from ui import keyboards
 
@@ -83,7 +78,6 @@ def test_system_menu_required_buttons():
     assert "nav:home" in callbacks
 
 
-
 def test_system_menu_hides_uninstalled_protocols(monkeypatch):
     from ui import keyboards
 
@@ -95,7 +89,6 @@ def test_system_menu_hides_uninstalled_protocols(monkeypatch):
     assert "system_service:xray" not in callbacks
     assert "system_service:hysteria" not in callbacks
     assert all(len(row) == 2 for row in menu.keyboard)
-
 
 
 def test_system_menu_without_vpn_protocols(monkeypatch):
@@ -112,7 +105,6 @@ def test_system_menu_without_vpn_protocols(monkeypatch):
     assert "system_service:xray" not in callbacks
     assert "system_service:hysteria" not in callbacks
     assert all(len(row) == 2 for row in menu.keyboard)
-
 
 
 def test_clients_manage_menu_kb():
@@ -143,7 +135,6 @@ def test_clients_manage_menu_kb():
         ("🌊 Hysteria 2 (3)", "nav:clients_hysteria"),
         ("↩️ Назад", NAV_BACK_CALLBACK),
     ]
-
 
 
 def test_clients_manage_menu_kb_filters_uninstalled_protocols():
@@ -194,7 +185,6 @@ def test_clients_manage_menu_kb_filters_uninstalled_protocols():
         assert [(b.text, b.callback_data) for b in buttons] == expected
 
 
-
 def test_client_accounts_kb_with_accounts():
     from ui.keyboards import client_accounts_kb
 
@@ -215,7 +205,6 @@ def test_client_accounts_kb_with_accounts():
     ]
 
 
-
 def test_client_accounts_kb_empty():
     from ui.keyboards import client_accounts_kb
 
@@ -227,7 +216,6 @@ def test_client_accounts_kb_empty():
         ("🆘 Создать тикет", "create_ticket"),
         ("📖 Инструкция", "nav:client_help"),
     ]
-
 
 
 def test_client_account_kb_vless():
@@ -246,7 +234,6 @@ def test_client_account_kb_vless():
     ]
 
 
-
 def test_client_account_kb_awg():
     from ui.keyboards import client_account_kb
 
@@ -260,7 +247,6 @@ def test_client_account_kb_awg():
         ("🆘 Создать тикет", "create_ticket"),
         ("📖 Инструкция", "nav:client_help"),
     ]
-
 
 
 def test_main_menu_has_single_xray_management_entry(monkeypatch):
@@ -290,7 +276,6 @@ def test_main_menu_has_single_xray_management_entry(monkeypatch):
     ]
 
 
-
 def test_main_menu_shows_total_clients_count():
     buttons = get_buttons(keyboards.main_menu_kb(total_clients=5))
     client_button = next(
@@ -300,7 +285,6 @@ def test_main_menu_shows_total_clients_count():
     )
 
     assert client_button.text == "👥 Клиенты (5)"
-
 
 
 def test_clients_menu_shows_total_clients_count():
@@ -314,7 +298,6 @@ def test_clients_menu_shows_total_clients_count():
     assert client_button.text == "👥 Управление (4)"
 
 
-
 def test_main_menu_shows_zero_clients_count():
     buttons = get_buttons(keyboards.main_menu_kb(total_clients=0))
     client_button = next(
@@ -326,12 +309,10 @@ def test_main_menu_shows_zero_clients_count():
     assert client_button.text == "👥 Клиенты (0)"
 
 
-
 def test_main_menu_hides_update_button_without_update():
     buttons = get_buttons(keyboards.main_menu_kb(available_version=None))
 
     assert not any(button.callback_data == "nav:update" for button in buttons)
-
 
 
 def test_main_menu_shows_update_button_when_update_available():
@@ -342,7 +323,6 @@ def test_main_menu_shows_update_button_when_update_available():
     ]
     assert len(update_buttons) == 1
     assert update_buttons[0].text == "🚀 Доступно обновление v1.6.0"
-
 
 
 def test_create_menu_shows_both_installed_protocols():
@@ -358,7 +338,6 @@ def test_create_menu_shows_both_installed_protocols():
     assert any(button.text == "↩️ Назад" for button in buttons)
 
 
-
 def test_create_menu_shows_only_installed_protocol():
     with patch(
         "ui.keyboards.get_installed_protocols",
@@ -370,7 +349,6 @@ def test_create_menu_shows_only_installed_protocol():
     assert "add_vless" in callbacks
     assert "add_awg" not in callbacks
     assert any(button.text == "↩️ Назад" for button in buttons)
-
 
 
 def test_create_menu_without_protocols_shows_only_back():
@@ -387,7 +365,6 @@ def test_create_menu_without_protocols_shows_only_back():
     assert buttons[0].text == "↩️ Назад"
 
 
-
 def test_ai_diagnosis_menu_includes_hysteria():
     buttons = get_buttons(keyboards.ai_diagnosis_menu_kb())
 
@@ -398,7 +375,6 @@ def test_ai_diagnosis_menu_includes_hysteria():
     assert "🌊 Hysteria 2" in texts
     assert "ai_log_xray" in callbacks
     assert "ai_server_health" in callbacks
-
 
 
 def test_vpn_cascade_is_inside_vpn_config_menu(monkeypatch):
@@ -420,7 +396,6 @@ def test_vpn_cascade_is_inside_vpn_config_menu(monkeypatch):
     cascade_buttons = [b for b in vpn_buttons if b.callback_data == "nav:cascade"]
     assert len(cascade_buttons) == 1
     assert cascade_buttons[0].text == "🔀 VPN-каскад"
-
 
 
 def test_cascade_menu_copy_matches_setup_button_and_uses_short_labels():
@@ -448,7 +423,6 @@ def test_cascade_menu_copy_matches_setup_button_and_uses_short_labels():
     assert all(len(button.text) <= 24 for button in buttons)
 
 
-
 def test_clients_menu_bindings_button_uses_phone_icon(monkeypatch):
     import ui.keyboards as keyboards
 
@@ -462,7 +436,6 @@ def test_clients_menu_bindings_button_uses_phone_icon(monkeypatch):
     )
 
     assert bindings_button.text == "📱 Привязки"
-
 
 
 def test_protocol_list_vless_keeps_three_button_rows(monkeypatch):
@@ -484,7 +457,6 @@ def test_protocol_list_vless_keeps_three_button_rows(monkeypatch):
     ]
 
 
-
 def test_ai_diagnosis_menu_exposes_only_log_analysis_actions():
     menu = keyboards.ai_diagnosis_menu_kb()
     buttons = get_buttons(menu)
@@ -495,7 +467,6 @@ def test_ai_diagnosis_menu_exposes_only_log_analysis_actions():
     assert "ai_log_routing" not in by_callback
     assert keyboards.XRAY_RESOURCES_CALLBACK not in by_callback
     assert [len(row) for row in menu.keyboard] == [2, 2, 2, 1]
-
 
 
 def test_vpn_config_menu_uses_canonical_icons_for_all_protocols():
@@ -517,7 +488,6 @@ def test_vpn_config_menu_uses_canonical_icons_for_all_protocols():
         "vpn_config:protocol:hysteria": "🌊 Hysteria 2",
         "vpn_config:protocol:naiveproxy": "🕶️ NaiveProxy",
     }
-
 
 
 def test_vpn_config_nested_keyboards_use_two_columns_without_changing_callbacks():
@@ -545,7 +515,6 @@ def test_vpn_config_nested_keyboards_use_two_columns_without_changing_callbacks(
     )
 
 
-
 def test_vpn_config_protocol_menu_keeps_all_actions_in_two_column_rows():
     menu = keyboards.vpn_config_menu_kb(
         ["xray", "awg", "hysteria", "naiveproxy"]
@@ -561,7 +530,6 @@ def test_vpn_config_protocol_menu_keeps_all_actions_in_two_column_rows():
     ]
 
 
-
 def test_vpn_config_next_button_is_short_for_all_protocols():
     for protocol in ("xray", "awg", "hysteria", "naiveproxy"):
         menu = keyboards.vpn_config_params_kb(protocol)
@@ -574,7 +542,6 @@ def test_vpn_config_next_button_is_short_for_all_protocols():
         assert action.text == "➡️ Далее"
 
 
-
 def test_hysteria_existing_configuration_keeps_reconfigure_label():
     menu = keyboards.vpn_config_params_kb("hysteria", existing=True)
     action = next(
@@ -584,7 +551,6 @@ def test_hysteria_existing_configuration_keeps_reconfigure_label():
         if button.callback_data == "vpn_config:review:hysteria"
     )
     assert action.text == "⚙️ Перенастроить Hysteria 2"
-
 
 
 def test_main_menu_keyboard_uses_only_supplied_state(monkeypatch):
@@ -608,7 +574,6 @@ def test_main_menu_keyboard_uses_only_supplied_state(monkeypatch):
     assert labels[keyboards.NAV_CLIENTS_CALLBACK] == "👥 Клиенты (7)"
     assert labels["xray:resources"] == "🚦 Маршрутизация"
     assert labels["nav:update"] == "🚀 Доступно обновление v2.0.7"
-
 
 
 def test_clients_menu_keyboard_uses_only_supplied_count(monkeypatch):
