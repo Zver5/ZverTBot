@@ -485,10 +485,7 @@ def test_hysteria_existing_configuration_keeps_reconfigure_label():
     assert action.text == "⚙️ Перенастроить Hysteria 2"
 
 
-def test_main_menu_keyboard_uses_only_supplied_state(monkeypatch):
-    def unexpected_call(*_args, **_kwargs):
-        raise AssertionError("UI keyboard must not query services")
-
+def test_main_menu_keyboard_uses_only_supplied_state():
     assert not hasattr(keyboards, "get_users_list")
     assert not hasattr(keyboards, "get_configurable_protocols")
     assert not hasattr(keyboards, "get_installed_protocols")
@@ -507,10 +504,7 @@ def test_main_menu_keyboard_uses_only_supplied_state(monkeypatch):
     assert labels["nav:update"] == "🚀 Доступно обновление v2.0.7"
 
 
-def test_clients_menu_keyboard_uses_only_supplied_count(monkeypatch):
-    def unexpected_call(*_args, **_kwargs):
-        raise AssertionError("UI keyboard must not query services")
-
+def test_clients_menu_keyboard_uses_only_supplied_count():
     assert not hasattr(keyboards, "get_users_list")
 
     markup = keyboards.clients_menu_kb(total_clients=3)
