@@ -26,7 +26,7 @@ class TTLDict(dict):
 
         super().__init__()
         self.ttl = ttl
-        self._clock = clock or time.monotonic
+        self._clock = clock if clock is not None else time.monotonic
         self._timestamps = {}
         self._lock = RLock()
 
@@ -96,6 +96,8 @@ class TTLDict(dict):
             return iter(tuple(reversed(tuple(dict.keys(self)))))
 
     def pop(self, key, *args):
+        if len(args) > 1:
+            raise TypeError(f"pop expected at most 2 arguments, got {len(args) + 1}")
         with self._lock:
             self._cleanup()
             self._timestamps.pop(key, None)
