@@ -91,7 +91,9 @@ def process_mtr_input(message, bot, cid):
     target = (message.text or "").strip()
     if not target or len(target) < 3:
         bot.send_message(cid, "❌ Некорректный ввод. Попробуйте ещё раз:")
-        bot.register_next_step_handler_by_chat_id(cid, process_mtr_input, bot, cid)
+        bot.register_next_step_handler_by_chat_id(
+            cid, process_mtr_input, bot, cid
+        )
         return
 
     # Запускаем MTR
