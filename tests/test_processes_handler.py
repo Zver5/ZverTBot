@@ -315,6 +315,23 @@ class TestProcessSearchHandler:
             process_search_handler(mock_bot, 99999, mock_message)
             mock_bot.send_message.assert_called_once()
 
+    def test_search_rejects_non_text_input(self, mock_message, mock_bot):
+        mock_message.text = None
+
+        with (
+            patch("handlers.features.processes.is_admin", return_value=True),
+            patch(
+                "handlers.features.processes.search_process_by_name"
+            ) as mock_search,
+        ):
+            process_search_handler(mock_bot, 99999, mock_message)
+
+        mock_search.assert_not_called()
+        mock_bot.send_message.assert_called_once_with(
+            111222,
+            "❌ Имя процесса не указано.",
+        )
+
     def test_search_strips_whitespace(self, mock_message, mock_bot):
         """Тест: search удаляет пробелы из имени"""
         mock_message.text = "  xray  "
