@@ -82,12 +82,12 @@ def test_naiveproxy_config_only_sends_connection_uri(monkeypatch):
     )
 
 
-def test_naiveproxy_create_and_manage_menus_are_visible(monkeypatch):
-    monkeypatch.setattr(keyboards, "get_installed_protocols", lambda: {"naiveproxy"})
-    monkeypatch.setattr(keyboards, "get_users_list", lambda _protocol: ["alice"])
-
-    create_menu = keyboards.create_menu_kb()
-    manage_menu = keyboards.clients_manage_menu_kb()
+def test_naiveproxy_create_and_manage_menus_are_visible():
+    create_menu = keyboards.create_menu_kb(["naiveproxy"])
+    manage_menu = keyboards.clients_manage_menu_kb(
+        installed_protocols=["naiveproxy"],
+        client_counts={"naiveproxy": 1},
+    )
 
     callbacks = [
         button.callback_data
@@ -107,9 +107,8 @@ def test_naiveproxy_client_card_offers_qr_and_delete():
 
 
 
-def test_naiveproxy_system_service_is_visible(monkeypatch):
-    monkeypatch.setattr(keyboards, "get_installed_protocols", lambda: {"naiveproxy"})
-    markup = keyboards.system_services_menu_kb()
+def test_naiveproxy_system_service_is_visible():
+    markup = keyboards.system_services_menu_kb(["naiveproxy"])
     callbacks = [
         button.callback_data
         for row in markup.keyboard
