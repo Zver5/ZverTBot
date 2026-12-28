@@ -491,6 +491,10 @@ def test_process_cascade_chain_name_saves_draft(setup_cascade):
     message.chat.id = 123
     message.message_id = 456
     message.text = "Germany to USA"
+    cascade_module.CASCADE_CHAIN_DRAFTS[123] = {
+        "owner_id": 123,
+        "stage": "name",
+    }
 
     cascade_module.process_cascade_chain_name(message)
 
@@ -507,10 +511,14 @@ def test_process_cascade_chain_name_rejects_invalid_name(setup_cascade, name):
     message.chat.id = 123
     message.message_id = 457
     message.text = name
+    cascade_module.CASCADE_CHAIN_DRAFTS[123] = {
+        "owner_id": 123,
+        "stage": "name",
+    }
 
     cascade_module.process_cascade_chain_name(message)
 
-    assert 123 not in cascade_module.CASCADE_CHAIN_DRAFTS
+    assert "name" not in cascade_module.CASCADE_CHAIN_DRAFTS[123]
     cascade_module.telegram_bot.register_next_step_handler_by_chat_id.assert_called_once_with(
         123, cascade_module.process_cascade_chain_name
     )
@@ -733,7 +741,11 @@ def test_cascade_chain_entry_callback_rejects_node_without_entry_role(
             "roles": ["exit"],
         }
     )
-    cascade_module.CASCADE_CHAIN_DRAFTS[123] = {"name": "Germany to USA"}
+    cascade_module.CASCADE_CHAIN_DRAFTS[123] = {
+        "owner_id": 123,
+        "stage": "entry",
+        "name": "Germany to USA",
+    }
 
     result = cascade_module.handle_cascade_chain_entry_callback(
         Mock(), 123, Mock(), "cascade:chain:entry:exit-1"
@@ -796,7 +808,7 @@ def test_cascade_chain_exit_callback_rejects_missing_draft(setup_cascade):
     )
 
     assert result is not None
-    assert "Черновик каскада не найден" in result.text
+    assert "истёк" in result.text
 
 
 def test_cascade_chain_exit_callback_rejects_node_without_exit_role(
@@ -811,6 +823,8 @@ def test_cascade_chain_exit_callback_rejects_node_without_exit_role(
         }
     )
     cascade_module.CASCADE_CHAIN_DRAFTS[123] = {
+        "owner_id": 123,
+        "stage": "exit",
         "name": "Germany to USA",
         "entry_node_id": "entry-1",
     }
