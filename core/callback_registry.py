@@ -85,18 +85,26 @@ def all_prefixes() -> dict[str, CallbackRoute]:
 # ==========================================================
 
 
-def resolve(data: str) -> CallbackRoute | None:
+def resolve(
+    data: str,
+    *,
+    exact_routes: dict[str, CallbackRoute] | None = None,
+    prefix_routes: tuple[CallbackRoute, ...] | None = None,
+) -> CallbackRoute | None:
     """
-    Resolve a callback payload.
+    Resolve a callback payload using the canonical exact/prefix precedence.
 
-    Exact routes are checked first; prefix routes are checked from longest
-    to shortest so the most specific matching route wins.
+    Optional indexes allow the public compatibility facade to retain its
+    historical patchable index attributes without duplicating this algorithm.
     """
-    route = EXACT_ROUTES.get(data)
+    exact_index = EXACT_ROUTES if exact_routes is None else exact_routes
+    prefix_index = PREFIX_ROUTES if prefix_routes is None else prefix_routes
+
+    route = exact_index.get(data)
     if route is not None:
         return route
 
-    for route in PREFIX_ROUTES:
+    for route in prefix_index:
         if data.startswith(route.pattern):
             return route
 
