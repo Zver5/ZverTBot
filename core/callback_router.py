@@ -11,6 +11,7 @@ from core.callback_registry import (
     EXACT_ROUTES,
     PREFIX_ROUTES,
 )
+from core.callback_registry import resolve as _resolve
 from core.callback_response import CallbackResponse
 from core.callback_types import CallbackAccess, CallbackRoute
 from data.storage import record_stat_action
@@ -34,36 +35,32 @@ __all__ = [
 
 
 def all_callbacks():
-    """Вернуть exact-маршруты из публичного индекса роутера."""
+    """Return exact routes from the public router index."""
     return dict(EXACT_ROUTES)
 
 
 def all_prefixes():
-    """Вернуть prefix-маршруты из публичного индекса роутера."""
+    """Return prefix routes from the public router index."""
     return {route.pattern: route for route in PREFIX_ROUTES}
 
 
 def resolve(data: str) -> CallbackRoute | None:
-    """Найти exact-маршрут или наиболее специфичный prefix-маршрут."""
-    route = EXACT_ROUTES.get(data)
-    if route is not None:
-        return route
-
-    for route in PREFIX_ROUTES:
-        if data.startswith(route.pattern):
-            return route
-
-    return None
+    """Resolve through the canonical registry algorithm."""
+    return _resolve(
+        data,
+        exact_routes=EXACT_ROUTES,
+        prefix_routes=PREFIX_ROUTES,
+    )
 
 
 def get(data: str):
-    """Найти обработчик callback."""
+    """Return the handler for a callback resolved by this facade."""
     route = resolve(data)
     return route.handler if route else None
 
 
 def register_callback_router(bot):
-    """Зарегистрировать единый callback-router в TeleBot."""
+    """Register the single callback router with TeleBot."""
     return register_callback_dispatcher(
         bot,
         resolve_callback=resolve,

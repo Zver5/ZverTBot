@@ -15,63 +15,109 @@ CALLBACK_ROUTES = (
     *CLIENT_ROUTES,
 )
 
+
+def _handler_name(route: CallbackRoute) -> str:
+    """Return a stable, useful handler label for registry errors."""
+    handler = route.handler
+    module = getattr(handler, "__module__", type(handler).__module__)
+    name = getattr(
+        handler,
+        "__qualname__",
+        getattr(handler, "__name__", type(handler).__qualname__),
+    )
+    return f"{module}.{name}"
+
+
+def _assert_unique_patterns(routes, *, route_kind: str) -> None:
+    """Reject duplicate patterns instead of silently choosing one handler."""
+    seen: dict[str, CallbackRoute] = {}
+
+    for route in routes:
+        previous = seen.get(route.pattern)
+        if previous is not None:
+            raise ValueError(
+                f"Duplicate {route_kind} callback route {route.pattern!r}: "
+                f"{_handler_name(previous)} and {_handler_name(route)}"
+            )
+        seen[route.pattern] = route
+
+
 # ==========================================================
 # INDEXES
 # ==========================================================
 
-def _build_exact_index() -> dict[str, CallbackRoute]:
-    """Построить индекс exact-маршрутов из единого registry."""
-    return {route.pattern: route for route in CALLBACK_ROUTES if not route.prefix}
 
-def _build_prefix_index() -> tuple[CallbackRoute, ...]:
-    """Построить индекс prefix-маршрутов из единого registry."""
+def _build_exact_index(routes=CALLBACK_ROUTES) -> dict[str, CallbackRoute]:
+    """Build the exact-route index and fail on ambiguous declarations."""
+    exact_routes = tuple(route for route in routes if not route.prefix)
+    _assert_unique_patterns(exact_routes, route_kind="exact")
+    return {route.pattern: route for route in exact_routes}
+
+
+def _build_prefix_index(routes=CALLBACK_ROUTES) -> tuple[CallbackRoute, ...]:
+    """Build the prefix index, rejecting duplicates and prioritizing specificity."""
+    prefix_routes = tuple(route for route in routes if route.prefix)
+    _assert_unique_patterns(prefix_routes, route_kind="prefix")
     return tuple(
         sorted(
-            (route for route in CALLBACK_ROUTES if route.prefix),
+            prefix_routes,
             key=lambda route: len(route.pattern),
             reverse=True,
         )
     )
 
+
 EXACT_ROUTES = _build_exact_index()
 PREFIX_ROUTES = _build_prefix_index()
+
 
 # ==========================================================
 # REGISTRY VIEWS
 # ==========================================================
 
+
 def all_callbacks() -> dict[str, CallbackRoute]:
-    """Вернуть exact-маршруты."""
+    """Return exact routes."""
     return dict(EXACT_ROUTES)
 
+
 def all_prefixes() -> dict[str, CallbackRoute]:
-    """Вернуть prefix-маршруты."""
+    """Return prefix routes."""
     return {route.pattern: route for route in PREFIX_ROUTES}
+
 
 # ==========================================================
 # ROUTING
 # ==========================================================
 
-def resolve(data: str) -> CallbackRoute | None:
-    """
-    Найти полный маршрут callback.
 
-    Exact всегда проверяется первым.
-    Затем prefix в порядке длины от большего к меньшему.
+def resolve(
+    data: str,
+    *,
+    exact_routes: dict[str, CallbackRoute] | None = None,
+    prefix_routes: tuple[CallbackRoute, ...] | None = None,
+) -> CallbackRoute | None:
     """
-    route = EXACT_ROUTES.get(data)
+    Resolve a callback payload using the canonical exact/prefix precedence.
 
+    Optional indexes allow the public compatibility facade to retain its
+    historical patchable index attributes without duplicating this algorithm.
+    """
+    exact_index = EXACT_ROUTES if exact_routes is None else exact_routes
+    prefix_index = PREFIX_ROUTES if prefix_routes is None else prefix_routes
+
+    route = exact_index.get(data)
     if route is not None:
         return route
 
-    for route in PREFIX_ROUTES:
+    for route in prefix_index:
         if data.startswith(route.pattern):
             return route
 
     return None
 
+
 def get(data: str):
-    """Найти обработчик callback."""
+    """Return the callback handler for a payload."""
     route = resolve(data)
     return route.handler if route else None
-
