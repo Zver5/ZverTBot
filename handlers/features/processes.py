@@ -333,7 +333,7 @@ def process_kill_handler(bot, prompt_message_id, message):
             e,
         )
 
-    pid = message.text.strip()
+    pid = (message.text or "").strip()
     if not validate_pid(pid):
         bot.send_message(cid, "❌ Неверный формат PID")
         return
