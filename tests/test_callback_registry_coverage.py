@@ -26,8 +26,15 @@ def test_all_keyboard_callbacks_have_handlers():
             configurable_protocols=['xray'],
             installed_protocols=['xray'],
         ),
-        keyboards.create_menu_kb(),
-        keyboards.clients_menu_kb(),
+        keyboards.create_menu_kb(["xray", "awg", "hysteria", "naiveproxy"]),
+        keyboards.clients_menu_kb(total_clients=0),
+        keyboards.clients_manage_menu_kb(
+            installed_protocols=["xray", "awg", "hysteria", "naiveproxy"],
+            client_counts={"vless": 1, "awg": 1, "hysteria": 1, "naiveproxy": 1},
+        ),
+        keyboards.system_services_menu_kb(
+            ["xray", "awg", "hysteria", "naiveproxy"]
+        ),
         keyboards.manage_menu_kb(),
         keyboards.system_menu_kb(),
         keyboards.ssh_menu_kb(),
