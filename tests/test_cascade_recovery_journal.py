@@ -76,11 +76,13 @@ def test_recovery_journal_rejects_symlink_and_corrupt_json(tmp_path, monkeypatch
         recovery_journal.load_pending_cascade_recovery()
 
 
-def test_recovery_journal_validates_diagnostic_text(tmp_path, monkeypatch):
+def test_recovery_journal_sanitizes_control_characters(tmp_path, monkeypatch):
     path = tmp_path / "vpn_cascade_recovery.json"
     monkeypatch.setattr(recovery_journal, "JOURNAL_PATH", path)
 
-    with pytest.raises(ValueError, match="диагностические данные"):
-        recovery_journal.record_cascade_recovery_required(
-            "chain-123", "rollback_failed", "bad\x00diagnostic"
-        )
+    record = recovery_journal.record_cascade_recovery_required(
+        "chain-123", "rollback_failed", "bad\x00diagnostic"
+    )
+
+    assert record["details"] == "bad diagnostic"
+    assert recovery_journal.load_pending_cascade_recovery() == record
