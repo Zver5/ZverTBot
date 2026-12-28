@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 from services.cascade.config_builder import build_cascade_outbound
 from services.cascade.connection_status import get_connection_check
 from services.cascade.credentials import get_cascade_credentials
-from services.cascade.location import format_cascade_location
+from services.cascade.location import get_cascade_location_flag
 from services.cascade.repository import load_registry
 from services.cascade.routing import inspect_client_route
 from services.xray import config_manager
@@ -17,24 +17,6 @@ from services.xray.client_routing import (
 CHAIN_ID_RE = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,47}")
 CHECK_MAX_AGE = timedelta(minutes=60)
 
-
-def _country_flag(location):
-    formatted = format_cascade_location(location)
-    if not isinstance(formatted, str):
-        return None
-
-    parts = formatted.split(maxsplit=1)
-    if not parts:
-        return None
-
-    flag = parts[0]
-    if (
-        len(flag) == 2
-        and all(0x1F1E6 <= ord(char) <= 0x1F1FF for char in flag)
-    ):
-        return flag
-
-    return None
 
 
 def _check_is_fresh(check, now):
@@ -108,8 +90,8 @@ def _chain_is_healthy(chain_id, chain, registry, config, now):
     if not isinstance(entry, dict) or not isinstance(exit_node, dict):
         return False
 
-    entry_flag = _country_flag(entry.get("location"))
-    exit_flag = _country_flag(exit_node.get("location"))
+    entry_flag = get_cascade_location_flag(entry.get("location"))
+    exit_flag = get_cascade_location_flag(exit_node.get("location"))
 
     if not entry_flag or not exit_flag:
         return False
@@ -220,8 +202,8 @@ def _chain_route(chain, registry):
     if not isinstance(entry, dict) or not isinstance(exit_node, dict):
         return "🖥 Входящий → 🖥 Выходящий"
 
-    entry_flag = _country_flag(entry.get("location")) or "🖥"
-    exit_flag = _country_flag(exit_node.get("location")) or "🖥"
+    entry_flag = get_cascade_location_flag(entry.get("location")) or "🖥"
+    exit_flag = get_cascade_location_flag(exit_node.get("location")) or "🖥"
     entry_name = str(entry.get("name") or "Входящий")
     exit_name = str(exit_node.get("name") or "Выходящий")
     return f"{entry_flag} {entry_name} → {exit_flag} {exit_name}"
