@@ -45,8 +45,8 @@ def test_all_keyboard_callbacks_have_handlers():
         keyboards.analytics_menu_kb(),
         keyboards.log_close_kb(),
         # динамические
-        keyboards.protocol_list_kb("vless", ["TestUser"]),
-        keyboards.protocol_list_kb("awg", ["TestUser"]),
+        keyboards.protocol_list_kb("vless", ["TestUser"], ports_by_user={}),
+        keyboards.protocol_list_kb("awg", ["TestUser"], ports_by_user={}),
         keyboards.client_card_kb("vless", "TestUser"),
         keyboards.client_card_kb("awg", "TestUser"),
     ]
