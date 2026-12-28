@@ -3,10 +3,10 @@
 """
 
 
+import concurrent.futures
 import contextlib
 import os
 import threading
-from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 
 from telebot import types
@@ -49,7 +49,7 @@ from utils.logger import logger
 # Bound both worker count and accepted in-flight work. The semaphore prevents
 # ThreadPoolExecutor's otherwise unbounded submission queue from growing.
 _STATS_WORKER_COUNT = 2
-_STATS_EXECUTOR = ThreadPoolExecutor(
+_STATS_EXECUTOR = concurrent.futures.ThreadPoolExecutor(
     max_workers=_STATS_WORKER_COUNT,
     thread_name_prefix="client-stats",
 )
