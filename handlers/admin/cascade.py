@@ -731,17 +731,43 @@ def show_cascade_outbounds(bot, cid, call, data):
     return CallbackResponse()
 
 
+def cascade_chain_cancel_kb():
+    kb = types.InlineKeyboardMarkup(row_width=1)
+    kb.add(
+        types.InlineKeyboardButton(
+            "⬅️ К списку каскадов",
+            callback_data=CASCADE_CHAINS_CALLBACK,
+        )
+    )
+    return kb
+
+
 def start_add_cascade_chain(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
 
+    existing = CASCADE_CHAIN_DRAFTS.get(cid)
+    actor_id = draft_owner_id(call, cid)
+    if existing is not None and existing.get("owner_id") != actor_id:
+        return CallbackResponse(
+            "Создание каскада уже начато другим администратором.",
+            show_alert=True,
+        )
+
+    _clear_cascade_draft(bot, CASCADE_CHAIN_DRAFTS, cid)
+    draft = {
+        "owner_id": actor_id,
+        "stage": "name",
+    }
+    bot.clear_step_handler_by_chat_id(cid)
     bot.edit_message_text(
         "➕ <b>Создание VPN-каскада</b>\n\nШаг 1 из 3. Введите название каскада:",
         cid,
         call.message.message_id,
         parse_mode="HTML",
+        reply_markup=cascade_chain_cancel_kb(),
     )
-    INPUT_REQUEST_MSGS[cid] = call.message.message_id
+    _store_cascade_draft_prompt(CASCADE_CHAIN_DRAFTS, cid, draft, call.message)
     bot.register_next_step_handler(
         call.message,
         process_cascade_chain_name,
@@ -754,25 +780,42 @@ def process_cascade_chain_name(message):
     if not is_admin(cid):
         return
 
+    draft = get_owned_draft(CASCADE_CHAIN_DRAFTS, cid, message)
+    if draft is None:
+        _reject_cascade_text_input(
+            CASCADE_CHAIN_DRAFTS,
+            cid,
+            message,
+            process_cascade_chain_name,
+            "создания каскада",
+        )
+        return
+
     safe_delete(telegram_bot, cid, message.message_id)
     name = (message.text or "").strip()
 
     if not name or len(name) > 64:
-        telegram_bot.send_message(
+        prompt = telegram_bot.send_message(
             cid,
             "❌ Название должно содержать от 1 до 64 символов. "
             "Введите название ещё раз:",
+            reply_markup=cascade_chain_cancel_kb(),
         )
+        _store_cascade_draft_prompt(CASCADE_CHAIN_DRAFTS, cid, draft, prompt)
         telegram_bot.register_next_step_handler_by_chat_id(
             cid, process_cascade_chain_name
         )
         return
 
-    CASCADE_CHAIN_DRAFTS[cid] = {"name": name}
+    draft["name"] = name
+    draft["stage"] = "entry"
+    CASCADE_CHAIN_DRAFTS[cid] = draft
     nodes = load_registry()["nodes"]
-    entry_nodes = [node for node in nodes.values() if "entry" in node.get("roles", [])]
+    entry_nodes = [
+        node for node in nodes.values() if "entry" in node.get("roles", [])
+    ]
     if not entry_nodes:
-        CASCADE_CHAIN_DRAFTS.pop(cid, None)
+        _clear_cascade_draft(telegram_bot, CASCADE_CHAIN_DRAFTS, cid)
         kb = types.InlineKeyboardMarkup(row_width=2)
         kb.add(
             types.InlineKeyboardButton(
@@ -796,13 +839,14 @@ def process_cascade_chain_name(message):
         )
         return
 
-    telegram_bot.send_message(
+    prompt = telegram_bot.send_message(
         cid,
         f"✅ Название каскада: <b>{html.escape(name)}</b>\n\n"
         "Шаг 2 из 3. Выберите входной сервер:",
         reply_markup=cascade_chain_entry_kb(entry_nodes),
         parse_mode="HTML",
     )
+    _store_cascade_draft_prompt(CASCADE_CHAIN_DRAFTS, cid, draft, prompt)
 
 
 def cascade_chain_entry_kb(nodes):
@@ -942,6 +986,7 @@ def show_cascade_chains(bot, cid, call, data, notice=None):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
 
+    _clear_cascade_draft(bot, CASCADE_CHAIN_DRAFTS, cid)
     registry = load_registry()
     chains = registry["chains"]
     nodes = registry["nodes"]
