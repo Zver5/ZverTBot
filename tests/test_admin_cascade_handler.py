@@ -117,6 +117,35 @@ def test_connection_cancel_cannot_clear_another_admins_draft(setup_cascade):
     bot.clear_step_handler_by_chat_id.assert_not_called()
 
 
+def test_expired_connection_cancel_clears_stale_prompt(setup_cascade, monkeypatch):
+    from core.state import INPUT_REQUEST_MSGS
+
+    now = [0.0]
+    drafts = TTLDict(ttl=10, clock=lambda: now[0])
+    drafts[123] = {"owner_id": 111, "chain_id": "chain-1"}
+    monkeypatch.setattr(cascade_module, "CASCADE_CONNECTION_DRAFTS", drafts)
+    INPUT_REQUEST_MSGS[123] = 789
+    call = SimpleNamespace(
+        from_user=SimpleNamespace(id=111),
+        message=SimpleNamespace(message_id=789),
+    )
+    bot = Mock()
+    now[0] = 10.0
+
+    try:
+        result = cascade_module.cancel_cascade_connection(
+            bot, 123, call, "cascade:connection:cancel"
+        )
+
+        assert result.show_alert is True
+        assert "истекла" in result.text
+        assert 123 not in drafts
+        assert 123 not in INPUT_REQUEST_MSGS
+        bot.clear_step_handler_by_chat_id.assert_called_once_with(123)
+    finally:
+        INPUT_REQUEST_MSGS.pop(123, None)
+
+
 def test_expired_connection_draft_clears_stale_prompt_and_rejects_input(
     setup_cascade, monkeypatch
 ):
