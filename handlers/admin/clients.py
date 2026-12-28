@@ -10,7 +10,8 @@ import threading
 from telebot import types
 
 from config.paths import RU_GEO_CONF
-from core.access import is_admin as _is_admin, is_admin_actor
+from core.access import is_admin as _is_admin
+from core.access import is_admin_actor
 from core.bot import bot
 from core.callback_prefixes import (
     ASK_DELETE_PREFIX,
