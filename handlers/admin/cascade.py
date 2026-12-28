@@ -128,7 +128,7 @@ def format_cascade_node_roles(roles):
 
 def _store_cascade_draft_prompt(store, cid, draft, message):
     message_id = getattr(message, "message_id", None)
-    if message_id is not None:
+    if isinstance(message_id, int) and not isinstance(message_id, bool):
         draft["prompt_message_id"] = message_id
         store[cid] = draft
         INPUT_REQUEST_MSGS[cid] = message_id
