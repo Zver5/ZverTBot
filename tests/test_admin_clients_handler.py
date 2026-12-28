@@ -492,7 +492,10 @@ class TestProcessRename:
                 patch("handlers.admin.clients.get_users_list") as mock_cache,
                 patch("handlers.admin.clients.rename_client", return_value=None),
                 patch("handlers.admin.clients.log_action") as mock_log,
-                patch("handlers.admin.clients.build_main_menu_keyboard", return_value="KB"),
+                patch(
+                    "handlers.admin.clients.build_main_menu_keyboard",
+                    return_value="KB",
+                ),
                 patch(
                     "handlers.admin.navigation.render_navigation_screen",
                     return_value=True,
