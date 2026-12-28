@@ -1,0 +1,109 @@
+import os
+
+import pytest
+
+from services.cascade import recovery_journal
+
+
+def test_recovery_journal_records_and_loads_a_valid_incident(tmp_path, monkeypatch):
+    path = tmp_path / "vpn_cascade_recovery.json"
+    monkeypatch.setattr(recovery_journal, "JOURNAL_PATH", path)
+
+    record = recovery_journal.record_cascade_recovery_required(
+        "chain-123",
+        "rollback_failed",
+        "ОШИБКИ ОТКАТА: восстановление config.json",
+    )
+
+    assert recovery_journal.load_pending_cascade_recovery() == record
+    assert recovery_journal.has_pending_cascade_recovery() is True
+    assert os.stat(path).st_mode & 0o777 == 0o600
+
+
+def test_recovery_journal_rejects_overwriting_an_unresolved_incident(
+    tmp_path, monkeypatch
+):
+    path = tmp_path / "vpn_cascade_recovery.json"
+    monkeypatch.setattr(recovery_journal, "JOURNAL_PATH", path)
+    original = recovery_journal.record_cascade_recovery_required(
+        "chain-123", "cleanup_failed", "registry cleanup failed"
+    )
+
+    with pytest.raises(RuntimeError, match="Нельзя перезаписать"):
+        recovery_journal.record_cascade_recovery_required(
+            "chain-456", "rollback_failed", "another failure"
+        )
+
+    assert recovery_journal.load_pending_cascade_recovery() == original
+
+
+def test_recovery_journal_clear_requires_matching_operation_and_chain(
+    tmp_path, monkeypatch
+):
+    path = tmp_path / "vpn_cascade_recovery.json"
+    monkeypatch.setattr(recovery_journal, "JOURNAL_PATH", path)
+    record = recovery_journal.record_cascade_recovery_required(
+        "chain-123", "rollback_failed", "rollback failed"
+    )
+
+    with pytest.raises(RuntimeError, match="чужой"):
+        recovery_journal.clear_pending_cascade_recovery(
+            record["operation_id"], "chain-456"
+        )
+
+    assert path.exists()
+    recovery_journal.clear_pending_cascade_recovery(
+        record["operation_id"], "chain-123"
+    )
+    assert recovery_journal.load_pending_cascade_recovery() is None
+    assert not path.exists()
+
+
+def test_manual_cascade_acknowledgement_can_clear_other_pending_journal(
+    tmp_path, monkeypatch
+):
+    from services import client_delete_journal
+
+    path = tmp_path / "vpn_cascade_recovery.json"
+    monkeypatch.setattr(recovery_journal, "JOURNAL_PATH", path)
+    record = recovery_journal.record_cascade_recovery_required(
+        "chain-123", "rollback_failed", "rollback failed"
+    )
+    monkeypatch.setattr(
+        client_delete_journal, "has_pending_delete", lambda: True
+    )
+
+    recovery_journal.clear_pending_cascade_recovery(
+        record["operation_id"], record["chain_id"]
+    )
+
+    assert recovery_journal.load_pending_cascade_recovery() is None
+
+
+def test_recovery_journal_rejects_symlink_and_corrupt_json(tmp_path, monkeypatch):
+    path = tmp_path / "vpn_cascade_recovery.json"
+    target = tmp_path / "target.json"
+    target.write_text("{}", encoding="utf-8")
+    path.symlink_to(target)
+    monkeypatch.setattr(recovery_journal, "JOURNAL_PATH", path)
+
+    with pytest.raises(RuntimeError, match="символьной ссылкой"):
+        recovery_journal.load_pending_cascade_recovery()
+
+    path.unlink()
+    path.write_text("{broken", encoding="utf-8")
+    path.chmod(0o600)
+    with pytest.raises(RuntimeError, match="Не удалось прочитать"):
+        recovery_journal.load_pending_cascade_recovery()
+
+
+def test_recovery_journal_sanitizes_control_characters(tmp_path, monkeypatch):
+    path = tmp_path / "vpn_cascade_recovery.json"
+    monkeypatch.setattr(recovery_journal, "JOURNAL_PATH", path)
+
+    record = recovery_journal.record_cascade_recovery_required(
+        "chain-123", "rollback_failed", "bad\x00diagnostic"
+    )
+
+    assert record["details"] == "bad diagnostic"
+    assert recovery_journal.load_pending_cascade_recovery() == record
