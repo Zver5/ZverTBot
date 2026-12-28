@@ -423,6 +423,18 @@ def process_cascade_node_location(message):
 
     safe_delete(telegram_bot, cid, message.message_id)
     location = (message.text or "").strip()
+    if not location:
+        prompt = telegram_bot.send_message(
+            cid,
+            "❌ Укажите локацию текстом или отправьте дефис (-), "
+            "если локация не нужна.",
+            reply_markup=cascade_node_cancel_kb(),
+        )
+        _store_cascade_draft_prompt(CASCADE_NODE_DRAFTS, cid, draft, prompt)
+        telegram_bot.register_next_step_handler_by_chat_id(
+            cid, process_cascade_node_location
+        )
+        return
     if location == "-":
         location = ""
 
