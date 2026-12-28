@@ -164,6 +164,12 @@ def record_cascade_recovery_required(
         raise ValueError("Неизвестный тип ошибки восстановления каскада")
     if not isinstance(details, str) or not details.strip():
         raise ValueError("Для журнала восстановления нужны диагностические данные")
+    details = "".join(
+        char if ord(char) >= 32 or char in "\\t\\n\\r" else " "
+        for char in details
+    ).strip()[:8192]
+    if not details:
+        raise ValueError("Для журнала восстановления нужны диагностические данные")
 
     pending = load_pending_cascade_recovery()
     if pending is not None:
@@ -179,7 +185,7 @@ def record_cascade_recovery_required(
         "chain_id": chain_id,
         "failure_type": failure_type,
         "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "details": details.strip()[:8192],
+        "details": details,
     }
     _validate_record(record)
     _write_record(record)
