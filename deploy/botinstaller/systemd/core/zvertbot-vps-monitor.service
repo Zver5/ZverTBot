@@ -4,6 +4,7 @@ After=network-online.target
 Wants=network-online.target
 
 [Service]
+UMask=0077
 Type=simple
 User=root
 WorkingDirectory={{INSTALL_DIR}}
