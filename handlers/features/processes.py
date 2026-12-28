@@ -349,7 +349,10 @@ def process_kill_handler(bot, prompt_message_id, message):
     expected_start_time = get_process_start_time(pid)
     process_name = get_process_name(pid)
     if expected_start_time is None or process_name is None:
-        bot.send_message(cid, "❌ Процесс не найден или его нельзя безопасно проверить.")
+        bot.send_message(
+            cid,
+            "❌ Процесс не найден или его нельзя безопасно проверить.",
+        )
         return
 
     safe_process_name = process_name.replace("`", "\\`")
