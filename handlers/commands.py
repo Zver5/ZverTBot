@@ -35,9 +35,9 @@ from services.client_service import (
     rename_client,
     show_history_action,
 )
+from handlers.admin.menu_keyboards import build_main_menu_keyboard
 from services.stats import get_status_text
 from ui.client_menu import get_client_menu
-from handlers.admin.menu_keyboards import build_main_menu_keyboard
 from ui.screens import ADMIN_HOME, CLIENT_HOME
 from utils.formatters import get_help_text
 from utils.helpers import escape_md, safe_delete
@@ -59,7 +59,10 @@ def cmd_start(message):
         if cid in LAST_MAIN_MENU_MSGS:
             safe_delete(bot, cid, LAST_MAIN_MENU_MSGS[cid])
         msg = bot.send_message(
-            cid, get_help_text(), parse_mode="Markdown", reply_markup=build_main_menu_keyboard()
+            cid,
+            get_help_text(),
+            parse_mode="Markdown",
+            reply_markup=build_main_menu_keyboard(),
         )
         LAST_MAIN_MENU_MSGS[cid] = msg.message_id
     elif is_client(message.chat.id):
