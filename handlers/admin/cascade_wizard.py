@@ -28,6 +28,10 @@ from services.cascade.connection_status import save_connection_check
 from services.cascade.credentials import get_cascade_credentials
 from services.cascade.location import get_cascade_node_flag
 from services.cascade.models import validate_cascade_host
+from services.cascade.recovery_journal import (
+    load_pending_cascade_recovery,
+    record_cascade_recovery_required,
+)
 from services.cascade.repository import (
     create_chain,
     create_node,
@@ -41,9 +45,75 @@ from services.xray import config_manager
 from services.xray.client_routing import (
     discover_vless_clients as discover_cascade_clients,
 )
+from utils.client_operation_lock import client_operation_lock
 from utils.helpers import safe_delete
+from utils.logger import logger
 
 CASCADE_WIZARD_DRAFTS = {}
+
+
+def _has_rollback_failure(error):
+    """Detect failed rollback in wrapped service/transaction exceptions."""
+    pending = [error]
+    visited = set()
+    markers = ("ошибки отката", "ошибки восстановления")
+
+    while pending:
+        current = pending.pop()
+        if current is None or id(current) in visited:
+            continue
+        visited.add(id(current))
+        if any(marker in str(current).casefold() for marker in markers):
+            return True
+        pending.extend((current.__cause__, current.__context__))
+
+    return False
+
+
+def _exception_chain_details(error):
+    """Return unique messages from an exception and its wrapped causes."""
+    pending = [error]
+    visited = set()
+    messages = []
+
+    while pending:
+        current = pending.pop(0)
+        if current is None or id(current) in visited:
+            continue
+        visited.add(id(current))
+
+        message = str(current).strip()
+        if message and not any(message in existing for existing in messages):
+            messages.append(message)
+
+        if current.__cause__ is not None:
+            pending.append(current.__cause__)
+        if current.__context__ is not None:
+            pending.append(current.__context__)
+
+    return "\nCaused by: ".join(messages)
+
+
+def _format_recovery_notice(record):
+    failure_label = (
+        "ошибка отката"
+        if record["failure_type"] == "rollback_failed"
+        else "ошибка очистки созданных записей"
+    )
+    return (
+        "🚨 <b>Требуется ручная проверка VPN-каскада</b>\n\n"
+        f"Каскад: <code>{html.escape(record['chain_id'])}</code>\n"
+        f"Причина: <b>{failure_label}</b>\n"
+        f"Время: <code>{html.escape(record['created_at'])}</code>\n\n"
+        "В журнале сохранены диагностические данные:\n"
+        f"<pre>{html.escape(record['details'][:3000])}</pre>\n\n"
+        "Изменения конфигурации Xray через бота заблокированы до ручной проверки. "
+        "Проверьте config.json, состояние Xray, реестр каскадов и параметры "
+        "подключения. Перед снятием блокировки закройте мастер кнопкой "
+        "«Отменить настройку». После проверки выполните на сервере от "
+        "пользователя, под которым работает zvertbot.service:\n"
+        "<code>python scripts/resolve_cascade_recovery.py</code>"
+    )
 
 
 def _resume_text_step(bot, cid, prompt, handler):
@@ -220,6 +290,38 @@ def _edit(bot, cid, call, text, keyboard):
 def start_cascade_wizard(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
+
+    try:
+        recovery = load_pending_cascade_recovery()
+    except Exception as error:
+        logger.critical(
+            "cascade.recovery.journal_unreadable | error=%s",
+            error,
+            exc_info=True,
+        )
+        _edit(
+            bot,
+            cid,
+            call,
+            "🚨 <b>Журнал восстановления каскада недоступен</b>\n\n"
+            "Для безопасности все изменения конфигурации Xray заблокированы. "
+            "Проверьте файл data/vpn_cascade_recovery.json и логи бота.",
+            _cancel_keyboard(),
+        )
+        return CallbackResponse(
+            "Нельзя продолжить: состояние восстановления не удалось проверить.",
+            show_alert=True,
+        )
+
+    if recovery is not None:
+        _edit(
+            bot,
+            cid,
+            call,
+            _format_recovery_notice(recovery),
+            _cancel_keyboard(),
+        )
+        return CallbackResponse()
 
     # Не допускаем вход в мастер до проверки установленного и настроенного Xray.
     xray_status = get_xray_status()
@@ -1043,9 +1145,30 @@ def _show_wizard_preview(bot, cid, call):
     return CallbackResponse()
 
 
+@client_operation_lock
 def handle_wizard_confirm(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
+
+    try:
+        recovery = load_pending_cascade_recovery()
+    except Exception as error:
+        logger.critical(
+            "cascade.recovery.journal_unreadable | error=%s",
+            error,
+            exc_info=True,
+        )
+        return CallbackResponse(
+            "Изменения заблокированы: журнал восстановления каскада "
+            "не удалось проверить.",
+            show_alert=True,
+        )
+    if recovery is not None:
+        return CallbackResponse(
+            "Изменения Xray заблокированы до ручной проверки каскада "
+            f"{recovery['chain_id']}.",
+            show_alert=True,
+        )
 
     draft = CASCADE_WIZARD_DRAFTS.get(cid)
     if draft and draft.get("rollback_failed"):
@@ -1184,7 +1307,7 @@ def handle_wizard_confirm(bot, cid, call, data):
         )
 
     except Exception as error:
-        rollback_failed = "ОШИБКИ ОТКАТА" in str(error)
+        rollback_failed = _has_rollback_failure(error)
 
         # При неудачном откате ничего не удаляем:
         # ресурсы нужны для диагностики фактического состояния.
@@ -1231,23 +1354,51 @@ def handle_wizard_confirm(bot, cid, call, data):
             draft["cleanup_failed"] = True
             draft["cleanup_errors"] = cleanup_errors
 
+        journal_error = None
+        if rollback_failed or cleanup_errors:
+            failure_type = (
+                "rollback_failed" if rollback_failed else "cleanup_failed"
+            )
+            details = _exception_chain_details(error)
+            if cleanup_errors:
+                details += "\n" + "\n".join(cleanup_errors)
+            try:
+                record_cascade_recovery_required(
+                    draft["chain_id"],
+                    failure_type,
+                    details,
+                )
+            except Exception as persistence_error:
+                journal_error = persistence_error
+                draft["recovery_journal_failed"] = True
+                logger.critical(
+                    "cascade.recovery.journal_write_failed | chain_id=%s | error=%s",
+                    draft.get("chain_id"),
+                    persistence_error,
+                    exc_info=True,
+                )
+
         keyboard = types.InlineKeyboardMarkup(row_width=2)
+        if not rollback_failed and not cleanup_errors:
+            keyboard.add(
+                types.InlineKeyboardButton(
+                    "🔁 Повторить применение",
+                    callback_data=CASCADE_WIZARD_CONFIRM_CALLBACK,
+                )
+            )
         keyboard.add(
-            types.InlineKeyboardButton(
-                "🔁 Повторить применение",
-                callback_data=CASCADE_WIZARD_CONFIRM_CALLBACK,
-            ),
             types.InlineKeyboardButton(
                 "✖️ Отменить мастер",
                 callback_data=CASCADE_WIZARD_CANCEL_CALLBACK,
-            ),
+            )
         )
 
         if rollback_failed:
             recovery_note = (
-                "⚠️ Откат завершился с ошибками. Постоянные записи "
-                "сохранены для диагностики. Проверьте резервную копию "
-                "и состояние Xray вручную. Повторное применение заблокировано."
+                "⚠️ Восстановление завершилось с ошибками. Созданные записи "
+                "сохранены для диагностики. Проверьте резервную копию, "
+                "реестр, параметры подключения и состояние Xray вручную. "
+                "Повторное применение заблокировано."
             )
         elif cleanup_errors:
             cleanup_details = "\n".join(
@@ -1266,12 +1417,24 @@ def handle_wizard_confirm(bot, cid, call, data):
                 "Существующие ресурсы не затронуты."
             )
 
+        if journal_error is not None:
+            recovery_note += (
+                "\n\n🚨 <b>КРИТИЧНО: не удалось записать журнал блокировки.</b> "
+                "Не перезапускайте бота до ручной проверки Xray и реестра. "
+                f"Ошибка записи: {html.escape(str(journal_error))}"
+            )
+        elif rollback_failed or cleanup_errors:
+            recovery_note += (
+                "\n\nДолговременная блокировка записана. Все изменения "
+                "конфигурации Xray через бота заблокированы до ручной проверки."
+            )
+
         _edit(
             bot,
             cid,
             call,
             "❌ <b>Каскад не применён</b>\n\n"
-            f"{html.escape(str(error))}\n\n{recovery_note}",
+            f"{html.escape(_exception_chain_details(error)[:2500])}\n\n{recovery_note}",
             keyboard,
         )
         return CallbackResponse("Применение не выполнено", show_alert=True)
@@ -1345,9 +1508,21 @@ def cancel_cascade_wizard_state(cid):
     return None
 
 
+@client_operation_lock(allow_pending_delete=True)
 def cancel_cascade_wizard(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
+    draft = CASCADE_WIZARD_DRAFTS.get(cid)
+    if draft is None:
+        return CallbackResponse(
+            "Мастер уже завершён или неактивен.",
+            show_alert=True,
+        )
+    if draft.get("applying"):
+        return CallbackResponse(
+            "Каскад сейчас применяется. Дождитесь завершения операции.",
+            show_alert=True,
+        )
     failure_type = cancel_cascade_wizard_state(cid)
     if failure_type is None:
         # Мастер запускается из главного меню каскада, а не из экрана состояния.
