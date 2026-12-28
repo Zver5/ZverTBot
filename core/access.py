@@ -41,7 +41,10 @@ def is_client(chat_id):
 # deliberately never cached.
 _ADMIN_ACTOR_CACHE_TTL_SECONDS = 30
 _ADMIN_ACTOR_CACHE_MAX_ENTRIES = 1024
+_ADMIN_ACTOR_MAX_INFLIGHT = 128
+_ADMIN_ACTOR_SINGLE_FLIGHT_WAIT_SECONDS = 5.0
 _admin_actor_cache: OrderedDict[tuple[object, str, str], float] = OrderedDict()
+_admin_actor_inflight: dict[tuple[object, str, str], threading.Event] = {}
 _admin_actor_cache_lock = threading.Lock()
 
 
@@ -90,21 +93,53 @@ def is_admin_actor(chat_id, user_id, bot):
     if str(chat_id) == str(user_id):
         return True
 
-    if _is_cached_group_admin(chat_id, user_id, bot):
-        return True
+    key = (bot, str(chat_id), str(user_id))
+    now = time.monotonic()
+
+    with _admin_actor_cache_lock:
+        expires_at = _admin_actor_cache.get(key)
+        if expires_at is not None and expires_at > now:
+            _admin_actor_cache.move_to_end(key)
+            return True
+        if expires_at is not None:
+            del _admin_actor_cache[key]
+
+        event = _admin_actor_inflight.get(key)
+        if event is None:
+            if len(_admin_actor_inflight) >= _ADMIN_ACTOR_MAX_INFLIGHT:
+                return False
+            event = threading.Event()
+            _admin_actor_inflight[key] = event
+            is_leader = True
+        else:
+            is_leader = False
+
+    if not is_leader:
+        if not event.wait(_ADMIN_ACTOR_SINGLE_FLIGHT_WAIT_SECONDS):
+            return False
+        return _is_cached_group_admin(chat_id, user_id, bot)
 
     try:
-        member = bot.get_chat_member(chat_id, user_id)
-    except Exception:
-        logger.warning(
-            "access.admin_actor_check_failed | chat_id=%s | user_id=%s",
-            chat_id,
-            user_id,
-            exc_info=True,
-        )
-        return False
+        try:
+            member = bot.get_chat_member(chat_id, user_id)
+        except Exception:
+            logger.warning(
+                "access.admin_actor_check_failed | chat_id=%s | user_id=%s",
+                chat_id,
+                user_id,
+                exc_info=True,
+            )
+            return False
 
-    is_group_admin = getattr(member, "status", None) in {"administrator", "creator"}
-    if is_group_admin:
-        _cache_group_admin(chat_id, user_id, bot)
-    return is_group_admin
+        is_group_admin = getattr(member, "status", None) in {
+            "administrator",
+            "creator",
+        }
+        if is_group_admin:
+            _cache_group_admin(chat_id, user_id, bot)
+        return is_group_admin
+    finally:
+        with _admin_actor_cache_lock:
+            if _admin_actor_inflight.get(key) is event:
+                del _admin_actor_inflight[key]
+            event.set()

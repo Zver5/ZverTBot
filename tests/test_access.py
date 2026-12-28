@@ -194,3 +194,71 @@ def test_admin_actor_cache_is_bounded(monkeypatch):
         assert access.is_admin_actor(-100123, user_id, bot) is True
 
     assert len(access._admin_actor_cache) == 2
+
+
+
+def test_admin_actor_deduplicates_concurrent_telegram_api_checks():
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+    from types import SimpleNamespace
+    from unittest.mock import Mock, patch
+
+    from core.access import clear_admin_actor_cache, is_admin_actor
+
+    clear_admin_actor_cache()
+    entered = threading.Event()
+    release = threading.Event()
+    bot = Mock()
+
+    def get_member(chat_id, user_id):
+        entered.set()
+        assert release.wait(timeout=2)
+        return SimpleNamespace(status="administrator")
+
+    bot.get_chat_member.side_effect = get_member
+
+    with patch("core.access.is_admin", return_value=True):
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            first = executor.submit(is_admin_actor, "-100123", "456", bot)
+            assert entered.wait(timeout=1)
+            second = executor.submit(is_admin_actor, "-100123", "456", bot)
+            release.set()
+            assert first.result(timeout=2) is True
+            assert second.result(timeout=2) is True
+
+    assert bot.get_chat_member.call_count == 1
+    clear_admin_actor_cache()
+
+
+def test_admin_actor_singleflight_waiter_fails_closed_after_timeout(monkeypatch):
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+    from types import SimpleNamespace
+    from unittest.mock import Mock, patch
+
+    from core import access
+
+    access.clear_admin_actor_cache()
+    monkeypatch.setattr(access, "_ADMIN_ACTOR_SINGLE_FLIGHT_WAIT_SECONDS", 0.01)
+    entered = threading.Event()
+    release = threading.Event()
+    bot = Mock()
+
+    def get_member(chat_id, user_id):
+        entered.set()
+        assert release.wait(timeout=2)
+        return SimpleNamespace(status="administrator")
+
+    bot.get_chat_member.side_effect = get_member
+
+    with patch("core.access.is_admin", return_value=True):
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            first = executor.submit(access.is_admin_actor, "-100456", "789", bot)
+            assert entered.wait(timeout=1)
+            second = executor.submit(access.is_admin_actor, "-100456", "789", bot)
+            assert second.result(timeout=1) is False
+            release.set()
+            assert first.result(timeout=2) is True
+
+    assert bot.get_chat_member.call_count == 1
+    access.clear_admin_actor_cache()

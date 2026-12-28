@@ -156,6 +156,35 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  dependency-audit:
+    name: Audit locked dependencies for known vulnerabilities
+    needs: dependency-lock
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Download generated dependency locks
+        uses: actions/download-artifact@v7
+        with:
+          name: zvertbot-dependency-locks
+          path: .
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install pip-audit
+        run: python -m pip install --upgrade pip-audit
+
+      - name: Audit production and development dependency locks
+        run: |
+          pip-audit -r requirements.lock
+          pip-audit -r requirements-dev.lock
+
   naiveproxy-build:
     name: Build and validate NaiveProxy Caddy
     if: github.event_name == 'pull_request'
