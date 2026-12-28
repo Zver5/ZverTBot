@@ -249,6 +249,42 @@ def _extract_callback_values():
                     )
                     break
 
+    exact_routes = set(all_callbacks())
+    prefixes = tuple(all_prefixes())
+
+    # UI factories may pass callback values through tuple/list data or helper
+    # arguments rather than directly as InlineKeyboardButton(callback_data=...).
+    for path in _python_files():
+        if not (
+            path.is_relative_to(ROOT / "handlers")
+            or path.is_relative_to(ROOT / "ui")
+        ):
+            continue
+
+        tree = ast.parse(
+            path.read_text(encoding="utf-8"),
+            filename=str(path),
+        )
+        constants = _collect_string_constants(tree)
+        candidates = list(constants.values())
+        candidates.extend(
+            node.value
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Constant) and isinstance(node.value, str)
+        )
+
+        for value in candidates:
+            if value in exact_routes or any(
+                value.startswith(prefix) for prefix in prefixes
+            ):
+                values.append(
+                    (
+                        value,
+                        str(path.relative_to(ROOT)),
+                        1,
+                    )
+                )
+
     return values
 
 
