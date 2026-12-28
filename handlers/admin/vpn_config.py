@@ -672,7 +672,7 @@ def _render_confirm_screen(bot, cid, message_id):
             cid,
             message_id,
             "Черновик настройки истёк. Начни настройку заново.",
-            vpn_config_menu_kb(),
+            build_vpn_config_menu_keyboard(),
         )
 
     protocol = draft["protocol"]
