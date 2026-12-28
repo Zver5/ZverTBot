@@ -309,7 +309,7 @@ def refresh_admin_main_menu_keyboards(bot):
             bot.edit_message_reply_markup(
                 chat_id=cid,
                 message_id=message_id,
-                reply_markup=main_menu_kb(),
+                reply_markup=build_main_menu_keyboard(),
             )
             refreshed += 1
         except Exception as exc:
