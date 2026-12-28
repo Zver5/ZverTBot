@@ -26,6 +26,21 @@ def allow_cascade_wizard_prerequisites(monkeypatch):
     )
 
 
+def test_stale_cancel_after_success_does_not_rewrite_success_state(monkeypatch):
+    cancel_state = Mock()
+    monkeypatch.setattr(wizard, "is_admin", lambda chat_id: True)
+    monkeypatch.setattr(wizard, "CASCADE_WIZARD_DRAFTS", {})
+    monkeypatch.setattr(wizard, "cancel_cascade_wizard_state", cancel_state)
+
+    response = wizard.cancel_cascade_wizard(
+        Mock(), 461, Mock(), "cascade:wizard:cancel"
+    )
+
+    assert response.show_alert is True
+    assert "уже завершён" in response.text
+    cancel_state.assert_not_called()
+
+
 def test_cancel_wizard_does_not_interrupt_an_active_apply(monkeypatch):
     cid = 460
     draft = {"applying": True, "chain_id": "chain-123"}
