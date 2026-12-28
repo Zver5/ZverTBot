@@ -8,6 +8,7 @@ from pathlib import Path
 
 import grpc
 
+from data.traffic import load_usage_strict
 from utils.atomic import atomic_write
 from utils.client_operation_lock import client_operation_lock
 from utils.logger import logger
@@ -366,13 +367,9 @@ def get_xray_last_ips():
 @client_operation_lock
 def collect():
     """Collect and persist traffic while serialized with client mutations."""
-    old = {}
-    if os.path.exists(OUT):
-        try:
-            with open(OUT) as f:
-                old = json.load(f)
-        except Exception as e:
-            logger.exception("xray_traffic.collect.load_failed | error=%s", e)
+    # A corrupt usage store must stop collection. Treating it as empty
+    # would reset cumulative counters and overwrite the only traffic history.
+    old = load_usage_strict(OUT)
 
     ts = datetime.now().isoformat()
     xray_last_ips = get_xray_last_ips()

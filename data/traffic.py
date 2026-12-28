@@ -5,6 +5,10 @@
 
 import json
 import os
+import shutil
+import uuid
+from datetime import datetime, timezone
+from pathlib import Path
 
 from config.paths import USAGE_JSON
 from utils.atomic import atomic_write
@@ -83,21 +87,52 @@ def get_client_traffic(username: str, usage_path: str = USAGE_JSON) -> dict:
     return {"uplink": 0, "downlink": 0, "total": 0}
 
 
-def load_usage_strict(usage_path: str = USAGE_JSON) -> dict:
-    """Load usage data without hiding corruption or I/O errors.
+def _preserve_corrupt_usage(usage_path: str | os.PathLike) -> Path:
+    """Preserve the original usage file before rejecting corrupt data."""
+    path = Path(usage_path)
+    timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    preserved = path.with_name(
+        f"{path.name}.corrupt-{timestamp}-{uuid.uuid4().hex[:8]}"
+    )
+    try:
+        shutil.copy2(path, preserved)
+    except OSError as error:
+        raise RuntimeError(
+            f"Cannot preserve corrupt usage store {path}"
+        ) from error
+    return preserved
 
-    Destructive multi-store operations must never interpret an unreadable
-    usage file as an empty store.
+
+def load_usage_strict(usage_path: str | os.PathLike = USAGE_JSON) -> dict:
+    """Load usage data and quarantine corruption before raising.
+
+    Mutating operations and the traffic collector must never treat an unreadable
+    store as empty and subsequently overwrite accumulated traffic history.
     """
     if not os.path.exists(usage_path):
         return {}
-    with open(usage_path, encoding="utf-8") as file:
-        data = json.load(file)
+
+    try:
+        with open(usage_path, encoding="utf-8") as file:
+            data = json.load(file)
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
+        preserved = _preserve_corrupt_usage(usage_path)
+        raise RuntimeError(
+            f"Corrupt usage store {usage_path}; preserved at {preserved}"
+        ) from error
+
     if not isinstance(data, dict):
-        raise ValueError(f"Некорректная структура usage.json: {usage_path}")
+        preserved = _preserve_corrupt_usage(usage_path)
+        raise ValueError(
+            f"Invalid usage root in {usage_path}; preserved at {preserved}"
+        )
+
     clients = data.get("clients", {})
     if not isinstance(clients, dict):
-        raise ValueError(f"Некорректный раздел clients в usage.json: {usage_path}")
+        preserved = _preserve_corrupt_usage(usage_path)
+        raise ValueError(
+            f"Invalid clients section in {usage_path}; preserved at {preserved}"
+        )
     return data
 
 
@@ -120,24 +155,15 @@ def remove_client_from_usage(
 
     Возвращает True, если запись клиента была удалена.
     """
-    try:
-        data = load_usage(usage_path)
-        clients = data.get("clients", {})
+    data = load_usage_strict(usage_path)
+    clients = data.get("clients", {})
 
-        if username not in clients:
-            return False
-
-        del clients[username]
-        save_usage(data, usage_path)
-        return True
-
-    except Exception as e:
-        logger.error(
-            "traffic.client.remove_failed | username=%s | error=%s",
-            username,
-            e,
-        )
+    if username not in clients:
         return False
+
+    del clients[username]
+    save_usage_strict(data, usage_path)
+    return True
 
 
 @client_operation_lock
@@ -156,20 +182,12 @@ def rename_client_in_usage(
     Returns:
         True если переименование успешно, False иначе
     """
-    try:
-        data = load_usage(usage_path)
-        clients = data.get("clients", {})
+    data = load_usage_strict(usage_path)
+    clients = data.get("clients", {})
 
-        if old_name in clients:
-            clients[new_name] = clients.pop(old_name)
-            save_usage(data, usage_path)
-            return True
+    if old_name not in clients:
         return False
-    except Exception as e:
-        logger.error(
-            "traffic.client.rename_failed | old_name=%s | new_name=%s | error=%s",
-            old_name,
-            new_name,
-            e,
-        )
-        return False
+
+    clients[new_name] = clients.pop(old_name)
+    save_usage_strict(data, usage_path)
+    return True
