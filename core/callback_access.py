@@ -28,6 +28,10 @@ def authorize(
     if route.access is CallbackAccess.CLIENT_OR_ADMIN:
         if is_admin(chat_id):
             return is_admin_actor(chat_id, actor_id, bot)
+        # Telegram group/supergroup chat IDs are not the actor's user ID.
+        # Client bindings are accepted only in the actor's private chat.
+        if actor_id is None or str(chat_id) != str(actor_id):
+            return False
         if not is_client(chat_id):
             return False
 
@@ -50,6 +54,10 @@ def authorize(
         return True
 
     if route.access is CallbackAccess.CLIENT:
+        # Never authorize a client by a group chat ID: every group member
+        # can see callbacks and would otherwise inherit the group's binding.
+        if actor_id is None or str(chat_id) != str(actor_id):
+            return False
         if not is_client(chat_id):
             return False
 

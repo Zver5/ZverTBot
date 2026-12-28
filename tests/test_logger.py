@@ -4,6 +4,7 @@
 
 import logging
 
+from utils import logger as logger_module
 from utils.logger import EnvironmentFilter, ZverTBotFormatter
 
 
@@ -85,3 +86,25 @@ def test_formatter_uses_milliseconds_and_fixed_fields():
 
     assert ".123 | INFO     | BOT  | " in output
     assert "services.backup:run_backup:12 | backup.completed" in output
+
+
+
+def test_secure_log_permissions_restricts_active_and_rotated_logs(
+    tmp_path, monkeypatch
+):
+    active = tmp_path / "zvertbot.log"
+    rotated = tmp_path / "zvertbot.log.1"
+    error_log = tmp_path / "zvertbot-errors.log"
+    unrelated = tmp_path / "other-service.log"
+
+    for path in (active, rotated, error_log, unrelated):
+        path.write_text("sensitive log content", encoding="utf-8")
+        path.chmod(0o644)
+
+    monkeypatch.setattr(logger_module, "LOG_DIR", tmp_path)
+    logger_module.secure_log_permissions()
+
+    assert active.stat().st_mode & 0o777 == 0o600
+    assert rotated.stat().st_mode & 0o777 == 0o600
+    assert error_log.stat().st_mode & 0o777 == 0o600
+    assert unrelated.stat().st_mode & 0o777 == 0o644

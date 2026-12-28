@@ -134,3 +134,63 @@ def test_is_admin_actor_denies_unconfigured_chat_without_api_call(monkeypatch):
 
     assert access.is_admin_actor(-100123, 456, bot) is False
     bot.get_chat_member.assert_not_called()
+
+
+def test_is_admin_actor_caches_positive_group_membership(monkeypatch):
+    monkeypatch.setattr(access, "ADMIN_CHATS", ["-100123"])
+    access.clear_admin_actor_cache()
+    bot = Mock()
+    bot.get_chat_member.return_value.status = "administrator"
+
+    assert access.is_admin_actor(-100123, 456, bot) is True
+    assert access.is_admin_actor(-100123, 456, bot) is True
+    bot.get_chat_member.assert_called_once_with(-100123, 456)
+
+
+def test_is_admin_actor_cache_expires_after_short_ttl(monkeypatch):
+    monkeypatch.setattr(access, "ADMIN_CHATS", ["-100123"])
+    access.clear_admin_actor_cache()
+    now = [100.0]
+    monkeypatch.setattr(access.time, "monotonic", lambda: now[0])
+    bot = Mock()
+    bot.get_chat_member.return_value.status = "administrator"
+
+    assert access.is_admin_actor(-100123, 456, bot) is True
+    now[0] += access._ADMIN_ACTOR_CACHE_TTL_SECONDS + 0.1
+    assert access.is_admin_actor(-100123, 456, bot) is True
+    assert bot.get_chat_member.call_count == 2
+
+
+def test_is_admin_actor_does_not_cache_regular_members(monkeypatch):
+    monkeypatch.setattr(access, "ADMIN_CHATS", ["-100123"])
+    access.clear_admin_actor_cache()
+    bot = Mock()
+    bot.get_chat_member.return_value.status = "member"
+
+    assert access.is_admin_actor(-100123, 456, bot) is False
+    assert access.is_admin_actor(-100123, 456, bot) is False
+    assert bot.get_chat_member.call_count == 2
+
+
+def test_is_admin_actor_does_not_cache_telegram_errors(monkeypatch):
+    monkeypatch.setattr(access, "ADMIN_CHATS", ["-100123"])
+    access.clear_admin_actor_cache()
+    bot = Mock()
+    bot.get_chat_member.side_effect = RuntimeError("Telegram unavailable")
+
+    assert access.is_admin_actor(-100123, 456, bot) is False
+    assert access.is_admin_actor(-100123, 456, bot) is False
+    assert bot.get_chat_member.call_count == 2
+
+
+def test_admin_actor_cache_is_bounded(monkeypatch):
+    monkeypatch.setattr(access, "ADMIN_CHATS", ["-100123"])
+    monkeypatch.setattr(access, "_ADMIN_ACTOR_CACHE_MAX_ENTRIES", 2)
+    access.clear_admin_actor_cache()
+    bot = Mock()
+    bot.get_chat_member.return_value.status = "administrator"
+
+    for user_id in (1, 2, 3):
+        assert access.is_admin_actor(-100123, user_id, bot) is True
+
+    assert len(access._admin_actor_cache) == 2

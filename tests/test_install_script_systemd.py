@@ -338,3 +338,14 @@ def test_naiveproxy_verification_allows_pending_telegram_setup():
         'verify_skip "NaiveProxy cert timer" "activated during initial configuration"'
         in block
     )
+
+
+
+def test_core_zvertbot_services_use_private_umask():
+    systemd = ROOT / "deploy" / "botinstaller" / "systemd" / "core"
+    for name in (
+        "zvertbot.service",
+        "zvertbot-vps-monitor.service",
+        "stats-http.service",
+    ):
+        assert "UMask=0077" in (systemd / name).read_text()
