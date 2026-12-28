@@ -183,6 +183,22 @@ def _clear_cascade_draft(bot, store, cid):
         INPUT_REQUEST_MSGS.pop(cid, None)
 
 
+def _replace_cascade_input_drafts(bot, cid, actor_id):
+    stores = (
+        ("добавление сервера", CASCADE_NODE_DRAFTS),
+        ("создание каскада", CASCADE_CHAIN_DRAFTS),
+        ("настройка подключения", CASCADE_CONNECTION_DRAFTS),
+    )
+    for flow_name, store in stores:
+        draft = store.get(cid)
+        if draft is not None and draft.get("owner_id") != actor_id:
+            return flow_name
+
+    for _, store in stores:
+        _clear_cascade_draft(bot, store, cid)
+    return None
+
+
 def show_cascade_nodes(bot, cid, call, data, notice=None):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
@@ -234,15 +250,14 @@ def start_add_cascade_node(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
 
-    existing = CASCADE_NODE_DRAFTS.get(cid)
     actor_id = draft_owner_id(call, cid)
-    if existing is not None and existing.get("owner_id") != actor_id:
+    active_flow = _replace_cascade_input_drafts(bot, cid, actor_id)
+    if active_flow is not None:
         return CallbackResponse(
-            "Добавление сервера уже начато другим администратором.",
+            f"Сейчас активно {active_flow}, начатое другим администратором.",
             show_alert=True,
         )
 
-    _clear_cascade_draft(bot, CASCADE_NODE_DRAFTS, cid)
     draft = {
         "owner_id": actor_id,
         "stage": "name",
@@ -746,15 +761,14 @@ def start_add_cascade_chain(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
 
-    existing = CASCADE_CHAIN_DRAFTS.get(cid)
     actor_id = draft_owner_id(call, cid)
-    if existing is not None and existing.get("owner_id") != actor_id:
+    active_flow = _replace_cascade_input_drafts(bot, cid, actor_id)
+    if active_flow is not None:
         return CallbackResponse(
-            "Создание каскада уже начато другим администратором.",
+            f"Сейчас активно {active_flow}, начатое другим администратором.",
             show_alert=True,
         )
 
-    _clear_cascade_draft(bot, CASCADE_CHAIN_DRAFTS, cid)
     draft = {
         "owner_id": actor_id,
         "stage": "name",
