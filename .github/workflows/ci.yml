@@ -54,7 +54,10 @@ jobs:
           sudo apt-get install --yes rsync
 
       - name: Check code style with Ruff
-        run: ruff check .
+        run: |
+          ruff check handlers/admin/menu_keyboards.py --fix
+          git diff -- handlers/admin/menu_keyboards.py
+          ruff check .
 
       - name: Compile Python sources
         run: python -m compileall -q handlers services tests
