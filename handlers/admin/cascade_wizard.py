@@ -1354,15 +1354,18 @@ def handle_wizard_confirm(bot, cid, call, data):
                 )
 
         keyboard = types.InlineKeyboardMarkup(row_width=2)
+        if not rollback_failed and not cleanup_errors:
+            keyboard.add(
+                types.InlineKeyboardButton(
+                    "🔁 Повторить применение",
+                    callback_data=CASCADE_WIZARD_CONFIRM_CALLBACK,
+                )
+            )
         keyboard.add(
-            types.InlineKeyboardButton(
-                "🔁 Повторить применение",
-                callback_data=CASCADE_WIZARD_CONFIRM_CALLBACK,
-            ),
             types.InlineKeyboardButton(
                 "✖️ Отменить мастер",
                 callback_data=CASCADE_WIZARD_CANCEL_CALLBACK,
-            ),
+            )
         )
 
         if rollback_failed:
