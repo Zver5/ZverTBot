@@ -114,6 +114,44 @@ def test_load_json_preserves_corrupt_file_and_raises(tmp_path):
     assert test_file.read_text() == original
 
 
+def test_load_json_preserves_valid_json_with_wrong_root_type_and_raises(tmp_path):
+    test_file = tmp_path / "wrong-root.json"
+    original = '[{"unexpected": "list"}]'
+    test_file.write_text(original, encoding="utf-8")
+
+    with pytest.raises(
+        storage.StorageCorruptionError,
+        match="Unexpected JSON root type.*original preserved at",
+    ):
+        storage._load_json(str(test_file), {})
+
+    preserved = list(tmp_path.glob("wrong-root.json.corrupt-*"))
+    assert len(preserved) == 1
+    assert preserved[0].read_text(encoding="utf-8") == original
+    assert test_file.read_text(encoding="utf-8") == original
+
+
+def test_load_json_reports_preservation_failure_for_wrong_root_type(
+    tmp_path, monkeypatch
+):
+    test_file = tmp_path / "wrong-root.json"
+    test_file.write_text("[]", encoding="utf-8")
+
+    monkeypatch.setattr(
+        storage,
+        "_preserve_corrupt_file",
+        lambda path: None,
+    )
+
+    with pytest.raises(
+        storage.StorageCorruptionError,
+        match="failed to preserve original file",
+    ):
+        storage._load_json(str(test_file), {})
+
+    assert test_file.read_text(encoding="utf-8") == "[]"
+
+
 def test_save_json_logs_cleanup_error(tmp_path, monkeypatch):
     test_file = tmp_path / "data.json"
     temp_file = tmp_path / ".data.json.tmp.test"
