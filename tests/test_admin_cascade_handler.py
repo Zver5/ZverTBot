@@ -355,6 +355,24 @@ def test_role_callback_is_selected_before_address(setup_cascade, role, expected_
 
 
 
+def test_show_node_list_clears_active_node_input_draft(setup_cascade):
+    cascade_module.CASCADE_NODE_DRAFTS[123] = {
+        "owner_id": 123,
+        "stage": "host",
+        "prompt_message_id": 778,
+    }
+    cascade_module.INPUT_REQUEST_MSGS[123] = 778
+    bot = Mock()
+    call = Mock()
+    call.message.message_id = 778
+
+    cascade_module.show_cascade_nodes(bot, 123, call, "cascade:nodes")
+
+    assert 123 not in cascade_module.CASCADE_NODE_DRAFTS
+    assert 123 not in cascade_module.INPUT_REQUEST_MSGS
+    bot.clear_step_handler_by_chat_id.assert_called_once_with(123)
+
+
 def test_show_cascade_nodes_lists_exits_before_entries_with_numbered_details(
     setup_cascade,
 ):
