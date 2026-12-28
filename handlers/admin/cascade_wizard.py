@@ -1,5 +1,6 @@
 """Guided end-to-end VPN cascade setup for administrators."""
 
+import functools
 import hashlib
 import html
 from datetime import datetime, timezone
@@ -29,6 +30,8 @@ from services.cascade.credentials import get_cascade_credentials
 from services.cascade.location import get_cascade_node_flag
 from services.cascade.models import validate_cascade_host
 from services.cascade.recovery_journal import (
+    begin_cascade_operation,
+    complete_cascade_operation,
     load_pending_cascade_recovery,
     record_cascade_recovery_required,
 )
@@ -45,11 +48,72 @@ from services.xray import config_manager
 from services.xray.client_routing import (
     discover_vless_clients as discover_cascade_clients,
 )
+from utils.admin_drafts import admin_draft_lock, draft_owner_id
 from utils.client_operation_lock import client_operation_lock
 from utils.helpers import safe_delete
 from utils.logger import logger
+from utils.ttl_dict import TTLDict
 
-CASCADE_WIZARD_DRAFTS = {}
+CASCADE_WIZARD_DRAFTS = TTLDict(ttl=1800)
+
+
+
+def _wizard_owner_matches(draft, cid, source):
+    owner_id = draft.get("owner_id", cid)
+    return owner_id == draft_owner_id(source, cid)
+
+
+def _wizard_callback_state(func):
+    @admin_draft_lock(lambda bot, cid, call, *_args, **_kwargs: cid)
+    @functools.wraps(func)
+    def wrapper(bot, cid, call, *args, **kwargs):
+        draft = CASCADE_WIZARD_DRAFTS.get(cid)
+        if draft is not None and not _wizard_owner_matches(draft, cid, call):
+            return CallbackResponse(
+                "Этот мастер запущен другим администратором.",
+                show_alert=True,
+            )
+        result = func(bot, cid, call, *args, **kwargs)
+        current = CASCADE_WIZARD_DRAFTS.get(cid)
+        if current is not None and _wizard_owner_matches(current, cid, call):
+            CASCADE_WIZARD_DRAFTS[cid] = current
+        return result
+
+    return wrapper
+
+
+def _wizard_message_state(func):
+    @admin_draft_lock(lambda message: message.chat.id)
+    @functools.wraps(func)
+    def wrapper(message):
+        cid = message.chat.id
+        draft = CASCADE_WIZARD_DRAFTS.get(cid)
+        if draft is None:
+            if cid in INPUT_REQUEST_MSGS:
+                INPUT_REQUEST_MSGS.pop(cid, None)
+                telegram_bot.send_message(
+                    cid,
+                    "⌛ Сессия мастера настройки каскада истекла. "
+                    "Запустите мастер заново.",
+                )
+            return None
+        if not _wizard_owner_matches(draft, cid, message):
+            safe_delete(telegram_bot, cid, message.message_id)
+            telegram_bot.send_message(
+                cid,
+                "Этот мастер запущен другим администратором. "
+                "Его ввод защищён и не был изменён.",
+            )
+            telegram_bot.register_next_step_handler_by_chat_id(cid, func)
+            return None
+
+        result = func(message)
+        current = CASCADE_WIZARD_DRAFTS.get(cid)
+        if current is not None and _wizard_owner_matches(current, cid, message):
+            CASCADE_WIZARD_DRAFTS[cid] = current
+        return result
+
+    return wrapper
 
 
 def _has_rollback_failure(error):
@@ -287,6 +351,7 @@ def _edit(bot, cid, call, text, keyboard):
     )
 
 
+@_wizard_callback_state
 def start_cascade_wizard(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
@@ -372,12 +437,16 @@ def start_cascade_wizard(bot, cid, call, data):
     if not entries:
         bot.clear_step_handler_by_chat_id(cid)
         existing_draft = CASCADE_WIZARD_DRAFTS.get(cid, {})
+        existing_draft.setdefault("owner_id", draft_owner_id(call, cid))
         if existing_draft.get("stage") not in {
             "entry_name",
             "entry_host",
             "entry_location",
         }:
-            existing_draft = {"stage": "entry_name"}
+            existing_draft = {
+                "owner_id": draft_owner_id(call, cid),
+                "stage": "entry_name",
+            }
             CASCADE_WIZARD_DRAFTS[cid] = existing_draft
         _edit(
             bot,
@@ -404,6 +473,7 @@ def start_cascade_wizard(bot, cid, call, data):
     if len(entries) == 1:
         entry = entries[0]
         CASCADE_WIZARD_DRAFTS[cid] = {
+            "owner_id": draft_owner_id(call, cid),
             "entry_node": entry,
             "new_exit": None,
             "new_entry": False,
@@ -441,6 +511,7 @@ def start_cascade_wizard(bot, cid, call, data):
     return CallbackResponse()
 
 
+@_wizard_message_state
 def process_wizard_entry_name(message):
     cid = message.chat.id
     if not is_admin(cid):
@@ -473,6 +544,7 @@ def process_wizard_entry_name(message):
     telegram_bot.register_next_step_handler_by_chat_id(cid, process_wizard_entry_host)
 
 
+@_wizard_message_state
 def process_wizard_entry_host(message):
     cid = message.chat.id
     if not is_admin(cid):
@@ -522,6 +594,7 @@ def process_wizard_entry_host(message):
     )
 
 
+@_wizard_message_state
 def process_wizard_entry_location(message):
     cid = message.chat.id
     if not is_admin(cid):
@@ -625,6 +698,7 @@ def _show_exit_choice(cid, bot=None, call=None):
         target.send_message(cid, message_text, parse_mode="HTML", reply_markup=keyboard)
 
 
+@_wizard_callback_state
 def handle_wizard_entry(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
@@ -635,6 +709,7 @@ def handle_wizard_entry(bot, cid, call, data):
             "Входной сервер не найден или не имеет нужной роли", show_alert=True
         )
     CASCADE_WIZARD_DRAFTS[cid] = {
+        "owner_id": draft_owner_id(call, cid),
         "entry_node": entry,
         "new_exit": None,
         "new_entry": False,
@@ -645,6 +720,7 @@ def handle_wizard_entry(bot, cid, call, data):
     return CallbackResponse()
 
 
+@_wizard_callback_state
 def handle_wizard_exit(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
@@ -732,6 +808,7 @@ def _prepare_existing_chain(bot, cid, call, draft, chain, connection):
     return CallbackResponse("Существующий каскад найден и проверен")
 
 
+@_wizard_callback_state
 def start_add_wizard_exit(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
@@ -755,6 +832,7 @@ def start_add_wizard_exit(bot, cid, call, data):
     return CallbackResponse()
 
 
+@_wizard_message_state
 def process_wizard_exit_name(message):
     cid = message.chat.id
     if not is_admin(cid):
@@ -794,6 +872,7 @@ def process_wizard_exit_name(message):
     )
 
 
+@_wizard_message_state
 def process_wizard_exit_location(message):
     cid = message.chat.id
     if not is_admin(cid):
@@ -852,6 +931,7 @@ def _send_link_prompt(cid):
     telegram_bot.register_next_step_handler_by_chat_id(cid, process_wizard_vless_link)
 
 
+@_wizard_message_state
 def process_wizard_vless_link(message):
     cid = message.chat.id
     if not is_admin(cid):
@@ -1063,6 +1143,7 @@ def _show_client_choice(cid, call=None, specific=False):
             )
 
 
+@_wizard_callback_state
 def handle_wizard_select_all(bot, cid, call, data):
     if not is_admin(cid) or cid not in CASCADE_WIZARD_DRAFTS:
         return CallbackResponse("Сессия мастера не найдена", show_alert=True)
@@ -1072,6 +1153,7 @@ def handle_wizard_select_all(bot, cid, call, data):
     return _show_wizard_preview(bot, cid, call)
 
 
+@_wizard_callback_state
 def handle_wizard_select_specific(bot, cid, call, data):
     if not is_admin(cid) or cid not in CASCADE_WIZARD_DRAFTS:
         return CallbackResponse("Сессия мастера не найдена", show_alert=True)
@@ -1082,6 +1164,7 @@ def handle_wizard_select_specific(bot, cid, call, data):
     return CallbackResponse()
 
 
+@_wizard_callback_state
 def handle_wizard_toggle_client(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
@@ -1101,6 +1184,7 @@ def handle_wizard_toggle_client(bot, cid, call, data):
     return CallbackResponse()
 
 
+@_wizard_callback_state
 def handle_wizard_selection_done(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
@@ -1146,6 +1230,7 @@ def _show_wizard_preview(bot, cid, call):
 
 
 @client_operation_lock
+@_wizard_callback_state
 def handle_wizard_confirm(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
@@ -1509,6 +1594,7 @@ def cancel_cascade_wizard_state(cid):
 
 
 @client_operation_lock(allow_pending_delete=True)
+@_wizard_callback_state
 def cancel_cascade_wizard(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
