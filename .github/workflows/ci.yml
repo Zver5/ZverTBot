@@ -300,8 +300,6 @@ jobs:
 
   dependency-lock:
     name: Generate reproducible dependency locks
-    permissions:
-      contents: write
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
@@ -359,17 +357,3 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-      - name: Commit generated lock files to dependency PR
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'deps/pin-and-split-python-dependencies'
-        env:
-          GITHUB_HEAD_REF: ${{ github.head_ref }}
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add requirements.lock requirements-dev.lock
-          if git diff --cached --quiet; then
-            echo "Dependency lock files are already up to date."
-          else
-            git commit -m "build(deps): add hash-locked dependency files"
-            git push origin "HEAD:${GITHUB_HEAD_REF}"
-          fi
