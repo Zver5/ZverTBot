@@ -151,40 +151,106 @@ def test_get_client_traffic_not_dict(tmp_path):
     assert result == {"uplink": 0, "downlink": 0, "total": 0}
 
 
-def test_remove_client_from_usage_invalid_json(tmp_path):
+def test_remove_client_from_usage_invalid_json_is_preserved(tmp_path):
+    import pytest
+
     test_file = tmp_path / "usage.json"
-    test_file.write_text("{broken")
+    original = "{broken"
+    test_file.write_text(original)
 
-    result = traffic.remove_client_from_usage("client1", str(test_file))
+    with pytest.raises(RuntimeError, match="Corrupt usage store"):
+        traffic.remove_client_from_usage("client1", str(test_file))
 
-    assert result is False
+    preserved = list(tmp_path.glob("usage.json.corrupt-*"))
+    assert len(preserved) == 1
+    assert preserved[0].read_text() == original
+    assert test_file.read_text() == original
 
 
-def test_remove_client_from_usage_not_dict(tmp_path):
+def test_remove_client_from_usage_not_dict_is_preserved(tmp_path):
+    import pytest
+
     test_file = tmp_path / "usage.json"
-    test_file.write_text("[]")
+    original = "[]"
+    test_file.write_text(original)
 
-    result = traffic.remove_client_from_usage("client1", str(test_file))
+    with pytest.raises(ValueError, match="Invalid usage root"):
+        traffic.remove_client_from_usage("client1", str(test_file))
 
-    assert result is False
+    preserved = list(tmp_path.glob("usage.json.corrupt-*"))
+    assert len(preserved) == 1
+    assert preserved[0].read_text() == original
 
 
-def test_rename_client_in_usage_invalid_json(tmp_path):
+def test_rename_client_in_usage_invalid_json_is_preserved(tmp_path):
+    import pytest
+
     test_file = tmp_path / "usage.json"
-    test_file.write_text("{broken")
+    original = "{broken"
+    test_file.write_text(original)
 
-    result = traffic.rename_client_in_usage("old", "new", str(test_file))
+    with pytest.raises(RuntimeError, match="Corrupt usage store"):
+        traffic.rename_client_in_usage("old", "new", str(test_file))
 
-    assert result is False
+    preserved = list(tmp_path.glob("usage.json.corrupt-*"))
+    assert len(preserved) == 1
+    assert preserved[0].read_text() == original
 
 
-def test_rename_client_in_usage_not_dict(tmp_path):
+def test_rename_client_in_usage_not_dict_is_preserved(tmp_path):
+    import pytest
+
     test_file = tmp_path / "usage.json"
-    test_file.write_text("[]")
+    original = "[]"
+    test_file.write_text(original)
 
-    result = traffic.rename_client_in_usage("old", "new", str(test_file))
+    with pytest.raises(ValueError, match="Invalid usage root"):
+        traffic.rename_client_in_usage("old", "new", str(test_file))
 
-    assert result is False
+    preserved = list(tmp_path.glob("usage.json.corrupt-*"))
+    assert len(preserved) == 1
+    assert preserved[0].read_text() == original
+
+
+def test_load_usage_strict_quarantines_invalid_clients_section(tmp_path):
+    import pytest
+
+    test_file = tmp_path / "usage.json"
+    original = '{"clients": []}'
+    test_file.write_text(original)
+
+    with pytest.raises(ValueError, match="Invalid clients section"):
+        traffic.load_usage_strict(str(test_file))
+
+    preserved = list(tmp_path.glob("usage.json.corrupt-*"))
+    assert len(preserved) == 1
+    assert preserved[0].read_text() == original
+    assert test_file.read_text() == original
+
+
+def test_collect_does_not_overwrite_corrupt_usage_store(monkeypatch, tmp_path):
+    import importlib.util
+    from pathlib import Path
+
+    import pytest
+
+    path = Path(__file__).resolve().parents[1] / "hass/traffic/xray-traffic-collect.py"
+    spec = importlib.util.spec_from_file_location("xray_traffic_collect_corrupt", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    usage_file = tmp_path / "usage.json"
+    original = "{broken"
+    usage_file.write_text(original, encoding="utf-8")
+    monkeypatch.setattr(module, "OUT", usage_file)
+
+    with pytest.raises(RuntimeError, match="Corrupt usage store"):
+        module.collect()
+
+    assert usage_file.read_text(encoding="utf-8") == original
+    preserved = list(tmp_path.glob("usage.json.corrupt-*"))
+    assert len(preserved) == 1
+    assert preserved[0].read_text(encoding="utf-8") == original
 
 
 def test_load_usage_logs_standardized_error(tmp_path):
@@ -244,50 +310,32 @@ def test_get_client_traffic_logs_standardized_error(monkeypatch):
     )
 
 
-def test_remove_client_from_usage_logs_standardized_error(monkeypatch, tmp_path):
+def test_remove_client_from_usage_propagates_storage_error(monkeypatch, tmp_path):
+    import pytest
+
     error = RuntimeError("remove failed")
     monkeypatch.setattr(
         traffic,
-        "load_usage",
+        "load_usage_strict",
         Mock(side_effect=error),
     )
 
-    with patch("data.traffic.logger.error") as mock_error:
-        result = traffic.remove_client_from_usage(
-            "client1",
-            str(tmp_path / "usage.json"),
-        )
-
-    assert result is False
-    mock_error.assert_called_once_with(
-        "traffic.client.remove_failed | username=%s | error=%s",
-        "client1",
-        error,
-    )
+    with pytest.raises(RuntimeError, match="remove failed"):
+        traffic.remove_client_from_usage("client1", str(tmp_path / "usage.json"))
 
 
-def test_rename_client_in_usage_logs_standardized_error(monkeypatch, tmp_path):
+def test_rename_client_in_usage_propagates_storage_error(monkeypatch, tmp_path):
+    import pytest
+
     error = RuntimeError("rename failed")
     monkeypatch.setattr(
         traffic,
-        "load_usage",
+        "load_usage_strict",
         Mock(side_effect=error),
     )
 
-    with patch("data.traffic.logger.error") as mock_error:
-        result = traffic.rename_client_in_usage(
-            "old",
-            "new",
-            str(tmp_path / "usage.json"),
-        )
-
-    assert result is False
-    mock_error.assert_called_once_with(
-        "traffic.client.rename_failed | old_name=%s | new_name=%s | error=%s",
-        "old",
-        "new",
-        error,
-    )
+    with pytest.raises(RuntimeError, match="rename failed"):
+        traffic.rename_client_in_usage("old", "new", str(tmp_path / "usage.json"))
 
 
 def test_get_xray_clients_from_config_deduplicates_same_uuid():

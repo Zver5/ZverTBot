@@ -77,9 +77,9 @@ def test_kill_process_invalid_pid():
     assert "PID" in msg
 
 
-@patch("services.processes.subprocess.run")
-def test_kill_process_not_found(mock_run):
-    mock_run.return_value = Mock(returncode=1)
+@patch("services.processes.os.pidfd_open")
+def test_kill_process_not_found(mock_pidfd_open):
+    mock_pidfd_open.side_effect = ProcessLookupError
 
     ok, msg = kill_process_by_pid("123")
 
@@ -87,37 +87,99 @@ def test_kill_process_not_found(mock_run):
     assert "не найден" in msg
 
 
-@patch("services.processes.time.sleep")
-@patch("services.processes.subprocess.run")
-def test_kill_process_sigterm_success(mock_run, mock_sleep):
-    mock_run.side_effect = [
-        Mock(returncode=0),
-        Mock(returncode=0, stdout="USER COMMAND\nroot python"),
-        Mock(returncode=0),
-        Mock(returncode=1),
-    ]
+@patch("services.processes.Path.read_bytes", return_value=b"worker\x00--flag")
+@patch("services.processes.Path.read_text", return_value="worker\n")
+@patch("services.processes.select.poll")
+@patch("services.processes.signal.pidfd_send_signal")
+@patch("services.processes.os.close")
+@patch("services.processes.os.pidfd_open", return_value=123)
+def test_kill_process_sigterm_success(
+    mock_pidfd_open, mock_close, mock_send, mock_poll, mock_comm, mock_cmdline
+):
+    mock_poll.return_value.poll.return_value = [(123, 1)]
 
     ok, msg = kill_process_by_pid("123")
 
     assert ok is True
     assert "SIGTERM" in msg
+    mock_send.assert_called_once_with(123, __import__("signal").SIGTERM)
+    mock_close.assert_called_once_with(123)
 
 
-@patch("services.processes.time.sleep")
-@patch("services.processes.subprocess.run")
-def test_kill_process_sigkill(mock_run, mock_sleep):
-    mock_run.side_effect = [
-        Mock(returncode=0),
-        Mock(returncode=0, stdout="USER COMMAND\nroot python"),
-        Mock(returncode=0),
-        Mock(returncode=0),
-        Mock(returncode=0),
-    ]
+@patch("services.processes.Path.read_bytes", return_value=b"worker\x00")
+@patch("services.processes.Path.read_text", return_value="worker\n")
+@patch("services.processes.select.poll")
+@patch("services.processes.signal.pidfd_send_signal")
+@patch("services.processes.os.close")
+@patch("services.processes.os.pidfd_open", return_value=123)
+def test_kill_process_sigkill(
+    mock_pidfd_open, mock_close, mock_send, mock_poll, mock_comm, mock_cmdline
+):
+    mock_poll.return_value.poll.side_effect = [[], [(123, 1)]]
 
     ok, msg = kill_process_by_pid("123")
 
     assert ok is True
     assert "SIGKILL" in msg
+    assert [call.args[1] for call in mock_send.call_args_list] == [
+        __import__("signal").SIGTERM,
+        __import__("signal").SIGKILL,
+    ]
+    mock_close.assert_called_once_with(123)
+
+
+def test_kill_process_rejects_protected_system_pid():
+    ok, msg = kill_process_by_pid("1")
+    assert ok is False
+    assert "Защищённый" in msg
+
+
+@patch("services.processes.os.getpid", return_value=123)
+@patch("services.processes.os.pidfd_open")
+def test_kill_process_rejects_current_process(mock_pidfd_open, mock_getpid):
+    ok, msg = kill_process_by_pid("123")
+    assert ok is False
+    assert "текущий процесс" in msg
+    mock_pidfd_open.assert_not_called()
+
+
+@patch("services.processes.Path.read_bytes", return_value=b"/usr/sbin/sshd\x00")
+@patch("services.processes.Path.read_text", return_value="sshd\n")
+@patch("services.processes.signal.pidfd_send_signal")
+@patch("services.processes.os.close")
+@patch("services.processes.os.pidfd_open", return_value=123)
+def test_kill_process_rejects_protected_service(
+    mock_pidfd_open, mock_close, mock_send, mock_comm, mock_cmdline
+):
+    ok, msg = kill_process_by_pid("123")
+    assert ok is False
+    assert "Защищённый системный процесс" in msg
+    mock_send.assert_not_called()
+    mock_close.assert_called_once_with(123)
+
+
+@patch("services.processes.Path.read_bytes", return_value=b"worker\x00")
+@patch("services.processes.Path.read_text", return_value="worker\n")
+@patch(
+    "services.processes.signal.pidfd_send_signal",
+    side_effect=PermissionError("denied"),
+)
+@patch("services.processes.os.close")
+@patch("services.processes.os.pidfd_open", return_value=123)
+def test_kill_process_signal_error_is_reported(
+    mock_pidfd_open, mock_close, mock_send, mock_comm, mock_cmdline
+):
+    ok, msg = kill_process_by_pid("123")
+    assert ok is False
+    assert "Ошибка" in msg
+    mock_close.assert_called_once_with(123)
+
+
+@patch("services.processes.os.pidfd_open", side_effect=RuntimeError("pidfd failed"))
+def test_kill_process_exception(mock_pidfd_open):
+    ok, msg = kill_process_by_pid("123")
+    assert ok is False
+    assert "Ошибка" in msg
 
 
 def test_search_process_short_name():
@@ -215,28 +277,6 @@ def test_format_processes_text_long_command(mock_get):
     ]
     text = format_processes_text()
     assert "..." in text
-
-
-@patch("services.processes.time.sleep")
-@patch("services.processes.subprocess.run")
-def test_kill_process_kill_15_error(mock_run, mock_sleep):
-    mock_run.side_effect = [
-        Mock(returncode=0),
-        Mock(returncode=0, stdout="USER COMMAND\nroot python"),
-        Mock(returncode=1, stderr="kill failed"),
-    ]
-    ok, msg = kill_process_by_pid("123")
-    assert ok is False
-    assert "Ошибка завершения" in msg
-
-
-@patch("services.processes.time.sleep")
-@patch("services.processes.subprocess.run")
-def test_kill_process_exception(mock_run, mock_sleep):
-    mock_run.side_effect = Exception("kill failed")
-    ok, msg = kill_process_by_pid("123")
-    assert ok is False
-    assert "Ошибка" in msg
 
 
 @patch("services.processes.subprocess.run")
