@@ -1,11 +1,10 @@
-# Deliberately retained versions from the previously working VPS environment.
-# Update these pins only as part of a reviewed dependency-upgrade change.
-certifi==2026.10.23
-coverage==7.17.3
-idna==3.20
-multidict==7.2.1
-packaging==26.3
-python-dotenv==1.2.4
+# Exact versions selected for the dependency baseline.
+certifi==2026.11.20
+coverage==7.18.1
+idna==3.22
+multidict==7.3.0
+packaging==26.4
+python-dotenv==1.2.5
 pytest==9.2.0
 ruff==0.17.6
-urllib3==2.8.0
+urllib3==2.8.1
