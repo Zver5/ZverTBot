@@ -162,7 +162,7 @@ def test_stop_update_checker_sets_event_and_joins_worker(monkeypatch):
     assert update_checker.stop_update_checker(timeout=0.5) is True
 
     assert update_checker._stop_event.is_set()
-    thread.join.assert_called_once_with(0.5)
+    thread.join.assert_called_once_with(timeout=0.5)
     assert update_checker._thread is None
 
 
@@ -185,5 +185,5 @@ def test_stop_update_checker_reports_join_timeout(monkeypatch):
     assert update_checker.stop_update_checker(timeout=0) is False
 
     assert update_checker._stop_event.is_set()
-    thread.join.assert_called_once_with(0.0)
+    thread.join.assert_called_once_with(timeout=0.0)
     assert update_checker._thread is thread
