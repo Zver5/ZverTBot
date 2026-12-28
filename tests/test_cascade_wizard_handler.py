@@ -26,6 +26,91 @@ def allow_cascade_wizard_prerequisites(monkeypatch):
     )
 
 
+def test_start_wizard_blocks_when_recovery_journal_exists(monkeypatch):
+    record = {
+        "chain_id": "chain-123",
+        "failure_type": "rollback_failed",
+        "created_at": "2026-12-28T12:00:00+00:00",
+        "details": "rollback failed",
+    }
+    monkeypatch.setattr(wizard, "is_admin", lambda cid: True)
+    monkeypatch.setattr(wizard, "load_pending_cascade_recovery", lambda: record)
+    bot = Mock()
+    call = Mock()
+    call.message.message_id = 120
+
+    result = wizard.start_cascade_wizard(
+        bot, 456, call, "cascade:wizard:start"
+    )
+
+    assert result is not None
+    message = bot.edit_message_text.call_args.args[0]
+    assert "ручная проверка VPN-каскада" in message
+    assert "chain-123" in message
+    assert "resolve_cascade_recovery.py" in message
+    bot.send_message.assert_not_called()
+
+
+def test_start_wizard_fails_closed_when_recovery_journal_is_unreadable(
+    monkeypatch,
+):
+    monkeypatch.setattr(wizard, "is_admin", lambda cid: True)
+    monkeypatch.setattr(
+        wizard,
+        "load_pending_cascade_recovery",
+        Mock(side_effect=RuntimeError("invalid journal")),
+    )
+    bot = Mock()
+    call = Mock()
+    call.message.message_id = 121
+
+    result = wizard.start_cascade_wizard(
+        bot, 457, call, "cascade:wizard:start"
+    )
+
+    assert result.show_alert is True
+    assert "не удалось проверить" in result.text
+    assert "журнал восстановления" in bot.edit_message_text.call_args.args[0]
+
+
+def test_confirm_blocks_when_recovery_journal_exists(monkeypatch):
+    record = {
+        "chain_id": "chain-123",
+        "failure_type": "rollback_failed",
+    }
+    monkeypatch.setattr(wizard, "is_admin", lambda cid: True)
+    monkeypatch.setattr(wizard, "load_pending_cascade_recovery", lambda: record)
+    apply_mock = Mock()
+    monkeypatch.setattr(wizard, "apply_cascade_setup", apply_mock)
+
+    response = wizard.handle_wizard_confirm(
+        Mock(), 458, Mock(), "cascade:wizard:confirm"
+    )
+
+    assert response.show_alert is True
+    assert "chain-123" in response.text
+    apply_mock.assert_not_called()
+
+
+def test_confirm_fails_closed_when_recovery_journal_is_unreadable(monkeypatch):
+    monkeypatch.setattr(wizard, "is_admin", lambda cid: True)
+    monkeypatch.setattr(
+        wizard,
+        "load_pending_cascade_recovery",
+        Mock(side_effect=RuntimeError("invalid journal")),
+    )
+    apply_mock = Mock()
+    monkeypatch.setattr(wizard, "apply_cascade_setup", apply_mock)
+
+    response = wizard.handle_wizard_confirm(
+        Mock(), 459, Mock(), "cascade:wizard:confirm"
+    )
+
+    assert response.show_alert is True
+    assert "не удалось проверить" in response.text
+    apply_mock.assert_not_called()
+
+
 def test_start_wizard_explains_flow_and_lists_entry_nodes(monkeypatch):
     monkeypatch.setattr(wizard, "is_admin", lambda cid: True)
     monkeypatch.setattr(wizard, "telegram_bot", Mock())
