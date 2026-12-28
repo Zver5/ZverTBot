@@ -19,8 +19,10 @@ requires all of the following:
    storage. Do not point `BACKUP_REMOTE` at it directly.
 2. Run `rclone config` and create a new remote, for example
    `zvertbot-crypt`, with storage type `crypt`.
-3. Set its backing path to the existing cloud remote and the server-specific
-   backup directory, for example `yandex:VPS_203.0.113.10`.
+3. Set its backing path to the existing cloud remote and an optional parent
+   directory, for example `yandex:ZverTBotEncrypted`. The script appends
+   `BACKUP_ROOT_DIR/configs` and `BACKUP_ROOT_DIR/passport` inside this
+   encrypted remote, so do not duplicate the server-specific directory here.
 4. Select standard filename encryption and enable directory-name encryption.
 5. Set a strong encryption password. Store the password and any optional
    second password separately from the VPS and separately from the cloud
