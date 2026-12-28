@@ -205,7 +205,7 @@ def begin_cascade_operation(chain_id: str, details: str) -> dict:
     return record
 
 
-@client_operation_lock(allow_pending_delete=True)
+@client_operation_lock
 def complete_cascade_operation(operation_id: str, chain_id: str) -> None:
     """Remove only the matching in-progress record after a successful commit."""
     record = load_pending_cascade_recovery()
