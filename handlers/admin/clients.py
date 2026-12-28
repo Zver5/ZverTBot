@@ -404,7 +404,12 @@ def process_search_input(message, proto):
     cid = message.chat.id
     if not is_admin(cid):
         return
-    query = message.text.strip().lower()
+    query = (message.text or "").strip().lower()
+    if not query:
+        bot.send_message(cid, "❌ Введите имя клиента для поиска.")
+        bot.register_next_step_handler(message, process_search_input, proto)
+        return
+
     input_message_id = INPUT_REQUEST_MSGS.pop(cid, None)
     if input_message_id is not None:
         try:
@@ -498,7 +503,7 @@ def handle_add_input(message, add_type):
 
         cmd_start(message)
         return
-    username = message.text.strip()
+    username = (message.text or "").strip()
     if not username:
         bot.send_message(cid, "❌ Пустое имя", reply_markup=build_main_menu_keyboard())
         return
@@ -606,7 +611,7 @@ def process_rename_menu(message):
     # Сам экран переименования (input_message_id) оставляем.
     safe_delete(bot, cid, message.message_id)
 
-    args = message.text.strip().split()
+    args = (message.text or "").strip().split()
     if len(args) != 2:
         error = "❌ Формат: `СтароеИмя НовоеИмя`"
         if input_message_id is not None:
