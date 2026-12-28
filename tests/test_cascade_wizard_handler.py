@@ -1098,7 +1098,7 @@ def test_group_chat_members_without_admin_role_cannot_start_wizard(monkeypatch):
     bot = Mock()
     bot.get_chat_member.return_value.status = "member"
     monkeypatch.setattr(wizard, "telegram_bot", bot)
-    monkeypatch.setattr(wizard, "is_admin", lambda chat_id: True)
+    monkeypatch.setattr("core.access.is_admin", lambda chat_id: True)
     call = Mock()
     call.from_user.id = 222
 
