@@ -404,6 +404,7 @@ def process_cascade_node_host(message):
     )
 
 
+@client_operation_lock
 def process_cascade_node_location(message):
     cid = message.chat.id
     if not is_admin(cid):
