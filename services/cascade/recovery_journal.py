@@ -15,7 +15,7 @@ from utils.client_operation_lock import client_operation_lock
 from utils.logger import logger
 
 JOURNAL_PATH = DATA_DIR / "vpn_cascade_recovery.json"
-_SCHEMA_VERSION = 1
+_SCHEMA_VERSION = 2
 _FAILURE_TYPES = {"rollback_failed", "cleanup_failed"}
 _MAX_JOURNAL_SIZE = 16 * 1024
 
@@ -87,7 +87,7 @@ def _validate_record(record: object) -> dict:
         not isinstance(details, str)
         or not details
         or len(details) > 8192
-        or any(ord(char) < 32 and char not in "\\t\\n\\r" for char in details)
+        or any(ord(char) < 32 and char not in "\t\n\r" for char in details)
     ):
         raise RuntimeError("Некорректные диагностические данные журнала каскада")
 
@@ -158,7 +158,7 @@ def load_pending_cascade_recovery() -> dict | None:
 
 def _new_record(chain_id: str, status: str, failure_type: str | None, details: str):
     details = "".join(
-        char if ord(char) >= 32 or char in "\\t\\n\\r" else " "
+        char if ord(char) >= 32 or char in "\t\n\r" else " "
         for char in details
     ).strip()[:8192]
     if not details:
@@ -267,7 +267,7 @@ def record_cascade_recovery_required(
         record["status"] = "recovery_required"
         record["failure_type"] = failure_type
         record["details"] = "".join(
-            char if ord(char) >= 32 or char in "\\t\\n\\r" else " "
+            char if ord(char) >= 32 or char in "\t\n\r" else " "
             for char in details
         ).strip()[:8192]
         _validate_record(record)
