@@ -1910,6 +1910,7 @@ def start_configure_cascade_connection(bot, cid, call, data):
             show_alert=True,
         )
 
+    bot.clear_step_handler_by_chat_id(cid)
     CASCADE_CONNECTION_DRAFTS[cid] = {
         "owner_id": owner_id,
         "chain_id": chain_id,
