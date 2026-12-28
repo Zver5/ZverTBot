@@ -395,12 +395,20 @@ class TestProcessKillHandler:
         mock_message.text = "1234"
         with (
             patch("handlers.features.processes.is_admin_actor", return_value=True),
+            patch(
+                "handlers.features.processes.get_process_start_time",
+                return_value="start-1234",
+            ),
+            patch(
+                "handlers.features.processes.get_process_name",
+                return_value="worker",
+            ),
             patch("handlers.features.processes.kill_process_by_pid") as mock_kill,
         ):
             process_kill_handler(mock_bot, 99999, mock_message)
 
         mock_kill.assert_not_called()
-        mock_bot.send_message.assert_called_once()
+        assert "worker" in mock_bot.send_message.call_args.args[1]
         assert "отправьте" in mock_bot.send_message.call_args.args[1]
         mock_bot.register_next_step_handler.assert_called_once()
 
@@ -424,9 +432,18 @@ class TestProcessKillHandler:
             ) as mock_kill,
             patch("handlers.features.processes.log_action") as mock_log,
         ):
-            process_kill_confirm_handler(mock_bot, "1234", 99999, mock_message)
+            process_kill_confirm_handler(
+                mock_bot,
+                "1234",
+                99999,
+                "start-1234",
+                mock_message,
+            )
 
-        mock_kill.assert_called_once_with("1234")
+        mock_kill.assert_called_once_with(
+            "1234",
+            expected_start_time="start-1234",
+        )
         mock_log.assert_called_once_with(
             "ЗАВЕРШЕНИЕ ПРОЦЕССА", "PID=1234", "SUCCESS"
         )
@@ -453,6 +470,14 @@ class TestProcessKillHandler:
         mock_message.text = "  1234  "
         with (
             patch("handlers.features.processes.is_admin_actor", return_value=True),
+            patch(
+                "handlers.features.processes.get_process_start_time",
+                return_value="start-1234",
+            ),
+            patch(
+                "handlers.features.processes.get_process_name",
+                return_value="worker",
+            ),
             patch("handlers.features.processes.kill_process_by_pid") as mock_kill,
         ):
             process_kill_handler(mock_bot, 99999, mock_message)
@@ -460,6 +485,7 @@ class TestProcessKillHandler:
         mock_kill.assert_not_called()
         callback = mock_bot.register_next_step_handler.call_args.args[1]
         assert callback.args[1] == "1234"
+        assert callback.args[3] == "start-1234"
 
 
 def test_processes_menu_when_already_current_returns_true(

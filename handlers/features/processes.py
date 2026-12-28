@@ -344,9 +344,16 @@ def process_kill_handler(bot, prompt_message_id, message):
         bot.send_message(cid, "❌ Неверный формат PID")
         return
 
+    expected_start_time = get_process_start_time(pid)
+    process_name = get_process_name(pid)
+    if expected_start_time is None or process_name is None:
+        bot.send_message(cid, "❌ Процесс не найден или его нельзя безопасно проверить.")
+        return
+
+    safe_process_name = process_name.replace("`", "\\`")
     confirmation = bot.send_message(
         cid,
-        f"⚠️ Завершить процесс PID `{pid}`?\n"
+        f"⚠️ Завершить процесс PID `{pid}` (`{safe_process_name}`)?\n"
         "Для подтверждения отправьте `ДА`. Любой другой ответ отменит операцию.",
         parse_mode="Markdown",
     )
@@ -357,11 +364,18 @@ def process_kill_handler(bot, prompt_message_id, message):
             bot,
             pid,
             confirmation.message_id,
+            expected_start_time,
         ),
     )
 
 
-def process_kill_confirm_handler(bot, pid, prompt_message_id, message):
+def process_kill_confirm_handler(
+    bot,
+    pid,
+    prompt_message_id,
+    expected_start_time,
+    message,
+):
     """Require a second explicit admin message before terminating a process."""
     cid = message.chat.id
     if not is_admin_actor(cid, getattr(message.from_user, "id", None), bot):
@@ -383,7 +397,10 @@ def process_kill_confirm_handler(bot, pid, prompt_message_id, message):
             error,
         )
 
-    ok, result = kill_process_by_pid(pid)
+    ok, result = kill_process_by_pid(
+        pid,
+        expected_start_time=expected_start_time,
+    )
     if ok:
         log_action("ЗАВЕРШЕНИЕ ПРОЦЕССА", f"PID={pid}", "SUCCESS")
     else:
