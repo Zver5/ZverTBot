@@ -657,7 +657,7 @@ fi
 
 # Cloud backups contain .env, SSH keys and VPN secrets: require an
 # rclone crypt backend with encrypted filenames and directory names.
-if printf '%s\\n' "${RCLONE_CONFIG_OUTPUT}" | PYTHONPATH="${INSTALL_DIR}" python3 -c '
+if printf '%s\n' "${RCLONE_CONFIG_OUTPUT}" | PYTHONPATH="${INSTALL_DIR}" python3 -c '
 import sys
 
 from utils.backup_remote import validate_rclone_crypt_config
