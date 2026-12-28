@@ -355,6 +355,44 @@ def test_role_callback_is_selected_before_address(setup_cascade, role, expected_
 
 
 
+def test_foreign_admin_cannot_change_node_role(setup_cascade):
+    cascade_module.CASCADE_NODE_DRAFTS[123] = {
+        "owner_id": 111,
+        "stage": "role",
+        "name": "Protected node",
+    }
+    call = Mock()
+    call.from_user.id = 222
+    call.message.message_id = 456
+
+    response = cascade_module.handle_cascade_role_callback(
+        Mock(), 123, call, "cascade:role:entry"
+    )
+
+    assert response.show_alert is True
+    assert "другому администратору" in response.text
+    assert "roles" not in cascade_module.CASCADE_NODE_DRAFTS[123]
+
+
+def test_foreign_admin_cannot_cancel_node_draft(setup_cascade):
+    cascade_module.CASCADE_NODE_DRAFTS[123] = {
+        "owner_id": 111,
+        "stage": "name",
+        "prompt_message_id": 777,
+        "name": "Protected node",
+    }
+    call = Mock()
+    call.from_user.id = 222
+    call.message.message_id = 777
+
+    response = cascade_module.cancel_cascade_node_add(
+        Mock(), 123, call, "cascade:add:cancel"
+    )
+
+    assert response.show_alert is True
+    assert cascade_module.CASCADE_NODE_DRAFTS[123]["name"] == "Protected node"
+
+
 def test_show_node_list_clears_active_node_input_draft(setup_cascade):
     cascade_module.CASCADE_NODE_DRAFTS[123] = {
         "owner_id": 123,
