@@ -52,6 +52,24 @@ from utils.logger import logger
 CASCADE_WIZARD_DRAFTS = {}
 
 
+def _has_rollback_failure(error):
+    """Detect failed rollback in wrapped service/transaction exceptions."""
+    pending = [error]
+    visited = set()
+    markers = ("ошибки отката", "ошибки восстановления")
+
+    while pending:
+        current = pending.pop()
+        if current is None or id(current) in visited:
+            continue
+        visited.add(id(current))
+        if any(marker in str(current).casefold() for marker in markers):
+            return True
+        pending.extend((current.__cause__, current.__context__))
+
+    return False
+
+
 def _format_recovery_notice(record):
     failure_label = (
         "ошибка отката"
@@ -1263,7 +1281,7 @@ def handle_wizard_confirm(bot, cid, call, data):
         )
 
     except Exception as error:
-        rollback_failed = "ОШИБКИ ОТКАТА" in str(error)
+        rollback_failed = _has_rollback_failure(error)
 
         # При неудачном откате ничего не удаляем:
         # ресурсы нужны для диагностики фактического состояния.
