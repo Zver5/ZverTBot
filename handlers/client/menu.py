@@ -45,7 +45,6 @@ from utils.helpers import (
 )
 from utils.logger import logger
 
-
 # Bound both worker count and accepted in-flight work. The semaphore prevents
 # ThreadPoolExecutor's otherwise unbounded submission queue from growing.
 _STATS_WORKER_COUNT = 2
