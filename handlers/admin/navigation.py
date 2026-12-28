@@ -451,6 +451,9 @@ def handle_navigation_callback(bot, cid, call, data):
         )
 
     if navigation.current(cid) != screen_id:
+        # A screen transition abandons any pending text-input step. Without
+        # this, the next message can be consumed by a handler from the old screen.
+        clear_input_context()
         navigation.go(cid, screen_id)
 
     return render_navigation_screen(
