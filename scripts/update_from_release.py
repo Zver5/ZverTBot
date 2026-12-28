@@ -3,6 +3,8 @@
 
 import argparse
 import fcntl
+import hashlib
+import hmac
 import json
 import re
 import subprocess
@@ -170,11 +172,41 @@ def get_release(version):
         asset.get("name"): asset.get("browser_download_url")
         for asset in release.get("assets", [])
     }
-    names = (f"ZverTBot-deploy-{version}.tar.gz",)
+    names = (f"ZverTBot-deploy-{version}.tar.gz", "SHA256SUMS")
     missing = [name for name in names if not assets.get(name)]
     if missing:
         raise RuntimeError(f"Release assets missing: {', '.join(missing)}")
     return [(name, assets[name]) for name in names]
+
+
+def verify_archive_checksum(archive: Path, checksum_file: Path) -> None:
+    """Verify the release archive against the published SHA256SUMS asset."""
+    expected = None
+    for line in checksum_file.read_text(encoding="utf-8").splitlines():
+        if not line.strip():
+            continue
+        parts = line.split(maxsplit=1)
+        if len(parts) != 2:
+            raise RuntimeError("Некорректный формат SHA256SUMS")
+        digest, filename = parts
+        filename = filename.lstrip("*")
+        if Path(filename).name != archive.name:
+            continue
+        if expected is not None:
+            raise RuntimeError("SHA256SUMS содержит повторную запись архива")
+        if not re.fullmatch(r"[0-9a-fA-F]{64}", digest):
+            raise RuntimeError("Некорректный SHA-256 в SHA256SUMS")
+        expected = digest.lower()
+
+    if expected is None:
+        raise RuntimeError(f"SHA256SUMS не содержит {archive.name}")
+
+    actual_hash = hashlib.sha256()
+    with archive.open("rb") as source:
+        for chunk in iter(lambda: source.read(1024 * 1024), b""):
+            actual_hash.update(chunk)
+    if not hmac.compare_digest(actual_hash.hexdigest(), expected):
+        raise RuntimeError(f"SHA-256 архива {archive.name} не совпадает с SHA256SUMS")
 
 
 def download(url, destination, progress=None, name="файл"):
@@ -227,12 +259,12 @@ def deploy_archive(archive, workdir, progress, version):
             f"ожидалась {version}, получена {actual}"
         )
 
-    requirements_in_archive = source / "requirements.txt"
-    pip = ROOT / ".venv/bin/pip"
+    requirements_in_archive = source / "requirements.lock"
+    python = ROOT / ".venv/bin/python"
     if not requirements_in_archive.is_file():
-        raise RuntimeError("В архиве релиза не найден requirements.txt")
-    if not pip.is_file():
-        raise RuntimeError("Не найден pip виртуального окружения .venv")
+        raise RuntimeError("В архиве релиза не найден requirements.lock")
+    if not python.is_file():
+        raise RuntimeError("Не найден Python виртуального окружения .venv")
 
     progress.install(30, "Архив проверен, версия совпадает")
 
@@ -244,15 +276,23 @@ def deploy_archive(archive, workdir, progress, version):
 
     progress.install(65, "Файлы ZverTBot обновлены")
 
-    requirements = ROOT / "requirements.txt"
-    pip = ROOT / ".venv/bin/pip"
+    requirements = ROOT / "requirements.lock"
+    python = ROOT / ".venv/bin/python"
     if not requirements.is_file():
-        raise RuntimeError("После обновления не найден requirements.txt")
-    if not pip.is_file():
-        raise RuntimeError("Не найден pip виртуального окружения .venv")
+        raise RuntimeError("После обновления не найден requirements.lock")
+    if not python.is_file():
+        raise RuntimeError("Не найден Python виртуального окружения .venv")
 
     subprocess.run(
-        [str(pip), "install", "-r", str(requirements)],
+        [
+            str(python),
+            "-m",
+            "pip",
+            "install",
+            "--require-hashes",
+            "-r",
+            str(requirements),
+        ],
         cwd=ROOT,
         check=True,
         timeout=900,
@@ -338,6 +378,9 @@ def main():
                     download(url, workdir / name, progress, name)
 
                 archive = workdir / f"ZverTBot-deploy-{version}.tar.gz"
+                checksums = workdir / "SHA256SUMS"
+                progress.stage("🔐 Проверка SHA-256 архива...", force=True)
+                verify_archive_checksum(archive, checksums)
                 progress.stage("⚙️ Обновление файлов ZverTBot...", force=True)
                 deploy_archive(archive, workdir, progress, version)
 
