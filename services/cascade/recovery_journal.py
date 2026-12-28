@@ -79,7 +79,7 @@ def _validate_record(record: object) -> dict:
         not isinstance(details, str)
         or not details
         or len(details) > 8192
-        or any(ord(char) < 32 and char not in "\\t\\n\\r" for char in details)
+        or any(ord(char) < 32 and char not in "\t\n\r" for char in details)
     ):
         raise RuntimeError("Некорректные диагностические данные журнала каскада")
 
