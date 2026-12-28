@@ -797,7 +797,9 @@ def test_duplicate_delete_callback_is_ignored_while_in_progress(monkeypatch):
 
     monkeypatch.setattr(clients, "delete_client_service", service)
     monkeypatch.setattr(clients, "get_users_list", lambda proto: [])
-    monkeypatch.setattr(clients, "build_protocol_list_keyboard", lambda proto, users: "KB")
+    monkeypatch.setattr(
+        clients, "build_protocol_list_keyboard", lambda proto, users: "KB"
+    )
     monkeypatch.setattr(clients, "log_action", lambda *args: None)
     monkeypatch.setattr(clients.threading, "Thread", HeldThread)
 
