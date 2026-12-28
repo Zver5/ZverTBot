@@ -79,7 +79,7 @@ SERVER_SECTION_BUDGETS = {
 _SECRET_PATTERNS = (
     re.compile(
         r"(?i)\b([A-Z0-9_-]*(?:TOKEN|API[_-]?KEY|APIKEY|SECRET|PASSWORD|"
-        r"PASSWD|PRIVATE[_ -]?KEY|UUID|AUTHORIZATION|AUTH|CREDENTIALS?))"
+        r"PASSWD|PRIVATE[_ -]?KEY|UUID|CREDENTIALS?))"
         r"\b(\s*[:=]\s*)([^\s,'\"]+)"
     ),
     re.compile(
