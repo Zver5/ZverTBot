@@ -75,12 +75,15 @@ from services.xray.dependencies import (
     outbound_has_dependencies,
 )
 from ui.keyboards import add_buttons_two_per_row
+from utils.admin_drafts import draft_owner_id, get_owned_draft
 from utils.client_operation_lock import client_operation_lock
 from utils.helpers import safe_delete
+from utils.ttl_dict import TTLDict
 
 CASCADE_NODE_DRAFTS = {}
 CASCADE_CHAIN_DRAFTS = {}
-CASCADE_CONNECTION_DRAFTS = {}
+CASCADE_CONNECTION_DRAFT_TTL = 1800
+CASCADE_CONNECTION_DRAFTS = TTLDict(ttl=CASCADE_CONNECTION_DRAFT_TTL)
 
 
 def cascade_node_cancel_kb():
@@ -1607,12 +1610,17 @@ def cancel_cascade_connection(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
 
-    chain_id = CASCADE_CONNECTION_DRAFTS.pop(cid, None)
+    draft = get_owned_draft(CASCADE_CONNECTION_DRAFTS, cid, call)
+    if draft is None:
+        return CallbackResponse(
+            "Сессия настройки устарела или принадлежит другому администратору.",
+            show_alert=True,
+        )
+
+    chain_id = draft["chain_id"]
+    CASCADE_CONNECTION_DRAFTS.pop(cid, None)
     bot.clear_step_handler_by_chat_id(cid)
     INPUT_REQUEST_MSGS.pop(cid, None)
-
-    if not chain_id:
-        return CallbackResponse("Настройка уже завершена", show_alert=True)
 
     return show_cascade_chain(
         bot,
@@ -1690,7 +1698,18 @@ def start_configure_cascade_connection(bot, cid, call, data):
             "У каскада не настроен выходной сервер", show_alert=True
         )
 
-    CASCADE_CONNECTION_DRAFTS[cid] = chain_id
+    existing_draft = CASCADE_CONNECTION_DRAFTS.get(cid)
+    owner_id = draft_owner_id(call, cid)
+    if existing_draft and existing_draft.get("owner_id") != owner_id:
+        return CallbackResponse(
+            "Настройку подключения в этом чате уже выполняет другой администратор.",
+            show_alert=True,
+        )
+
+    CASCADE_CONNECTION_DRAFTS[cid] = {
+        "owner_id": owner_id,
+        "chain_id": chain_id,
+    }
     connection = get_cascade_credentials(chain_id)
     action = "Изменение" if connection else "Добавление"
     bot.edit_message_text(
@@ -1710,18 +1729,31 @@ def start_configure_cascade_connection(bot, cid, call, data):
 def process_cascade_vless_link(message):
     cid = message.chat.id
     if not is_admin(cid):
-        CASCADE_CONNECTION_DRAFTS.pop(cid, None)
+        return
+
+    draft = get_owned_draft(CASCADE_CONNECTION_DRAFTS, cid, message)
+    if draft is None:
+        if CASCADE_CONNECTION_DRAFTS.get(cid) is not None:
+            telegram_bot.send_message(
+                cid,
+                "⚠️ Настройку подключения начал другой администратор. "
+                "Его ввод не был изменён.",
+            )
+            telegram_bot.register_next_step_handler_by_chat_id(
+                cid, process_cascade_vless_link
+            )
+        else:
+            INPUT_REQUEST_MSGS.pop(cid, None)
+            telegram_bot.send_message(
+                cid,
+                "⌛ Сессия настройки подключения истекла. "
+                "Откройте карточку каскада и начните заново.",
+            )
         return
 
     link = (message.text or "").strip()
     safe_delete(telegram_bot, cid, message.message_id)
-    chain_id = CASCADE_CONNECTION_DRAFTS.get(cid)
-    if not chain_id:
-        telegram_bot.send_message(
-            cid,
-            "❌ Настройка подключения не найдена. Откройте карточку каскада заново.",
-        )
-        return
+    chain_id = draft["chain_id"]
 
     if link.lower() == "/cancel":
         CASCADE_CONNECTION_DRAFTS.pop(cid, None)
@@ -1759,6 +1791,7 @@ def process_cascade_vless_link(message):
             f"❌ {error}\n\nОтправьте корректную ссылку подключения.",
             reply_markup=cascade_connection_cancel_kb(),
         )
+        CASCADE_CONNECTION_DRAFTS[cid] = draft
         INPUT_REQUEST_MSGS[cid] = sent_message.message_id
         telegram_bot.register_next_step_handler_by_chat_id(
             cid, process_cascade_vless_link
@@ -1777,6 +1810,7 @@ def process_cascade_vless_link(message):
             parse_mode="HTML",
             reply_markup=cascade_connection_cancel_kb(),
         )
+        CASCADE_CONNECTION_DRAFTS[cid] = draft
         INPUT_REQUEST_MSGS[cid] = sent_message.message_id
         telegram_bot.register_next_step_handler_by_chat_id(
             cid, process_cascade_vless_link
