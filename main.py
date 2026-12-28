@@ -10,7 +10,7 @@ from services.cascade.connection_monitor import (
     stop_connection_monitor,
 )
 from services.client_delete_journal import recover_pending_client_delete
-from services.update_checker import start_update_checker
+from services.update_checker import start_update_checker, stop_update_checker
 from utils.logger import logger
 
 # Finish a confirmed deletion before handlers, collectors, or monitors start.
@@ -53,4 +53,7 @@ check_callbacks()
 try:
     bot.infinity_polling()
 finally:
-    stop_connection_monitor()
+    try:
+        stop_connection_monitor()
+    finally:
+        stop_update_checker()

@@ -178,6 +178,7 @@ def test_deploy_archive_accepts_matching_version(tmp_path, monkeypatch):
         "pytest==9.1.1 --hash=sha256:" + "0" * 64 + "\n"
     )
     monkeypatch.setattr(UPDATER, "ROOT", live_root)
+    monkeypatch.setattr(UPDATER, "get_active_systemd_units", lambda units: [])
 
     commands = []
     monkeypatch.setattr(
@@ -248,6 +249,7 @@ def test_deploy_archive_restores_previous_files_after_partial_rsync_failure(
     (live_root / "config/config.py").write_bytes(old_config)
     (live_root / "requirements.lock").write_bytes(old_lock)
     monkeypatch.setattr(UPDATER, "ROOT", live_root)
+    monkeypatch.setattr(UPDATER, "get_active_systemd_units", lambda units: [])
 
     commands = []
 
@@ -272,3 +274,55 @@ def test_deploy_archive_restores_previous_files_after_partial_rsync_failure(
     assert (live_root / "requirements.lock").read_bytes() == old_lock
     assert not (live_root / "new_module.py").exists()
     assert ["systemctl", "restart", "zvertbot.service"] in commands
+
+
+
+def test_deploy_archive_defers_when_backup_is_running(tmp_path, monkeypatch):
+    import io
+    import tarfile
+
+    import pytest
+
+    archive = tmp_path / "release.tar.gz"
+    files = {
+        "config/config.py": b'BOT_VERSION = "1.6.2"\n',
+        "requirements.lock": b"pytest==9.1.2 --hash=sha256:" + b"1" * 64 + b"\n",
+    }
+    with tarfile.open(archive, "w:gz") as package:
+        for name, content in files.items():
+            info = tarfile.TarInfo(f"ZverTBot/{name}")
+            info.size = len(content)
+            package.addfile(info, io.BytesIO(content))
+
+    live_root = tmp_path / "live"
+    (live_root / ".venv/bin").mkdir(parents=True)
+    (live_root / ".venv/bin/python").write_text("#!/bin/sh\n")
+    (live_root / "requirements.lock").write_text("old lock\n")
+    monkeypatch.setattr(UPDATER, "ROOT", live_root)
+
+    def active_units(units):
+        if units == UPDATER.UPDATE_TIMER_UNITS:
+            return ["zvertbot-backup.timer"]
+        if units == UPDATER.UPDATE_AUXILIARY_SERVICES:
+            return ["zvertbot-backup.service"]
+        return []
+
+    monkeypatch.setattr(UPDATER, "get_active_systemd_units", active_units)
+    commands = []
+    monkeypatch.setattr(
+        UPDATER.subprocess,
+        "run",
+        lambda command, **kwargs: commands.append(command),
+    )
+
+    class FakeProgress:
+        def install(self, *args):
+            pass
+
+    with pytest.raises(RuntimeError, match="zvertbot-backup.service"):
+        UPDATER.deploy_archive(archive, tmp_path, FakeProgress(), "1.6.2")
+
+    assert ["systemctl", "stop", "zvertbot-backup.timer"] in commands
+    assert ["systemctl", "start", "zvertbot-backup.timer"] in commands
+    assert not any(command[0] == "rsync" for command in commands)
+    assert (live_root / "requirements.lock").read_text() == "old lock\n"
