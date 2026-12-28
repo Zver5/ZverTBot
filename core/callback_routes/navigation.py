@@ -110,7 +110,6 @@ from handlers.admin.cascade import (
     show_cascade_chains,
     show_cascade_nodes,
     show_cascade_outbounds,
-    start_add_cascade_chain,
     start_add_cascade_node,
     start_configure_cascade_connection,
 )
