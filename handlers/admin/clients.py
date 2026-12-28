@@ -32,6 +32,10 @@ from core.navigation import (
     navigation,
 )
 from core.state import INPUT_REQUEST_MSGS
+from handlers.admin.menu_keyboards import (
+    build_clients_menu_keyboard,
+    build_main_menu_keyboard,
+)
 from services.client_service import delete_client as delete_client_service
 from services.client_service import (
     get_users_list,
@@ -46,10 +50,6 @@ from services.xray.config_manager import (
     load_xray_config,
 )
 from services.xray.link_generator import xray_get_link_for_port
-from handlers.admin.menu_keyboards import (
-    build_clients_menu_keyboard,
-    build_main_menu_keyboard,
-)
 from ui.keyboards import (
     client_card_kb,
     protocol_list_kb,
@@ -535,7 +535,9 @@ def handle_add_input(message, add_type):
     else:
         safe_delete(bot, cid, progress_msg.message_id)
         bot.send_message(
-            cid, "❌ Ошибка: неизвестный протокол", reply_markup=build_main_menu_keyboard()
+            cid,
+            "❌ Ошибка: неизвестный протокол",
+            reply_markup=build_main_menu_keyboard(),
         )
         return
     if not ok:
