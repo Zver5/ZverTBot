@@ -293,7 +293,10 @@ def process_search_handler(bot, prompt_message_id, message):
             e,
         )
 
-    name = message.text.strip()
+    name = (message.text or "").strip()
+    if not name:
+        bot.send_message(cid, "❌ Имя процесса не указано.")
+        return
     text = search_process_by_name(name)
     kb = types.InlineKeyboardMarkup(row_width=1)
     kb.add(
