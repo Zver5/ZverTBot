@@ -214,7 +214,9 @@ def complete_cascade_operation(operation_id: str, chain_id: str) -> None:
     if record["operation_id"] != operation_id or record["chain_id"] != chain_id:
         raise RuntimeError("Отказ от завершения чужой операции каскада")
     if record["status"] != "in_progress":
-        raise RuntimeError("Нельзя завершить операцию с требованием ручного восстановления")
+        raise RuntimeError(
+            "Нельзя завершить операцию с требованием ручного восстановления"
+        )
     _remove_record(chain_id, operation_id, "cascade.operation.completed")
 
 
@@ -252,7 +254,9 @@ def record_cascade_recovery_required(
     pending = load_pending_cascade_recovery()
     if pending is None:
         if operation_id is not None:
-            raise RuntimeError("Журнал операции исчез до фиксации ошибки восстановления")
+            raise RuntimeError(
+                "Журнал операции исчез до фиксации ошибки восстановления"
+            )
         record = _new_record(chain_id, "recovery_required", failure_type, details)
     else:
         if (
