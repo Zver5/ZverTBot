@@ -13,7 +13,6 @@
 Существующие обработчики пока могут работать независимо от него.
 """
 
-import threading
 from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -32,7 +31,6 @@ CASCADE_NODE_CANCEL_CALLBACK = "cascade:add:cancel"
 CASCADE_ROLE_CALLBACK_PREFIX = "cascade:role:"
 CASCADE_CHAINS_CALLBACK = "cascade:chains"
 CASCADE_OUTBOUNDS_CALLBACK = "cascade:outbounds"
-CASCADE_CHAIN_ADD_CALLBACK = "cascade:chain:add"
 CASCADE_CHAIN_ENTRY_CALLBACK_PREFIX = "cascade:chain:entry:"
 CASCADE_CHAIN_EXIT_CALLBACK_PREFIX = "cascade:chain:exit:"
 CASCADE_CHAIN_VIEW_CALLBACK_PREFIX = "cascade:chain:view:"
@@ -155,7 +153,6 @@ class ScreenRegistry:
 
     def __init__(self):
         self._screens: dict[str, Screen] = {}
-        self._lock = threading.RLock()
 
     def register(
         self,
@@ -167,14 +164,12 @@ class ScreenRegistry:
             raise ValueError("screen_id не может быть пустым")
 
         screen = Screen(screen_id=screen_id, renderer=renderer)
-        with self._lock:
-            self._screens[screen_id] = screen
+        self._screens[screen_id] = screen
         return screen
 
     def get(self, screen_id: str) -> Screen | None:
         """Получить описание экрана."""
-        with self._lock:
-            return self._screens.get(screen_id)
+        return self._screens.get(screen_id)
 
     def require(self, screen_id: str) -> Screen:
         """Получить экран или выбросить понятную ошибку."""
@@ -187,13 +182,11 @@ class ScreenRegistry:
 
     def clear(self) -> None:
         """Очистить реестр."""
-        with self._lock:
-            self._screens.clear()
+        self._screens.clear()
 
     def ids(self) -> tuple[str, ...]:
         """Вернуть зарегистрированные screen ID."""
-        with self._lock:
-            return tuple(self._screens)
+        return tuple(self._screens)
 
 
 class NavigationStack:
@@ -201,7 +194,6 @@ class NavigationStack:
 
     def __init__(self):
         self._stacks: dict[int, list[str]] = defaultdict(list)
-        self._lock = threading.RLock()
 
     def start(self, chat_id: int, screen_id: str) -> str:
         """
@@ -210,19 +202,18 @@ class NavigationStack:
         Используется для входа в корневой экран или полного сброса
         текущего маршрута.
         """
-        with self._lock:
-            old_history = list(self._stacks.get(chat_id, []))
-            self._stacks[chat_id] = [screen_id]
+        old_history = list(self._stacks.get(chat_id, []))
+        self._stacks[chat_id] = [screen_id]
 
-            logger.debug(
-                "navigation.start | chat_id=%s | screen=%s | old=%s | new=%s",
-                chat_id,
-                screen_id,
-                old_history,
-                self._stacks[chat_id],
-            )
+        logger.debug(
+            "navigation.start | chat_id=%s | screen=%s | old=%s | new=%s",
+            chat_id,
+            screen_id,
+            old_history,
+            self._stacks[chat_id],
+        )
 
-            return screen_id
+        return screen_id
 
     def push(self, chat_id: int, screen_id: str) -> str:
         """
@@ -230,45 +221,43 @@ class NavigationStack:
 
         Повторный push текущего экрана не создаёт дубликат.
         """
-        with self._lock:
-            stack = self._stacks[chat_id]
-            old_history = list(stack)
+        stack = self._stacks[chat_id]
+        old_history = list(stack)
 
-            if not stack or stack[-1] != screen_id:
-                stack.append(screen_id)
+        if not stack or stack[-1] != screen_id:
+            stack.append(screen_id)
 
-            logger.debug(
-                "navigation.push | chat_id=%s | screen=%s | old=%s | new=%s",
-                chat_id,
-                screen_id,
-                old_history,
-                stack,
-            )
+        logger.debug(
+            "navigation.push | chat_id=%s | screen=%s | old=%s | new=%s",
+            chat_id,
+            screen_id,
+            old_history,
+            stack,
+        )
 
-            return screen_id
+        return screen_id
 
     def replace(self, chat_id: int, screen_id: str) -> str:
         """
         Заменить текущий экран без добавления нового уровня истории.
         """
-        with self._lock:
-            stack = self._stacks[chat_id]
-            old_history = list(stack)
+        stack = self._stacks[chat_id]
+        old_history = list(stack)
 
-            if stack:
-                stack[-1] = screen_id
-            else:
-                stack.append(screen_id)
+        if stack:
+            stack[-1] = screen_id
+        else:
+            stack.append(screen_id)
 
-            logger.debug(
-                "navigation.replace | chat_id=%s | screen=%s | old=%s | new=%s",
-                chat_id,
-                screen_id,
-                old_history,
-                stack,
-            )
+        logger.debug(
+            "navigation.replace | chat_id=%s | screen=%s | old=%s | new=%s",
+            chat_id,
+            screen_id,
+            old_history,
+            stack,
+        )
 
-            return screen_id
+        return screen_id
 
     def back(self, chat_id: int) -> str | None:
         """
@@ -277,82 +266,76 @@ class NavigationStack:
         Текущий экран удаляется из истории.
         Корневой экран остаётся в стеке.
         """
-        with self._lock:
-            stack = self._stacks.get(chat_id)
-            old_history = list(stack or [])
+        stack = self._stacks.get(chat_id)
+        old_history = list(stack or [])
 
-            if not stack or len(stack) <= 1:
-                logger.debug(
-                    "navigation.back | chat_id=%s | old=%s | result=None",
-                    chat_id,
-                    old_history,
-                )
-                return None
-
-            stack.pop()
-            result = stack[-1]
-
+        if not stack or len(stack) <= 1:
             logger.debug(
-                "navigation.back | chat_id=%s | old=%s | result=%s | new=%s",
+                "navigation.back | chat_id=%s | old=%s | result=None",
                 chat_id,
                 old_history,
-                result,
-                stack,
             )
+            return None
 
-            return result
+        stack.pop()
+        result = stack[-1]
+
+        logger.debug(
+            "navigation.back | chat_id=%s | old=%s | result=%s | new=%s",
+            chat_id,
+            old_history,
+            result,
+            stack,
+        )
+
+        return result
 
     def home(self, chat_id: int) -> str | None:
         """Вернуть корневой экран и удалить промежуточную историю."""
-        with self._lock:
-            stack = self._stacks.get(chat_id)
-            old_history = list(stack or [])
+        stack = self._stacks.get(chat_id)
+        old_history = list(stack or [])
 
-            if not stack:
-                logger.debug(
-                    "navigation.home | chat_id=%s | old=%s | result=None",
-                    chat_id,
-                    old_history,
-                )
-                return None
-
-            root = stack[0]
-            self._stacks[chat_id] = [root]
-
+        if not stack:
             logger.debug(
-                "navigation.home | chat_id=%s | old=%s | result=%s | new=%s",
+                "navigation.home | chat_id=%s | old=%s | result=None",
                 chat_id,
                 old_history,
-                root,
-                self._stacks[chat_id],
             )
+            return None
 
-            return root
+        root = stack[0]
+        self._stacks[chat_id] = [root]
+
+        logger.debug(
+            "navigation.home | chat_id=%s | old=%s | result=%s | new=%s",
+            chat_id,
+            old_history,
+            root,
+            self._stacks[chat_id],
+        )
+
+        return root
 
     def current(self, chat_id: int) -> str | None:
         """Вернуть текущий экран."""
-        with self._lock:
-            stack = self._stacks.get(chat_id)
+        stack = self._stacks.get(chat_id)
 
-            if not stack:
-                return None
+        if not stack:
+            return None
 
-            return stack[-1]
+        return stack[-1]
 
     def history(self, chat_id: int) -> list[str]:
         """Вернуть копию истории."""
-        with self._lock:
-            return list(self._stacks.get(chat_id, []))
+        return list(self._stacks.get(chat_id, []))
 
     def clear(self, chat_id: int) -> None:
         """Полностью удалить историю пользователя."""
-        with self._lock:
-            self._stacks.pop(chat_id, None)
+        self._stacks.pop(chat_id, None)
 
     def has_history(self, chat_id: int) -> bool:
         """Проверить наличие истории."""
-        with self._lock:
-            return bool(self._stacks.get(chat_id))
+        return bool(self._stacks.get(chat_id))
 
 
 class NavigationManager:
