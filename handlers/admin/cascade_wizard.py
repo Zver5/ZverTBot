@@ -32,6 +32,8 @@ from services.cascade.models import validate_cascade_host
 from services.cascade.recovery_journal import (
     begin_cascade_operation,
     complete_cascade_operation,
+    begin_cascade_operation,
+    complete_cascade_operation,
     load_pending_cascade_recovery,
     record_cascade_recovery_required,
 )
@@ -104,7 +106,7 @@ def _wizard_message_state(func):
                 "Этот мастер запущен другим администратором. "
                 "Его ввод защищён и не был изменён.",
             )
-            telegram_bot.register_next_step_handler_by_chat_id(cid, func)
+            telegram_bot.register_next_step_handler_by_chat_id(cid, wrapper)
             return None
 
         result = func(message)
@@ -159,11 +161,12 @@ def _exception_chain_details(error):
 
 
 def _format_recovery_notice(record):
-    failure_label = (
-        "ошибка отката"
-        if record["failure_type"] == "rollback_failed"
-        else "ошибка очистки созданных записей"
-    )
+    if record.get("status") == "in_progress":
+        failure_label = "операция была прервана до завершения"
+    elif record.get("failure_type") == "rollback_failed":
+        failure_label = "ошибка отката"
+    else:
+        failure_label = "ошибка очистки созданных записей"
     return (
         "🚨 <b>Требуется ручная проверка VPN-каскада</b>\n\n"
         f"Каскад: <code>{html.escape(record['chain_id'])}</code>\n"
@@ -1229,8 +1232,8 @@ def _show_wizard_preview(bot, cid, call):
     return CallbackResponse()
 
 
-@client_operation_lock
 @_wizard_callback_state
+@client_operation_lock
 def handle_wizard_confirm(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
@@ -1286,6 +1289,7 @@ def handle_wizard_confirm(bot, cid, call, data):
 
     created_nodes = []
     created_chain = False
+    operation_record = None
 
     try:
         _edit(
@@ -1316,6 +1320,16 @@ def handle_wizard_confirm(bot, cid, call, data):
         registry = load_registry()
         registered_nodes = registry["nodes"]
         registered_chains = registry["chains"]
+
+        operation_record = begin_cascade_operation(
+            chain_id,
+            (
+                f"Настройка каскада {chain_id}: "
+                f"{entry.get('name', entry['id'])} -> "
+                f"{exit_node.get('name', exit_node['id'])}; "
+                f"клиенты: {', '.join(sorted(draft['selected_clients'], key=str.lower))}"
+            ),
+        )
 
         if draft.get("new_entry"):
             if entry["id"] in registered_nodes:
@@ -1389,6 +1403,7 @@ def handle_wizard_confirm(bot, cid, call, data):
             draft["connection"],
             sorted(draft["selected_clients"], key=str.lower),
             expected_node_ids=expected_node_ids,
+            recovery_operation_id=operation_record["operation_id"],
         )
 
     except Exception as error:
@@ -1452,6 +1467,9 @@ def handle_wizard_confirm(bot, cid, call, data):
                     draft["chain_id"],
                     failure_type,
                     details,
+                    operation_id=(
+                        operation_record["operation_id"] if operation_record else None
+                    ),
                 )
             except Exception as persistence_error:
                 journal_error = persistence_error
@@ -1463,8 +1481,27 @@ def handle_wizard_confirm(bot, cid, call, data):
                     exc_info=True,
                 )
 
+        if (
+            operation_record is not None
+            and not rollback_failed
+            and not cleanup_errors
+        ):
+            try:
+                complete_cascade_operation(
+                    operation_record["operation_id"], draft["chain_id"]
+                )
+            except Exception as persistence_error:
+                journal_error = persistence_error
+                draft["recovery_journal_failed"] = True
+                logger.critical(
+                    "cascade.recovery.journal_complete_failed | chain_id=%s | error=%s",
+                    draft.get("chain_id"),
+                    persistence_error,
+                    exc_info=True,
+                )
+
         keyboard = types.InlineKeyboardMarkup(row_width=2)
-        if not rollback_failed and not cleanup_errors:
+        if not rollback_failed and not cleanup_errors and journal_error is None:
             keyboard.add(
                 types.InlineKeyboardButton(
                     "🔁 Повторить применение",
@@ -1544,6 +1581,24 @@ def handle_wizard_confirm(bot, cid, call, data):
             f"{html.escape(type(error).__name__)}."
         )
 
+    try:
+        complete_cascade_operation(
+            operation_record["operation_id"], draft["chain_id"]
+        )
+    except Exception as persistence_error:
+        metadata_warnings.append(
+            "🚨 Журнал незавершённой операции не удалось закрыть. "
+            "Изменения Xray заблокированы до ручной проверки; "
+            "проверьте data/vpn_cascade_recovery.json и выполните "
+            "scripts/resolve_cascade_recovery.py."
+        )
+        logger.critical(
+            "cascade.recovery.journal_complete_failed | chain_id=%s | error=%s",
+            draft.get("chain_id"),
+            persistence_error,
+            exc_info=True,
+        )
+
     names = ", ".join(
         html.escape(name) for name in sorted(draft["selected_clients"], key=str.lower)
     )
@@ -1593,8 +1648,8 @@ def cancel_cascade_wizard_state(cid):
     return None
 
 
-@client_operation_lock(allow_pending_delete=True)
 @_wizard_callback_state
+@client_operation_lock(allow_pending_delete=True)
 def cancel_cascade_wizard(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
