@@ -548,6 +548,69 @@ def test_start_add_cascade_chain_requests_name(setup_cascade):
     assert cascade_module.INPUT_REQUEST_MSGS[123] == 321
 
 
+def test_start_chain_does_not_overwrite_another_admin_node_draft(setup_cascade):
+    cascade_module.CASCADE_NODE_DRAFTS[123] = {
+        "owner_id": 111,
+        "stage": "name",
+    }
+    bot = Mock()
+    call = Mock()
+    call.from_user.id = 222
+    call.message.message_id = 321
+
+    response = cascade_module.start_add_cascade_chain(
+        bot, 123, call, "cascade:chain:add"
+    )
+
+    assert response.show_alert is True
+    assert "добавление сервера" in response.text
+    assert cascade_module.CASCADE_NODE_DRAFTS[123]["owner_id"] == 111
+    bot.register_next_step_handler.assert_not_called()
+
+
+def test_foreign_admin_cannot_select_chain_entry(setup_cascade):
+    cascade_module.CASCADE_CHAIN_DRAFTS[123] = {
+        "owner_id": 111,
+        "stage": "entry",
+        "name": "Protected chain",
+    }
+    call = Mock()
+    call.from_user.id = 222
+    call.message.message_id = 789
+
+    response = cascade_module.handle_cascade_chain_entry_callback(
+        Mock(), 123, call, "cascade:chain:entry:entry-1"
+    )
+
+    assert response.show_alert is True
+    assert "другому администратору" in response.text
+    assert cascade_module.CASCADE_CHAIN_DRAFTS[123]["name"] == "Protected chain"
+
+
+def test_expired_chain_draft_rejects_exit_callback(setup_cascade, monkeypatch):
+    now = [100.0]
+    store = cascade_module.TTLDict(ttl=1, clock=lambda: now[0])
+    store[123] = {
+        "owner_id": 123,
+        "stage": "exit",
+        "name": "Expired chain",
+        "entry_node_id": "entry-1",
+    }
+    monkeypatch.setattr(cascade_module, "CASCADE_CHAIN_DRAFTS", store)
+    now[0] = 102.0
+    call = Mock()
+    call.from_user.id = 123
+    call.message.message_id = 789
+
+    response = cascade_module.handle_cascade_chain_exit_callback(
+        Mock(), 123, call, "cascade:chain:exit:exit-1"
+    )
+
+    assert response.show_alert is True
+    assert "истёк" in response.text
+    assert 123 not in cascade_module.CASCADE_CHAIN_DRAFTS
+
+
 def test_process_cascade_chain_name_saves_draft(setup_cascade):
     repository.save_node(
         {
