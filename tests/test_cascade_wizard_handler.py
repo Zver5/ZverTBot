@@ -10,6 +10,15 @@ from utils.ttl_dict import TTLDict
 @pytest.fixture(autouse=True)
 def allow_cascade_wizard_prerequisites(monkeypatch):
     """Keep wizard flow tests independent from host-installed VPN services."""
+@pytest.fixture(autouse=True)
+def allow_legacy_admin_actor_checks(monkeypatch):
+    monkeypatch.setattr(
+        wizard,
+        "is_admin_actor",
+        lambda chat_id, user_id, bot: wizard.is_admin(chat_id),
+    )
+
+
     monkeypatch.setattr(
         wizard,
         "begin_cascade_operation",

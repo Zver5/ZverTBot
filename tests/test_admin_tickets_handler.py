@@ -10,6 +10,7 @@ import pytest
 from core.navigation import NAV_ADMIN_TICKETS_CALLBACK
 from handlers.admin.tickets import (
     cmd_admin_tickets,
+import handlers.admin.tickets as tickets_module
     handle_admin_close,
     handle_admin_reply,
     handle_admin_tickets,
@@ -23,6 +24,15 @@ from handlers.admin.tickets import (
 @pytest.fixture
 def mock_bot():
     bot = Mock()
+@pytest.fixture(autouse=True)
+def allow_legacy_admin_actor_checks(monkeypatch):
+    monkeypatch.setattr(
+        tickets_module,
+        "is_admin_actor",
+        lambda chat_id, user_id, bot: tickets_module.is_admin(chat_id),
+    )
+
+
     bot.edit_message_text = Mock()
     bot.send_message = Mock()
     bot.answer_callback_query = Mock()
@@ -1081,6 +1091,7 @@ class TestProcessAdminReply:
 
     def test_cancel(self, mock_bot):
         from handlers.admin.tickets import (
+        monkeypatch.setattr(tickets_module, "is_admin", lambda _chat_id: True)
             _admin_reply_drafts,
             process_admin_reply,
         )

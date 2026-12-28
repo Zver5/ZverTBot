@@ -55,6 +55,15 @@ def _message(text):
     return SimpleNamespace(chat=SimpleNamespace(id=7), text=text)
 
 
+@pytest.fixture(autouse=True)
+def allow_legacy_admin_actor_checks(monkeypatch):
+    monkeypatch.setattr(
+        editor,
+        "is_admin_actor",
+        lambda chat_id, user_id, bot: editor.is_admin(chat_id),
+    )
+
+
 def test_structured_editor_updates_inbound_scalar_transactionally(monkeypatch):
     bot = FakeBot()
     config = _config()

@@ -38,11 +38,17 @@ def draft_owner_id(source, chat_id):
     return chat_id
 
 
-def get_owned_draft(store, chat_id, source):
-    """Return a draft only when the incoming Telegram actor owns it."""
+def is_draft_owner(store, chat_id, source):
+    """Return whether the sender owns the currently live chat draft."""
     draft = store.get(chat_id)
-    if draft is None:
+    return (
+        isinstance(draft, dict)
+        and draft.get("owner_id") == draft_owner_id(source, chat_id)
+    )
+
+
+def get_owned_draft(store, chat_id, source):
+    """Return a live draft only to the admin who started that workflow."""
+    if not is_draft_owner(store, chat_id, source):
         return None
-    if draft.get("owner_id") != draft_owner_id(source, chat_id):
-        return None
-    return draft
+    return store.get(chat_id)

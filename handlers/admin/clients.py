@@ -2,7 +2,6 @@
 Обработчики работы с клиентами: списки, поиск, создание, QR, переименование.
 """
 
-
 import html
 import os
 import subprocess
@@ -38,7 +37,9 @@ from handlers.admin.menu_keyboards import (
     build_main_menu_keyboard,
     build_protocol_list_keyboard,
 )
-from services.client_service import delete_client as delete_client_service
+from services.client_service import (
+    delete_client as delete_client_service,
+)
 from services.client_service import (
     get_users_list,
     rename_client,
@@ -52,9 +53,7 @@ from services.xray.config_manager import (
     load_xray_config,
 )
 from services.xray.link_generator import xray_get_link_for_port
-from ui.keyboards import (
-    client_card_kb,
-)
+from ui.keyboards import client_card_kb
 from ui.messages import build_client_card
 from utils.error_handler import handle_errors
 from utils.helpers import escape_md, safe_delete
@@ -62,11 +61,11 @@ from utils.logger import logger
 from utils.notifications import log_action
 from utils.validators import validate_username
 
+_DELETE_IN_PROGRESS = set()
+_DELETE_IN_PROGRESS_LOCK = threading.Lock()
 # Backwards-compatible module-level helper for existing integrations/tests.
 is_admin = _is_admin
 
-_DELETE_IN_PROGRESS = set()
-_DELETE_IN_PROGRESS_LOCK = threading.Lock()
 
 
 @handle_errors("Ошибка в handle_lists_delete_callback")
@@ -407,12 +406,12 @@ def process_search_input(message, proto):
     """Обрабатывает ввод имени для поиска"""
     cid = message.chat.id
     if not is_admin_actor(
-        message.chat.id,
+        cid,
         getattr(getattr(message, "from_user", None), "id", None),
         bot,
     ):
         bot.register_next_step_handler_by_chat_id(
-            message.chat.id, process_search_input, proto
+            cid, process_search_input, proto
         )
         return
     query = (message.text or "").strip().lower()

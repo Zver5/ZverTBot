@@ -1,5 +1,7 @@
 from types import SimpleNamespace
 
+import pytest
+
 from handlers.admin import xray_resource_wizard as wizard
 from handlers.admin import xray_resources
 
@@ -48,6 +50,15 @@ def _config():
         ],
         "routing": {"rules": []},
     }
+
+
+@pytest.fixture(autouse=True)
+def allow_legacy_admin_actor_checks(monkeypatch):
+    monkeypatch.setattr(
+        wizard,
+        "is_admin_actor",
+        lambda chat_id, user_id, bot: wizard.is_admin(chat_id),
+    )
 
 
 def test_add_outbound_wizard_previews_and_uses_transaction(monkeypatch):

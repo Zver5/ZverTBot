@@ -20,6 +20,15 @@ from handlers.admin.clients import (
 from handlers.admin.management import handle_management_part4_callback
 
 
+@pytest.fixture(autouse=True)
+def allow_legacy_admin_actor_checks(monkeypatch):
+    monkeypatch.setattr(
+        clients_module,
+        "is_admin_actor",
+        lambda chat_id, user_id, bot: True,
+    )
+
+
 @pytest.fixture
 def mock_bot():
     bot = Mock()
@@ -74,7 +83,7 @@ class TestClientsMarkdownEscaping:
 
         with (
             patch("handlers.admin.clients.bot", mock_bot),
-            patch("handlers.admin.clients.is_admin", return_value=True),
+            patch("handlers.admin.clients.is_admin_actor", return_value=True),
             patch("handlers.admin.clients.INPUT_REQUEST_MSGS", {}),
             patch("handlers.admin.clients.safe_delete"),
             patch("handlers.admin.clients.validate_username", return_value=True),
@@ -415,7 +424,7 @@ class TestProcessRename:
         self._patch_bot(mock_bot)
         try:
             with (
-                patch("handlers.admin.clients.is_admin", return_value=True),
+                patch("handlers.admin.clients.is_admin_actor", return_value=True),
                 patch("handlers.admin.clients.INPUT_REQUEST_MSGS", {}),
                 patch("handlers.admin.clients.safe_delete"),
             ):
@@ -432,7 +441,7 @@ class TestProcessRename:
         self._patch_bot(mock_bot)
         try:
             with (
-                patch("handlers.admin.clients.is_admin", return_value=True),
+                patch("handlers.admin.clients.is_admin_actor", return_value=True),
                 patch("handlers.admin.clients.INPUT_REQUEST_MSGS", {}),
                 patch("handlers.admin.clients.safe_delete"),
                 patch("handlers.admin.clients.validate_username", return_value=False),
@@ -450,7 +459,7 @@ class TestProcessRename:
         self._patch_bot(mock_bot)
         try:
             with (
-                patch("handlers.admin.clients.is_admin", return_value=True),
+                patch("handlers.admin.clients.is_admin_actor", return_value=True),
                 patch("handlers.admin.clients.INPUT_REQUEST_MSGS", {}),
                 patch("handlers.admin.clients.safe_delete"),
                 patch("handlers.admin.clients.validate_username", return_value=True),
@@ -469,7 +478,7 @@ class TestProcessRename:
         self._patch_bot(mock_bot)
         try:
             with (
-                patch("handlers.admin.clients.is_admin", return_value=True),
+                patch("handlers.admin.clients.is_admin_actor", return_value=True),
                 patch("handlers.admin.clients.INPUT_REQUEST_MSGS", {}),
                 patch("handlers.admin.clients.safe_delete"),
                 patch("handlers.admin.clients.validate_username", return_value=True),
@@ -491,7 +500,7 @@ class TestProcessRename:
         self._patch_bot(mock_bot)
         try:
             with (
-                patch("handlers.admin.clients.is_admin", return_value=True),
+                patch("handlers.admin.clients.is_admin_actor", return_value=True),
                 patch("handlers.admin.clients.INPUT_REQUEST_MSGS", {}),
                 patch("handlers.admin.clients.safe_delete"),
                 patch("handlers.admin.clients.validate_username", return_value=True),
@@ -553,7 +562,7 @@ class TestProcessRename:
         self._patch_bot(mock_bot)
         try:
             with (
-                patch("handlers.admin.clients.is_admin", return_value=True),
+                patch("handlers.admin.clients.is_admin_actor", return_value=True),
                 patch("handlers.admin.clients.INPUT_REQUEST_MSGS", {}),
                 patch("handlers.admin.clients.safe_delete"),
                 patch("handlers.admin.clients.validate_username", return_value=True),
@@ -761,7 +770,7 @@ def test_process_search_input_ignores_non_admin(mock_bot):
     message = Mock()
     message.chat.id = 111222
 
-    with patch("handlers.admin.clients.is_admin", return_value=False):
+    with patch("handlers.admin.clients.is_admin_actor", return_value=False):
         clients_module.bot = mock_bot
         process_search_input(message, "vless")
 
@@ -776,7 +785,7 @@ def test_process_search_input_sends_filtered_clients(mock_bot):
     message.text = "USER"
 
     with (
-        patch("handlers.admin.clients.is_admin", return_value=True),
+        patch("handlers.admin.clients.is_admin_actor", return_value=True),
         patch(
             "handlers.admin.clients.get_users_list",
             return_value=["user1", "other", "testuser"],
@@ -809,7 +818,7 @@ def test_process_search_input_sends_not_found_message(mock_bot):
     message.text = "missing"
 
     with (
-        patch("handlers.admin.clients.is_admin", return_value=True),
+        patch("handlers.admin.clients.is_admin_actor", return_value=True),
         patch(
             "handlers.admin.clients.get_users_list",
             return_value=["user1", "other"],
@@ -830,7 +839,7 @@ def test_process_search_input_handles_delete_error_and_no_results(mock_bot):
     message.text = "missing"
 
     with (
-        patch("handlers.admin.clients.is_admin", return_value=True),
+        patch("handlers.admin.clients.is_admin_actor", return_value=True),
         patch(
             "handlers.admin.clients.get_users_list",
             return_value=[],

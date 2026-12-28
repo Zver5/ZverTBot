@@ -1,6 +1,17 @@
 from unittest.mock import MagicMock, patch
 
+import pytest
+
 from handlers import commands
+
+
+@pytest.fixture(autouse=True)
+def allow_legacy_admin_actor_checks(monkeypatch):
+    monkeypatch.setattr(
+        commands,
+        "is_admin_actor",
+        lambda chat_id, user_id, bot: commands.is_admin(chat_id),
+    )
 
 
 class DummyMessage:
@@ -13,6 +24,21 @@ class DummyMessage:
         self.from_user.first_name = "Tester"
 
         self.text = "/start"
+
+
+def test_start_from_non_admin_group_member_does_not_clear_admin_input():
+    message = DummyMessage(-100123)
+    mock_bot = MagicMock()
+
+    with (
+        patch("handlers.commands.bot", mock_bot),
+        patch("handlers.commands.is_admin", return_value=False),
+        patch("handlers.commands.is_client", return_value=False),
+    ):
+        commands.cmd_start(message)
+
+    mock_bot.clear_step_handler_by_chat_id.assert_not_called()
+    mock_bot.send_message.assert_called_once()
 
 
 @patch("handlers.commands.bot")

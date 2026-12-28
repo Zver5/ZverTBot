@@ -1,3 +1,5 @@
+from unittest.mock import Mock
+
 from core import callback_router as router
 
 
@@ -62,22 +64,40 @@ def test_admin_callback_is_denied_for_non_admin(monkeypatch):
         lambda chat_id: False,
     )
 
-    assert not router.authorize(123456, router.resolve("nav:manage"))
-    assert not router.authorize(123456, router.resolve("nav:update"))
-    assert not router.authorize(123456, router.resolve("restart_xray"))
-    assert not router.authorize(123456, router.resolve("process_search"))
+    bot = Mock()
+    assert not router.authorize(
+        123456, router.resolve("nav:manage"), actor_id=123456, bot=bot
+    )
+    assert not router.authorize(
+        123456, router.resolve("nav:update"), actor_id=123456, bot=bot
+    )
+    assert not router.authorize(
+        123456, router.resolve("restart_xray"), actor_id=123456, bot=bot
+    )
+    assert not router.authorize(
+        123456, router.resolve("process_search"), actor_id=123456, bot=bot
+    )
 
 
 def test_admin_callback_is_allowed_for_admin(monkeypatch):
     monkeypatch.setattr(
-        "core.access.is_admin",
-        lambda chat_id: True,
+        "core.access.is_admin_actor",
+        lambda chat_id, user_id, bot: True,
     )
+    bot = Mock()
 
-    assert router.authorize(123456, router.resolve("nav:manage"))
-    assert router.authorize(123456, router.resolve("nav:update"))
-    assert router.authorize(123456, router.resolve("restart_xray"))
-    assert router.authorize(123456, router.resolve("process_search"))
+    assert router.authorize(
+        123456, router.resolve("nav:manage"), actor_id=456, bot=bot
+    )
+    assert router.authorize(
+        123456, router.resolve("nav:update"), actor_id=456, bot=bot
+    )
+    assert router.authorize(
+        123456, router.resolve("restart_xray"), actor_id=456, bot=bot
+    )
+    assert router.authorize(
+        123456, router.resolve("process_search"), actor_id=456, bot=bot
+    )
 
 
 def test_unknown_callback_is_denied():

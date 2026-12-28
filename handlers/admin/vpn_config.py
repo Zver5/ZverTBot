@@ -5,7 +5,7 @@ from __future__ import annotations
 from html import escape
 
 from config.paths import AWG_CONF
-from core.access import is_admin
+from core.access import is_admin, is_admin_actor
 from core.bot import bot as telegram_bot
 from core.navigation import navigation
 from data.storage import load_awg_registry
@@ -720,19 +720,19 @@ def _render_result_screen(bot, cid, message_id):
 
 def _handle_custom_input(message):
     cid = message.chat.id
-    user_id = message.from_user.id
+    user_id = getattr(getattr(message, "from_user", None), "id", None)
     key = _draft_key(cid, user_id)
     screen_message_id = _SCREEN_MESSAGES.get(str(cid))
 
     active_user_id = _ACTIVE_USERS.get(str(cid))
     if active_user_id != user_id:
-        if active_user_id is not None and is_admin(cid):
+        if active_user_id is not None:
             telegram_bot.register_next_step_handler_by_chat_id(
                 cid, _handle_custom_input
             )
         return
 
-    if not is_admin(cid):
+    if not is_admin_actor(cid, user_id, telegram_bot):
         telegram_bot.clear_step_handler_by_chat_id(cid)
         _DRAFTS.pop(key, None)
         _ACTIVE_USERS.pop(str(cid), None)

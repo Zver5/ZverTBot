@@ -1,8 +1,28 @@
 from pathlib import Path
 
+    message.from_user = type("User", (), {"id": 123})()
 
 def test_render_protocol_screen_with_users(monkeypatch):
     from handlers.admin import clients
+    assert registered == [(123, clients.process_rename_menu)]
+
+    clients.bot.register_next_step_handler_by_chat_id = (
+        lambda *args: registered.append(args)
+    )
+    registered = []
+import pytest
+
+from handlers.admin import clients as clients_module
+
+
+@pytest.fixture(autouse=True)
+def allow_legacy_admin_actor_checks(monkeypatch):
+    monkeypatch.setattr(
+        clients_module,
+        "is_admin_actor",
+        lambda chat_id, user_id, bot: True,
+    )
+
 
     bot = type("Bot", (), {})()
     bot.edit_message_text = lambda *args, **kwargs: None
@@ -110,7 +130,7 @@ def test_handle_add_input_denies_non_admin(monkeypatch):
     message.chat = type("Chat", (), {"id": 123})()
     message.text = "alice"
 
-    monkeypatch.setattr(clients, "is_admin", lambda cid: False)
+    monkeypatch.setattr(clients, "is_admin_actor", lambda *args: False)
 
     assert clients.handle_add_input(message, "add_vless") is None
 
@@ -122,7 +142,7 @@ def test_handle_add_input_starts_command(monkeypatch):
     message.chat = type("Chat", (), {"id": 123})()
     message.text = "/start"
 
-    monkeypatch.setattr(clients, "is_admin", lambda cid: True)
+    monkeypatch.setattr(clients, "is_admin_actor", lambda *args: True)
 
     calls = []
     monkeypatch.setattr(
@@ -142,7 +162,7 @@ def test_handle_add_input_rejects_empty_username(monkeypatch):
     message.chat = type("Chat", (), {"id": 123})()
     message.text = "   "
 
-    monkeypatch.setattr(clients, "is_admin", lambda cid: True)
+    monkeypatch.setattr(clients, "is_admin_actor", lambda *args: True)
     monkeypatch.setattr(clients, "build_main_menu_keyboard", lambda: "MAIN_KB")
 
     clients.bot = type("Bot", (), {})()
@@ -166,7 +186,7 @@ def test_handle_add_input_rejects_non_text_username(monkeypatch):
     message.chat = type("Chat", (), {"id": 123})()
     message.text = None
 
-    monkeypatch.setattr(clients, "is_admin", lambda cid: True)
+    monkeypatch.setattr(clients, "is_admin_actor", lambda *args: True)
     monkeypatch.setattr(clients, "build_main_menu_keyboard", lambda: "MAIN_KB")
 
     clients.bot = type("Bot", (), {})()
@@ -190,7 +210,7 @@ def test_handle_add_input_rejects_unknown_protocol(monkeypatch):
     message.chat = type("Chat", (), {"id": 123})()
     message.text = "alice"
 
-    monkeypatch.setattr(clients, "is_admin", lambda cid: True)
+    monkeypatch.setattr(clients, "is_admin_actor", lambda *args: True)
     monkeypatch.setattr(clients, "build_main_menu_keyboard", lambda: "MAIN_KB")
     monkeypatch.setattr(
         clients,
@@ -269,8 +289,8 @@ def test_handle_add_input_success_deletes_input_message(monkeypatch):
 
     monkeypatch.setattr(
         clients,
-        "is_admin",
-        lambda cid: True,
+        "is_admin_actor",
+        lambda *args: True,
     )
     monkeypatch.setattr(
         clients,
@@ -321,7 +341,7 @@ def test_handle_add_input_success_vless(monkeypatch):
     message.chat = type("Chat", (), {"id": 123})()
     message.text = "alice"
 
-    monkeypatch.setattr(clients, "is_admin", lambda cid: True)
+    monkeypatch.setattr(clients, "is_admin_actor", lambda *args: True)
 
     progress = type("Message", (), {"message_id": 456})()
 
@@ -376,7 +396,7 @@ def test_process_rename_menu_rejects_non_text_input(monkeypatch):
 
     message = _rename_message(None)
 
-    monkeypatch.setattr(clients, "is_admin", lambda cid: True)
+    monkeypatch.setattr(clients, "is_admin_actor", lambda *args: True)
     monkeypatch.setattr(clients, "safe_delete", lambda *args, **kwargs: None)
 
     calls = []
@@ -404,7 +424,7 @@ def test_process_rename_menu_rejects_invalid_format(monkeypatch):
 
     message = _rename_message("only_one_name")
 
-    monkeypatch.setattr(clients, "is_admin", lambda cid: True)
+    monkeypatch.setattr(clients, "is_admin_actor", lambda *args: True)
     monkeypatch.setattr(clients, "safe_delete", lambda *args, **kwargs: None)
 
     calls = []
@@ -429,7 +449,7 @@ def test_process_rename_menu_rejects_invalid_new_username(monkeypatch):
 
     message = _rename_message("old_name bad/name")
 
-    monkeypatch.setattr(clients, "is_admin", lambda cid: True)
+    monkeypatch.setattr(clients, "is_admin_actor", lambda *args: True)
     monkeypatch.setattr(clients, "safe_delete", lambda *args, **kwargs: None)
     monkeypatch.setattr(clients, "validate_username", lambda name: False)
 
@@ -455,7 +475,7 @@ def test_process_rename_menu_rejects_missing_client(monkeypatch):
 
     message = _rename_message("missing new_name")
 
-    monkeypatch.setattr(clients, "is_admin", lambda cid: True)
+    monkeypatch.setattr(clients, "is_admin_actor", lambda *args: True)
     monkeypatch.setattr(clients, "safe_delete", lambda *args, **kwargs: None)
     monkeypatch.setattr(clients, "validate_username", lambda name: True)
     monkeypatch.setattr(
@@ -486,7 +506,7 @@ def test_process_rename_menu_rejects_taken_name_case_insensitive(monkeypatch):
 
     message = _rename_message("alice BOB")
 
-    monkeypatch.setattr(clients, "is_admin", lambda cid: True)
+    monkeypatch.setattr(clients, "is_admin_actor", lambda *args: True)
     monkeypatch.setattr(clients, "safe_delete", lambda *args, **kwargs: None)
     monkeypatch.setattr(clients, "validate_username", lambda name: True)
     monkeypatch.setattr(
@@ -517,7 +537,7 @@ def test_process_rename_menu_success(monkeypatch):
 
     message = _rename_message("alice alice_new")
 
-    monkeypatch.setattr(clients, "is_admin", lambda cid: True)
+    monkeypatch.setattr(clients, "is_admin_actor", lambda *args: True)
     monkeypatch.setattr(clients, "safe_delete", lambda *args, **kwargs: None)
     monkeypatch.setattr(clients, "validate_username", lambda name: True)
     monkeypatch.setattr(
@@ -558,7 +578,7 @@ def test_process_rename_menu_reports_partial_failure(monkeypatch):
 
     message = _rename_message("alice alice_new")
 
-    monkeypatch.setattr(clients, "is_admin", lambda cid: True)
+    monkeypatch.setattr(clients, "is_admin_actor", lambda *args: True)
     monkeypatch.setattr(clients, "safe_delete", lambda *args, **kwargs: None)
     monkeypatch.setattr(clients, "validate_username", lambda name: True)
     monkeypatch.setattr(
@@ -594,7 +614,7 @@ def test_handle_add_input_success_awg(monkeypatch):
     message.chat = type("Chat", (), {"id": 123})()
     message.text = "alice"
 
-    monkeypatch.setattr(clients, "is_admin", lambda cid: True)
+    monkeypatch.setattr(clients, "is_admin_actor", lambda *args: True)
 
     progress = type("Message", (), {"message_id": 456})()
 
@@ -722,7 +742,7 @@ def test_process_rename_menu_ignores_non_admin(monkeypatch):
 
     message = _rename_message("alice bob")
 
-    monkeypatch.setattr(clients, "is_admin", lambda cid: False)
+    monkeypatch.setattr(clients, "is_admin_actor", lambda *args: False)
 
     clients.bot = type("Bot", (), {})()
     clients.bot.send_message = lambda *args, **kwargs: (_ for _ in ()).throw(
@@ -958,7 +978,7 @@ def test_process_search_input_non_admin(monkeypatch):
     message.chat = type("Chat", (), {"id": 123})()
     message.text = "alice"
 
-    monkeypatch.setattr(clients, "is_admin", lambda cid: False)
+    monkeypatch.setattr(clients, "is_admin_actor", lambda *args: False)
 
     assert clients.process_search_input(message, "vless") is None
 
@@ -972,7 +992,7 @@ def test_process_search_input_found(monkeypatch):
     message.chat = type("Chat", (), {"id": 123})()
     message.text = "AL"
 
-    monkeypatch.setattr(clients, "is_admin", lambda cid: True)
+    monkeypatch.setattr(clients, "is_admin_actor", lambda *args: True)
     monkeypatch.setattr(clients, "get_users_list", lambda proto: ["alice", "bob"])
     monkeypatch.setattr(
         clients, "build_protocol_list_keyboard", lambda proto, users: "KB"
@@ -1000,7 +1020,7 @@ def test_process_search_input_rejects_non_text_and_rearms(monkeypatch):
     message.chat = type("Chat", (), {"id": 123})()
     message.text = None
 
-    monkeypatch.setattr(clients, "is_admin", lambda cid: True)
+    monkeypatch.setattr(clients, "is_admin_actor", lambda *args: True)
     clients.INPUT_REQUEST_MSGS[123] = 999
     clients.bot = type("Bot", (), {})()
     clients.bot.send_message = lambda *args, **kwargs: calls.append((args, kwargs))
@@ -1022,7 +1042,7 @@ def test_process_search_input_not_found(monkeypatch):
     message.chat = type("Chat", (), {"id": 123})()
     message.text = "zzz"
 
-    monkeypatch.setattr(clients, "is_admin", lambda cid: True)
+    monkeypatch.setattr(clients, "is_admin_actor", lambda *args: True)
     monkeypatch.setattr(clients, "get_users_list", lambda proto: ["alice"])
     monkeypatch.setattr(clients, "safe_delete", lambda *args: None)
 
@@ -1072,7 +1092,7 @@ def test_process_rename_menu_reply_to_message_branches(monkeypatch):
 
     message = _rename_message("only_one")
 
-    monkeypatch.setattr(clients, "is_admin", lambda cid: True)
+    monkeypatch.setattr(clients, "is_admin_actor", lambda *args: True)
     monkeypatch.setattr(clients, "safe_delete", lambda *args, **kwargs: None)
     monkeypatch.setattr(clients, "validate_username", lambda name: False)
 
@@ -1329,7 +1349,7 @@ def test_process_search_input_safe_delete_error(monkeypatch):
     clients.bot = Bot()
     clients.INPUT_REQUEST_MSGS[123] = 555
 
-    monkeypatch.setattr(clients, "is_admin", lambda cid: True)
+    monkeypatch.setattr(clients, "is_admin_actor", lambda *args: True)
 
     def broken_delete(*args, **kwargs):
         raise RuntimeError("delete failed")
@@ -1576,7 +1596,7 @@ def test_handle_qr_config_callback_unknown_hits_final_return_false():
 def test_handle_create_client_callback_final_false_when_not_admin(monkeypatch):
     from handlers.admin import clients
 
-    monkeypatch.setattr(clients, "is_admin", lambda cid: False)
+    monkeypatch.setattr(clients, "is_admin_actor", lambda *args: False)
 
     bot = type("Bot", (), {})()
 
