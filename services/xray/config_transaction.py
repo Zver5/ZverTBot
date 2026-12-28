@@ -48,6 +48,7 @@ def apply_xray_config(
     verify_ports: Iterable[int] = (),
     listener_check: Callable[[int], bool] | None = None,
     on_commit: Callable[[], None] | None = None,
+    cascade_operation_id: str | None = None,
 ) -> dict:
     """Apply Xray config with stale checks, backup, service verification and rollback.
 
@@ -70,13 +71,19 @@ def apply_xray_config(
             "не удалось проверить журнал восстановления VPN-каскада."
         ) from error
     if recovery is not None:
-        raise RuntimeError(
-            "Изменения конфигурации Xray заблокированы до ручной проверки "
-            f"каскада {recovery['chain_id']} "
-            f"(причина: {recovery['failure_type']}). "
-            "После проверки выполните "
-            "python scripts/resolve_cascade_recovery.py."
+        owns_in_progress_operation = (
+            recovery.get("status") == "in_progress"
+            and cascade_operation_id == recovery["operation_id"]
         )
+        if not owns_in_progress_operation:
+            status = recovery.get("status", "recovery_required")
+            failure = recovery.get("failure_type") or status
+            raise RuntimeError(
+                "Изменения конфигурации Xray заблокированы до проверки "
+                f"каскада {recovery['chain_id']} (состояние: {failure}). "
+                "После проверки выполните "
+                "python scripts/resolve_cascade_recovery.py."
+            )
 
     path = Path(config_manager.XRAY_CONF)
     if path.is_symlink():
