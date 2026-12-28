@@ -10,7 +10,7 @@ import threading
 from telebot import types
 
 from config.paths import RU_GEO_CONF
-from core.access import is_admin_actor
+from core.access import is_admin as _is_admin, is_admin_actor
 from core.bot import bot
 from core.callback_prefixes import (
     ASK_DELETE_PREFIX,
@@ -61,6 +61,10 @@ from utils.helpers import escape_md, safe_delete
 from utils.logger import logger
 from utils.notifications import log_action
 from utils.validators import validate_username
+
+
+# Backwards-compatible module-level helper for existing integrations/tests.
+is_admin = _is_admin
 
 _DELETE_IN_PROGRESS = set()
 _DELETE_IN_PROGRESS_LOCK = threading.Lock()
@@ -403,7 +407,7 @@ def handle_search_callback(bot, cid, call, data):
 def process_search_input(message, proto):
     """Обрабатывает ввод имени для поиска"""
     cid = message.chat.id
-    if not is_admin_actor(cid, message.from_user.id, bot):
+    if not is_admin_actor(cid, getattr(getattr(message, "from_user", None), "id", None), bot):
         bot.register_next_step_handler_by_chat_id(
             cid, process_search_input, proto
         )
@@ -494,7 +498,7 @@ def handle_create_client_callback(bot, cid, call, data):
 
 
 def handle_add_input(message, add_type):
-    if not is_admin_actor(message.chat.id, message.from_user.id, bot):
+    if not is_admin_actor(message.chat.id, getattr(getattr(message, "from_user", None), "id", None), bot):
         bot.register_next_step_handler_by_chat_id(
             message.chat.id, handle_add_input, add_type
         )
@@ -604,7 +608,7 @@ def _render_rename_screen(bot, cid, message_id, error=None):
 
 def process_rename_menu(message):
     """Обработка переименования из меню списка"""
-    if not is_admin_actor(message.chat.id, message.from_user.id, bot):
+    if not is_admin_actor(message.chat.id, getattr(getattr(message, "from_user", None), "id", None), bot):
         bot.register_next_step_handler_by_chat_id(
             message.chat.id, process_rename_menu
         )
