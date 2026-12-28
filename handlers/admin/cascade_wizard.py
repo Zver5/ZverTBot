@@ -28,6 +28,10 @@ from services.cascade.connection_status import save_connection_check
 from services.cascade.credentials import get_cascade_credentials
 from services.cascade.location import get_cascade_node_flag
 from services.cascade.models import validate_cascade_host
+from services.cascade.recovery_journal import (
+    load_pending_cascade_recovery,
+    record_cascade_recovery_required,
+)
 from services.cascade.repository import (
     create_chain,
     create_node,
@@ -41,9 +45,31 @@ from services.xray import config_manager
 from services.xray.client_routing import (
     discover_vless_clients as discover_cascade_clients,
 )
+from utils.client_operation_lock import client_operation_lock
 from utils.helpers import safe_delete
+from utils.logger import logger
 
 CASCADE_WIZARD_DRAFTS = {}
+
+
+def _format_recovery_notice(record):
+    failure_label = (
+        "ошибка отката"
+        if record["failure_type"] == "rollback_failed"
+        else "ошибка очистки созданных записей"
+    )
+    return (
+        "🚨 <b>Требуется ручная проверка VPN-каскада</b>\n\n"
+        f"Каскад: <code>{html.escape(record['chain_id'])}</code>\n"
+        f"Причина: <b>{failure_label}</b>\n"
+        f"Время: <code>{html.escape(record['created_at'])}</code>\n\n"
+        "В журнале сохранены диагностические данные:\n"
+        f"<pre>{html.escape(record['details'][:3000])}</pre>\n\n"
+        "Изменения конфигурации Xray через бота заблокированы до ручной проверки. "
+        "Проверьте config.json, состояние Xray, реестр каскадов и параметры "
+        "подключения. После проверки выполните на сервере:\n"
+        "<code>python scripts/resolve_cascade_recovery.py</code>"
+    )
 
 
 def _resume_text_step(bot, cid, prompt, handler):
@@ -220,6 +246,38 @@ def _edit(bot, cid, call, text, keyboard):
 def start_cascade_wizard(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
+
+    try:
+        recovery = load_pending_cascade_recovery()
+    except Exception as error:
+        logger.critical(
+            "cascade.recovery.journal_unreadable | error=%s",
+            error,
+            exc_info=True,
+        )
+        _edit(
+            bot,
+            cid,
+            call,
+            "🚨 <b>Журнал восстановления каскада недоступен</b>\n\n"
+            "Для безопасности все изменения конфигурации Xray заблокированы. "
+            "Проверьте файл data/vpn_cascade_recovery.json и логи бота.",
+            _cancel_keyboard(),
+        )
+        return CallbackResponse(
+            "Нельзя продолжить: состояние восстановления не удалось проверить.",
+            show_alert=True,
+        )
+
+    if recovery is not None:
+        _edit(
+            bot,
+            cid,
+            call,
+            _format_recovery_notice(recovery),
+            _cancel_keyboard(),
+        )
+        return CallbackResponse()
 
     # Не допускаем вход в мастер до проверки установленного и настроенного Xray.
     xray_status = get_xray_status()
@@ -1043,9 +1101,30 @@ def _show_wizard_preview(bot, cid, call):
     return CallbackResponse()
 
 
+@client_operation_lock
 def handle_wizard_confirm(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
+
+    try:
+        recovery = load_pending_cascade_recovery()
+    except Exception as error:
+        logger.critical(
+            "cascade.recovery.journal_unreadable | error=%s",
+            error,
+            exc_info=True,
+        )
+        return CallbackResponse(
+            "Изменения заблокированы: журнал восстановления каскада "
+            "не удалось проверить.",
+            show_alert=True,
+        )
+    if recovery is not None:
+        return CallbackResponse(
+            "Изменения Xray заблокированы до ручной проверки каскада "
+            f"{recovery['chain_id']}.",
+            show_alert=True,
+        )
 
     draft = CASCADE_WIZARD_DRAFTS.get(cid)
     if draft and draft.get("rollback_failed"):
@@ -1230,6 +1309,30 @@ def handle_wizard_confirm(bot, cid, call, data):
         if cleanup_errors:
             draft["cleanup_failed"] = True
             draft["cleanup_errors"] = cleanup_errors
+
+        journal_error = None
+        if rollback_failed or cleanup_errors:
+            failure_type = (
+                "rollback_failed" if rollback_failed else "cleanup_failed"
+            )
+            details = str(error)
+            if cleanup_errors:
+                details += "\n" + "\n".join(cleanup_errors)
+            try:
+                record_cascade_recovery_required(
+                    draft["chain_id"],
+                    failure_type,
+                    details,
+                )
+            except Exception as persistence_error:
+                journal_error = persistence_error
+                draft["recovery_journal_failed"] = True
+                logger.critical(
+                    "cascade.recovery.journal_write_failed | chain_id=%s | error=%s",
+                    draft.get("chain_id"),
+                    persistence_error,
+                    exc_info=True,
+                )
 
         keyboard = types.InlineKeyboardMarkup(row_width=2)
         keyboard.add(
