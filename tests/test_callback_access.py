@@ -47,6 +47,7 @@ def test_client_binding_does_not_authorize_group_members(monkeypatch):
 
 def test_client_binding_authorizes_only_matching_private_chat(monkeypatch):
     monkeypatch.setattr("core.access.is_client", lambda chat_id: True)
+    monkeypatch.setattr("ui.client_menu.get_client_list", lambda chat_id: ["Alice"])
 
     route = router.resolve("client:account:Alice")
     assert router.authorize(123456, route, actor_id=123456)
