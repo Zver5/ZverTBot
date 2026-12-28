@@ -203,7 +203,9 @@ def show_cascade_nodes(bot, cid, call, data, notice=None):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
 
-    _clear_cascade_draft(bot, CASCADE_NODE_DRAFTS, cid)
+    node_draft = CASCADE_NODE_DRAFTS.get(cid)
+    if node_draft and node_draft.get("owner_id") == draft_owner_id(call, cid):
+        _clear_cascade_draft(bot, CASCADE_NODE_DRAFTS, cid)
     registry = load_registry()
     nodes = registry["nodes"]
 
@@ -1016,7 +1018,9 @@ def show_cascade_chains(bot, cid, call, data, notice=None):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
 
-    _clear_cascade_draft(bot, CASCADE_CHAIN_DRAFTS, cid)
+    chain_draft = CASCADE_CHAIN_DRAFTS.get(cid)
+    if chain_draft and chain_draft.get("owner_id") == draft_owner_id(call, cid):
+        _clear_cascade_draft(bot, CASCADE_CHAIN_DRAFTS, cid)
     registry = load_registry()
     chains = registry["chains"]
     nodes = registry["nodes"]
