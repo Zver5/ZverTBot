@@ -400,3 +400,61 @@ def test_preserve_policy_rejects_unknown_service_state_before_writing(
 
     assert json.loads(path.read_text(encoding="utf-8")) == original
     assert state["restarts"] == 0
+
+
+def test_matching_cascade_operation_may_apply_xray_config_during_intent(
+    transaction_env, monkeypatch
+):
+    path, original, state = transaction_env
+    candidate = _config()
+    candidate["outbounds"].append({"tag": "cascade", "protocol": "freedom"})
+    operation_id = "a" * 32
+    monkeypatch.setattr(
+        config_transaction,
+        "load_pending_cascade_recovery",
+        lambda: {
+            "schema_version": 2,
+            "operation_id": operation_id,
+            "action": "cascade_setup",
+            "chain_id": "chain-123",
+            "status": "in_progress",
+            "failure_type": None,
+            "created_at": "2026-12-28T12:00:00+00:00",
+            "details": "Preparing cascade",
+        },
+    )
+
+    result = config_transaction.apply_xray_config(
+        candidate,
+        cascade_operation_id=operation_id,
+    )
+
+    assert result["changed"] is True
+    assert state["restarts"] == 1
+    assert json.loads(path.read_text(encoding="utf-8")) == candidate
+
+
+def test_different_xray_operation_cannot_bypass_cascade_intent(
+    transaction_env, monkeypatch
+):
+    path, original, state = transaction_env
+    operation_id = "a" * 32
+    monkeypatch.setattr(
+        config_transaction,
+        "load_pending_cascade_recovery",
+        lambda: {
+            "operation_id": operation_id,
+            "chain_id": "chain-123",
+            "status": "in_progress",
+            "failure_type": None,
+        },
+    )
+
+    with pytest.raises(RuntimeError, match="заблокированы до проверки"):
+        config_transaction.apply_xray_config(
+            _config(),
+            cascade_operation_id="b" * 32,
+        )
+
+    assert json.loads(path.read_text(encoding="utf-8")) == original
+    assert state["restarts"] == 0
