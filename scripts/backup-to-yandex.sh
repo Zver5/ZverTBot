@@ -1,6 +1,6 @@
 #!/bin/bash
 # Backup script for ZverTBot VPS
-# Version: 2.1
+# Version: 2.2
 #
 # Назначение:
 # - создаёт полный конфигурационный backup VPS;
@@ -20,11 +20,14 @@
 set -e
 set -o pipefail
 
+# Archives contain credentials and private keys. Never create them world-readable.
+umask 077
+
 # ============================================================
 # CONFIG
 # ============================================================
 
-BACKUP_VERSION="2.1"
+BACKUP_VERSION="2.2"
 
 # ZverTBot installation directory
 INSTALL_DIR="$(cd "$(dirname "$0")/.." && pwd)"
@@ -239,8 +242,10 @@ set -E
 trap 'handle_unexpected_error' ERR
 
 mkdir -p "${BACKUP_DIR}"
+chmod 700 "${BACKUP_DIR}"
 
 TEMP_DIR=$(mktemp -d)
+chmod 700 "${TEMP_DIR}"
 
 trap "rm -rf ${TEMP_DIR}" EXIT
 
@@ -578,6 +583,8 @@ if ! tar \
 fi
 
 
+chmod 600 "${BACKUP_DIR}/${BACKUP_NAME}"
+
 log_info "backup.archive.created | file=${BACKUP_NAME}"
 
 log_info "backup.archive.verify_started | file=${BACKUP_NAME}"
@@ -648,37 +655,26 @@ else
     exit "${RCLONE_CONFIG_RC}"
 fi
 
-# Проверяем наличие OAuth-токена, не выводя его в журнал.
-if printf '%s\\n' "${RCLONE_CONFIG_OUTPUT}" | python3 -c '
-import configparser
+# Cloud backups contain .env, SSH keys and VPN secrets: require an
+# rclone crypt backend with encrypted filenames and directory names.
+if printf '%s\n' "${RCLONE_CONFIG_OUTPUT}" | PYTHONPATH="${INSTALL_DIR}" python3 -c '
 import sys
 
-config = configparser.ConfigParser(interpolation=None)
+from utils.backup_remote import validate_rclone_crypt_config
+
 try:
-    config.read_string(sys.stdin.read())
-    token = config.get(sys.argv[1], "token", fallback="").strip()
-    sys.exit(0 if token else 1)
-except (configparser.Error, ValueError):
-    sys.exit(2)
+    validate_rclone_crypt_config(sys.stdin.read(), sys.argv[1])
+except ValueError as error:
+    print(f"backup.remote.encryption_required | reason={error}", file=sys.stderr)
+    sys.exit(1)
 ' "${BACKUP_REMOTE}"; then
-    :
+    log_info "backup.remote.encryption_verified | remote=${BACKUP_REMOTE}"
 else
-    TOKEN_CHECK_RC=$?
-
-    if [ "${TOKEN_CHECK_RC}" -eq 1 ]; then
-        log_warn "backup.remote.token_missing"
-        log_info "backup.local_only | file=${BACKUP_NAME}"
-
-        if ! write_local_only_status "${BACKUP_REMOTE}" "rclone OAuth token is not configured"; then
-            log_error "backup.status.write_failed"
-        fi
-
-        exit 2
+    log_error "backup.remote.crypt_required | remote=${BACKUP_REMOTE}"
+    if ! write_local_only_status "${BACKUP_REMOTE}" "Cloud backup disabled: BACKUP_REMOTE must be a properly configured rclone crypt remote"; then
+        log_error "backup.status.write_failed"
     fi
-
-    log_error "backup.remote.config_invalid | remote=${BACKUP_REMOTE}"
-    write_failed_status "${TOKEN_CHECK_RC}" "Unable to parse rclone remote configuration"
-    exit "${TOKEN_CHECK_RC}"
+    exit 2
 fi
 
 # ============================================================
