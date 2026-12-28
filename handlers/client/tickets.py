@@ -373,7 +373,7 @@ def process_ticket_description(message):
 
         return
 
-    description = message.text.strip()
+    description = (message.text or "").strip()
     if not description:
         safe_send_message(
             bot,

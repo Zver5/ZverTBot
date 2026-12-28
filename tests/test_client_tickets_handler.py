@@ -380,6 +380,23 @@ class TestProcessTicketDescription:
             assert "не может быть пустым" in mock_bot.send_message.call_args[0][1]
             mock_bot.register_next_step_handler.assert_called_once()
 
+    def test_non_text_description_rearms_handler(self, mock_bot):
+        message = Mock()
+        message.chat.id = 111222
+        message.text = None
+
+        _ticket_drafts[111222] = {"topic": "Тест"}
+
+        with patch("handlers.client.tickets.bot", mock_bot):
+            process_ticket_description(message)
+
+        mock_bot.send_message.assert_called_once()
+        assert "не может быть пустым" in mock_bot.send_message.call_args[0][1]
+        mock_bot.register_next_step_handler.assert_called_once_with(
+            message,
+            process_ticket_description,
+        )
+
     def test_active_ticket_exists_during_creation(self, mock_bot):
         """Тест: активный тикет появился во время создания"""
         message = Mock()
