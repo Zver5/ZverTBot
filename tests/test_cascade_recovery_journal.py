@@ -107,3 +107,79 @@ def test_recovery_journal_sanitizes_control_characters(tmp_path, monkeypatch):
 
     assert record["details"] == "bad diagnostic"
     assert recovery_journal.load_pending_cascade_recovery() == record
+
+
+def test_recovery_journal_records_intent_and_completes_only_matching_operation(
+    tmp_path, monkeypatch
+):
+    path = tmp_path / "vpn_cascade_recovery.json"
+    monkeypatch.setattr(recovery_journal, "JOURNAL_PATH", path)
+
+    record = recovery_journal.begin_cascade_operation(
+        "chain-123", "Preparing Entry -> Exit for alice"
+    )
+
+    assert record["status"] == "in_progress"
+    assert record["failure_type"] is None
+    assert recovery_journal.load_pending_cascade_recovery() == record
+
+    with pytest.raises(RuntimeError, match="чужой"):
+        recovery_journal.complete_cascade_operation(
+            "0" * 32, "chain-123"
+        )
+
+    assert path.exists()
+    recovery_journal.complete_cascade_operation(
+        record["operation_id"], "chain-123"
+    )
+    assert recovery_journal.load_pending_cascade_recovery() is None
+    assert not path.exists()
+
+
+def test_recovery_journal_promotes_intent_to_manual_recovery(tmp_path, monkeypatch):
+    path = tmp_path / "vpn_cascade_recovery.json"
+    monkeypatch.setattr(recovery_journal, "JOURNAL_PATH", path)
+    intent = recovery_journal.begin_cascade_operation(
+        "chain-123", "Preparing cascade"
+    )
+
+    failed = recovery_journal.record_cascade_recovery_required(
+        "chain-123",
+        "rollback_failed",
+        "Xray config rollback failed",
+        operation_id=intent["operation_id"],
+    )
+
+    assert failed["operation_id"] == intent["operation_id"]
+    assert failed["status"] == "recovery_required"
+    assert failed["failure_type"] == "rollback_failed"
+    assert recovery_journal.load_pending_cascade_recovery() == failed
+
+    with pytest.raises(RuntimeError, match="ручного восстановления"):
+        recovery_journal.complete_cascade_operation(
+            intent["operation_id"], "chain-123"
+        )
+
+
+def test_recovery_journal_supports_legacy_incident_records(tmp_path, monkeypatch):
+    path = tmp_path / "vpn_cascade_recovery.json"
+    monkeypatch.setattr(recovery_journal, "JOURNAL_PATH", path)
+    legacy = {
+        "schema_version": 1,
+        "operation_id": "1" * 32,
+        "action": "cascade_setup",
+        "chain_id": "chain-legacy",
+        "failure_type": "cleanup_failed",
+        "created_at": "2026-12-28T12:00:00+00:00",
+        "details": "legacy cleanup failure",
+    }
+    path.write_text(
+        __import__("json").dumps(legacy),
+        encoding="utf-8",
+    )
+    path.chmod(0o600)
+
+    record = recovery_journal.load_pending_cascade_recovery()
+
+    assert record["status"] == "recovery_required"
+    assert record["failure_type"] == "cleanup_failed"
