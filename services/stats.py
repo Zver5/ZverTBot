@@ -381,7 +381,6 @@ def get_bot_stats_text():
             "cascade:add:cancel": "❌ Cascade: отмена добавления узла",
             "cascade:chains": "🔗 Cascade: цепочки",
             "cascade:outbounds": "🚀 Cascade: исходящие подключения",
-            "cascade:chain:add": "➕ Cascade: создать цепочку",
             "cascade:connection:cancel": "❌ Cascade: отмена подключения",
             "cascade:policy": "⚖️ Cascade: политика маршрутизации",
             "cascade:policy:apply": "✅ Cascade: применить политику",

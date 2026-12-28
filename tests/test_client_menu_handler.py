@@ -418,6 +418,50 @@ class TestClientStatsCallback:
             "client:stats:user1",
         )
 
+    def test_stats_rejects_duplicate_in_flight_request(
+        self, mock_bot, mock_call
+    ):
+        with (
+            patch(
+                "handlers.client.menu.get_client_protocol",
+                return_value="vless",
+            ),
+            patch(
+                "handlers.client.menu._STATS_EXECUTOR.submit",
+            ) as mock_submit,
+        ):
+            first = handle_client_stats(
+                mock_bot, 111222, mock_call, "client:stats:user1"
+            )
+            second = handle_client_stats(
+                mock_bot, 111222, mock_call, "client:stats:user1"
+            )
+
+        assert first.text is None
+        assert second.text == "⏳ Статистика уже загружается"
+        mock_submit.assert_called_once()
+        mock_submit.call_args.args[0]()
+
+    def test_stats_rejects_work_when_all_slots_are_busy(
+        self, mock_bot, mock_call
+    ):
+        from handlers.client import menu
+
+        assert menu._STATS_SLOTS.acquire(blocking=False)
+        assert menu._STATS_SLOTS.acquire(blocking=False)
+        try:
+            with patch(
+                "handlers.client.menu.get_client_protocol",
+                return_value="vless",
+            ):
+                result = handle_client_stats(
+                    mock_bot, 111222, mock_call, "client:stats:user1"
+                )
+            assert result.text == "⏳ Сервис статистики занят. Повторите позже."
+        finally:
+            menu._STATS_SLOTS.release()
+            menu._STATS_SLOTS.release()
+
     def test_stats_unknown_client(
         self,
         mock_bot,
@@ -453,8 +497,8 @@ class TestClientStatsCallback:
                 return_value="Stats",
             ),
             patch(
-                "handlers.client.menu.threading.Thread",
-            ) as mock_thread,
+                "handlers.client.menu._STATS_EXECUTOR.submit",
+            ) as mock_submit,
         ):
             result = handle_client_stats(
                 mock_bot,
@@ -465,9 +509,9 @@ class TestClientStatsCallback:
 
         assert result.text is None
         assert result.show_alert is False
-        mock_thread.assert_called_once()
+        mock_submit.assert_called_once()
 
-        target = mock_thread.call_args.kwargs["target"]
+        target = mock_submit.call_args.args[0]
         target()
 
         mock_bot.edit_message_text.assert_called_once()
@@ -487,16 +531,9 @@ class TestClientStatsCallback:
             lambda username, proto: (_ for _ in ()).throw(RuntimeError("boom")),
         )
 
-        class ImmediateThread:
-            def __init__(self, target, **kwargs):
-                self.target = target
-
-            def start(self):
-                self.target()
-
         monkeypatch.setattr(
-            "handlers.client.menu.threading.Thread",
-            ImmediateThread,
+            "handlers.client.menu._STATS_EXECUTOR.submit",
+            lambda target: target(),
         )
 
         result = handle_client_stats(

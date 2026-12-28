@@ -61,7 +61,6 @@ NAV_CALLBACK_CONSTANTS = {
     "CASCADE_NODES_CALLBACK": "cascade:nodes",
     "CASCADE_CHAINS_CALLBACK": "cascade:chains",
     "CASCADE_OUTBOUNDS_CALLBACK": "cascade:outbounds",
-    "CASCADE_CHAIN_ADD_CALLBACK": "cascade:chain:add",
     "CASCADE_CHAIN_ENTRY_CALLBACK_PREFIX": "cascade:chain:entry:",
     "CASCADE_CHAIN_EXIT_CALLBACK_PREFIX": "cascade:chain:exit:",
     "CASCADE_CHAIN_VIEW_CALLBACK_PREFIX": "cascade:chain:view:",
