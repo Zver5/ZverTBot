@@ -598,7 +598,7 @@ def test_main_menu_uses_single_server_wide_xray_entry(monkeypatch):
     monkeypatch.setattr(keyboards, "get_installed_protocols", lambda: ["xray"])
     monkeypatch.setattr(keyboards, "get_update_info", lambda: {})
 
-    markup = keyboards.main_menu_kb()
+    markup = keyboards.main_menu_kb(\n        total_clients=0,\n        configurable_protocols=['xray'],\n        installed_protocols=['xray'],\n    )
     buttons = [button for row in markup.keyboard for button in row]
     callbacks = [button.callback_data for button in buttons]
 
