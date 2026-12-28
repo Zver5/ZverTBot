@@ -7,6 +7,7 @@ import hashlib
 import hmac
 import json
 import re
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -228,6 +229,77 @@ def download(url, destination, progress=None, name="файл"):
             progress.download(name, done, total, started)
 
 
+def snapshot_deployment_files(source: Path, root: Path, backup_dir: Path):
+    """Snapshot only files that the release package is about to replace."""
+    backup_dir.mkdir(parents=True, exist_ok=True)
+    saved_files = {}
+    created_files = []
+
+    for source_file in source.rglob("*"):
+        if source_file.is_symlink():
+            raise RuntimeError(
+                f"Символическая ссылка в пакете обновления запрещена: {source_file}"
+            )
+        if not source_file.is_file():
+            continue
+
+        relative_path = source_file.relative_to(source)
+        destination = root / relative_path
+
+        for parent in destination.parents:
+            if parent == root:
+                break
+            if parent.is_symlink():
+                raise RuntimeError(
+                    f"Символическая ссылка в каталоге установки: {parent}"
+                )
+        if destination.is_symlink():
+            raise RuntimeError(
+                f"Нельзя безопасно обновить символическую ссылку: {destination}"
+            )
+
+        if destination.exists():
+            if not destination.is_file():
+                raise RuntimeError(
+                    f"Путь установки занят не-файлом: {destination}"
+                )
+            backup_file = backup_dir / relative_path
+            backup_file.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(destination, backup_file)
+            saved_files[relative_path] = backup_file
+        else:
+            created_files.append(relative_path)
+
+    return saved_files, created_files
+
+
+def restore_deployment_files(
+    root: Path,
+    saved_files: dict[Path, Path],
+    created_files: list[Path],
+) -> list[str]:
+    """Restore overwritten files and remove files introduced by a failed update."""
+    errors = []
+
+    for relative_path in reversed(created_files):
+        destination = root / relative_path
+        try:
+            if destination.is_file() or destination.is_symlink():
+                destination.unlink()
+        except OSError as error:
+            errors.append(f"remove {destination}: {error}")
+
+    for relative_path, backup_file in saved_files.items():
+        destination = root / relative_path
+        try:
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(backup_file, destination)
+        except OSError as error:
+            errors.append(f"restore {destination}: {error}")
+
+    return errors
+
+
 def deploy_archive(archive, workdir, progress, version):
     progress.install(10, "Проверка архива релиза")
 
@@ -242,6 +314,10 @@ def deploy_archive(archive, workdir, progress, version):
                 raise RuntimeError(f"Недопустимый путь в архиве: {member.name}")
             if not path.parts or path.parts[0] != "ZverTBot":
                 raise RuntimeError(f"Неожиданная структура архива: {member.name}")
+            if not (member.isfile() or member.isdir()):
+                raise RuntimeError(
+                    f"Недопустимый тип объекта в архиве: {member.name}"
+                )
 
         package.extractall(workdir, filter="data")
 
@@ -268,80 +344,151 @@ def deploy_archive(archive, workdir, progress, version):
 
     progress.install(30, "Архив проверен, версия совпадает")
 
-    subprocess.run(
-        ["rsync", "-rlptD", f"{source}/", f"{ROOT}/"],
-        check=True,
-        timeout=300,
+    backup_dir = workdir / "rollback"
+    saved_files, created_files = snapshot_deployment_files(
+        source,
+        ROOT,
+        backup_dir,
     )
-
-    progress.install(65, "Файлы ZverTBot обновлены")
-
-    requirements = ROOT / "requirements.lock"
-    python = ROOT / ".venv/bin/python"
-    if not requirements.is_file():
-        raise RuntimeError("После обновления не найден requirements.lock")
-    if not python.is_file():
-        raise RuntimeError("Не найден Python виртуального окружения .venv")
-
-    subprocess.run(
-        [
-            str(python),
-            "-m",
-            "pip",
-            "install",
-            "--require-hashes",
-            "-r",
-            str(requirements),
-        ],
-        cwd=ROOT,
-        check=True,
-        timeout=900,
-    )
-
-    progress.install(85, "Python-зависимости проверены")
-
-    subprocess.run(
-        ["systemctl", "daemon-reload"],
-        check=True,
-        timeout=60,
-    )
+    old_lock_backup = saved_files.get(Path("requirements.lock"))
 
     services = (
         "zvertbot.service",
         "stats-http.service",
         "zvertbot-vps-monitor.service",
     )
-    failures = []
-    for index, service in enumerate(services):
-        progress.install(
-            88 + index * 4,
-            f"Перезапуск {service}",
+
+    try:
+        # Stop the bot and its collectors before replacing files in-place.
+        for service in services:
+            subprocess.run(
+                ["systemctl", "stop", service],
+                check=True,
+                timeout=120,
+            )
+
+        subprocess.run(
+            ["rsync", "-rlptD", f"{source}/", f"{ROOT}/"],
+            check=True,
+            timeout=300,
         )
-        try:
+        progress.install(65, "Файлы ZverTBot обновлены")
+
+        requirements = ROOT / "requirements.lock"
+        if not requirements.is_file():
+            raise RuntimeError("После обновления не найден requirements.lock")
+
+        subprocess.run(
+            [
+                str(python),
+                "-m",
+                "pip",
+                "install",
+                "--require-hashes",
+                "-r",
+                str(requirements),
+            ],
+            cwd=ROOT,
+            check=True,
+            timeout=900,
+        )
+        progress.install(85, "Python-зависимости проверены")
+
+        subprocess.run(
+            ["systemctl", "daemon-reload"],
+            check=True,
+            timeout=60,
+        )
+
+        for index, service in enumerate(services):
+            progress.install(
+                88 + index * 4,
+                f"Перезапуск {service}",
+            )
             subprocess.run(
                 ["systemctl", "restart", service],
                 check=True,
                 timeout=120,
             )
-        except Exception as exc:
-            failures.append(f"{service}: restart: {exc}")
-
-        try:
             subprocess.run(
                 ["systemctl", "is-active", "--quiet", service],
                 check=True,
                 timeout=30,
             )
-        except Exception as exc:
-            failures.append(f"{service}: health check: {exc}")
+    except Exception as deployment_error:
+        rollback_errors = []
 
-    if failures:
-        raise RuntimeError(
-            "Не все службы удалось перезапустить и проверить: " + "; ".join(failures)
+        for service in services:
+            try:
+                subprocess.run(
+                    ["systemctl", "stop", service],
+                    check=False,
+                    timeout=60,
+                )
+            except Exception as error:
+                rollback_errors.append(f"stop {service}: {error}")
+
+        rollback_errors.extend(
+            restore_deployment_files(ROOT, saved_files, created_files)
         )
 
-    progress.install(100, "ZverTBot и все службы успешно обновлены")
+        if old_lock_backup is not None:
+            try:
+                subprocess.run(
+                    [
+                        str(python),
+                        "-m",
+                        "pip",
+                        "install",
+                        "--require-hashes",
+                        "-r",
+                        str(old_lock_backup),
+                    ],
+                    cwd=ROOT,
+                    check=True,
+                    timeout=900,
+                )
+            except Exception as error:
+                rollback_errors.append(f"restore Python dependencies: {error}")
+        else:
+            rollback_errors.append("previous requirements.lock was not available")
 
+        try:
+            subprocess.run(
+                ["systemctl", "daemon-reload"],
+                check=True,
+                timeout=60,
+            )
+        except Exception as error:
+            rollback_errors.append(f"systemd daemon-reload: {error}")
+
+        for service in services:
+            try:
+                subprocess.run(
+                    ["systemctl", "restart", service],
+                    check=True,
+                    timeout=120,
+                )
+                subprocess.run(
+                    ["systemctl", "is-active", "--quiet", service],
+                    check=True,
+                    timeout=30,
+                )
+            except Exception as error:
+                rollback_errors.append(f"restart {service}: {error}")
+
+        if rollback_errors:
+            raise RuntimeError(
+                f"Обновление завершилось ошибкой: {deployment_error}. "
+                "Откат выполнен не полностью: " + "; ".join(rollback_errors)
+            ) from deployment_error
+
+        raise RuntimeError(
+            f"Обновление не удалось; предыдущая версия восстановлена: "
+            f"{deployment_error}"
+        ) from deployment_error
+
+    progress.install(100, "ZverTBot и все службы успешно обновлены")
 
 def main():
     parser = argparse.ArgumentParser()
