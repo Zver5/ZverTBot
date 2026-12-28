@@ -80,9 +80,10 @@ from utils.client_operation_lock import client_operation_lock
 from utils.helpers import safe_delete
 from utils.ttl_dict import TTLDict
 
-CASCADE_NODE_DRAFTS = {}
-CASCADE_CHAIN_DRAFTS = {}
-CASCADE_CONNECTION_DRAFT_TTL = 1800
+CASCADE_INPUT_DRAFT_TTL = 1800
+CASCADE_NODE_DRAFTS = TTLDict(ttl=CASCADE_INPUT_DRAFT_TTL)
+CASCADE_CHAIN_DRAFTS = TTLDict(ttl=CASCADE_INPUT_DRAFT_TTL)
+CASCADE_CONNECTION_DRAFT_TTL = CASCADE_INPUT_DRAFT_TTL
 CASCADE_CONNECTION_DRAFTS = TTLDict(ttl=CASCADE_CONNECTION_DRAFT_TTL)
 
 
@@ -123,6 +124,63 @@ def cascade_nodes_kb(nodes=None):
 def format_cascade_node_roles(roles):
     labels = {"entry": "Входящий", "exit": "Выходящий"}
     return " · ".join(labels[role] for role in ("entry", "exit") if role in roles)
+
+
+def _store_cascade_draft_prompt(store, cid, draft, message):
+    message_id = getattr(message, "message_id", None)
+    if message_id is not None:
+        draft["prompt_message_id"] = message_id
+        store[cid] = draft
+        INPUT_REQUEST_MSGS[cid] = message_id
+
+
+def _cascade_draft_callback_error(store, cid, call, flow_name):
+    draft = get_owned_draft(store, cid, call)
+    if draft is None:
+        if store.get(cid) is not None:
+            return CallbackResponse(
+                f"Черновик {flow_name} принадлежит другому администратору.",
+                show_alert=True,
+            )
+        return CallbackResponse(
+            f"Черновик {flow_name} истёк. Начните заново.",
+            show_alert=True,
+        )
+
+    prompt_id = draft.get("prompt_message_id")
+    if prompt_id is not None and prompt_id != call.message.message_id:
+        return CallbackResponse(
+            "Эта кнопка устарела. Откройте актуальный экран.",
+            show_alert=True,
+        )
+    return None
+
+
+def _reject_cascade_text_input(store, cid, message, handler, flow_name):
+    safe_delete(telegram_bot, cid, message.message_id)
+    if store.get(cid) is not None:
+        telegram_bot.send_message(
+            cid,
+            f"⚠️ Ввод {flow_name} доступен только администратору, "
+            "который начал этот шаг.",
+        )
+        telegram_bot.register_next_step_handler_by_chat_id(cid, handler)
+        return
+
+    telegram_bot.send_message(
+        cid,
+        f"⌛ Черновик {flow_name} истёк. Начните операцию заново.",
+    )
+
+
+def _clear_cascade_draft(bot, store, cid):
+    draft = store.pop(cid, None)
+    if draft is None:
+        return
+    prompt_id = draft.get("prompt_message_id")
+    if prompt_id is not None and INPUT_REQUEST_MSGS.get(cid) == prompt_id:
+        bot.clear_step_handler_by_chat_id(cid)
+        INPUT_REQUEST_MSGS.pop(cid, None)
 
 
 def show_cascade_nodes(bot, cid, call, data, notice=None):
