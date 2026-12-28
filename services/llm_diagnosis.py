@@ -8,6 +8,7 @@ services/llm_diagnosis.py
 
 import logging
 import re
+from urllib.parse import urlparse
 
 import requests
 
@@ -49,6 +50,8 @@ def get_llm_configuration_error() -> str | None:
         missing.append("API-токен")
     if not LLM_API_URL:
         missing.append("адрес API")
+    elif not is_secure_llm_api_url(LLM_API_URL):
+        missing.append("безопасный HTTPS/loopback HTTP адрес API")
     if not LLM_MODEL:
         missing.append("модель")
 
@@ -75,12 +78,19 @@ SERVER_SECTION_BUDGETS = {
 
 _SECRET_PATTERNS = (
     re.compile(
-        r"(?i)\b("
-        r"bot[_-]?token|token|api[_-]?key|apikey|secret|password|passwd|"
-        r"private[_ -]?key|client[_-]?secret|uuid"
-        r")\b(\s*[:=]\s*)([^\s,'\"`]+)"
+        r"(?i)\b([A-Z0-9_-]*(?:TOKEN|API[_-]?KEY|APIKEY|SECRET|PASSWORD|"
+        r"PASSWD|PRIVATE[_ -]?KEY|UUID|AUTHORIZATION|AUTH|CREDENTIALS?))"
+        r"\b(\s*[:=]\s*)([^\s,'\"]+)"
     ),
-    re.compile(r"(?i)(Authorization\s*:\s*Bearer\s+)([^\s,'\"`]+)"),
+    re.compile(
+        r"(?i)\b(telegram[_-]?(?:user|chat)[_-]?id|user[_-]?id|chat[_-]?id)"
+        r"\b(\s*[:=]\s*)(-?\d+)"
+    ),
+    re.compile(
+        r"(?i)\b(telegram[_-]?username|tg[_-]?username|username)"
+        r"\b(\s*[:=]\s*)(@?[A-Za-z0-9_.-]+)"
+    ),
+    re.compile(r"(?i)(Authorization\s*:\s*Bearer\s+)([^\s,'\"]+)"),
     re.compile(r"(?i)(Bearer\s+)([A-Za-z0-9._~+/=-]+)"),
     re.compile(
         r"(?is)-----BEGIN [^-]*PRIVATE KEY-----.*?-----END [^-]*PRIVATE KEY-----"
@@ -91,8 +101,30 @@ _SECRET_PATTERNS = (
 )
 
 
+_IPV4_PATTERN = re.compile(
+    r"\b(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}"
+    r"(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\b"
+)
+
+
+def is_secure_llm_api_url(url: str) -> bool:
+    """Allow HTTPS endpoints and HTTP only on loopback."""
+    try:
+        parsed = urlparse(url)
+    except ValueError:
+        return False
+
+    if parsed.scheme == "https" and parsed.hostname:
+        return True
+    return parsed.scheme == "http" and parsed.hostname in {
+        "localhost",
+        "127.0.0.1",
+        "::1",
+    }
+
+
 def sanitize_logs(logs: str) -> str:
-    """Маскирует типовые секреты перед отправкой логов во внешний API."""
+    """Mask credentials and personal identifiers before external LLM upload."""
     sanitized = logs
 
     for pattern in _SECRET_PATTERNS:
@@ -101,7 +133,15 @@ def sanitize_logs(logs: str) -> str:
             sanitized,
         )
 
-    return sanitized
+    ip_map = {}
+
+    def mask_ip(match):
+        address = match.group(0)
+        if address not in ip_map:
+            ip_map[address] = f"[IP_{len(ip_map) + 1}]"
+        return ip_map[address]
+
+    return _IPV4_PATTERN.sub(mask_ip, sanitized)
 
 
 def extract_relevant_log_lines(logs: str) -> str:
@@ -372,6 +412,12 @@ def analyze_logs_with_llm(logs: str, service_name: str) -> str:
             f"\nПровайдер: {LLM_PROVIDER or 'не указан'}"
             f"\nМодель: {LLM_MODEL or 'не указана'}"
             "\nПроверьте LLM_API_KEY в .env"
+        )
+
+    if not is_secure_llm_api_url(LLM_API_URL):
+        return (
+            "❌ Небезопасный адрес LLM API. "
+            "Используйте HTTPS или HTTP только для localhost/loopback."
         )
 
     if not logs or not logs.strip():
