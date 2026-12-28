@@ -184,3 +184,33 @@ def test_recovery_journal_supports_legacy_incident_records(tmp_path, monkeypatch
 
     assert record["status"] == "recovery_required"
     assert record["failure_type"] == "cleanup_failed"
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("schema_version", []),
+        ("status", {}),
+    ],
+)
+def test_recovery_journal_rejects_wrong_field_types(
+    tmp_path, monkeypatch, field, value
+):
+    path = tmp_path / "vpn_cascade_recovery.json"
+    monkeypatch.setattr(recovery_journal, "JOURNAL_PATH", path)
+    record = {
+        "schema_version": 2,
+        "operation_id": "a" * 32,
+        "action": "cascade_setup",
+        "chain_id": "chain-123",
+        "status": "in_progress",
+        "failure_type": None,
+        "created_at": "2026-12-28T12:00:00+00:00",
+        "details": "Preparing cascade",
+    }
+    record[field] = value
+    path.write_text(json.dumps(record), encoding="utf-8")
+    path.chmod(0o600)
+
+    with pytest.raises(RuntimeError):
+        recovery_journal.load_pending_cascade_recovery()
