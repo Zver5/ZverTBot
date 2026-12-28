@@ -334,6 +334,35 @@ def test_render_navigation_screen_returns_false_on_renderer_error(mock_bot):
     exception.assert_called_once()
 
 
+def test_screen_transition_clears_pending_input_context(mock_bot, mock_call, monkeypatch):
+    from core.state import INPUT_REQUEST_MSGS
+
+    monkeypatch.setitem(INPUT_REQUEST_MSGS, 111222, 55555)
+    delete_message = Mock()
+    monkeypatch.setattr(
+        "handlers.admin.navigation.safe_delete",
+        delete_message,
+    )
+    monkeypatch.setattr(
+        "handlers.admin.navigation.render_navigation_screen",
+        lambda *args: True,
+    )
+    navigation.start(111222, "main")
+
+    result = handle_navigation_callback(
+        mock_bot,
+        111222,
+        mock_call,
+        "nav:manage",
+    )
+
+    assert result is True
+    assert navigation.current(111222) == "manage_menu"
+    mock_bot.clear_step_handler_by_chat_id.assert_called_once_with(111222)
+    delete_message.assert_called_once_with(mock_bot, 111222, 55555)
+    assert 111222 not in INPUT_REQUEST_MSGS
+
+
 def test_nav_back_deletes_input_request_message(mock_bot, mock_call):
     from core.state import INPUT_REQUEST_MSGS
 
