@@ -1748,6 +1748,8 @@ def process_cascade_vless_link(message):
     draft = get_owned_draft(CASCADE_CONNECTION_DRAFTS, cid, message)
     if draft is None:
         if CASCADE_CONNECTION_DRAFTS.get(cid) is not None:
+            # This input may contain a VLESS secret; remove it from shared chats.
+            safe_delete(telegram_bot, cid, message.message_id)
             telegram_bot.send_message(
                 cid,
                 "⚠️ Настройку подключения начал другой администратор. "
