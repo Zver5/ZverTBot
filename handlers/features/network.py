@@ -87,7 +87,7 @@ def handle_network_callback(bot, cid, call, data):
 
 def process_mtr_input(message, bot, cid):
     """Обрабатывает текстовый ввод цели для MTR"""
-    if not is_admin_actor(cid, message.from_user.id, bot):
+    if not is_admin_actor(cid, getattr(getattr(message, "from_user", None), "id", None), bot):
         bot.register_next_step_handler_by_chat_id(
             cid, process_mtr_input, bot, cid
         )
