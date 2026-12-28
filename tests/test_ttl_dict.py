@@ -141,6 +141,18 @@ def test_update_and_setdefault_register_ttl_timestamps():
     assert len(data) == 0
 
 
+def test_invalid_pop_call_does_not_remove_ttl_metadata():
+    data = TTLDict()
+    data["key"] = "value"
+    timestamp = data._timestamps["key"]
+
+    with pytest.raises(TypeError):
+        data.pop("key", None, "extra")
+
+    assert data["key"] == "value"
+    assert data._timestamps["key"] == timestamp
+
+
 def test_popitem_removes_matching_timestamp():
     data = TTLDict()
     data["key"] = "value"
