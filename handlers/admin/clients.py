@@ -314,7 +314,7 @@ def render_protocol_screen(bot, cid, message_id, proto):
             if not users
             else "👥 Управление клиентами"
         )
-        kb = protocol_list_kb(proto, users)
+        kb = build_protocol_list_keyboard(proto, users)
 
     try:
         bot.edit_message_text(
