@@ -3476,10 +3476,14 @@ def test_admin_draft_lock_serializes_transitions_for_the_same_chat():
 
 def test_admin_draft_lock_allows_different_chats_to_progress_concurrently():
     barrier = Barrier(2)
+    errors = []
 
     @admin_draft_lock(lambda chat_id: chat_id)
     def operation(chat_id):
-        barrier.wait(timeout=1)
+        try:
+            barrier.wait(timeout=1)
+        except Exception as error:
+            errors.append(error)
 
     first = Thread(target=operation, args=(123,))
     second = Thread(target=operation, args=(456,))
@@ -3490,3 +3494,4 @@ def test_admin_draft_lock_allows_different_chats_to_progress_concurrently():
 
     assert not first.is_alive()
     assert not second.is_alive()
+    assert not errors
