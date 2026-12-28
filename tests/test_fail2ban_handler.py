@@ -362,7 +362,7 @@ def test_process_fail2ban_unban_non_text_input_returns_error(mock_message, mock_
     mock_message.text = None
 
     with (
-        patch("handlers.features.fail2ban.is_admin", return_value=True),
+        patch("handlers.features.fail2ban.is_admin_actor", return_value=True),
         patch("handlers.features.fail2ban.validate_ip", return_value=False) as validate,
         patch("handlers.features.fail2ban.unban_ip") as mock_unban,
     ):

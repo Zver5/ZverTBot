@@ -8,7 +8,12 @@ from utils.ttl_dict import TTLDict
 
 
 @pytest.fixture(autouse=True)
-def allow_legacy_admin_actor_checks(monkeypatch):
+def allow_legacy_admin_actor_checks(monkeypatch, request):
+    if (
+        request.node.name
+        == "test_group_chat_members_without_admin_role_cannot_start_wizard"
+    ):
+        return
     monkeypatch.setattr(
         wizard,
         "is_admin_actor",

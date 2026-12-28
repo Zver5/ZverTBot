@@ -329,7 +329,7 @@ class TestProcessSearchHandler:
         mock_message.text = None
 
         with (
-            patch("handlers.features.processes.is_admin", return_value=True),
+            patch("handlers.features.processes.is_admin_actor", return_value=True),
             patch(
                 "handlers.features.processes.search_process_by_name"
             ) as mock_search,
@@ -377,7 +377,7 @@ class TestProcessKillHandler:
         mock_message.text = None
 
         with (
-            patch("handlers.features.processes.is_admin", return_value=True),
+            patch("handlers.features.processes.is_admin_actor", return_value=True),
             patch("handlers.features.processes.kill_process_by_pid") as mock_kill,
         ):
             process_kill_handler(mock_bot, 99999, mock_message)
