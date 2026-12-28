@@ -212,6 +212,7 @@ class TestNetworkCallback:
 
         assert result.show_alert is False
         assert result.text is None
+        mock_bot.clear_step_handler_by_chat_id.assert_called_once_with(111222)
         mock_run.assert_called_once_with(
             mock_bot,
             111222,
@@ -250,6 +251,12 @@ class TestProcessMtrInput:
             111222,
             "❌ Некорректный ввод. Попробуйте ещё раз:",
         )
+        mock_bot.register_next_step_handler_by_chat_id.assert_called_once_with(
+            111222,
+            process_mtr_input,
+            mock_bot,
+            111222,
+        )
 
     def test_invalid_short_input_shows_error(
         self,
@@ -263,6 +270,32 @@ class TestProcessMtrInput:
         mock_bot.send_message.assert_called_once_with(
             111222,
             "❌ Некорректный ввод. Попробуйте ещё раз:",
+        )
+        mock_bot.register_next_step_handler_by_chat_id.assert_called_once_with(
+            111222,
+            process_mtr_input,
+            mock_bot,
+            111222,
+        )
+
+    def test_non_text_input_is_rejected_and_handler_is_rearmed(
+        self,
+        mock_bot,
+    ):
+        message = Mock()
+        message.text = None
+
+        process_mtr_input(message, mock_bot, 111222)
+
+        mock_bot.send_message.assert_called_once_with(
+            111222,
+            "❌ Некорректный ввод. Попробуйте ещё раз:",
+        )
+        mock_bot.register_next_step_handler_by_chat_id.assert_called_once_with(
+            111222,
+            process_mtr_input,
+            mock_bot,
+            111222,
         )
 
     def test_valid_input_starts_mtr(
