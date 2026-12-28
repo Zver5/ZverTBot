@@ -4,7 +4,9 @@ def draft_owner_id(source, chat_id):
     """Return the Telegram actor ID, falling back for private-chat test doubles."""
     user = getattr(source, "from_user", None)
     actor_id = getattr(user, "id", None)
-    return actor_id if isinstance(actor_id, int) and not isinstance(actor_id, bool) else chat_id
+    if isinstance(actor_id, int) and not isinstance(actor_id, bool):
+        return actor_id
+    return chat_id
 
 
 def get_owned_draft(store, chat_id, source):
