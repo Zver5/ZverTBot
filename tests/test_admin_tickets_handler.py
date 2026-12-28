@@ -7,6 +7,7 @@ from unittest.mock import Mock, patch
 
 import pytest
 
+import handlers.admin.tickets as tickets_module
 from core.navigation import NAV_ADMIN_TICKETS_CALLBACK
 from handlers.admin.tickets import (
     cmd_admin_tickets,
@@ -18,6 +19,15 @@ from handlers.admin.tickets import (
     show_new_tickets,
     show_working_tickets,
 )
+
+
+@pytest.fixture(autouse=True)
+def allow_legacy_admin_actor_checks(monkeypatch):
+    monkeypatch.setattr(
+        tickets_module,
+        "is_admin_actor",
+        lambda chat_id, user_id, bot: tickets_module.is_admin(chat_id),
+    )
 
 
 @pytest.fixture

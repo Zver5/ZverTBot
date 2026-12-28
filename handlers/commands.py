@@ -9,7 +9,7 @@ from datetime import datetime
 from telebot import types
 
 from config.secrets import ADMIN_CHATS
-from core.access import is_admin, is_client
+from core.access import is_admin, is_admin_actor, is_client
 from core.bot import bot
 from core.callback_prefixes import (
     APPROVE_BIND_PREFIX,
@@ -48,13 +48,21 @@ from utils.validators import validate_chat_id, validate_username
 
 @bot.message_handler(commands=["start", "help"])
 def cmd_start(message):
-    try:
-        bot.clear_step_handler_by_chat_id(message.chat.id)
-    except Exception as e:
-        logger.exception("commands.start.clear_step_handler_failed | error=%s", e)
+    cid = message.chat.id
+    admin_actor = is_admin_actor(cid, message.from_user.id, bot)
+    client_actor = not is_admin(cid) and is_client(cid)
 
-    if is_admin(message.chat.id):
-        cid = message.chat.id
+    # A message from an untrusted member of an allowlisted group must not
+    # cancel an administrator's pending next-step handler.
+    if admin_actor or client_actor:
+        try:
+            bot.clear_step_handler_by_chat_id(cid)
+        except Exception as error:
+            logger.exception(
+                "commands.start.clear_step_handler_failed | error=%s", error
+            )
+
+    if admin_actor:
         navigation.start(cid, ADMIN_HOME)
         if cid in LAST_MAIN_MENU_MSGS:
             safe_delete(bot, cid, LAST_MAIN_MENU_MSGS[cid])
@@ -65,9 +73,7 @@ def cmd_start(message):
             reply_markup=build_main_menu_keyboard(),
         )
         LAST_MAIN_MENU_MSGS[cid] = msg.message_id
-    elif is_client(message.chat.id):
-        cid = message.chat.id
-
+    elif client_actor:
         # /start всегда начинает новую клиентскую навигацию
         # с корневого экрана — по той же схеме, что и админское меню.
         navigation.start(cid, CLIENT_HOME)
@@ -93,15 +99,15 @@ def cmd_start(message):
             )
         )
         bot.send_message(
-            message.chat.id,
-            "🔒 Доступ ограничен.\nНажмите кнопку ниже.",
+            cid,
+            "🔒 Доступ ограничен.\\nНажмите кнопку ниже.",
             reply_markup=kb,
         )
 
 
 @bot.message_handler(commands=["rename"])
 def cmd_rename(message):
-    if not is_admin(message.chat.id):
+    if not is_admin_actor(message.chat.id, message.from_user.id, bot):
         return
     args = message.text.split()[1:]
     if len(args) != 2:
@@ -138,7 +144,7 @@ def cmd_rename(message):
 
 @bot.message_handler(commands=["pending"])
 def cmd_pending(message):
-    if not is_admin(message.chat.id):
+    if not is_admin_actor(message.chat.id, message.from_user.id, bot):
         return
     pending = get_pending_bindings()
     if not pending:
@@ -162,14 +168,14 @@ def cmd_pending(message):
 
 @bot.message_handler(commands=["status"])
 def cmd_status(message):
-    if not is_admin(message.chat.id):
+    if not is_admin_actor(message.chat.id, message.from_user.id, bot):
         return
     bot.send_message(message.chat.id, get_status_text(), parse_mode="Markdown")
 
 
 @bot.message_handler(commands=["history"])
 def cmd_history(message):
-    if not is_admin(message.chat.id):
+    if not is_admin_actor(message.chat.id, message.from_user.id, bot):
         return
     show_history_action(bot, message.chat.id)
 
@@ -321,7 +327,7 @@ def cmd_my_id(message):
 
 @bot.message_handler(commands=["bind"])
 def cmd_bind(message):
-    if not is_admin(message.chat.id):
+    if not is_admin_actor(message.chat.id, message.from_user.id, bot):
         return
     args = message.text.split()[1:]
     if len(args) != 2:
@@ -400,7 +406,7 @@ def cmd_bind(message):
 
 @bot.message_handler(commands=["unbind"])
 def cmd_unbind(message):
-    if not is_admin(message.chat.id):
+    if not is_admin_actor(message.chat.id, message.from_user.id, bot):
         return
     args = message.text.split()[1:]
     if len(args) != 2:

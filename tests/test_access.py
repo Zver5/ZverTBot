@@ -2,6 +2,8 @@
 Тесты для core/access.py — проверка прав доступа.
 """
 
+from unittest.mock import Mock
+
 from core import access
 
 # Тестовые chat_id администраторов
@@ -83,3 +85,52 @@ def test_get_client_accounts_single_account(monkeypatch):
     )
 
     assert access.get_client_accounts(123456) == ["user1"]
+
+
+def test_is_admin_actor_allows_configured_private_admin_chat(monkeypatch):
+    monkeypatch.setattr(access, "ADMIN_CHATS", ["12345"])
+    bot = Mock()
+
+    assert access.is_admin_actor(12345, 12345, bot) is True
+    bot.get_chat_member.assert_not_called()
+
+
+def test_is_admin_actor_requires_actual_group_admin_role(monkeypatch):
+    monkeypatch.setattr(access, "ADMIN_CHATS", ["-100123"])
+    bot = Mock()
+    bot.get_chat_member.return_value.status = "administrator"
+
+    assert access.is_admin_actor(-100123, 456, bot) is True
+    bot.get_chat_member.assert_called_once_with(-100123, 456)
+
+
+def test_is_admin_actor_allows_group_creator(monkeypatch):
+    monkeypatch.setattr(access, "ADMIN_CHATS", ["-100123"])
+    bot = Mock()
+    bot.get_chat_member.return_value.status = "creator"
+
+    assert access.is_admin_actor(-100123, 456, bot) is True
+
+
+def test_is_admin_actor_denies_regular_group_member(monkeypatch):
+    monkeypatch.setattr(access, "ADMIN_CHATS", ["-100123"])
+    bot = Mock()
+    bot.get_chat_member.return_value.status = "member"
+
+    assert access.is_admin_actor(-100123, 456, bot) is False
+
+
+def test_is_admin_actor_fails_closed_when_telegram_check_errors(monkeypatch):
+    monkeypatch.setattr(access, "ADMIN_CHATS", ["-100123"])
+    bot = Mock()
+    bot.get_chat_member.side_effect = RuntimeError("Telegram unavailable")
+
+    assert access.is_admin_actor(-100123, 456, bot) is False
+
+
+def test_is_admin_actor_denies_unconfigured_chat_without_api_call(monkeypatch):
+    monkeypatch.setattr(access, "ADMIN_CHATS", ["12345"])
+    bot = Mock()
+
+    assert access.is_admin_actor(-100123, 456, bot) is False
+    bot.get_chat_member.assert_not_called()

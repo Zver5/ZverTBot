@@ -6,7 +6,7 @@ from copy import deepcopy
 
 from telebot import types
 
-from core.access import is_admin
+from core.access import is_admin, is_admin_actor
 from core.callback_response import CallbackResponse
 from core.navigation import (
     XRAY_RESOURCE_ADD_OUTBOUND_CANCEL_CALLBACK,
@@ -18,7 +18,7 @@ from core.state import INPUT_REQUEST_MSGS
 from services.xray import config_manager
 from services.xray.resource_manager import add_outbound
 from ui.keyboards import add_buttons_two_per_row
-from utils.admin_drafts import draft_owner_id, get_owned_draft
+from utils.admin_drafts import draft_owner_id, get_owned_draft, is_draft_owner
 from utils.ttl_dict import TTLDict
 
 _DRAFTS = TTLDict(ttl=900)
@@ -192,7 +192,17 @@ def handle_add_outbound_type(bot, cid, call, data):
 
 def _receive_tag(bot, message):
     cid = message.chat.id
-    if not is_admin(cid):
+    if not is_admin_actor(cid, message.from_user.id, bot):
+        bot.register_next_step_handler_by_chat_id(
+            cid, lambda next_message: _receive_tag(bot, next_message)
+        )
+        return
+    if _DRAFTS.get(cid) is not None and not is_draft_owner(
+        _DRAFTS, cid, message
+    ):
+        bot.register_next_step_handler_by_chat_id(
+            cid, lambda next_message: _receive_tag(bot, next_message)
+        )
         return
     draft = get_owned_draft(_DRAFTS, cid, message)
     if not draft or "protocol" not in draft:

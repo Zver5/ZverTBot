@@ -1,5 +1,7 @@
 from types import SimpleNamespace
 
+import pytest
+
 from handlers.admin import xray_inbound_wizard as wizard
 from handlers.admin import xray_resources
 
@@ -75,6 +77,15 @@ def _start_wizard(bot, config, monkeypatch, *, chat_id=7):
     template_button = bot.edits[-1][1]["reply_markup"].keyboard[0][0]
     wizard.handle_add_inbound_template(
         bot, chat_id, _call(), template_button.callback_data
+    )
+
+
+@pytest.fixture(autouse=True)
+def allow_legacy_admin_actor_checks(monkeypatch):
+    monkeypatch.setattr(
+        wizard,
+        "is_admin_actor",
+        lambda chat_id, user_id, bot: wizard.is_admin(chat_id),
     )
 
 
@@ -252,3 +263,30 @@ def test_generated_inbound_tag_retries_when_identifier_is_already_used(monkeypat
     preview = bot.sent[-1][0][1]
     assert "in-11111-tcp" not in preview
     assert "in-12222-tcp" in preview
+
+
+def test_foreign_group_admin_cannot_consume_owned_inbound_input(monkeypatch):
+    bot = FakeBot()
+    cid = -100123
+    draft = {
+        "owner_id": 1234,
+        "template": {"tag": "template"},
+        "config": _config(),
+    }
+    monkeypatch.setattr(wizard, "_DRAFTS", {cid: draft})
+    monkeypatch.setattr(wizard, "is_admin", lambda _cid: True)
+    message = SimpleNamespace(
+        chat=SimpleNamespace(id=cid),
+        from_user=SimpleNamespace(id=5678),
+        text="attempted takeover",
+    )
+
+    wizard._receive_name(bot, message)
+
+    assert draft == {
+        "owner_id": 1234,
+        "template": {"tag": "template"},
+        "config": _config(),
+    }
+    assert len(bot.steps) == 1
+    assert bot.steps[0][0] == cid

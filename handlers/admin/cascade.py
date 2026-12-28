@@ -8,7 +8,7 @@ from uuid import uuid4
 
 from telebot import types
 
-from core.access import is_admin
+from core.access import is_admin, is_admin_actor
 from core.bot import bot as telegram_bot
 from core.callback_response import CallbackResponse
 from core.navigation import (
@@ -191,7 +191,10 @@ def start_add_cascade_node(bot, cid, call, data):
 
 def process_cascade_node_name(message):
     cid = message.chat.id
-    if not is_admin(cid):
+    if not is_admin_actor(cid, message.from_user.id, telegram_bot):
+        telegram_bot.register_next_step_handler_by_chat_id(
+            cid, process_cascade_node_name
+        )
         return
 
     safe_delete(telegram_bot, cid, message.message_id)
@@ -221,7 +224,10 @@ def process_cascade_node_name(message):
 
 def process_cascade_node_host(message):
     cid = message.chat.id
-    if not is_admin(cid):
+    if not is_admin_actor(cid, message.from_user.id, telegram_bot):
+        telegram_bot.register_next_step_handler_by_chat_id(
+            cid, process_cascade_node_host
+        )
         return
 
     safe_delete(telegram_bot, cid, message.message_id)
@@ -284,7 +290,10 @@ def process_cascade_node_host(message):
 
 def process_cascade_node_location(message):
     cid = message.chat.id
-    if not is_admin(cid):
+    if not is_admin_actor(cid, message.from_user.id, telegram_bot):
+        telegram_bot.register_next_step_handler_by_chat_id(
+            cid, process_cascade_node_location
+        )
         return
 
     safe_delete(telegram_bot, cid, message.message_id)
@@ -645,7 +654,10 @@ def start_add_cascade_chain(bot, cid, call, data):
 
 def process_cascade_chain_name(message):
     cid = message.chat.id
-    if not is_admin(cid):
+    if not is_admin_actor(cid, message.from_user.id, telegram_bot):
+        telegram_bot.register_next_step_handler_by_chat_id(
+            cid, process_cascade_chain_name
+        )
         return
 
     safe_delete(telegram_bot, cid, message.message_id)
@@ -1709,8 +1721,10 @@ def start_configure_cascade_connection(bot, cid, call, data):
 
 def process_cascade_vless_link(message):
     cid = message.chat.id
-    if not is_admin(cid):
-        CASCADE_CONNECTION_DRAFTS.pop(cid, None)
+    if not is_admin_actor(cid, message.from_user.id, telegram_bot):
+        telegram_bot.register_next_step_handler_by_chat_id(
+            cid, process_cascade_vless_link
+        )
         return
 
     link = (message.text or "").strip()

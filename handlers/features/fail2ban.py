@@ -6,7 +6,7 @@ from functools import partial
 
 from telebot import types
 
-from core.access import is_admin
+from core.access import is_admin_actor
 from core.callback_response import CallbackResponse
 from core.navigation import (
     FAIL2BAN_LOGS_CALLBACK,
@@ -138,7 +138,10 @@ def handle_fail2ban_callback(bot, cid, call, data):
 def process_fail2ban_unban(bot, prompt_message_id, message):
     """Обрабатывает ввод IP для разбана"""
     cid = message.chat.id
-    if not is_admin(cid):
+    if not is_admin_actor(cid, message.from_user.id, bot):
+        bot.register_next_step_handler_by_chat_id(
+            cid, partial(process_fail2ban_unban, bot, prompt_message_id)
+        )
         return
 
     bot.clear_step_handler_by_chat_id(cid)

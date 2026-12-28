@@ -7,6 +7,7 @@ from unittest.mock import Mock, mock_open, patch
 
 import pytest
 
+import handlers.features.processes as processes_module
 from handlers.features.processes import (
     handle_processes_callback,
     process_kill_handler,
@@ -18,6 +19,15 @@ from handlers.features.processes import (
     render_processes_top_cpu,
     render_processes_top_ram,
 )
+
+
+@pytest.fixture(autouse=True)
+def allow_legacy_admin_actor_checks(monkeypatch):
+    monkeypatch.setattr(
+        processes_module,
+        "is_admin_actor",
+        lambda chat_id, user_id, bot: True,
+    )
 
 
 @pytest.fixture
@@ -285,7 +295,7 @@ class TestProcessSearchHandler:
     def test_search_admin_calls_search(self, mock_message, mock_bot):
         """Тест: админ вызывает search_process_by_name"""
         with (
-            patch("handlers.features.processes.is_admin", return_value=True),
+            patch("handlers.features.processes.is_admin_actor", return_value=True),
             patch(
                 "handlers.features.processes.search_process_by_name",
                 return_value="🔍 Результаты",
@@ -297,7 +307,7 @@ class TestProcessSearchHandler:
     def test_search_not_admin_returns(self, mock_message, mock_bot):
         """Тест: не админ не вызывает search_process_by_name"""
         with (
-            patch("handlers.features.processes.is_admin", return_value=False),
+            patch("handlers.features.processes.is_admin_actor", return_value=False),
             patch("handlers.features.processes.search_process_by_name") as mock_search,
         ):
             process_search_handler(mock_bot, 99999, mock_message)
@@ -306,7 +316,7 @@ class TestProcessSearchHandler:
     def test_search_sends_result(self, mock_message, mock_bot):
         """Тест: search отправляет результат"""
         with (
-            patch("handlers.features.processes.is_admin", return_value=True),
+            patch("handlers.features.processes.is_admin_actor", return_value=True),
             patch(
                 "handlers.features.processes.search_process_by_name",
                 return_value="🔍 Найдено 3 процесса",
@@ -319,7 +329,7 @@ class TestProcessSearchHandler:
         """Тест: search удаляет пробелы из имени"""
         mock_message.text = "  xray  "
         with (
-            patch("handlers.features.processes.is_admin", return_value=True),
+            patch("handlers.features.processes.is_admin_actor", return_value=True),
             patch(
                 "handlers.features.processes.search_process_by_name", return_value="🔍"
             ) as mock_search,
@@ -335,7 +345,7 @@ class TestProcessKillHandler:
         mock_message.text = "abc"
 
         with (
-            patch("handlers.features.processes.is_admin", return_value=True),
+            patch("handlers.features.processes.is_admin_actor", return_value=True),
             patch("handlers.features.processes.kill_process_by_pid") as mock_kill,
         ):
             process_kill_handler(mock_bot, 99999, mock_message)
@@ -350,7 +360,7 @@ class TestProcessKillHandler:
         """Тест: админ вызывает kill_process_by_pid"""
         mock_message.text = "1234"
         with (
-            patch("handlers.features.processes.is_admin", return_value=True),
+            patch("handlers.features.processes.is_admin_actor", return_value=True),
             patch(
                 "handlers.features.processes.kill_process_by_pid",
                 return_value=(True, "✅ Процесс завершён"),
@@ -363,7 +373,7 @@ class TestProcessKillHandler:
         """Тест: не админ не вызывает kill_process_by_pid"""
         mock_message.text = "1234"
         with (
-            patch("handlers.features.processes.is_admin", return_value=False),
+            patch("handlers.features.processes.is_admin_actor", return_value=False),
             patch("handlers.features.processes.kill_process_by_pid") as mock_kill,
         ):
             process_kill_handler(mock_bot, 99999, mock_message)
@@ -373,7 +383,7 @@ class TestProcessKillHandler:
         """Тест: kill отправляет результат"""
         mock_message.text = "1234"
         with (
-            patch("handlers.features.processes.is_admin", return_value=True),
+            patch("handlers.features.processes.is_admin_actor", return_value=True),
             patch(
                 "handlers.features.processes.kill_process_by_pid",
                 return_value=(True, "✅ PID 1234 завершён"),
@@ -386,7 +396,7 @@ class TestProcessKillHandler:
         """Тест: kill удаляет пробелы из PID"""
         mock_message.text = "  1234  "
         with (
-            patch("handlers.features.processes.is_admin", return_value=True),
+            patch("handlers.features.processes.is_admin_actor", return_value=True),
             patch(
                 "handlers.features.processes.kill_process_by_pid",
                 return_value=(True, "✅"),
@@ -566,7 +576,7 @@ def test_process_kill_reads_process_name_and_logs_error(
     mock_message.text = "1234"
 
     with (
-        patch("handlers.features.processes.is_admin", return_value=True),
+        patch("handlers.features.processes.is_admin_actor", return_value=True),
         patch(
             "handlers.features.processes.kill_process_by_pid",
             return_value=(False, "❌ Не удалось завершить"),
@@ -624,7 +634,7 @@ def test_process_search_delete_errors_are_logged(mock_message, mock_bot):
     mock_bot.delete_message.side_effect = RuntimeError("delete failed")
 
     with (
-        patch("handlers.features.processes.is_admin", return_value=True),
+        patch("handlers.features.processes.is_admin_actor", return_value=True),
         patch(
             "handlers.features.processes.search_process_by_name",
             return_value="🔍",
@@ -653,7 +663,7 @@ def test_process_kill_delete_errors_are_logged(mock_message, mock_bot):
     mock_bot.delete_message.side_effect = RuntimeError("delete failed")
 
     with (
-        patch("handlers.features.processes.is_admin", return_value=True),
+        patch("handlers.features.processes.is_admin_actor", return_value=True),
         patch(
             "handlers.features.processes.kill_process_by_pid",
             return_value=(True, "✅"),

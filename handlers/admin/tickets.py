@@ -5,7 +5,7 @@
 
 from telebot import types
 
-from core.access import is_admin
+from core.access import is_admin, is_admin_actor
 from core.bot import bot
 from core.callback_prefixes import (
     ADMIN_CLOSE_TICKET_PREFIX,
@@ -35,7 +35,7 @@ _admin_reply_drafts = TTLDict(ttl=1800)
 def cmd_admin_tickets(message):
     cid = message.chat.id
 
-    if not is_admin(cid):
+    if not is_admin_actor(cid, message.from_user.id, bot):
         bot.send_message(cid, "⛔ Доступ запрещён.")
         return
 
@@ -531,6 +531,10 @@ def handle_admin_reply(bot, cid, call, data):
 
 def process_admin_reply(message):
     cid = message.chat.id
+
+    if not is_admin_actor(cid, message.from_user.id, bot):
+        bot.register_next_step_handler_by_chat_id(cid, process_admin_reply)
+        return
 
     if message.text and message.text.lower() == "/cancel":
         bot.send_message(cid, "❌ Ответ отменён.")

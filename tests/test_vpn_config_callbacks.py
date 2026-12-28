@@ -53,6 +53,15 @@ class FakeNavigation:
 
 
 @pytest.fixture(autouse=True)
+def allow_legacy_admin_actor_checks(monkeypatch):
+    monkeypatch.setattr(
+        handler,
+        "is_admin_actor",
+        lambda chat_id, user_id, bot: handler.is_admin(chat_id),
+    )
+
+
+@pytest.fixture(autouse=True)
 def clean_state():
     for store in (
         handler._DRAFTS,

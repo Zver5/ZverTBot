@@ -7,7 +7,7 @@ from uuid import uuid4
 
 from telebot import types
 
-from core.access import is_admin
+from core.access import is_admin, is_admin_actor
 from core.bot import bot as telegram_bot
 from core.callback_response import CallbackResponse
 from core.navigation import (
@@ -341,7 +341,10 @@ def start_cascade_wizard(bot, cid, call, data):
 
 def process_wizard_entry_name(message):
     cid = message.chat.id
-    if not is_admin(cid):
+    if not is_admin_actor(cid, message.from_user.id, telegram_bot):
+        telegram_bot.register_next_step_handler_by_chat_id(
+            cid, process_wizard_entry_name
+        )
         return
     safe_delete(telegram_bot, cid, message.message_id)
     draft = CASCADE_WIZARD_DRAFTS.get(cid)
@@ -373,7 +376,10 @@ def process_wizard_entry_name(message):
 
 def process_wizard_entry_host(message):
     cid = message.chat.id
-    if not is_admin(cid):
+    if not is_admin_actor(cid, message.from_user.id, telegram_bot):
+        telegram_bot.register_next_step_handler_by_chat_id(
+            cid, process_wizard_entry_host
+        )
         return
     safe_delete(telegram_bot, cid, message.message_id)
     draft = CASCADE_WIZARD_DRAFTS.get(cid)
@@ -422,7 +428,10 @@ def process_wizard_entry_host(message):
 
 def process_wizard_entry_location(message):
     cid = message.chat.id
-    if not is_admin(cid):
+    if not is_admin_actor(cid, message.from_user.id, telegram_bot):
+        telegram_bot.register_next_step_handler_by_chat_id(
+            cid, process_wizard_entry_location
+        )
         return
     safe_delete(telegram_bot, cid, message.message_id)
     draft = CASCADE_WIZARD_DRAFTS.get(cid)
@@ -655,7 +664,10 @@ def start_add_wizard_exit(bot, cid, call, data):
 
 def process_wizard_exit_name(message):
     cid = message.chat.id
-    if not is_admin(cid):
+    if not is_admin_actor(cid, message.from_user.id, telegram_bot):
+        telegram_bot.register_next_step_handler_by_chat_id(
+            cid, process_wizard_exit_name
+        )
         return
     safe_delete(telegram_bot, cid, message.message_id)
     name = (message.text or "").strip()
@@ -694,7 +706,10 @@ def process_wizard_exit_name(message):
 
 def process_wizard_exit_location(message):
     cid = message.chat.id
-    if not is_admin(cid):
+    if not is_admin_actor(cid, message.from_user.id, telegram_bot):
+        telegram_bot.register_next_step_handler_by_chat_id(
+            cid, process_wizard_exit_location
+        )
         return
     safe_delete(telegram_bot, cid, message.message_id)
     draft = CASCADE_WIZARD_DRAFTS.get(cid)
@@ -752,8 +767,10 @@ def _send_link_prompt(cid):
 
 def process_wizard_vless_link(message):
     cid = message.chat.id
-    if not is_admin(cid):
-        cancel_cascade_wizard_state(cid)
+    if not is_admin_actor(cid, message.from_user.id, telegram_bot):
+        telegram_bot.register_next_step_handler_by_chat_id(
+            cid, process_wizard_vless_link
+        )
         return
 
     safe_delete(telegram_bot, cid, message.message_id)

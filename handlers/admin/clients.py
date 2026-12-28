@@ -2,7 +2,6 @@
 Обработчики работы с клиентами: списки, поиск, создание, QR, переименование.
 """
 
-
 import html
 import os
 import subprocess
@@ -11,7 +10,7 @@ import threading
 from telebot import types
 
 from config.paths import RU_GEO_CONF
-from core.access import is_admin
+from core.access import is_admin_actor
 from core.bot import bot
 from core.callback_prefixes import (
     ASK_DELETE_PREFIX,
@@ -37,7 +36,9 @@ from handlers.admin.menu_keyboards import (
     build_main_menu_keyboard,
     build_protocol_list_keyboard,
 )
-from services.client_service import delete_client as delete_client_service
+from services.client_service import (
+    delete_client as delete_client_service,
+)
 from services.client_service import (
     get_users_list,
     rename_client,
@@ -402,7 +403,10 @@ def handle_search_callback(bot, cid, call, data):
 def process_search_input(message, proto):
     """Обрабатывает ввод имени для поиска"""
     cid = message.chat.id
-    if not is_admin(cid):
+    if not is_admin_actor(cid, message.from_user.id, bot):
+        bot.register_next_step_handler_by_chat_id(
+            cid, process_search_input, proto
+        )
         return
     query = message.text.strip().lower()
     input_message_id = INPUT_REQUEST_MSGS.pop(cid, None)
@@ -490,7 +494,10 @@ def handle_create_client_callback(bot, cid, call, data):
 
 
 def handle_add_input(message, add_type):
-    if not is_admin(message.chat.id):
+    if not is_admin_actor(message.chat.id, message.from_user.id, bot):
+        bot.register_next_step_handler_by_chat_id(
+            message.chat.id, handle_add_input, add_type
+        )
         return
     cid = message.chat.id
     if message.text and message.text.startswith("/"):
@@ -597,7 +604,10 @@ def _render_rename_screen(bot, cid, message_id, error=None):
 
 def process_rename_menu(message):
     """Обработка переименования из меню списка"""
-    if not is_admin(message.chat.id):
+    if not is_admin_actor(message.chat.id, message.from_user.id, bot):
+        bot.register_next_step_handler_by_chat_id(
+            message.chat.id, process_rename_menu
+        )
         return
     cid = message.chat.id
     input_message_id = INPUT_REQUEST_MSGS.get(cid)
