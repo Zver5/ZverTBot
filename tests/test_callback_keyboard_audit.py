@@ -502,9 +502,7 @@ def test_all_inline_keyboard_callbacks_have_routes():
             f"{item['path']}:{item['line']} {item['source']} -> {callback!r}"
         )
 
-    assert not missing, "Найдены callback_data без маршрута:
-" + "
-".join(
+    assert not missing, "Найдены callback_data без маршрута:\\n" + "\\n".join(
         f"  - {item}" for item in missing
     )
 
@@ -517,12 +515,9 @@ def test_no_unparseable_callback_data():
             unknown.append(f"{item['path']}:{item['line']} {item['source']}")
 
     assert not unknown, (
-        "Не удалось определить статическую часть callback_data:
-"
-        + "
-".join(f"  - {item}" for item in unknown)
+        "Не удалось определить статическую часть callback_data:\\n"
+        + "\\n".join(f"  - {item}" for item in unknown)
     )
-
 
 
 def test_inline_keyboard_rows_are_limited_to_two_buttons():
