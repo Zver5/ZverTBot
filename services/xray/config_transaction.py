@@ -3,6 +3,7 @@
 from collections.abc import Callable, Iterable
 from pathlib import Path
 
+from services.cascade.recovery_journal import load_pending_cascade_recovery
 from services.xray import config_manager
 from services.xray.config_backup import create_config_backup
 from utils.atomic import atomic_write
@@ -60,6 +61,22 @@ def apply_xray_config(
     """
     if service_policy not in {"restart", "start-if-inactive", "preserve"}:
         raise ValueError(f"Unknown Xray service policy: {service_policy}")
+
+    try:
+        recovery = load_pending_cascade_recovery()
+    except Exception as error:
+        raise RuntimeError(
+            "Изменения конфигурации Xray заблокированы: "
+            "не удалось проверить журнал восстановления VPN-каскада."
+        ) from error
+    if recovery is not None:
+        raise RuntimeError(
+            "Изменения конфигурации Xray заблокированы до ручной проверки "
+            f"каскада {recovery['chain_id']} "
+            f"(причина: {recovery['failure_type']}). "
+            "После проверки выполните "
+            "python scripts/resolve_cascade_recovery.py."
+        )
 
     path = Path(config_manager.XRAY_CONF)
     if path.is_symlink():
