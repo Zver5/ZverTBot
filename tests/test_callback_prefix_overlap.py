@@ -6,7 +6,6 @@
 - среди prefix выбирается самый длинный маршрут.
 """
 
-from core import callback_registry as registry
 from core import callback_router as router
 
 
@@ -38,7 +37,7 @@ def test_longest_prefix_wins_when_prefixes_overlap():
         prefix=True,
     )
 
-    original = registry.PREFIX_ROUTES
+    original = router.PREFIX_ROUTES
 
     try:
         registry.PREFIX_ROUTES = tuple(
