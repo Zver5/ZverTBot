@@ -5,8 +5,10 @@ services/processes.py
 """
 
 import os
+import select
+import signal
 import subprocess
-import time
+from pathlib import Path
 
 from utils.logger import logger
 from utils.validators import validate_pid
@@ -104,39 +106,100 @@ def format_processes_text(sort_by="cpu"):
         return f"❌ Ошибка: {e}"
 
 
+PROTECTED_PROCESS_NAMES = {
+    "systemd",
+    "init",
+    "sshd",
+    "sshd-session",
+    "systemd-journald",
+    "systemd-udevd",
+    "systemd-logind",
+    "dbus-daemon",
+    "fail2ban-server",
+    "cron",
+    "crond",
+    "xray",
+    "hysteria",
+    "caddy",
+    "naiveproxy",
+    "awg",
+    "awg-quick",
+}
+
+
 def kill_process_by_pid(pid):
-    """Завершает процесс по PID"""
+    """Terminate a process through a pidfd to avoid PID-reuse races."""
     try:
         if not validate_pid(pid):
             return False, "❌ Неверный формат PID"
-        result = subprocess.run(["ps", "-p", str(pid)], capture_output=True, text=True)
-        if result.returncode != 0:
-            return False, f"❌ Процесс {pid} не найден"
-        result = subprocess.run(
-            ["ps", "-p", str(pid), "-o", "user,comm"], capture_output=True, text=True
-        )
-        proc_info = result.stdout.strip().split("\n")[-1]
-        result = subprocess.run(
-            ["kill", "-15", str(pid)],
-            capture_output=True,
-            text=True,
-        )
-        if result.returncode != 0:
-            return False, f"❌ Ошибка завершения: {result.stderr}"
-        time.sleep(2)
-        result = subprocess.run(["ps", "-p", str(pid)], capture_output=True, text=True)
-        if result.returncode == 0:
-            subprocess.run(["kill", "-9", str(pid)], capture_output=True, text=True)
-            return True, (
-                f"⚠️ Процесс {pid} завершён принудительно (SIGKILL)\n📋 `{proc_info}`"
-            )
-        else:
-            return True, (
-                f"✅ Процесс {pid} завершён успешно (SIGTERM)\n📋 `{proc_info}`"
-            )
-    except Exception as e:
-        return False, f"❌ Ошибка: {e}"
 
+        process_id = int(pid)
+        if process_id <= 1:
+            return False, "❌ Защищённый системный PID"
+
+        if process_id in {os.getpid(), os.getppid()}:
+            return False, "❌ Нельзя завершить текущий процесс или его родителя"
+
+        pidfd_open = getattr(os, "pidfd_open", None)
+        pidfd_send_signal = getattr(signal, "pidfd_send_signal", None)
+        if not callable(pidfd_open) or not callable(pidfd_send_signal):
+            return False, "❌ Безопасное завершение процессов не поддерживается ядром/Python"
+
+        try:
+            pidfd = pidfd_open(process_id, 0)
+        except ProcessLookupError:
+            return False, f"❌ Процесс {process_id} не найден"
+        except OSError as error:
+            return False, f"❌ Не удалось безопасно открыть процесс: {error}"
+
+        try:
+            process_name = Path(f"/proc/{process_id}/comm").read_text(
+                encoding="utf-8"
+            ).strip()
+            command_line = (
+                Path(f"/proc/{process_id}/cmdline")
+                .read_bytes()
+                .replace(b"\\x00", b" ")
+                .decode("utf-8", errors="replace")
+                .strip()
+            )
+            if process_name.casefold() in PROTECTED_PROCESS_NAMES:
+                return False, f"❌ Защищённый системный процесс: {process_name}"
+            if "/opt/ZverTBot/" in command_line or "zvertbot" in command_line.casefold():
+                return False, "❌ Нельзя завершать процессы самого ZverTBot"
+
+            poller = select.poll()
+            poller.register(pidfd, select.POLLIN)
+
+            try:
+                pidfd_send_signal(pidfd, signal.SIGTERM)
+            except ProcessLookupError:
+                return True, f"✅ Процесс {process_id} уже завершился"
+
+            if poller.poll(5000):
+                return True, (
+                    f"✅ Процесс {process_id} завершён успешно (SIGTERM)\\n"
+                    f"📋 `{process_name}`"
+                )
+
+            try:
+                pidfd_send_signal(pidfd, signal.SIGKILL)
+            except ProcessLookupError:
+                return True, f"✅ Процесс {process_id} завершился до SIGKILL"
+
+            if poller.poll(1000):
+                return True, (
+                    f"⚠️ Процесс {process_id} завершён принудительно (SIGKILL)\\n"
+                    f"📋 `{process_name}`"
+                )
+            return False, f"❌ Процесс {process_id} не завершился после SIGKILL"
+        finally:
+            try:
+                os.close(pidfd)
+            except OSError:
+                pass
+    except Exception as error:
+        return False, f"❌ Ошибка: {error}"
 
 def search_process_by_name(name):
     """Ищет процессы по имени"""
@@ -144,7 +207,10 @@ def search_process_by_name(name):
         if not name or len(name) < 2:
             return "❌ Введите минимум 2 символа для поиска"
         result = subprocess.run(
-            ["pgrep", "-a", "-i", name], capture_output=True, text=True
+            ["pgrep", "-a", "-i", name],
+            capture_output=True,
+            text=True,
+            timeout=10,
         )
         if result.returncode != 0 or not result.stdout.strip():
             return f"🔍 *Поиск:* `{name}`\n❌ Процессы не найдены"
