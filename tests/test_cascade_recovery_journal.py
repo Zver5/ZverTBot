@@ -82,5 +82,5 @@ def test_recovery_journal_validates_diagnostic_text(tmp_path, monkeypatch):
 
     with pytest.raises(ValueError, match="диагностические данные"):
         recovery_journal.record_cascade_recovery_required(
-            "chain-123", "rollback_failed", "bad\\x00diagnostic"
+            "chain-123", "rollback_failed", "bad\x00diagnostic"
         )
