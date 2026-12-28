@@ -1372,14 +1372,14 @@ def handle_wizard_confirm(bot, cid, call, data):
                 "Повторное применение заблокировано."
             )
         elif cleanup_errors:
-            cleanup_details = "\\n".join(
+            cleanup_details = "\n".join(
                 f"• {html.escape(item)}" for item in cleanup_errors
             )
             recovery_note = (
                 "⚠️ Рабочая конфигурация Xray восстановлена, "
                 "но очистка новых записей завершилась не полностью. "
                 "Оставшиеся записи сохранены для диагностики. "
-                "Повторное применение заблокировано.\\n" + cleanup_details
+                "Повторное применение заблокировано.\n" + cleanup_details
             )
         else:
             recovery_note = (
@@ -1390,13 +1390,13 @@ def handle_wizard_confirm(bot, cid, call, data):
 
         if journal_error is not None:
             recovery_note += (
-                "\\n\\n🚨 <b>КРИТИЧНО: не удалось записать журнал блокировки.</b> "
+                "\n\n🚨 <b>КРИТИЧНО: не удалось записать журнал блокировки.</b> "
                 "Не перезапускайте бота до ручной проверки Xray и реестра. "
                 f"Ошибка записи: {html.escape(str(journal_error))}"
             )
         elif rollback_failed or cleanup_errors:
             recovery_note += (
-                "\\n\\nДолговременная блокировка записана. Все изменения "
+                "\n\nДолговременная блокировка записана. Все изменения "
                 "конфигурации Xray через бота заблокированы до ручной проверки."
             )
 
