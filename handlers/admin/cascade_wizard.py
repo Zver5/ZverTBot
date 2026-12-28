@@ -62,10 +62,31 @@ def _wizard_owner_matches(draft, cid, source):
     return owner_id == draft_owner_id(source, cid)
 
 
+def _wizard_actor_is_admin(cid, source):
+    if not is_admin(cid):
+        return False
+    actor_id = draft_owner_id(source, cid)
+    if actor_id == cid:
+        return True
+    try:
+        member = telegram_bot.get_chat_member(cid, actor_id)
+    except Exception:
+        logger.warning(
+            "cascade.wizard.group_admin_check_failed | chat_id=%s | user_id=%s",
+            cid,
+            actor_id,
+            exc_info=True,
+        )
+        return False
+    return getattr(member, "status", None) in {"administrator", "creator"}
+
+
 def _wizard_callback_state(func):
     @admin_draft_lock(lambda bot, cid, call, *_args, **_kwargs: cid)
     @functools.wraps(func)
     def wrapper(bot, cid, call, *args, **kwargs):
+        if not _wizard_actor_is_admin(cid, call):
+            return CallbackResponse("Недостаточно прав", show_alert=True)
         draft = CASCADE_WIZARD_DRAFTS.get(cid)
         if draft is not None and not _wizard_owner_matches(draft, cid, call):
             return CallbackResponse(
@@ -85,6 +106,11 @@ def _wizard_message_state(func):
     @functools.wraps(func)
     def wrapper(message):
         cid = message.chat.id
+        if not _wizard_actor_is_admin(cid, message):
+            safe_delete(telegram_bot, cid, message.message_id)
+            telegram_bot.send_message(cid, "Недостаточно прав для настройки VPN-каскада.")
+            telegram_bot.register_next_step_handler_by_chat_id(cid, wrapped)
+            return None
         draft = CASCADE_WIZARD_DRAFTS.get(cid)
         if draft is None:
             if cid in INPUT_REQUEST_MSGS:
