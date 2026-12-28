@@ -59,6 +59,27 @@ def test_recovery_journal_clear_requires_matching_operation_and_chain(
     assert not path.exists()
 
 
+def test_manual_cascade_acknowledgement_can_clear_other_pending_journal(
+    tmp_path, monkeypatch
+):
+    from services import client_delete_journal
+
+    path = tmp_path / "vpn_cascade_recovery.json"
+    monkeypatch.setattr(recovery_journal, "JOURNAL_PATH", path)
+    record = recovery_journal.record_cascade_recovery_required(
+        "chain-123", "rollback_failed", "rollback failed"
+    )
+    monkeypatch.setattr(
+        client_delete_journal, "has_pending_delete", lambda: True
+    )
+
+    recovery_journal.clear_pending_cascade_recovery(
+        record["operation_id"], record["chain_id"]
+    )
+
+    assert recovery_journal.load_pending_cascade_recovery() is None
+
+
 def test_recovery_journal_rejects_symlink_and_corrupt_json(tmp_path, monkeypatch):
     path = tmp_path / "vpn_cascade_recovery.json"
     target = tmp_path / "target.json"
