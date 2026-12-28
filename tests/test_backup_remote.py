@@ -22,7 +22,7 @@ password = obscured-secret
     ("config", "message"),
     [
         (
-            "[yandex]\ntype = yandex\ntoken = token\n",
+            "[secure]\ntype = yandex\ntoken = token\n",
             "type must be crypt",
         ),
         (
