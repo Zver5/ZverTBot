@@ -486,11 +486,11 @@ def show_cascade_outbounds(bot, cid, call, data):
                 )
                 route_exit_name = exit_name or display_name
                 route_entry_label = (
-                    f"{get_cascade_location_flag(entry_node.get("location")) or "🖥"} "
+                    f"{get_cascade_location_flag(entry_node.get('location')) or '🖥'} "
                     f"{html.escape(entry_name)}"
                 )
                 route_exit_label = (
-                    f"{get_cascade_location_flag(exit_node.get("location")) or "🖥"} "
+                    f"{get_cascade_location_flag(exit_node.get('location')) or '🖥'} "
                     f"{html.escape(route_exit_name)}"
                 )
                 lines.append(

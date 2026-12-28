@@ -485,7 +485,7 @@ def _show_exit_choice(cid, bot=None, call=None):
     keyboard = types.InlineKeyboardMarkup(row_width=2)
     buttons = []
     for node in sorted(exits, key=lambda item: item["name"].lower()):
-        country_flag = get_cascade_location_flag(node.get("location")) or "🖥"
+        country_flag = get_cascade_location_flag(node.get('location')) or '🖥'
         buttons.append(
             types.InlineKeyboardButton(
                 f"{country_flag} {str(node['name'])[:48]}",
@@ -504,7 +504,7 @@ def _show_exit_choice(cid, bot=None, call=None):
         ),
     )
     message_text = (
-        f"{get_cascade_location_flag(entry.get("location")) or "🖥"} Входной сервер: "
+        f"{get_cascade_location_flag(entry.get('location')) or '🖥'} Входной сервер: "
         f"<b>{html.escape(str(entry['name']))}</b>\n"
         + (
             "\nℹ️ Входной сервер уже зарегистрирован — поэтому первый этап "
