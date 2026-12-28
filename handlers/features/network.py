@@ -11,6 +11,7 @@ import threading
 from telebot import types
 
 from config import SERVER_IP
+from core.access import is_admin_actor
 from core.callback_prefixes import (
     MTR_TARGET_PREFIX,
 )
@@ -88,6 +89,13 @@ def handle_network_callback(bot, cid, call, data):
 
 def process_mtr_input(message, bot, cid):
     """Обрабатывает текстовый ввод цели для MTR"""
+    if not is_admin_actor(
+        cid, getattr(getattr(message, "from_user", None), "id", None), bot
+    ):
+        bot.register_next_step_handler_by_chat_id(
+            cid, process_mtr_input, bot, cid
+        )
+        return
     target = (message.text or "").strip()
     if not target or len(target) < 3:
         bot.send_message(cid, "❌ Некорректный ввод. Попробуйте ещё раз:")

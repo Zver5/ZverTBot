@@ -7,6 +7,7 @@ from unittest.mock import Mock, patch
 
 import pytest
 
+import handlers.features.fail2ban as fail2ban_module
 from handlers.features.fail2ban import (
     handle_fail2ban_callback,
     process_fail2ban_unban,
@@ -14,6 +15,15 @@ from handlers.features.fail2ban import (
     render_fail2ban_menu,
     render_fail2ban_unban_input,
 )
+
+
+@pytest.fixture(autouse=True)
+def allow_legacy_admin_actor_checks(monkeypatch):
+    monkeypatch.setattr(
+        fail2ban_module,
+        "is_admin_actor",
+        lambda chat_id, user_id, bot: True,
+    )
 
 
 @pytest.fixture
@@ -144,7 +154,7 @@ class TestProcessFail2banUnban:
     def test_unban_admin_calls_unban_ip(self, mock_message, mock_bot):
         """Тест: админ вызывает unban_ip"""
         with (
-            patch("handlers.features.fail2ban.is_admin", return_value=True),
+            patch("handlers.features.fail2ban.is_admin_actor", return_value=True),
             patch(
                 "handlers.features.fail2ban.unban_ip",
                 return_value=(True, "✅ Разбанен"),
@@ -156,7 +166,7 @@ class TestProcessFail2banUnban:
     def test_unban_not_admin_returns(self, mock_message, mock_bot):
         """Тест: не админ не вызывает unban_ip"""
         with (
-            patch("handlers.features.fail2ban.is_admin", return_value=False),
+            patch("handlers.features.fail2ban.is_admin_actor", return_value=False),
             patch("handlers.features.fail2ban.unban_ip") as mock_unban,
         ):
             process_fail2ban_unban(mock_bot, 67890, mock_message)
@@ -165,7 +175,7 @@ class TestProcessFail2banUnban:
     def test_unban_sends_result(self, mock_message, mock_bot):
         """Тест: unban отправляет результат"""
         with (
-            patch("handlers.features.fail2ban.is_admin", return_value=True),
+            patch("handlers.features.fail2ban.is_admin_actor", return_value=True),
             patch(
                 "handlers.features.fail2ban.unban_ip",
                 return_value=(True, "✅ IP разбанен"),
@@ -178,7 +188,7 @@ class TestProcessFail2banUnban:
         """Тест: unban удаляет пробелы из IP"""
         mock_message.text = "  192.168.1.100  "
         with (
-            patch("handlers.features.fail2ban.is_admin", return_value=True),
+            patch("handlers.features.fail2ban.is_admin_actor", return_value=True),
             patch(
                 "handlers.features.fail2ban.unban_ip", return_value=(True, "✅")
             ) as mock_unban,
@@ -210,7 +220,7 @@ def test_process_fail2ban_unban_error_logs_failed_action(
     mock_bot,
 ):
     with (
-        patch("handlers.features.fail2ban.is_admin", return_value=True),
+        patch("handlers.features.fail2ban.is_admin_actor", return_value=True),
         patch(
             "handlers.features.fail2ban.unban_ip",
             return_value=(False, "❌ IP не найден"),
@@ -335,7 +345,7 @@ def test_process_fail2ban_unban_invalid_ip_returns_error(mock_message, mock_bot)
     mock_message.text = "not-an-ip"
 
     with (
-        patch("handlers.features.fail2ban.is_admin", return_value=True),
+        patch("handlers.features.fail2ban.is_admin_actor", return_value=True),
         patch("handlers.features.fail2ban.validate_ip", return_value=False),
         patch("handlers.features.fail2ban.unban_ip") as mock_unban,
     ):
@@ -352,7 +362,7 @@ def test_process_fail2ban_unban_non_text_input_returns_error(mock_message, mock_
     mock_message.text = None
 
     with (
-        patch("handlers.features.fail2ban.is_admin", return_value=True),
+        patch("handlers.features.fail2ban.is_admin_actor", return_value=True),
         patch("handlers.features.fail2ban.validate_ip", return_value=False) as validate,
         patch("handlers.features.fail2ban.unban_ip") as mock_unban,
     ):
@@ -376,7 +386,7 @@ def test_process_fail2ban_unban_delete_prompt_error_is_logged(
     ]
 
     with (
-        patch("handlers.features.fail2ban.is_admin", return_value=True),
+        patch("handlers.features.fail2ban.is_admin_actor", return_value=True),
         patch(
             "handlers.features.fail2ban.unban_ip",
             return_value=(True, "✅ Разбанен"),
@@ -402,7 +412,7 @@ def test_process_fail2ban_unban_delete_ip_error_is_logged(
     ]
 
     with (
-        patch("handlers.features.fail2ban.is_admin", return_value=True),
+        patch("handlers.features.fail2ban.is_admin_actor", return_value=True),
         patch(
             "handlers.features.fail2ban.unban_ip",
             return_value=(True, "✅ Разбанен"),

@@ -6,6 +6,7 @@ from unittest.mock import Mock, patch
 
 import pytest
 
+import handlers.admin.clients as clients_module
 from handlers.admin.clients import (
     handle_create_client_callback,
     handle_lists_delete_callback,
@@ -13,6 +14,15 @@ from handlers.admin.clients import (
     process_rename_menu,
     process_search_input,
 )
+
+
+@pytest.fixture(autouse=True)
+def allow_legacy_admin_actor_checks(monkeypatch):
+    monkeypatch.setattr(
+        clients_module,
+        "is_admin_actor",
+        lambda chat_id, user_id, bot: clients_module.is_admin(chat_id),
+    )
 
 
 @pytest.fixture

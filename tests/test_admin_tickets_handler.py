@@ -7,6 +7,7 @@ from unittest.mock import Mock, patch
 
 import pytest
 
+import handlers.admin.tickets as tickets_module
 from core.navigation import NAV_ADMIN_TICKETS_CALLBACK
 from handlers.admin.tickets import (
     cmd_admin_tickets,
@@ -18,6 +19,15 @@ from handlers.admin.tickets import (
     show_new_tickets,
     show_working_tickets,
 )
+
+
+@pytest.fixture(autouse=True)
+def allow_legacy_admin_actor_checks(monkeypatch):
+    monkeypatch.setattr(
+        tickets_module,
+        "is_admin_actor",
+        lambda chat_id, user_id, bot: tickets_module.is_admin(chat_id),
+    )
 
 
 @pytest.fixture
@@ -1078,6 +1088,7 @@ class TestProcessAdminReply:
     @pytest.fixture(autouse=True)
     def patch_module_bot(self, mock_bot, monkeypatch):
         monkeypatch.setattr("handlers.admin.tickets.bot", mock_bot)
+        monkeypatch.setattr(tickets_module, "is_admin", lambda _chat_id: True)
 
     def test_cancel(self, mock_bot):
         from handlers.admin.tickets import (

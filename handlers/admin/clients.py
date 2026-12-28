@@ -2,7 +2,6 @@
 Обработчики работы с клиентами: списки, поиск, создание, QR, переименование.
 """
 
-
 import html
 import os
 import subprocess
@@ -11,7 +10,8 @@ import threading
 from telebot import types
 
 from config.paths import RU_GEO_CONF
-from core.access import is_admin
+from core.access import is_admin as _is_admin
+from core.access import is_admin_actor
 from core.bot import bot
 from core.callback_prefixes import (
     ASK_DELETE_PREFIX,
@@ -37,7 +37,9 @@ from handlers.admin.menu_keyboards import (
     build_main_menu_keyboard,
     build_protocol_list_keyboard,
 )
-from services.client_service import delete_client as delete_client_service
+from services.client_service import (
+    delete_client as delete_client_service,
+)
 from services.client_service import (
     get_users_list,
     rename_client,
@@ -51,15 +53,16 @@ from services.xray.config_manager import (
     load_xray_config,
 )
 from services.xray.link_generator import xray_get_link_for_port
-from ui.keyboards import (
-    client_card_kb,
-)
+from ui.keyboards import client_card_kb
 from ui.messages import build_client_card
 from utils.error_handler import handle_errors
 from utils.helpers import escape_md, safe_delete
 from utils.logger import logger
 from utils.notifications import log_action
 from utils.validators import validate_username
+
+# Backwards-compatible module-level helper for existing integrations/tests.
+is_admin = _is_admin
 
 _DELETE_IN_PROGRESS = set()
 _DELETE_IN_PROGRESS_LOCK = threading.Lock()
@@ -402,7 +405,14 @@ def handle_search_callback(bot, cid, call, data):
 def process_search_input(message, proto):
     """Обрабатывает ввод имени для поиска"""
     cid = message.chat.id
-    if not is_admin(cid):
+    if not is_admin_actor(
+        cid,
+        getattr(getattr(message, "from_user", None), "id", None),
+        bot,
+    ):
+        bot.register_next_step_handler_by_chat_id(
+            cid, process_search_input, proto
+        )
         return
     query = (message.text or "").strip().lower()
     if not query:
@@ -495,7 +505,14 @@ def handle_create_client_callback(bot, cid, call, data):
 
 
 def handle_add_input(message, add_type):
-    if not is_admin(message.chat.id):
+    if not is_admin_actor(
+        message.chat.id,
+        getattr(getattr(message, "from_user", None), "id", None),
+        bot,
+    ):
+        bot.register_next_step_handler_by_chat_id(
+            message.chat.id, handle_add_input, add_type
+        )
         return
     cid = message.chat.id
     if message.text and message.text.startswith("/"):
@@ -602,7 +619,14 @@ def _render_rename_screen(bot, cid, message_id, error=None):
 
 def process_rename_menu(message):
     """Обработка переименования из меню списка"""
-    if not is_admin(message.chat.id):
+    if not is_admin_actor(
+        message.chat.id,
+        getattr(getattr(message, "from_user", None), "id", None),
+        bot,
+    ):
+        bot.register_next_step_handler_by_chat_id(
+            message.chat.id, process_rename_menu
+        )
         return
     cid = message.chat.id
     input_message_id = INPUT_REQUEST_MSGS.get(cid)

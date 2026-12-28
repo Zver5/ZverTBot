@@ -6,7 +6,7 @@ from functools import partial
 
 from telebot import types
 
-from core.access import is_admin
+from core.access import is_admin_actor
 from core.callback_response import CallbackResponse
 from core.navigation import (
     NAV_BACK_CALLBACK,
@@ -271,7 +271,10 @@ def handle_processes_callback(bot, cid, call, data):
 def process_search_handler(bot, prompt_message_id, message):
     """Обрабатывает ввод имени процесса для поиска."""
     cid = message.chat.id
-    if not is_admin(cid):
+    if not is_admin_actor(cid, getattr(message.from_user, "id", None), bot):
+        bot.register_next_step_handler_by_chat_id(
+            cid, partial(process_search_handler, bot, prompt_message_id)
+        )
         return
 
     bot.clear_step_handler_by_chat_id(cid)
@@ -311,7 +314,10 @@ def process_search_handler(bot, prompt_message_id, message):
 def process_kill_handler(bot, prompt_message_id, message):
     """Обрабатывает ввод PID для завершения процесса."""
     cid = message.chat.id
-    if not is_admin(cid):
+    if not is_admin_actor(cid, getattr(message.from_user, "id", None), bot):
+        bot.register_next_step_handler_by_chat_id(
+            cid, partial(process_kill_handler, bot, prompt_message_id)
+        )
         return
 
     bot.clear_step_handler_by_chat_id(cid)

@@ -8,6 +8,20 @@ from utils.ttl_dict import TTLDict
 
 
 @pytest.fixture(autouse=True)
+def allow_legacy_admin_actor_checks(monkeypatch, request):
+    if (
+        request.node.name
+        == "test_group_chat_members_without_admin_role_cannot_start_wizard"
+    ):
+        return
+    monkeypatch.setattr(
+        wizard,
+        "is_admin_actor",
+        lambda chat_id, user_id, bot: wizard.is_admin(chat_id),
+    )
+
+
+@pytest.fixture(autouse=True)
 def allow_cascade_wizard_prerequisites(monkeypatch):
     """Keep wizard flow tests independent from host-installed VPN services."""
     monkeypatch.setattr(
@@ -1084,7 +1098,7 @@ def test_group_chat_members_without_admin_role_cannot_start_wizard(monkeypatch):
     bot = Mock()
     bot.get_chat_member.return_value.status = "member"
     monkeypatch.setattr(wizard, "telegram_bot", bot)
-    monkeypatch.setattr(wizard, "is_admin", lambda chat_id: True)
+    monkeypatch.setattr("core.access.is_admin", lambda chat_id: True)
     call = Mock()
     call.from_user.id = 222
 

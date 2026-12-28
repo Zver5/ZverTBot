@@ -8,7 +8,7 @@ from uuid import uuid4
 
 from telebot import types
 
-from core.access import is_admin
+from core.access import is_admin, is_admin_actor
 from core.bot import bot as telegram_bot
 from core.callback_response import CallbackResponse
 from core.navigation import (
@@ -63,22 +63,8 @@ def _wizard_owner_matches(draft, cid, source):
 
 
 def _wizard_actor_is_admin(cid, source):
-    if not is_admin(cid):
-        return False
     actor_id = draft_owner_id(source, cid)
-    if actor_id == cid:
-        return True
-    try:
-        member = telegram_bot.get_chat_member(cid, actor_id)
-    except Exception:
-        logger.warning(
-            "cascade.wizard.group_admin_check_failed | chat_id=%s | user_id=%s",
-            cid,
-            actor_id,
-            exc_info=True,
-        )
-        return False
-    return getattr(member, "status", None) in {"administrator", "creator"}
+    return is_admin_actor(cid, actor_id, telegram_bot)
 
 
 def _wizard_callback_state(func):

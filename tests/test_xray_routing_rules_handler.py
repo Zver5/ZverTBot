@@ -1,5 +1,16 @@
+import pytest
+
 from handlers.admin import xray_routing_rules as handler
 from utils.ttl_dict import TTLDict
+
+
+@pytest.fixture(autouse=True)
+def allow_legacy_admin_actor_checks(monkeypatch):
+    monkeypatch.setattr(
+        handler,
+        "is_admin_actor",
+        lambda chat_id, user_id, bot: handler.is_admin(chat_id),
+    )
 
 
 def test_rule_tokens_expire_and_are_scoped_per_chat(monkeypatch):
@@ -35,7 +46,9 @@ def test_rule_json_parser_rejects_duplicate_keys_and_nonstandard_constants():
     import pytest
 
     with pytest.raises(ValueError, match="Повторяющийся ключ"):
-        handler._parse_rule_json('{"type":"field","type":"field","outboundTag":"direct"}')
+        handler._parse_rule_json(
+            '{"type":"field","type":"field","outboundTag":"direct"}'
+        )
 
     with pytest.raises(ValueError, match="Недопустимая JSON-константа"):
         handler._parse_rule_json('{"type":"field","outboundTag":NaN}')
@@ -52,6 +65,7 @@ def test_routing_rules_list_rejects_malformed_config(monkeypatch):
     from types import SimpleNamespace
 
     monkeypatch.setattr(handler, "is_admin", lambda _cid: True)
+    monkeypatch.setattr(handler, "is_admin_actor", lambda *args: True)
     monkeypatch.setattr(
         handler.config_manager, "load_xray_config",
         lambda: {"routing": None},

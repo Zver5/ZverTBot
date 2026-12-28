@@ -8,7 +8,7 @@ import socket
 
 from telebot import types
 
-from core.access import is_admin
+from core.access import is_admin, is_admin_actor
 from core.callback_response import CallbackResponse
 from core.navigation import (
     XRAY_INBOUNDS_CALLBACK,
@@ -21,7 +21,7 @@ from services.xray import config_manager
 from services.xray.inbound_registry import save_inbound_name
 from services.xray.resource_manager import add_inbound, find_inbound_port_conflict
 from ui.keyboards import add_buttons_two_per_row
-from utils.admin_drafts import draft_owner_id, get_owned_draft
+from utils.admin_drafts import draft_owner_id, get_owned_draft, is_draft_owner
 from utils.ttl_dict import TTLDict
 
 _DRAFTS = TTLDict(ttl=900)
@@ -167,7 +167,21 @@ def _find_available_inbound_port(config, listen, *, attempts=64):
 
 def _receive_name(bot, message):
     cid = message.chat.id
-    if not is_admin(cid):
+    if not is_admin_actor(
+        cid,
+        getattr(getattr(message, "from_user", None), "id", None),
+        bot,
+    ):
+        bot.register_next_step_handler_by_chat_id(
+            cid, lambda next_message: _receive_name(bot, next_message)
+        )
+        return
+    if _DRAFTS.get(cid) is not None and not is_draft_owner(
+        _DRAFTS, cid, message
+    ):
+        bot.register_next_step_handler_by_chat_id(
+            cid, lambda next_message: _receive_name(bot, next_message)
+        )
         return
     draft = get_owned_draft(_DRAFTS, cid, message)
     if not draft or "template" not in draft:

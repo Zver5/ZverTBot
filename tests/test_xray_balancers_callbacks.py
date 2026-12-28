@@ -65,6 +65,9 @@ def test_balancer_edit_preserves_advanced_fields(monkeypatch):
     }
     monkeypatch.setattr(xray_balancers, "is_admin", lambda _cid: True)
     monkeypatch.setattr(
+        xray_balancers, "is_admin_actor", lambda chat_id, user_id, bot: True
+    )
+    monkeypatch.setattr(
         xray_balancers.config_manager, "load_xray_config", lambda: config
     )
     call = SimpleNamespace(

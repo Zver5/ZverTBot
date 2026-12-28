@@ -1,4 +1,4 @@
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from core import callback_router as router
 
@@ -65,7 +65,7 @@ def test_denied_callback_logs_warning_and_answers_user(monkeypatch):
     monkeypatch.setattr(
         router,
         "authorize",
-        lambda cid, route, data: False,
+        lambda *args: False,
     )
 
     warnings = []
@@ -138,7 +138,7 @@ def test_callback_router_answers_callback_response_text(monkeypatch):
     monkeypatch.setattr(
         router,
         "authorize",
-        lambda cid, route, data: True,
+        lambda *args: True,
     )
 
     router.register_callback_router(bot)
@@ -195,7 +195,7 @@ def test_callback_router_keeps_boolean_handler_contract(monkeypatch):
     monkeypatch.setattr(
         router,
         "authorize",
-        lambda cid, route, data: True,
+        lambda *args: True,
     )
 
     router.register_callback_router(bot)
@@ -207,6 +207,106 @@ def test_callback_router_keeps_boolean_handler_contract(monkeypatch):
     ]
 
 
+def test_callback_dispatcher_passes_sender_identity_to_authorization(monkeypatch):
+    class FakeCall:
+        id = "callback-actor"
+        data = "admin:action"
+        from_user = type("User", (), {"id": 456})()
+
+        class Message:
+            chat = type("Chat", (), {"id": -100123})()
+
+        message = Message()
+
+    class FakeBot:
+        def callback_query_handler(self, **kwargs):
+            def decorator(handler):
+                self.callback_handler = handler
+                return handler
+
+            return decorator
+
+    bot = FakeBot()
+    route = router.CallbackRoute(
+        "admin:",
+        lambda *_args: True,
+        router.CallbackAccess.ADMIN,
+        prefix=True,
+    )
+    calls = []
+    monkeypatch.setattr(router, "resolve", lambda data: route)
+    monkeypatch.setattr(
+        router,
+        "authorize",
+        lambda *args: calls.append(args) or True,
+    )
+
+    router.register_callback_router(bot)
+    bot.callback_handler(FakeCall())
+
+    assert calls == [(-100123, route, "admin:action", 456, bot)]
+
+
+def test_authorize_admin_callback_checks_group_actor_when_context_available():
+    route = router.CallbackRoute(
+        "admin",
+        lambda: None,
+        router.CallbackAccess.ADMIN,
+    )
+    bot = Mock()
+
+    with (
+        patch("core.access.is_admin_actor", return_value=True) as check,
+        patch("core.access.is_admin", return_value=True),
+    ):
+        assert router.authorize(-100123, route, "admin", 456, bot) is True
+
+    check.assert_called_once_with(-100123, 456, bot)
+
+
+def test_authorize_admin_callback_denies_non_admin_group_actor():
+    route = router.CallbackRoute(
+        "admin",
+        lambda: None,
+        router.CallbackAccess.ADMIN,
+    )
+    bot = Mock()
+
+    with (
+        patch("core.access.is_admin_actor", return_value=False),
+        patch("core.access.is_admin", return_value=True),
+    ):
+        assert router.authorize(-100123, route, "admin", 456, bot) is False
+
+
+def test_authorize_admin_callback_fails_closed_without_sender_identity():
+    route = router.CallbackRoute(
+        "admin",
+        lambda: None,
+        router.CallbackAccess.ADMIN,
+    )
+    bot = Mock()
+
+    with patch("core.access.is_admin", return_value=True):
+        assert router.authorize(-100123, route, "admin", None, bot) is False
+
+
+def test_authorize_client_or_admin_does_not_treat_group_member_as_admin():
+    route = router.CallbackRoute(
+        "shared",
+        lambda: None,
+        router.CallbackAccess.CLIENT_OR_ADMIN,
+    )
+    bot = Mock()
+
+    with (
+        patch("core.access.is_admin_actor", return_value=False),
+        patch("core.access.is_admin", return_value=True),
+        patch("core.access.is_client", return_value=False),
+    ):
+        assert router.authorize(-100123, route, "shared", 456, bot) is False
+
+
 def test_authorize_qr_select_allows_admin_without_binding():
     route = router.CallbackRoute(
         "qr_select_",
@@ -215,11 +315,15 @@ def test_authorize_qr_select_allows_admin_without_binding():
         prefix=True,
     )
 
+    bot = Mock()
     with (
         patch("core.access.is_admin", return_value=True),
+        patch("core.access.is_admin_actor", return_value=True),
         patch("core.access.is_client", return_value=False),
     ):
-        assert router.authorize(123, route, "qr_select_alice_both") is True
+        assert router.authorize(
+            123, route, "qr_select_alice_both", 123, bot
+        ) is True
 
 
 def test_authorize_qr_select_allows_owned_client():
@@ -442,11 +546,12 @@ def test_authorize_admin_callback():
         router.CallbackAccess.ADMIN,
     )
 
-    with patch("core.access.is_admin", return_value=True):
-        assert router.authorize(123, route, "admin") is True
+    bot = Mock()
+    with patch("core.access.is_admin_actor", return_value=True):
+        assert router.authorize(123, route, "admin", 123, bot) is True
 
-    with patch("core.access.is_admin", return_value=False):
-        assert router.authorize(123, route, "admin") is False
+    with patch("core.access.is_admin_actor", return_value=False):
+        assert router.authorize(123, route, "admin", 123, bot) is False
 
 
 def test_callback_router_ignores_unmatched_callback(monkeypatch):
@@ -524,7 +629,7 @@ def test_callback_router_calls_authorized_handler(monkeypatch):
     bot = FakeBot()
 
     monkeypatch.setattr(router, "resolve", lambda data: route)
-    monkeypatch.setattr(router, "authorize", lambda cid, route, data: True)
+    monkeypatch.setattr(router, "authorize", lambda *args: True)
 
     router.register_callback_router(bot)
     bot.callback_handler(FakeCall())
@@ -568,7 +673,7 @@ def test_callback_router_logs_completed_event(monkeypatch):
     logs = []
 
     monkeypatch.setattr(router, "resolve", lambda data: route)
-    monkeypatch.setattr(router, "authorize", lambda cid, route, data: True)
+    monkeypatch.setattr(router, "authorize", lambda *args: True)
     monkeypatch.setattr(
         router.logger,
         "debug",
@@ -630,7 +735,7 @@ def test_callback_router_returns_false_when_handler_returns_false(monkeypatch):
     bot = FakeBot()
 
     monkeypatch.setattr(router, "resolve", lambda data: route)
-    monkeypatch.setattr(router, "authorize", lambda cid, route, data: True)
+    monkeypatch.setattr(router, "authorize", lambda *args: True)
 
     router.register_callback_router(bot)
 
@@ -677,7 +782,7 @@ def test_callback_router_logs_handler_exception_and_closes_callback(
     monkeypatch.setattr(
         router,
         "authorize",
-        lambda cid, route, data: True,
+        lambda *args: True,
     )
     monkeypatch.setattr(
         router,

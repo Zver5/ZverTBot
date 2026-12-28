@@ -44,6 +44,15 @@ class _CodeElementText(HTMLParser):
             self.values.append(data)
 
 
+@pytest.fixture(autouse=True)
+def allow_legacy_admin_actor_checks(monkeypatch):
+    monkeypatch.setattr(
+        cascade_module,
+        "is_admin_actor",
+        lambda chat_id, user_id, bot: cascade_module.is_admin(chat_id),
+    )
+
+
 @pytest.fixture
 def setup_cascade(tmp_path, monkeypatch):
     monkeypatch.setattr(repository, "CASCADE_REGISTRY", tmp_path / "registry.json")

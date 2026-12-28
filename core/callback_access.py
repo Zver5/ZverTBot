@@ -9,19 +9,25 @@ from core.callback_types import CallbackAccess, CallbackRoute
 from core.navigation import CLIENT_CONF_CALLBACK_PREFIX, CLIENT_CONF_RU_CALLBACK_PREFIX
 
 
-def authorize(chat_id: int, route: CallbackRoute, data: str = "") -> bool:
+def authorize(
+    chat_id: int,
+    route: CallbackRoute,
+    data: str = "",
+    actor_id: int | None = None,
+    bot=None,
+) -> bool:
     """Проверить доступ к уже найденному callback-маршруту."""
     if route.access is CallbackAccess.PUBLIC:
         return True
 
-    from core.access import is_admin, is_client
+    from core.access import is_admin, is_admin_actor, is_client
 
     if route.access is CallbackAccess.ADMIN:
-        return is_admin(chat_id)
+        return is_admin_actor(chat_id, actor_id, bot)
 
     if route.access is CallbackAccess.CLIENT_OR_ADMIN:
         if is_admin(chat_id):
-            return True
+            return is_admin_actor(chat_id, actor_id, bot)
         if not is_client(chat_id):
             return False
 

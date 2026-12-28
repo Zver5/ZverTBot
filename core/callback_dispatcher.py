@@ -35,7 +35,13 @@ def register_callback_dispatcher(
                 "callback.routed | chat_id=%s | data=%s | pattern=%s | access=%s",
                 cid, data, route.pattern, route.access.value,
             )
-            authorized = authorize_callback(cid, route, data)
+            authorized = authorize_callback(
+                cid,
+                route,
+                data,
+                getattr(getattr(call, "from_user", None), "id", None),
+                bot,
+            )
 
             if not authorized:
                 logger.warning(
