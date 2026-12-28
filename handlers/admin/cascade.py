@@ -187,6 +187,7 @@ def show_cascade_nodes(bot, cid, call, data, notice=None):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
 
+    _clear_cascade_draft(bot, CASCADE_NODE_DRAFTS, cid)
     registry = load_registry()
     nodes = registry["nodes"]
 
@@ -1985,9 +1986,12 @@ def cancel_cascade_node_add(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
 
-    CASCADE_NODE_DRAFTS.pop(cid, None)
-    INPUT_REQUEST_MSGS.pop(cid, None)
-    bot.clear_step_handler_by_chat_id(cid)
+    error = _cascade_draft_callback_error(
+        CASCADE_NODE_DRAFTS, cid, call, "добавления сервера"
+    )
+    if error is not None:
+        return error
+    _clear_cascade_draft(bot, CASCADE_NODE_DRAFTS, cid)
     return show_cascade_nodes(
         bot,
         cid,
@@ -2002,6 +2006,12 @@ def handle_cascade_role_callback(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
 
+    error = _cascade_draft_callback_error(
+        CASCADE_NODE_DRAFTS, cid, call, "добавления сервера"
+    )
+    if error is not None:
+        return error
+
     role = data.removeprefix(CASCADE_ROLE_CALLBACK_PREFIX)
     role_mapping = {
         "entry": ["entry"],
@@ -2012,7 +2022,7 @@ def handle_cascade_role_callback(bot, cid, call, data):
     if roles is None:
         return CallbackResponse("Некорректная роль", show_alert=True)
 
-    draft = CASCADE_NODE_DRAFTS.get(cid)
+    draft = get_owned_draft(CASCADE_NODE_DRAFTS, cid, call)
     if not draft or not draft.get("name"):
         return CallbackResponse(
             "Черновик сервера не найден. Начните добавление заново.",
@@ -2020,7 +2030,8 @@ def handle_cascade_role_callback(bot, cid, call, data):
         )
 
     draft["roles"] = roles
-    telegram_bot.send_message(
+    draft["stage"] = "host"
+    prompt = telegram_bot.send_message(
         cid,
         "✅ Роль сервера: <b>"
         f"{html.escape(format_cascade_node_roles(roles))}</b>\n\n"
@@ -2029,6 +2040,7 @@ def handle_cascade_role_callback(bot, cid, call, data):
         parse_mode="HTML",
         reply_markup=cascade_node_cancel_kb(),
     )
+    _store_cascade_draft_prompt(CASCADE_NODE_DRAFTS, cid, draft, prompt)
     telegram_bot.register_next_step_handler_by_chat_id(
         cid, process_cascade_node_host
     )
