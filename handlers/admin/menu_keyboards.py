@@ -18,11 +18,15 @@ def _total_clients() -> int:
 
 def build_main_menu_keyboard():
     """Collect live server state, then delegate rendering to the UI layer."""
+    total_clients = _total_clients()
+    configurable_protocols = get_configurable_protocols()
+    installed_protocols = get_installed_protocols()
     update_info = get_update_info()
+
     return main_menu_kb(
-        total_clients=_total_clients(),
-        configurable_protocols=get_configurable_protocols(),
-        installed_protocols=get_installed_protocols(),
+        total_clients=total_clients,
+        configurable_protocols=configurable_protocols,
+        installed_protocols=installed_protocols,
         available_version=update_info.get("available_version"),
     )
 
