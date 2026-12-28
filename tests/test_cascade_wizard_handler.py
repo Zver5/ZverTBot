@@ -70,7 +70,7 @@ def test_start_wizard_fails_closed_when_recovery_journal_is_unreadable(
 
     assert result.show_alert is True
     assert "не удалось проверить" in result.text
-    assert "журнал восстановления" in bot.edit_message_text.call_args.args[0]
+    assert "Журнал восстановления" in bot.edit_message_text.call_args.args[0]
 
 
 def test_confirm_blocks_when_recovery_journal_exists(monkeypatch):
@@ -508,6 +508,78 @@ def test_confirm_wizard_blocks_apply_after_rollback_failure(monkeypatch):
     assert response is not None
     apply_mock.assert_not_called()
     bot.edit_message_text.assert_not_called()
+
+
+def test_confirm_persists_wrapped_rollback_failure_before_unlocking(monkeypatch):
+    cid = 905
+    bot = Mock()
+    call = Mock()
+    call.message.message_id = 1233
+    draft = {
+        "stage": "preview",
+        "chain_id": "metadata-rollback-chain",
+        "entry_node": {
+            "id": "metadata-entry",
+            "name": "Entry",
+            "host": "entry.example.net",
+        },
+        "exit_node": {
+            "id": "metadata-exit",
+            "name": "Exit",
+            "host": "exit.example.net",
+        },
+        "new_entry": True,
+        "new_exit": True,
+        "connection": {"address": "exit.example.net"},
+        "selected_clients": {"alice"},
+    }
+    metadata_error = RuntimeError(
+        "ОШИБКИ ВОССТАНОВЛЕНИЯ: не удалось вернуть credentials"
+    )
+    transaction_error = RuntimeError(
+        "Исходная конфигурация Xray восстановлена"
+    )
+    transaction_error.__cause__ = metadata_error
+    apply_mock = Mock(side_effect=transaction_error)
+    delete_chain_mock = Mock()
+    delete_node_mock = Mock()
+    record_mock = Mock()
+
+    monkeypatch.setattr(wizard, "is_admin", lambda chat_id: True)
+    monkeypatch.setattr(wizard, "CASCADE_WIZARD_DRAFTS", {cid: draft})
+    monkeypatch.setattr(
+        wizard,
+        "load_registry",
+        lambda: {"nodes": {}, "chains": {}},
+    )
+    monkeypatch.setattr(
+        wizard,
+        "check_cascade_connection",
+        lambda *args: {"success": True, "message": "OK"},
+    )
+    monkeypatch.setattr(wizard, "create_node", lambda node: None)
+    monkeypatch.setattr(wizard, "create_chain", lambda chain: None)
+    monkeypatch.setattr(wizard, "apply_cascade_setup", apply_mock)
+    monkeypatch.setattr(wizard, "delete_chain", delete_chain_mock)
+    monkeypatch.setattr(wizard, "delete_node", delete_node_mock)
+    monkeypatch.setattr(wizard, "record_cascade_recovery_required", record_mock)
+    monkeypatch.setattr(wizard, "_edit", lambda *args: None)
+
+    response = wizard.handle_wizard_confirm(
+        bot, cid, call, "cascade:wizard:confirm"
+    )
+
+    assert response is not None
+    assert draft["applying"] is False
+    assert draft["rollback_failed"] is True
+    delete_chain_mock.assert_not_called()
+    delete_node_mock.assert_not_called()
+    record_mock.assert_called_once()
+    assert record_mock.call_args.args[:2] == (
+        "metadata-rollback-chain",
+        "rollback_failed",
+    )
+    assert "ОШИБКИ ВОССТАНОВЛЕНИЯ" in record_mock.call_args.args[2]
 
 
 def test_confirm_blocks_retry_when_cleanup_fails(monkeypatch):
