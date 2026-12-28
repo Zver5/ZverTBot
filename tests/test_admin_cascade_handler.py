@@ -3495,3 +3495,15 @@ def test_admin_draft_lock_allows_different_chats_to_progress_concurrently():
     assert not first.is_alive()
     assert not second.is_alive()
     assert not errors
+
+
+def test_admin_draft_lock_is_reentrant_for_nested_same_chat_calls():
+    @admin_draft_lock(lambda chat_id: chat_id)
+    def inner(chat_id):
+        return "nested"
+
+    @admin_draft_lock(lambda chat_id: chat_id)
+    def outer(chat_id):
+        return inner(chat_id)
+
+    assert outer(123) == "nested"
