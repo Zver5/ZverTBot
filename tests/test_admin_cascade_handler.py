@@ -69,6 +69,7 @@ def setup_cascade(tmp_path, monkeypatch):
     cascade_module.CASCADE_NODE_DRAFTS.clear()
     cascade_module.CASCADE_CHAIN_DRAFTS.clear()
     cascade_module.CASCADE_CONNECTION_DRAFTS.clear()
+    cascade_module.INPUT_REQUEST_MSGS.pop(123, None)
 
 
 def test_connection_input_draft_rejects_a_different_admin(setup_cascade, monkeypatch):
