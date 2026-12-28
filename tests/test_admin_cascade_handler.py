@@ -296,8 +296,16 @@ def test_connection_start_cannot_overwrite_another_admin_node_draft(
         cascade_module,
         "load_registry",
         lambda: {
-            "nodes": {},
-            "chains": {"chain-1": {"id": "chain-1", "node_ids": []}},
+            "nodes": {
+                "entry-1": {"id": "entry-1", "name": "Entry", "roles": ["entry"]},
+                "exit-1": {"id": "exit-1", "name": "Exit", "roles": ["exit"]},
+            },
+            "chains": {
+                "chain-1": {
+                    "id": "chain-1",
+                    "node_ids": ["entry-1", "exit-1"],
+                }
+            },
         },
     )
     bot = Mock()
@@ -1783,7 +1791,7 @@ def test_start_configure_cascade_connection_requests_link(setup_cascade):
     assert result is not None
     draft = cascade_module.CASCADE_CONNECTION_DRAFTS[123]
     assert draft["chain_id"] == "chain-1"
-    assert draft["owner_id"] == call.from_user.id
+    assert draft["owner_id"] == 123
     prompt = bot.edit_message_text.call_args.args[0]
     assert "Добавление выходного подключения" in prompt
     assert "VLESS Reality TCP" in prompt
