@@ -304,7 +304,7 @@ def clients_manage_menu_kb(installed_protocols, client_counts):
     if "xray" in installed:
         protocol_buttons.append(
             types.InlineKeyboardButton(
-                f"⚡ VLESS ({client_counts.get("vless", 0)})",
+                f"⚡ VLESS ({client_counts.get('vless', 0)})",
                 callback_data=NAV_CLIENTS_VLESS_CALLBACK,
             )
         )
@@ -312,7 +312,7 @@ def clients_manage_menu_kb(installed_protocols, client_counts):
     if "awg" in installed:
         protocol_buttons.append(
             types.InlineKeyboardButton(
-                f"🛡 AWG ({client_counts.get("awg", 0)})",
+                f"🛡 AWG ({client_counts.get('awg', 0)})",
                 callback_data=NAV_CLIENTS_AWG_CALLBACK,
             )
         )
@@ -320,7 +320,7 @@ def clients_manage_menu_kb(installed_protocols, client_counts):
     if "hysteria" in installed:
         protocol_buttons.append(
             types.InlineKeyboardButton(
-                f"🌊 Hysteria 2 ({client_counts.get("hysteria", 0)})",
+                f"🌊 Hysteria 2 ({client_counts.get('hysteria', 0)})",
                 callback_data=NAV_CLIENTS_HYSTERIA_CALLBACK,
             )
         )
@@ -330,7 +330,7 @@ def clients_manage_menu_kb(installed_protocols, client_counts):
             types.InlineKeyboardButton(
                 (
                     f"{protocol_label('naiveproxy', short=True)} "
-                    f"({client_counts.get("naiveproxy", 0)})"
+                    f"({client_counts.get('naiveproxy', 0)})"
                 ),
                 callback_data=NAV_CLIENTS_NAIVEPROXY_CALLBACK,
             )
