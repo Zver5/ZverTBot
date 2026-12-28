@@ -143,7 +143,7 @@ def test_handle_add_input_rejects_empty_username(monkeypatch):
     message.text = "   "
 
     monkeypatch.setattr(clients, "is_admin", lambda cid: True)
-    monkeypatch.setattr(clients, "main_menu_kb", lambda: "MAIN_KB")
+    monkeypatch.setattr(clients, "build_main_menu_keyboard", lambda: "MAIN_KB")
 
     clients.bot = type("Bot", (), {})()
     calls = []
@@ -167,7 +167,7 @@ def test_handle_add_input_rejects_unknown_protocol(monkeypatch):
     message.text = "alice"
 
     monkeypatch.setattr(clients, "is_admin", lambda cid: True)
-    monkeypatch.setattr(clients, "main_menu_kb", lambda: "MAIN_KB")
+    monkeypatch.setattr(clients, "build_main_menu_keyboard", lambda: "MAIN_KB")
     monkeypatch.setattr(
         clients,
         "safe_delete",
@@ -202,7 +202,7 @@ def test_handle_add_input_vless_creation_error_result(monkeypatch):
     message.text = "alice"
 
     monkeypatch.setattr(clients, "is_admin", lambda cid: True)
-    monkeypatch.setattr(clients, "main_menu_kb", lambda: "MAIN_KB")
+    monkeypatch.setattr(clients, "build_main_menu_keyboard", lambda: "MAIN_KB")
 
     progress = type("Message", (), {"message_id": 456})()
 
@@ -479,7 +479,7 @@ def test_process_rename_menu_success(monkeypatch):
         "core.navigation.navigation.back",
         lambda cid: "clients",
     )
-    monkeypatch.setattr(clients, "clients_menu_kb", lambda: "CLIENTS_KB")
+    monkeypatch.setattr(clients, "build_clients_menu_keyboard", lambda: "CLIENTS_KB")
 
     calls = []
     edits = []
