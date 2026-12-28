@@ -88,7 +88,7 @@ def test_connection_input_draft_rejects_a_different_admin(setup_cascade, monkeyp
     cascade_module.process_cascade_vless_link(message)
 
     assert cascade_module.CASCADE_CONNECTION_DRAFTS[cid] is draft
-    safe_delete.assert_not_called()
+    safe_delete.assert_called_once_with(cascade_module.telegram_bot, cid, message.message_id)
     parse_link.assert_not_called()
     cascade_module.telegram_bot.register_next_step_handler_by_chat_id.assert_called_once_with(
         cid, cascade_module.process_cascade_vless_link
