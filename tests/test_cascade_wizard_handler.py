@@ -628,6 +628,8 @@ def test_confirm_blocks_retry_when_cleanup_fails(monkeypatch):
     monkeypatch.setattr(wizard, "apply_cascade_setup", apply_mock)
     monkeypatch.setattr(wizard, "delete_chain", delete_chain_mock)
     monkeypatch.setattr(wizard, "delete_node", delete_node_mock)
+    record_mock = Mock()
+    monkeypatch.setattr(wizard, "record_cascade_recovery_required", record_mock)
     monkeypatch.setattr(wizard, "_edit", lambda *args: None)
 
     response = wizard.handle_wizard_confirm(bot, cid, call, "cascade:wizard:confirm")
@@ -635,6 +637,8 @@ def test_confirm_blocks_retry_when_cleanup_fails(monkeypatch):
     assert response is not None
     assert draft["applying"] is False
     assert draft["cleanup_failed"] is True
+    record_mock.assert_called_once()
+    assert record_mock.call_args.args[:2] == ("new-chain", "cleanup_failed")
     assert draft["cleanup_errors"]
     assert "new-chain" in draft["cleanup_errors"][0]
 
