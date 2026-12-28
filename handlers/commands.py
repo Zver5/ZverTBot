@@ -49,8 +49,14 @@ from utils.validators import validate_chat_id, validate_username
 @bot.message_handler(commands=["start", "help"])
 def cmd_start(message):
     cid = message.chat.id
-    admin_actor = is_admin_actor(cid, getattr(message.from_user, "id", None), bot)
-    client_actor = not is_admin(cid) and is_client(cid)
+    actor_id = getattr(message.from_user, "id", None)
+    admin_actor = is_admin_actor(cid, actor_id, bot)
+    private_user_chat = (
+        getattr(message.chat, "type", None) == "private"
+        and actor_id is not None
+        and str(actor_id) == str(cid)
+    )
+    client_actor = private_user_chat and not is_admin(cid) and is_client(cid)
 
     # A message from an untrusted member of an allowlisted group must not
     # cancel an administrator's pending next-step handler.
@@ -91,7 +97,7 @@ def cmd_start(message):
             reply_markup=kb,
         )
         LAST_CLIENT_MENU_MSGS[cid] = msg.message_id
-    else:
+    elif private_user_chat:
         kb = types.InlineKeyboardMarkup(row_width=1)
         kb.add(
             types.InlineKeyboardButton(
@@ -102,6 +108,11 @@ def cmd_start(message):
             cid,
             "🔒 Доступ ограничен.\\nНажмите кнопку ниже.",
             reply_markup=kb,
+        )
+    else:
+        bot.send_message(
+            cid,
+            "Для клиентского доступа откройте бота в личном чате.",
         )
 
 
@@ -213,6 +224,17 @@ def get_client_accounts_by_chat(cid: int) -> dict:
 def cmd_my_id(message):
 
     cid = message.chat.id
+    actor_id = getattr(message.from_user, "id", None)
+    if (
+        getattr(message.chat, "type", None) != "private"
+        or actor_id is None
+        or str(actor_id) != str(cid)
+    ):
+        bot.send_message(
+            cid,
+            "Для привязки клиента откройте бота в личном чате.",
+        )
+        return
 
     # удаляем старое сообщение /my_id
     if cid in LAST_MY_ID_MSGS:

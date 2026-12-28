@@ -132,32 +132,32 @@ CLIENT_ROUTES = (
     CallbackRoute(
         "create_ticket",
         handle_create_ticket,
-        CallbackAccess.PUBLIC,
+        CallbackAccess.CLIENT,
     ),
     CallbackRoute(
         "ticket_topic_internet",
         handle_create_ticket,
-        CallbackAccess.PUBLIC,
+        CallbackAccess.CLIENT,
     ),
     CallbackRoute(
         "ticket_topic_vpn",
         handle_create_ticket,
-        CallbackAccess.PUBLIC,
+        CallbackAccess.CLIENT,
     ),
     CallbackRoute(
         "ticket_topic_config",
         handle_create_ticket,
-        CallbackAccess.PUBLIC,
+        CallbackAccess.CLIENT,
     ),
     CallbackRoute(
         "ticket_topic_other",
         handle_create_ticket,
-        CallbackAccess.PUBLIC,
+        CallbackAccess.CLIENT,
     ),
     CallbackRoute(
         "ticket_cancel",
         handle_create_ticket,
-        CallbackAccess.PUBLIC,
+        CallbackAccess.CLIENT,
     ),
     CallbackRoute(
         NAV_ADMIN_TICKETS_CALLBACK,
@@ -218,7 +218,7 @@ CLIENT_ROUTES = (
     CallbackRoute(
         TICKET_REPLY_PREFIX,
         handle_ticket_reply,
-        CallbackAccess.PUBLIC,
+        CallbackAccess.CLIENT,
         prefix=True,
     ),
     CallbackRoute(
@@ -236,7 +236,7 @@ CLIENT_ROUTES = (
     CallbackRoute(
         TICKET_REPLY_CANCEL_PREFIX,
         handle_ticket_reply_cancel,
-        CallbackAccess.PUBLIC,
+        CallbackAccess.CLIENT,
         prefix=True,
     ),
     CallbackRoute(

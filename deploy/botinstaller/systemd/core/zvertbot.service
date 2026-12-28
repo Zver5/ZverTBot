@@ -3,6 +3,7 @@ Description=ZverTBot Telegram Bot
 After=network.target
 
 [Service]
+UMask=0077
 WorkingDirectory={{INSTALL_DIR}}
 Environment=PYTHONPATH={{INSTALL_DIR}}
 Type=simple
