@@ -17,7 +17,7 @@ def test_verify_archive_checksum_accepts_matching_hash(tmp_path):
     digest = hashlib.sha256(archive.read_bytes()).hexdigest()
     checksum_file = tmp_path / "SHA256SUMS"
     checksum_file.write_text(
-        f"{digest}  deploy/output/{archive.name}\\n",
+        f"{digest}  deploy/output/{archive.name}\n",
         encoding="utf-8",
     )
 
@@ -28,7 +28,7 @@ def test_verify_archive_checksum_rejects_tampered_archive(tmp_path):
     archive = tmp_path / "ZverTBot-deploy-1.6.2.tar.gz"
     archive.write_bytes(b"tampered archive")
     checksum_file = tmp_path / "SHA256SUMS"
-    checksum_file.write_text(f"{'0' * 64}  {archive.name}\\n", encoding="utf-8")
+    checksum_file.write_text(f"{'0' * 64}  {archive.name}\n", encoding="utf-8")
 
     try:
         UPDATER.verify_archive_checksum(archive, checksum_file)
@@ -42,7 +42,7 @@ def test_verify_archive_checksum_rejects_missing_archive_entry(tmp_path):
     archive = tmp_path / "ZverTBot-deploy-1.6.2.tar.gz"
     archive.write_bytes(b"release archive")
     checksum_file = tmp_path / "SHA256SUMS"
-    checksum_file.write_text(f"{'0' * 64}  another.tar.gz\\n", encoding="utf-8")
+    checksum_file.write_text(f"{'0' * 64}  another.tar.gz\n", encoding="utf-8")
 
     try:
         UPDATER.verify_archive_checksum(archive, checksum_file)
@@ -90,12 +90,11 @@ def test_release_assets_are_selected_by_exact_names(monkeypatch):
         def read(self):
             return json_bytes
 
-    json_bytes = __import__("json").dumps(release).encode()
-    monkeypatch.setattr(UPDATER.urllib.request, "urlopen", lambda *a, **k: Response())
-
     release["assets"].append(
         {"name": "SHA256SUMS", "browser_download_url": "https://example/checksums"}
     )
+    json_bytes = __import__("json").dumps(release).encode()
+    monkeypatch.setattr(UPDATER.urllib.request, "urlopen", lambda *a, **k: Response())
     assert UPDATER.get_release("1.6.2") == [
         ("ZverTBot-deploy-1.6.2.tar.gz", "https://example/archive"),
         ("SHA256SUMS", "https://example/checksums"),
@@ -131,7 +130,7 @@ def test_deploy_archive_rejects_wrong_version_before_copy(tmp_path, monkeypatch)
     import tarfile
 
     archive = tmp_path / "release.tar.gz"
-    config = b'BOT_VERSION = "1.6.1"\\n'
+    config = b'BOT_VERSION = "1.6.1"\n'
 
     with tarfile.open(archive, "w:gz") as package:
         info = tarfile.TarInfo("ZverTBot/config/config.py")
@@ -160,23 +159,23 @@ def test_deploy_archive_accepts_matching_version(tmp_path, monkeypatch):
     import tarfile
 
     archive = tmp_path / "release.tar.gz"
-    config = b'BOT_VERSION = "1.6.2"\\n'
+    config = b'BOT_VERSION = "1.6.2"\n'
 
     with tarfile.open(archive, "w:gz") as package:
         info = tarfile.TarInfo("ZverTBot/config/config.py")
         info.size = len(config)
         package.addfile(info, io.BytesIO(config))
 
-        requirements = b"pytest==9.1.1 --hash=sha256:" + b"0" * 64 + b"\\n"
+        requirements = b"pytest==9.1.1 --hash=sha256:" + b"0" * 64 + b"\n"
         info = tarfile.TarInfo("ZverTBot/requirements.lock")
         info.size = len(requirements)
         package.addfile(info, io.BytesIO(requirements))
 
     live_root = tmp_path / "live"
     (live_root / ".venv/bin").mkdir(parents=True)
-    (live_root / ".venv/bin/pip").write_text("#!/bin/sh\\n")
+    (live_root / ".venv/bin/python").write_text("#!/bin/sh\n")
     (live_root / "requirements.lock").write_text(
-        "pytest==9.1.1 --hash=sha256:" + "0" * 64 + "\\n"
+        "pytest==9.1.1 --hash=sha256:" + "0" * 64 + "\n"
     )
     monkeypatch.setattr(UPDATER, "ROOT", live_root)
 
