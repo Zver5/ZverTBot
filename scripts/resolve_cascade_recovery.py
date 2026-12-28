@@ -29,6 +29,7 @@ def main() -> int:
         "Перед снятием блокировки вручную проверьте config.json, "
         "состояние Xray, реестр каскадов и файл параметров подключения."
     )
+    print("Запускайте скрипт от пользователя, под которым работает zvertbot.service.")
     expected = f"RESOLVE {record['chain_id']}"
     confirmation = input(f"Для снятия блокировки введите точно: {expected}\n> ")
     if confirmation != expected:
