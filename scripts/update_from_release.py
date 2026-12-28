@@ -21,6 +21,27 @@ ROOT = Path("/opt/ZverTBot")
 ENV_FILE = ROOT / ".env"
 API = "https://api.github.com/repos/Zver5/ZverTBot/releases/tags/v{}"
 TIMEOUT = 60
+UPDATE_TIMER_UNITS = (
+    "geoip-collect.timer",
+    "vps-stats.timer",
+    "xray-traffic.timer",
+    "zvertbot-backup.timer",
+    "naiveproxy-cert-renew.timer",
+    "zvertbot-hysteria-cert-renew.timer",
+)
+UPDATE_AUXILIARY_SERVICES = (
+    "geoip-collect.service",
+    "vps-stats.service",
+    "xray-traffic.service",
+    "zvertbot-backup.service",
+    "naiveproxy-cert-renew.service",
+    "zvertbot-hysteria-cert-renew.service",
+)
+UPDATE_CORE_SERVICES = (
+    "zvertbot.service",
+    "stats-http.service",
+    "zvertbot-vps-monitor.service",
+)
 
 
 def load_env():
@@ -300,6 +321,20 @@ def restore_deployment_files(
     return errors
 
 
+def get_active_systemd_units(units: tuple[str, ...]) -> list[str]:
+    """Return only units that systemd currently reports as active."""
+    active = []
+    for unit in units:
+        result = subprocess.run(
+            ["systemctl", "is-active", "--quiet", unit],
+            check=False,
+            timeout=15,
+        )
+        if result.returncode == 0:
+            active.append(unit)
+    return active
+
+
 def deploy_archive(archive, workdir, progress, version):
     progress.install(10, "Проверка архива релиза")
 
@@ -352,11 +387,36 @@ def deploy_archive(archive, workdir, progress, version):
     )
     old_lock_backup = saved_files.get(Path("requirements.lock"))
 
-    services = (
-        "zvertbot.service",
-        "stats-http.service",
-        "zvertbot-vps-monitor.service",
-    )
+    services = UPDATE_CORE_SERVICES
+
+    # Pause scheduled collectors and renewals so they cannot import half-updated
+    # source files. If a one-shot task is already running (especially backup),
+    # defer the update instead of interrupting it.
+    active_timers = get_active_systemd_units(UPDATE_TIMER_UNITS)
+    stopped_timers = []
+    try:
+        for timer in active_timers:
+            subprocess.run(
+                ["systemctl", "stop", timer],
+                check=True,
+                timeout=60,
+            )
+            stopped_timers.append(timer)
+
+        active_auxiliary = get_active_systemd_units(UPDATE_AUXILIARY_SERVICES)
+        if active_auxiliary:
+            raise RuntimeError(
+                "Обновление отложено: выполняется фоновая задача "
+                + ", ".join(active_auxiliary)
+            )
+    except Exception:
+        for timer in stopped_timers:
+            subprocess.run(
+                ["systemctl", "start", timer],
+                check=False,
+                timeout=60,
+            )
+        raise
 
     try:
         # Stop the bot and its collectors before replacing files in-place.
@@ -414,6 +474,13 @@ def deploy_archive(archive, workdir, progress, version):
                 ["systemctl", "is-active", "--quiet", service],
                 check=True,
                 timeout=30,
+            )
+
+        for timer in active_timers:
+            subprocess.run(
+                ["systemctl", "start", timer],
+                check=True,
+                timeout=60,
             )
     except Exception as deployment_error:
         rollback_errors = []
@@ -476,6 +543,16 @@ def deploy_archive(archive, workdir, progress, version):
                 )
             except Exception as error:
                 rollback_errors.append(f"restart {service}: {error}")
+
+        for timer in active_timers:
+            try:
+                subprocess.run(
+                    ["systemctl", "start", timer],
+                    check=True,
+                    timeout=60,
+                )
+            except Exception as error:
+                rollback_errors.append(f"restart timer {timer}: {error}")
 
         if rollback_errors:
             raise RuntimeError(
