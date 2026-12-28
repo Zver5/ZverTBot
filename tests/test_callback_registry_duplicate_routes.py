@@ -11,6 +11,7 @@ def _route(pattern: str, *, prefix: bool = False, name: str = "handler"):
         return name
 
     handler.__name__ = name
+    handler.__qualname__ = name
     return CallbackRoute(
         pattern=pattern,
         handler=handler,
