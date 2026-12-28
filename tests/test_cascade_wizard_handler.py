@@ -526,6 +526,88 @@ def test_resume_wizard_blocks_draft_after_rollback_failure(monkeypatch):
     bot.register_next_step_handler_by_chat_id.assert_not_called()
 
 
+def test_confirm_journals_intent_before_writes_and_completes_after_commit(
+    monkeypatch,
+):
+    cid = 9907
+    order = []
+    operation_id = "c" * 32
+    draft = {
+        "stage": "preview",
+        "chain_id": "intent-chain",
+        "entry_node": {
+            "id": "intent-entry",
+            "name": "Entry",
+            "host": "entry.example.net",
+        },
+        "exit_node": {
+            "id": "intent-exit",
+            "name": "Exit",
+            "host": "exit.example.net",
+        },
+        "new_entry": True,
+        "new_exit": True,
+        "connection": {"address": "exit.example.net"},
+        "selected_clients": {"alice"},
+    }
+    begin = Mock(
+        side_effect=lambda chain_id, details: (
+            order.append("intent")
+            or {
+                "operation_id": operation_id,
+                "chain_id": chain_id,
+                "status": "in_progress",
+            }
+        )
+    )
+    complete = Mock(
+        side_effect=lambda current_id, chain_id: order.append("complete")
+    )
+    apply = Mock(
+        side_effect=lambda *args, **kwargs: (
+            order.append("xray")
+            or {"backup": "/tmp/cascade-backup.json"}
+        )
+    )
+    monkeypatch.setattr(wizard, "is_admin", lambda chat_id: True)
+    monkeypatch.setattr(wizard, "CASCADE_WIZARD_DRAFTS", {cid: draft})
+    monkeypatch.setattr(
+        wizard, "check_cascade_connection",
+        lambda *args: {"success": True, "message": "OK"},
+    )
+    monkeypatch.setattr(
+        wizard, "load_registry", lambda: {"nodes": {}, "chains": {}}
+    )
+    monkeypatch.setattr(
+        wizard, "create_node", lambda node: order.append(f"node:{node['id']}")
+    )
+    monkeypatch.setattr(
+        wizard, "create_chain", lambda chain: order.append("chain")
+    )
+    monkeypatch.setattr(wizard, "apply_cascade_setup", apply)
+    monkeypatch.setattr(
+        wizard, "save_connection_check", lambda *args: order.append("check")
+    )
+    monkeypatch.setattr(wizard, "begin_cascade_operation", begin)
+    monkeypatch.setattr(wizard, "complete_cascade_operation", complete)
+
+    response = wizard.handle_wizard_confirm(
+        Mock(), cid, Mock(), "cascade:wizard:confirm"
+    )
+
+    assert response.text == "Каскад настроен и включён"
+    assert order[0] == "intent"
+    assert order.index("intent") < order.index("node:intent-entry")
+    assert order.index("intent") < order.index("chain")
+    assert order.index("chain") < order.index("xray")
+    assert order.index("xray") < order.index("check")
+    assert order[-1] == "complete"
+    begin.assert_called_once()
+    apply.assert_called_once()
+    assert apply.call_args.kwargs["recovery_operation_id"] == operation_id
+    complete.assert_called_once_with(operation_id, "intent-chain")
+
+
 def test_confirm_wizard_blocks_apply_after_rollback_failure(monkeypatch):
     cid = 905
     bot = Mock()
@@ -633,6 +715,7 @@ def test_confirm_persists_wrapped_rollback_failure_before_unlocking(monkeypatch)
         "rollback_failed",
     )
     assert "ОШИБКИ ВОССТАНОВЛЕНИЯ" in record_mock.call_args.args[2]
+    assert record_mock.call_args.kwargs["operation_id"] == "a" * 32
 
 
 def test_confirm_blocks_retry_when_cleanup_fails(monkeypatch):
@@ -692,6 +775,7 @@ def test_confirm_blocks_retry_when_cleanup_fails(monkeypatch):
     assert draft["cleanup_failed"] is True
     record_mock.assert_called_once()
     assert record_mock.call_args.args[:2] == ("new-chain", "cleanup_failed")
+    assert record_mock.call_args.kwargs["operation_id"] == "a" * 32
     assert draft["cleanup_errors"]
     assert "new-chain" in draft["cleanup_errors"][0]
 
@@ -1016,6 +1100,7 @@ def test_wizard_callback_rejects_another_admin_in_the_same_chat(monkeypatch):
     assert "другим администратором" in response.text
     assert wizard.CASCADE_WIZARD_DRAFTS[cid] is draft
     assert draft["selected_clients"] == set()
+    wizard.CASCADE_WIZARD_DRAFTS.pop(cid, None)
 
 
 def test_wizard_text_input_rejects_foreign_admin_and_rearms_owner_handler(
@@ -1046,6 +1131,7 @@ def test_wizard_text_input_rejects_foreign_admin_and_rearms_owner_handler(
     bot.register_next_step_handler_by_chat_id.assert_called_once_with(
         cid, wizard.process_wizard_exit_name
     )
+    wizard.CASCADE_WIZARD_DRAFTS.pop(cid, None)
 
 
 def test_expired_wizard_text_input_is_rejected_without_state_mutation(monkeypatch):
