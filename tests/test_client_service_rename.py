@@ -11,7 +11,7 @@ def _patch_hysteria_only_client():
                 ["alice"] if protocol == "hysteria" else []
             ),
         ),
-        patch("services.client_service.get_awg_registry", return_value={}),
+        patch("services.client_service.load_awg_registry", return_value={}),
         patch(
             "services.client_service.load_usage_strict",
             return_value={"clients": {}},
@@ -20,7 +20,7 @@ def _patch_hysteria_only_client():
             "services.client_service.rename_client_in_usage",
             return_value=False,
         ),
-        patch("services.client_service.get_client_bindings", return_value={}),
+        patch("services.client_service.load_client_bindings", return_value={}),
         patch("services.client_service.save_client_bindings"),
     )
 
