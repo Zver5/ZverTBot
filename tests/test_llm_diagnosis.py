@@ -34,6 +34,42 @@ class TestSanitizeLogs:
         assert "hunter2" not in result
         assert "***" in result
 
+    def test_sanitizes_compound_secret_keys(self):
+        text = (
+            "TELEGRAM_BOT_TOKEN=telegram-secret\n"
+            "LLM_API_KEY=llm-secret\n"
+            "ACCESS_TOKEN=access-secret\n"
+            "SSH_PRIVATE_KEY=private-secret\n"
+            "client_uuid=uuid-secret"
+        )
+
+        result = llm_diagnosis.sanitize_logs(text)
+
+        for secret in (
+            "telegram-secret",
+            "llm-secret",
+            "access-secret",
+            "private-secret",
+            "uuid-secret",
+        ):
+            assert secret not in result
+        assert result.count("***") >= 5
+
+    def test_sanitizes_telegram_ids_usernames_and_anonymizes_ips(self):
+        text = (
+            "chat_id=123456789 user_id=987654321 "
+            "username=@private_user remote=203.0.113.17 "
+            "again=203.0.113.17"
+        )
+
+        result = llm_diagnosis.sanitize_logs(text)
+
+        assert "123456789" not in result
+        assert "987654321" not in result
+        assert "@private_user" not in result
+        assert "203.0.113.17" not in result
+        assert result.count("[IP_1]") == 2
+
     def test_masks_bearer_token(self):
         text = "Authorization: Bearer very-secret-token"
 
@@ -45,7 +81,10 @@ class TestSanitizeLogs:
     def test_keeps_regular_log_data(self):
         text = "ERROR service failed from 10.0.0.1"
 
-        assert llm_diagnosis.sanitize_logs(text) == text
+        result = llm_diagnosis.sanitize_logs(text)
+
+        assert "10.0.0.1" not in result
+        assert "[IP_1]" in result
 
 
 class TestPrepareLogsForAnalysis:
@@ -86,6 +125,31 @@ class TestPrepareLogsForAnalysis:
 
         assert "DEBUG navigation ok" in result
         assert "DEBUG render complete" in result
+
+
+def test_llm_url_accepts_https_and_loopback_http():
+    assert llm_diagnosis.is_secure_llm_api_url("https://api.example.com/v1")
+    assert llm_diagnosis.is_secure_llm_api_url("http://localhost:11434")
+    assert llm_diagnosis.is_secure_llm_api_url("http://127.0.0.1:8080")
+    assert llm_diagnosis.is_secure_llm_api_url("http://[::1]:11434")
+
+
+def test_llm_url_rejects_remote_plain_http():
+    assert not llm_diagnosis.is_secure_llm_api_url("http://api.example.com/v1")
+    assert not llm_diagnosis.is_secure_llm_api_url("ftp://api.example.com")
+    assert not llm_diagnosis.is_secure_llm_api_url("not a url")
+
+
+def test_analyze_logs_with_llm_rejects_remote_http_before_sending():
+    with (
+        patch.object(llm_diagnosis, "LLM_API_KEY", "test-key"),
+        patch.object(llm_diagnosis, "LLM_API_URL", "http://api.example.com"),
+        patch.object(llm_diagnosis.requests, "post") as post,
+    ):
+        result = llm_diagnosis.analyze_logs_with_llm("ERROR secret", "bot")
+
+    assert result.startswith("❌ Небезопасный адрес LLM API")
+    post.assert_not_called()
 
 
 class TestSanitizeLLMResponse:

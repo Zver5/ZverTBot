@@ -642,7 +642,7 @@ def test_safe_send_message_replaces_state_message_id():
         )
 
     assert result is True
-    mock_replace.assert_called_once_with(111222, 333444, 555666)
+    mock_replace.assert_called_once_with(333444, 555666)
 
 
 def test_safe_edit_message_message_not_found_without_replacement_id_returns_false():
@@ -732,3 +732,25 @@ def test_safe_edit_message_reply_markup_success_and_error():
         )
 
     mock_warning.assert_called_once()
+
+
+
+def test_safe_send_message_replaces_old_state_message_id():
+    from unittest.mock import Mock
+
+    from core import state
+
+    bot = Mock()
+    bot.send_message.return_value.message_id = 555666
+    state.LAST_MAIN_MENU_MSGS[111222] = 333444
+
+    result = safe_send_message(
+        bot,
+        111222,
+        "Тест",
+        replace_message_id=333444,
+    )
+
+    assert result is True
+    assert state.LAST_MAIN_MENU_MSGS[111222] == 555666
+    state.LAST_MAIN_MENU_MSGS.pop(111222, None)

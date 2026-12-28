@@ -137,3 +137,31 @@ def start_update_checker():
             daemon=True,
         )
         _thread.start()
+
+
+
+def stop_update_checker(timeout: float = REQUEST_TIMEOUT + 1) -> bool:
+    """Stop the background release checker and wait for its current request.
+
+    Returns True when the worker has stopped. If the bounded join times out,
+    the event remains set and the worker exits after its current request.
+    """
+    global _thread
+
+    with _thread_lock:
+        thread = _thread
+        _stop_event.set()
+
+    if thread is None:
+        return True
+
+    if thread is not threading.current_thread():
+        thread.join(timeout=max(0.0, timeout))
+
+    stopped = not thread.is_alive()
+    if stopped:
+        with _thread_lock:
+            if _thread is thread:
+                _thread = None
+
+    return stopped
