@@ -284,7 +284,7 @@ def _parse_value(raw, old_value):
 
 def _receive_value(bot, message):
     cid = message.chat.id
-    if not is_admin_actor(cid, getattr(getattr(message, "from_user", None), "id", None), bot):
+    if not is_admin_actor(cid, getattr(message.from_user, "id", None), bot):
         bot.register_next_step_handler_by_chat_id(
             cid, lambda next_message: _receive_value(bot, next_message)
         )
