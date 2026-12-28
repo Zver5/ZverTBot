@@ -3,6 +3,8 @@
 
 import argparse
 import fcntl
+import hashlib
+import hmac
 import json
 import re
 import subprocess
