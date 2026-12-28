@@ -279,7 +279,9 @@ def test_main_menu_has_single_xray_management_entry(monkeypatch):
 def test_main_menu_shows_total_clients_count():
     buttons = get_buttons(keyboards.main_menu_kb(total_clients=5))
     client_button = next(
-        button for button in buttons if button.callback_data == keyboards.NAV_CLIENTS_CALLBACK
+        button
+        for button in buttons
+        if button.callback_data == keyboards.NAV_CLIENTS_CALLBACK
     )
 
     assert client_button.text == "👥 Клиенты (5)"
@@ -291,11 +293,14 @@ def test_clients_menu_shows_total_clients_count():
         if button.callback_data == keyboards.NAV_CLIENTS_MANAGE_CALLBACK
     )
 
+    assert calls == []
     assert client_button.text == "👥 Управление (4)"
 def test_main_menu_shows_zero_clients_count():
     buttons = get_buttons(keyboards.main_menu_kb(total_clients=0))
     client_button = next(
-        button for button in buttons if button.callback_data == keyboards.NAV_CLIENTS_CALLBACK
+        button
+        for button in buttons
+        if button.callback_data == keyboards.NAV_CLIENTS_CALLBACK
     )
 
     assert client_button.text == "👥 Клиенты (0)"
