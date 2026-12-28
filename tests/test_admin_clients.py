@@ -386,7 +386,7 @@ def test_process_rename_menu_rejects_non_text_input(monkeypatch):
         "_render_rename_screen",
         lambda *args, **kwargs: calls.append((args, kwargs)),
     )
-    clients.INPUT_REQUEST_MSGS[123] = 999
+    monkeypatch.setitem(clients.INPUT_REQUEST_MSGS, 123, 999)
     clients.bot = type("Bot", (), {})()
     clients.bot.register_next_step_handler_by_chat_id = (
         lambda *args: registered.append(args)
@@ -979,7 +979,7 @@ def test_process_search_input_found(monkeypatch):
     )
     monkeypatch.setattr(clients, "safe_delete", lambda *args: None)
 
-    clients.INPUT_REQUEST_MSGS[123] = 999
+    monkeypatch.setitem(clients.INPUT_REQUEST_MSGS, 123, 999)
     clients.bot = type("Bot", (), {})()
     clients.bot.send_message = lambda *args, **kwargs: calls.append((args, kwargs))
 
