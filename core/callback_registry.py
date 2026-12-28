@@ -19,7 +19,13 @@ CALLBACK_ROUTES = (
 def _handler_name(route: CallbackRoute) -> str:
     """Return a stable, useful handler label for registry errors."""
     handler = route.handler
-    return f"{handler.__module__}.{handler.__qualname__}"
+    module = getattr(handler, "__module__", type(handler).__module__)
+    name = getattr(
+        handler,
+        "__qualname__",
+        getattr(handler, "__name__", type(handler).__qualname__),
+    )
+    return f"{module}.{name}"
 
 
 def _assert_unique_patterns(routes, *, route_kind: str) -> None:
