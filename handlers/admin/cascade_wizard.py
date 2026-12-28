@@ -32,8 +32,6 @@ from services.cascade.models import validate_cascade_host
 from services.cascade.recovery_journal import (
     begin_cascade_operation,
     complete_cascade_operation,
-    begin_cascade_operation,
-    complete_cascade_operation,
     load_pending_cascade_recovery,
     record_cascade_recovery_required,
 )
@@ -57,7 +55,6 @@ from utils.logger import logger
 from utils.ttl_dict import TTLDict
 
 CASCADE_WIZARD_DRAFTS = TTLDict(ttl=1800)
-
 
 
 def _wizard_owner_matches(draft, cid, source):
@@ -116,6 +113,7 @@ def _wizard_message_state(func):
 
     wrapped = admin_draft_lock(lambda message: message.chat.id)(wrapper)
     return wrapped
+
 
 def _has_rollback_failure(error):
     """Detect failed rollback in wrapped service/transaction exceptions."""
