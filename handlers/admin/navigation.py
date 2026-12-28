@@ -36,12 +36,12 @@ from core.navigation import (
     navigation,
 )
 from core.state import LAST_MAIN_MENU_MSGS
-from services.llm_diagnosis import get_llm_configuration_error
-from services.vpn_config_status import get_installed_protocols
 from handlers.admin.menu_keyboards import (
     build_clients_menu_keyboard,
     build_main_menu_keyboard,
 )
+from services.llm_diagnosis import get_llm_configuration_error
+from services.vpn_config_status import get_installed_protocols
 from ui.keyboards import (
     ai_diagnosis_menu_kb,
     analytics_menu_kb,
