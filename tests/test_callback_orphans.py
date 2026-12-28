@@ -41,67 +41,99 @@ def _python_files():
         )
 
 
+_MODULE_CONSTANT_CACHE = {}
+_MODULE_TREE_CACHE = {}
+
+
+def _module_constant_value(module: str, name: str, seen=None) -> str | None:
+    """Resolve a string constant through absolute imports and re-exports."""
+    cache_key = (module, name)
+    if cache_key in _MODULE_CONSTANT_CACHE:
+        return _MODULE_CONSTANT_CACHE[cache_key]
+
+    seen = set() if seen is None else seen
+    if cache_key in seen:
+        return None
+    seen.add(cache_key)
+
+    module_path = ROOT.joinpath(*module.split(".")).with_suffix(".py")
+    if not module_path.is_file():
+        return None
+
+    tree = _MODULE_TREE_CACHE.get(module)
+    if tree is None:
+        tree = ast.parse(
+            module_path.read_text(encoding="utf-8"),
+            filename=str(module_path),
+        )
+        _MODULE_TREE_CACHE[module] = tree
+
+    local_constants = {}
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Assign) or len(node.targets) != 1:
+            continue
+        target = node.targets[0]
+        if (
+            isinstance(target, ast.Name)
+            and isinstance(node.value, ast.Constant)
+            and isinstance(node.value.value, str)
+        ):
+            local_constants[target.id] = node.value.value
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign) and len(node.targets) == 1:
+            target = node.targets[0]
+            if isinstance(target, ast.Name) and target.id == name:
+                value = _callback_prefix(node.value, local_constants)
+                if value is not None:
+                    _MODULE_CONSTANT_CACHE[cache_key] = value
+                    return value
+
+        if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+            if node.target.id == name and node.value is not None:
+                value = _callback_prefix(node.value, local_constants)
+                if value is not None:
+                    _MODULE_CONSTANT_CACHE[cache_key] = value
+                    return value
+
+        if isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+            for alias in node.names:
+                if (alias.asname or alias.name) == name and alias.name != "*":
+                    value = _module_constant_value(
+                        node.module,
+                        alias.name,
+                        seen,
+                    )
+                    if value is not None:
+                        _MODULE_CONSTANT_CACHE[cache_key] = value
+                        return value
+
+    _MODULE_CONSTANT_CACHE[cache_key] = None
+    return None
+
+
 def _collect_string_constants(tree: ast.AST) -> dict[str, str]:
     constants = {}
 
     for node in ast.walk(tree):
-        if not isinstance(node, ast.Assign):
-            continue
+        if isinstance(node, ast.Assign) and len(node.targets) == 1:
+            target = node.targets[0]
+            if (
+                isinstance(target, ast.Name)
+                and isinstance(node.value, ast.Constant)
+                and isinstance(node.value.value, str)
+            ):
+                constants[target.id] = node.value.value
 
-        if len(node.targets) != 1:
-            continue
+        if isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+            for alias in node.names:
+                if alias.name == "*":
+                    continue
+                value = _module_constant_value(node.module, alias.name)
+                if value is not None:
+                    constants[alias.asname or alias.name] = value
 
-        target = node.targets[0]
-
-        if not isinstance(target, ast.Name):
-            continue
-
-        if isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
-            constants[target.id] = node.value.value
-
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.ImportFrom):
-            continue
-
-        if node.module != "core.navigation":
-            continue
-
-        for alias in node.names:
-            if alias.name == "*":
-                continue
-
-            constants.setdefault(
-                alias.asname or alias.name,
-                _navigation_constant_value(alias.name),
-            )
-
-    return {key: value for key, value in constants.items() if value is not None}
-
-
-def _navigation_constant_value(name: str) -> str | None:
-    navigation_path = ROOT / "core" / "navigation.py"
-    tree = ast.parse(
-        navigation_path.read_text(encoding="utf-8"),
-        filename=str(navigation_path),
-    )
-
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.Assign):
-            continue
-
-        if len(node.targets) != 1:
-            continue
-
-        target = node.targets[0]
-
-        if not isinstance(target, ast.Name) or target.id != name:
-            continue
-
-        if isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
-            return node.value.value
-
-    return None
-
+    return constants
 
 def _callback_prefix(node: ast.AST, constants: dict[str, str]) -> str | None:
     if isinstance(node, ast.Constant) and isinstance(node.value, str):
@@ -217,6 +249,42 @@ def _extract_callback_values():
                     )
                     break
 
+    exact_routes = set(all_callbacks())
+    prefixes = tuple(all_prefixes())
+
+    # UI factories may pass callback values through tuple/list data or helper
+    # arguments rather than directly as InlineKeyboardButton(callback_data=...).
+    for path in _python_files():
+        if not (
+            path.is_relative_to(ROOT / "handlers")
+            or path.is_relative_to(ROOT / "ui")
+        ):
+            continue
+
+        tree = ast.parse(
+            path.read_text(encoding="utf-8"),
+            filename=str(path),
+        )
+        constants = _collect_string_constants(tree)
+        candidates = list(constants.values())
+        candidates.extend(
+            node.value
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Constant) and isinstance(node.value, str)
+        )
+
+        for value in candidates:
+            if value in exact_routes or any(
+                value.startswith(prefix) for prefix in prefixes
+            ):
+                values.append(
+                    (
+                        value,
+                        str(path.relative_to(ROOT)),
+                        1,
+                    )
+                )
+
     return values
 
 
@@ -236,7 +304,9 @@ def test_report_orphan_callback_routes():
         for callback in orphans:
             print(f"  {callback}")
 
-    assert True
+    assert not orphans, (
+        "Exact callback routes have no source references: " + ", ".join(orphans)
+    )
 
 
 def test_report_orphan_callback_prefixes():
@@ -260,4 +330,7 @@ def test_report_orphan_callback_prefixes():
         for prefix in sorted(orphans):
             print(f"  {prefix}")
 
-    assert True
+    assert not orphans, (
+        "Callback prefixes have no source references: "
+        + ", ".join(sorted(orphans))
+    )

@@ -3,7 +3,7 @@
 Каждый callback_data должен иметь обработчик в callback router.
 """
 
-from core.callback_router import get
+from core.callback_router import all_callbacks, all_prefixes, get
 from ui import keyboards
 
 
@@ -68,5 +68,7 @@ def test_all_keyboard_callbacks_have_handlers():
 
 
 def test_callback_count():
+    routes = (*all_callbacks().values(), *all_prefixes().values())
 
-    assert True
+    assert routes
+    assert all(callable(route.handler) for route in routes)

@@ -5,7 +5,6 @@ from core.callback_types import CallbackAccess, CallbackRoute
 from core.navigation import (
     CASCADE_ADD_CALLBACK,
     CASCADE_ADVANCED_CALLBACK,
-    CASCADE_CHAIN_ADD_CALLBACK,
     CASCADE_CHAIN_CHECK_CALLBACK_PREFIX,
     CASCADE_CHAIN_CLIENTS_CALLBACK_PREFIX,
     CASCADE_CHAIN_CONFIGURE_CALLBACK_PREFIX,
@@ -111,7 +110,6 @@ from handlers.admin.cascade import (
     show_cascade_chains,
     show_cascade_nodes,
     show_cascade_outbounds,
-    start_add_cascade_chain,
     start_add_cascade_node,
     start_configure_cascade_connection,
 )
@@ -349,11 +347,6 @@ NAVIGATION_ROUTES = (
     CallbackRoute(
         CASCADE_OUTBOUNDS_CALLBACK,
         show_cascade_outbounds,
-        CallbackAccess.ADMIN,
-    ),
-    CallbackRoute(
-        CASCADE_CHAIN_ADD_CALLBACK,
-        start_add_cascade_chain,
         CallbackAccess.ADMIN,
     ),
     CallbackRoute(
