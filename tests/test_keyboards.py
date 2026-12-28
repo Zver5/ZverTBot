@@ -377,9 +377,6 @@ def test_ai_diagnosis_menu_includes_hysteria():
 def test_vpn_cascade_is_inside_vpn_config_menu(monkeypatch):
     monkeypatch.setattr(keyboards, "get_users_list", lambda proto: [])
     monkeypatch.setattr(
-        keyboards, "get_update_info", lambda: {"available_version": None}
-    )
-    monkeypatch.setattr(
         keyboards,
         "get_configurable_protocols",
         lambda: ["xray", "awg", "hysteria"],
