@@ -159,7 +159,7 @@ def kill_process_by_pid(pid):
             command_line = (
                 Path(f"/proc/{process_id}/cmdline")
                 .read_bytes()
-                .replace(b"\\x00", b" ")
+                .replace(b"\x00", b" ")
                 .decode("utf-8", errors="replace")
                 .strip()
             )

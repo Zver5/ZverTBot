@@ -87,8 +87,8 @@ def test_kill_process_not_found(mock_pidfd_open):
     assert "не найден" in msg
 
 
-@patch("services.processes.Path.read_bytes", return_value=b"worker\\x00--flag")
-@patch("services.processes.Path.read_text", return_value="worker\\n")
+@patch("services.processes.Path.read_bytes", return_value=b"worker\x00--flag")
+@patch("services.processes.Path.read_text", return_value="worker\n")
 @patch("services.processes.select.poll")
 @patch("services.processes.signal.pidfd_send_signal")
 @patch("services.processes.os.close")
@@ -106,8 +106,8 @@ def test_kill_process_sigterm_success(
     mock_close.assert_called_once_with(123)
 
 
-@patch("services.processes.Path.read_bytes", return_value=b"worker\\x00")
-@patch("services.processes.Path.read_text", return_value="worker\\n")
+@patch("services.processes.Path.read_bytes", return_value=b"worker\x00")
+@patch("services.processes.Path.read_text", return_value="worker\n")
 @patch("services.processes.select.poll")
 @patch("services.processes.signal.pidfd_send_signal")
 @patch("services.processes.os.close")
@@ -143,8 +143,8 @@ def test_kill_process_rejects_current_process(mock_pidfd_open, mock_getpid):
     mock_pidfd_open.assert_not_called()
 
 
-@patch("services.processes.Path.read_bytes", return_value=b"/usr/sbin/sshd\\x00")
-@patch("services.processes.Path.read_text", return_value="sshd\\n")
+@patch("services.processes.Path.read_bytes", return_value=b"/usr/sbin/sshd\x00")
+@patch("services.processes.Path.read_text", return_value="sshd\n")
 @patch("services.processes.signal.pidfd_send_signal")
 @patch("services.processes.os.close")
 @patch("services.processes.os.pidfd_open", return_value=123)
@@ -158,8 +158,8 @@ def test_kill_process_rejects_protected_service(
     mock_close.assert_called_once_with(123)
 
 
-@patch("services.processes.Path.read_bytes", return_value=b"worker\\x00")
-@patch("services.processes.Path.read_text", return_value="worker\\n")
+@patch("services.processes.Path.read_bytes", return_value=b"worker\x00")
+@patch("services.processes.Path.read_text", return_value="worker\n")
 @patch("services.processes.signal.pidfd_send_signal", side_effect=PermissionError("denied"))
 @patch("services.processes.os.close")
 @patch("services.processes.os.pidfd_open", return_value=123)
