@@ -302,7 +302,7 @@ def test_main_menu_shows_total_clients_count(monkeypatch):
     )
 
     assert client_button.text == "👥 Клиенты (5)"
-    assert calls == ["vless", "awg", "hysteria", "naiveproxy"]
+    assert calls == []
 
 
 def test_clients_menu_shows_total_clients_count(monkeypatch):
