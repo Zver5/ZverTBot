@@ -165,7 +165,7 @@ def record_cascade_recovery_required(
     if not isinstance(details, str) or not details.strip():
         raise ValueError("Для журнала восстановления нужны диагностические данные")
     details = "".join(
-        char if ord(char) >= 32 or char in "\\t\\n\\r" else " "
+        char if ord(char) >= 32 or char in "\t\n\r" else " "
         for char in details
     ).strip()[:8192]
     if not details:
