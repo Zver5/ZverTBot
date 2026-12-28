@@ -1894,11 +1894,11 @@ def start_configure_cascade_connection(bot, cid, call, data):
             "У каскада не настроен выходной сервер", show_alert=True
         )
 
-    existing_draft = CASCADE_CONNECTION_DRAFTS.get(cid)
     owner_id = draft_owner_id(call, cid)
-    if existing_draft and existing_draft.get("owner_id") != owner_id:
+    active_flow = _replace_cascade_input_drafts(bot, cid, owner_id)
+    if active_flow is not None:
         return CallbackResponse(
-            "Настройку подключения в этом чате уже выполняет другой администратор.",
+            f"Сейчас активно {active_flow}, начатое другим администратором.",
             show_alert=True,
         )
 
