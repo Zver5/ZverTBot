@@ -1326,7 +1326,8 @@ def handle_wizard_confirm(bot, cid, call, data):
                 f"Настройка каскада {chain_id}: "
                 f"{entry.get('name', entry['id'])} -> "
                 f"{exit_node.get('name', exit_node['id'])}; "
-                f"клиенты: {', '.join(sorted(draft['selected_clients'], key=str.lower))}"
+                "клиенты: "
+                + ", ".join(sorted(draft["selected_clients"], key=str.lower))
             ),
         )
 
