@@ -1,71 +1,57 @@
-name: Commit generated dependency locks
+name: Refresh dependency locks
 
 on:
-  workflow_run:
-    workflows:
-      - CI
-    types:
-      - completed
+  push:
+    branches:
+      - deps/restore-previous-tested-versions
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
-  commit-locks:
-    if: >-
-      ${{ github.event.workflow_run.conclusion == 'success' &&
-          github.event.workflow_run.event == 'pull_request' &&
-          github.event.workflow_run.head_branch == 'deps/pin-and-split-python-dependencies' &&
-          github.event.workflow_run.head_repository.full_name == github.repository &&
-          github.event.workflow_run.pull_requests[0].head.ref == 'deps/pin-and-split-python-dependencies' }}
+  refresh-locks:
+    name: Regenerate and commit hash-locked dependencies
     runs-on: ubuntu-latest
-    permissions:
-      actions: read
-      contents: write
+    timeout-minutes: 15
 
     steps:
-      - name: Checkout trusted dependency PR branch
+      - name: Checkout dependency update branch
         uses: actions/checkout@v5
         with:
-          ref: ${{ github.event.workflow_run.pull_requests[0].head.ref }}
+          ref: deps/restore-previous-tested-versions
           persist-credentials: true
 
-      - name: Ensure branch has not changed since CI
-        id: branch_guard
-        env:
-          EXPECTED_HEAD_SHA: ${{ github.event.workflow_run.pull_requests[0].head.sha }}
-        run: |
-          if [ "$(git rev-parse HEAD)" != "$EXPECTED_HEAD_SHA" ]; then
-            echo "Dependency PR changed after the successful CI run; skipping stale lock artifact."
-            echo "skip=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "skip=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Download generated lock files from successful CI run
-        if: steps.branch_guard.outputs.skip != 'true'
-        uses: actions/download-artifact@v7
+      - name: Set up Python
+        uses: actions/setup-python@v6
         with:
-          name: zvertbot-dependency-locks
-          run-id: ${{ github.event.workflow_run.id }}
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          repository: ${{ github.repository }}
-          path: generated-locks
+          python-version: "3.12"
 
-      - name: Commit generated lock files
-        if: steps.branch_guard.outputs.skip != 'true'
+      - name: Install pinned lock compiler
+        run: |
+          python -m pip install --upgrade "pip==26.3.1"
+          python -m pip install "pip-tools==7.7.0"
+
+      - name: Regenerate and validate lock files
         run: |
           set -euo pipefail
-          test -s generated-locks/requirements.lock
-          test -s generated-locks/requirements-dev.lock
-          install -m 0644 generated-locks/requirements.lock requirements.lock
-          install -m 0644 generated-locks/requirements-dev.lock requirements-dev.lock
+          pip-compile --resolver=backtracking --generate-hashes \
+            --constraint requirements-constraints.txt \
+            --output-file=requirements.lock requirements.txt
+          pip-compile --resolver=backtracking --generate-hashes \
+            --constraint requirements-constraints.txt \
+            --output-file=requirements-dev.lock requirements-dev.txt
+          python -m pip install --dry-run --require-hashes -r requirements.lock
+          python -m pip install --dry-run --require-hashes -r requirements-dev.lock
+
+      - name: Commit generated locks
+        run: |
+          set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add requirements.lock requirements-dev.lock
           if git diff --cached --quiet; then
-            echo "Dependency lock files are already up to date."
+            echo "Dependency lock files are already current."
           else
-            git commit -m "build(deps): add hash-locked dependency files"
-            git push origin "HEAD:deps/pin-and-split-python-dependencies"
+            git commit -m "build(deps): regenerate hash-locked dependencies"
+            git push origin HEAD:deps/restore-previous-tested-versions
           fi

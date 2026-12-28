@@ -8,7 +8,7 @@ PYTHON_BIN="${PYTHON:-python3}"
 "$PYTHON_BIN" -m pip install --upgrade "pip==26.3.1"
 "$PYTHON_BIN" -m pip install "pip-tools==7.7.0"
 
-PIP_COMPILE_ARGS=(--resolver=backtracking --generate-hashes)
+PIP_COMPILE_ARGS=(--resolver=backtracking --generate-hashes --constraint requirements-constraints.txt)
 if [[ "${UPGRADE:-0}" == "1" ]]; then
     PIP_COMPILE_ARGS+=(--upgrade)
 fi

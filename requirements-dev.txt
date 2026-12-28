@@ -3,8 +3,8 @@
 -r requirements.txt
 
 # Test runner and coverage
-pytest~=9.1.1
+pytest~=9.2.0
 pytest-cov~=7.1.0
 
 # Static analysis
-ruff~=0.16.3
+ruff~=0.17.6

@@ -1,0 +1,11 @@
+# Versions verified in the VPS environment and CI; keep the dependency
+# constraints and generated hash-locked files synchronized.
+certifi==2026.11.20
+coverage==7.18.1
+idna==3.22
+multidict==7.3.0
+packaging==26.4
+python-dotenv==1.2.5
+pytest==9.2.0
+ruff==0.17.6
+urllib3==2.8.1
