@@ -88,9 +88,10 @@ def is_username_unique_awg(username: str, registry_path: str = AWG_USERS_JSON) -
 
 
 def is_username_unique_hysteria(
-    username: str, config_path: str | os.PathLike = HYSTERIA_CONF
+    username: str, config_path: str | os.PathLike | None = None
 ) -> bool:
     """Проверяет уникальность имени клиента Hysteria 2 (case-insensitive)."""
+    config_path = HYSTERIA_CONF if config_path is None else config_path
     try:
         if not os.path.exists(config_path):
             return is_username_unique_naiveproxy(username)
@@ -111,9 +112,10 @@ def is_username_unique_hysteria(
 
 
 def is_username_unique_naiveproxy(
-    username: str, config_path: str | os.PathLike = NAIVEPROXY_CONF
+    username: str, config_path: str | os.PathLike | None = None
 ) -> bool:
     """Проверяет уникальность имени клиента NaiveProxy (case-insensitive)."""
+    config_path = NAIVEPROXY_CONF if config_path is None else config_path
     try:
         if not os.path.exists(config_path):
             return True
