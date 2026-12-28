@@ -450,7 +450,7 @@ def test_different_xray_operation_cannot_bypass_cascade_intent(
         },
     )
 
-    with pytest.raises(RuntimeError, match="заблокированы до проверки"):
+    with pytest.raises(RuntimeError, match="заблокированы до ручной проверки"):
         config_transaction.apply_xray_config(
             _config(),
             cascade_operation_id="b" * 32,
