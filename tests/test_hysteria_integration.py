@@ -177,7 +177,7 @@ def test_failed_hysteria_rename_rolls_back_usage(monkeypatch):
     monkeypatch.setattr(
         client_service,
         "hysteria_rename_user",
-        lambda _old, _new: (False, "Hysteria rename failed"),
+        lambda _old, _new: False,
     )
     monkeypatch.setattr("utils.validators.is_username_unique_vless", lambda _name: True)
     monkeypatch.setattr("utils.validators.is_username_unique_awg", lambda _name: True)
@@ -188,5 +188,5 @@ def test_failed_hysteria_rename_rolls_back_usage(monkeypatch):
 
     errors = client_service.rename_client("alice", "bob")
 
-    assert any("Hysteria rename failed" in error for error in errors)
+    assert any("Hysteria" in error for error in errors)
     assert calls == [("alice", "bob"), ("bob", "alice")]
