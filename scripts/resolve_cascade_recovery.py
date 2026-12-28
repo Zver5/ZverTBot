@@ -18,6 +18,11 @@ from services.cascade.recovery_journal import (  # noqa: E402
 
 
 def main() -> int:
+    record = load_pending_cascade_recovery()
+    if record is None:
+        print("Незавершённых инцидентов восстановления каскада нет.")
+        return 0
+
     try:
         service = subprocess.run(
             ["systemctl", "is-active", "zvertbot.service"],
@@ -38,11 +43,6 @@ def main() -> int:
         )
         print("Журнал оставлен без изменений.")
         return 1
-
-    record = load_pending_cascade_recovery()
-    if record is None:
-        print("Незавершённых инцидентов восстановления каскада нет.")
-        return 0
 
     print("Найден незавершённый инцидент VPN-каскада:")
     print(json.dumps(record, ensure_ascii=False, indent=2))
