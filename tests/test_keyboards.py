@@ -212,13 +212,7 @@ def test_client_account_kb_awg():
     ]
 
 
-def test_main_menu_has_single_xray_management_entry(monkeypatch):
-    monkeypatch.setattr(keyboards, "get_users_list", lambda proto: [])
-    monkeypatch.setattr(
-        keyboards, "get_configurable_protocols", lambda: ["xray", "awg"]
-    )
-    monkeypatch.setattr(keyboards, "get_installed_protocols", lambda: ["xray"])
-
+def test_main_menu_has_single_xray_management_entry():
     buttons = get_buttons(
         keyboards.main_menu_kb(
             total_clients=0,
@@ -495,9 +489,9 @@ def test_main_menu_keyboard_uses_only_supplied_state(monkeypatch):
     def unexpected_call(*_args, **_kwargs):
         raise AssertionError("UI keyboard must not query services")
 
-    monkeypatch.setattr(keyboards, "get_users_list", unexpected_call)
-    monkeypatch.setattr(keyboards, "get_configurable_protocols", unexpected_call)
-    monkeypatch.setattr(keyboards, "get_installed_protocols", unexpected_call)
+    assert not hasattr(keyboards, "get_users_list")
+    assert not hasattr(keyboards, "get_configurable_protocols")
+    assert not hasattr(keyboards, "get_installed_protocols")
 
     markup = keyboards.main_menu_kb(
         total_clients=7,
@@ -517,7 +511,7 @@ def test_clients_menu_keyboard_uses_only_supplied_count(monkeypatch):
     def unexpected_call(*_args, **_kwargs):
         raise AssertionError("UI keyboard must not query services")
 
-    monkeypatch.setattr(keyboards, "get_users_list", unexpected_call)
+    assert not hasattr(keyboards, "get_users_list")
 
     markup = keyboards.clients_menu_kb(total_clients=3)
     labels = {
