@@ -334,7 +334,9 @@ def test_render_navigation_screen_returns_false_on_renderer_error(mock_bot):
     exception.assert_called_once()
 
 
-def test_screen_transition_clears_pending_input_context(mock_bot, mock_call, monkeypatch):
+def test_screen_transition_clears_pending_input_context(
+    mock_bot, mock_call, monkeypatch
+):
     from core.state import INPUT_REQUEST_MSGS
 
     monkeypatch.setitem(INPUT_REQUEST_MSGS, 111222, 55555)
