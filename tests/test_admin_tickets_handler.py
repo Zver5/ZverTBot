@@ -1088,6 +1088,7 @@ class TestProcessAdminReply:
     @pytest.fixture(autouse=True)
     def patch_module_bot(self, mock_bot, monkeypatch):
         monkeypatch.setattr("handlers.admin.tickets.bot", mock_bot)
+        monkeypatch.setattr(tickets_module, "is_admin", lambda _chat_id: True)
 
     def test_cancel(self, mock_bot):
         from handlers.admin.tickets import (
