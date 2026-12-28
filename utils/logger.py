@@ -13,6 +13,7 @@ import logging
 import os
 import sys
 from logging.handlers import RotatingFileHandler
+from pathlib import Path
 
 from config.config import BOT_NAME, BOT_VERSION, LOG_FILE
 from config.paths import LOG_DIR
@@ -72,6 +73,16 @@ class ZverTBotFormatter(logging.Formatter):
         environment = getattr(record, "environment", "BOT")
         record.environment = environment.upper()
         return super().format(record)
+
+
+def secure_log_permissions(extra_paths=()) -> None:
+    """Restrict active and rotated ZverTBot log files to owner-only access."""
+    paths = set(Path(LOG_DIR).glob("zvertbot*.log*"))
+    paths.update(Path(path) for path in extra_paths)
+
+    for path in paths:
+        if path.is_file():
+            os.chmod(path, 0o600)
 
 
 def setup_logger():
@@ -144,6 +155,13 @@ def setup_logger():
     test_handler.setFormatter(formatter)
     test_handler.addFilter(env_filter)
     test_handler.addFilter(test_filter)
+
+    # Ensure existing logs and all newly opened files are private. Systemd
+    # UMask protects future rotated files as well.
+    secure_log_permissions(
+        handler.baseFilename
+        for handler in (file_handler, error_handler, test_handler)
+    )
 
     # systemd/journalctl.
     console = logging.StreamHandler()
