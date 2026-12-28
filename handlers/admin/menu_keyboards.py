@@ -6,6 +6,7 @@ from services.vpn_config_status import (
     get_configurable_protocols,
     get_installed_protocols,
 )
+
 from ui.keyboards import clients_menu_kb, main_menu_kb
 
 
