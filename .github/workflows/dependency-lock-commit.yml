@@ -1,0 +1,71 @@
+name: Commit generated dependency locks
+
+on:
+  workflow_run:
+    workflows:
+      - CI
+    types:
+      - completed
+
+permissions:
+  contents: read
+
+jobs:
+  commit-locks:
+    if: >-
+      ${{ github.event.workflow_run.conclusion == 'success' &&
+          github.event.workflow_run.event == 'pull_request' &&
+          github.event.workflow_run.head_branch == 'deps/pin-and-split-python-dependencies' &&
+          github.event.workflow_run.head_repository.full_name == github.repository &&
+          github.event.workflow_run.pull_requests[0].head.ref == 'deps/pin-and-split-python-dependencies' }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+
+    steps:
+      - name: Checkout trusted dependency PR branch
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.workflow_run.pull_requests[0].head.ref }}
+          persist-credentials: true
+
+      - name: Ensure branch has not changed since CI
+        id: branch_guard
+        env:
+          EXPECTED_HEAD_SHA: ${{ github.event.workflow_run.pull_requests[0].head.sha }}
+        run: |
+          if [ "$(git rev-parse HEAD)" != "$EXPECTED_HEAD_SHA" ]; then
+            echo "Dependency PR changed after the successful CI run; skipping stale lock artifact."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Download generated lock files from successful CI run
+        if: steps.branch_guard.outputs.skip != 'true'
+        uses: actions/download-artifact@v7
+        with:
+          name: zvertbot-dependency-locks
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          path: generated-locks
+
+      - name: Commit generated lock files
+        if: steps.branch_guard.outputs.skip != 'true'
+        run: |
+          set -euo pipefail
+          test -s generated-locks/requirements.lock
+          test -s generated-locks/requirements-dev.lock
+          install -m 0644 generated-locks/requirements.lock requirements.lock
+          install -m 0644 generated-locks/requirements-dev.lock requirements-dev.lock
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add requirements.lock requirements-dev.lock
+          if git diff --cached --quiet; then
+            echo "Dependency lock files are already up to date."
+          else
+            git commit -m "build(deps): add hash-locked dependency files"
+            git push origin "HEAD:deps/pin-and-split-python-dependencies"
+          fi
