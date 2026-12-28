@@ -10,7 +10,8 @@ class TTLDict(dict):
 
     A key expires ttl seconds after its most recent assignment. Mutating a
     stored value in place does not refresh its TTL; assign it again to refresh.
-    Mapping operations are protected by a re-entrant lock.
+    Mapping operations are protected by a re-entrant lock. Iteration and
+    keys/items/values views are stable snapshots, not live dict views.
     """
 
     def __init__(self, ttl=1800, clock=None):
