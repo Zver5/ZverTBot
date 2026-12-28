@@ -319,7 +319,7 @@ def start_edit(bot, cid, call, data):
 
 def _receive(bot, message):
     cid = message.chat.id
-    if not is_admin_actor(cid, message.from_user.id, bot):
+    if not is_admin_actor(cid, getattr(getattr(message, "from_user", None), "id", None), bot):
         bot.register_next_step_handler_by_chat_id(
             cid, lambda next_message: _receive(bot, next_message)
         )
