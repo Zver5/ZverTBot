@@ -1971,8 +1971,14 @@ def start_configure_cascade_connection(bot, cid, call, data):
 @admin_draft_lock(lambda message: message.chat.id)
 def process_cascade_vless_link(message):
     cid = message.chat.id
-    if not is_admin_actor(cid, getattr(getattr(message, "from_user", None), "id", None), telegram_bot):
-        telegram_bot.register_next_step_handler_by_chat_id(cid, process_cascade_vless_link)
+    if not is_admin_actor(
+        cid,
+        getattr(getattr(message, "from_user", None), "id", None),
+        telegram_bot,
+    ):
+        telegram_bot.register_next_step_handler_by_chat_id(
+            cid, process_cascade_vless_link
+        )
         return
 
     draft = get_owned_draft(CASCADE_CONNECTION_DRAFTS, cid, message)

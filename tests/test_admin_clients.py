@@ -740,7 +740,9 @@ def test_process_rename_menu_ignores_non_admin(monkeypatch):
 
     registered = []
     clients.bot = type("Bot", (), {})()
-    clients.bot.register_next_step_handler_by_chat_id = lambda *args: registered.append(args)
+    clients.bot.register_next_step_handler_by_chat_id = (
+        lambda *args: registered.append(args)
+    )
     clients.bot.send_message = lambda *args, **kwargs: (_ for _ in ()).throw(
         AssertionError("send_message не должен вызываться")
     )
