@@ -127,7 +127,36 @@ PROTECTED_PROCESS_NAMES = {
 }
 
 
-def kill_process_by_pid(pid):
+def get_process_start_time(pid):
+    """Return Linux /proc starttime (field 22) to detect PID reuse."""
+    if not validate_pid(pid):
+        return None
+    try:
+        stat_text = Path(f"/proc/{int(pid)}/stat").read_text(encoding="utf-8")
+        closing_parenthesis = stat_text.rfind(")")
+        if closing_parenthesis < 0:
+            return None
+        fields = stat_text[closing_parenthesis + 1 :].split()
+        if len(fields) <= 19:
+            return None
+        return fields[19]
+    except (OSError, ValueError):
+        return None
+
+
+def get_process_name(pid):
+    """Return the process comm name, or None if it cannot be inspected."""
+    if not validate_pid(pid):
+        return None
+    try:
+        return Path(f"/proc/{int(pid)}/comm").read_text(
+            encoding="utf-8"
+        ).strip() or None
+    except OSError:
+        return None
+
+
+def kill_process_by_pid(pid, expected_start_time=None):
     """Terminate a process through a pidfd to avoid PID-reuse races."""
     try:
         if not validate_pid(pid):
@@ -156,9 +185,18 @@ def kill_process_by_pid(pid):
             return False, f"❌ Не удалось безопасно открыть процесс: {error}"
 
         try:
-            process_name = Path(f"/proc/{process_id}/comm").read_text(
-                encoding="utf-8"
-            ).strip()
+            if expected_start_time is not None:
+                current_start_time = get_process_start_time(process_id)
+                if current_start_time != str(expected_start_time):
+                    return (
+                        False,
+                        f"❌ PID {process_id} уже принадлежит другому процессу "
+                        "или процесс завершился. Повторите выбор PID.",
+                    )
+
+            process_name = get_process_name(process_id)
+            if process_name is None:
+                return False, f"❌ Не удалось прочитать процесс {process_id}"
             command_line = (
                 Path(f"/proc/{process_id}/cmdline")
                 .read_bytes()

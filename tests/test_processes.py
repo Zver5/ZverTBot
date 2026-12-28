@@ -2,6 +2,7 @@ from unittest.mock import Mock, patch
 
 from services.processes import (
     format_processes_text,
+    get_process_start_time,
     get_top_processes,
     kill_process_by_pid,
     search_process_by_name,
@@ -309,3 +310,42 @@ def test_get_top_processes_ps_aux_filtered(mock_run):
     result = get_top_processes()
     assert len(result) == 1
     assert result[0]["pid"] == "5678"
+
+
+
+def test_get_process_start_time_parses_field_22(monkeypatch):
+    fields = ["S"] + [str(index) for index in range(1, 19)] + ["987654"]
+    stat_text = f"123 (worker with spaces) {' '.join(fields)}"
+    monkeypatch.setattr(
+        "services.processes.Path.read_text",
+        lambda self, encoding="utf-8": stat_text,
+    )
+
+    assert get_process_start_time("123") == "987654"
+
+
+def test_get_process_start_time_rejects_malformed_stat(monkeypatch):
+    monkeypatch.setattr(
+        "services.processes.Path.read_text",
+        lambda self, encoding="utf-8": "123 worker",
+    )
+
+    assert get_process_start_time("123") is None
+
+
+@patch("services.processes.os.close")
+@patch("services.processes.os.pidfd_open", return_value=123)
+@patch("services.processes.get_process_start_time", return_value="new-start")
+def test_kill_process_rejects_reused_pid(
+    mock_start_time,
+    mock_pidfd_open,
+    mock_close,
+):
+    with patch("services.processes.signal.pidfd_send_signal") as send_signal:
+        ok, message = kill_process_by_pid("123", expected_start_time="old-start")
+
+    assert ok is False
+    assert "другому процессу" in message
+    mock_pidfd_open.assert_called_once_with(123, 0)
+    mock_close.assert_called_once_with(123)
+    send_signal.assert_not_called()
