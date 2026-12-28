@@ -118,7 +118,11 @@ def process_incidents(
 
         # A confirmed UP state closes an active incident even when no
         # notification transition is needed (for example, after a restart).
-        if update.confirmed and update.current == MonitorState.UP and active is not None:
+        if (
+            update.confirmed
+            and update.current == MonitorState.UP
+            and active is not None
+        ):
             now = _now()
             try:
                 started = datetime.fromisoformat(active["started_at"])
