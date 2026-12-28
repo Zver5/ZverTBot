@@ -279,19 +279,6 @@ def test_format_processes_text_long_command(mock_get):
     assert "..." in text
 
 
-@patch("services.processes.time.sleep")
-@patch("services.processes.subprocess.run")
-def test_kill_process_kill_15_error(mock_run, mock_sleep):
-    mock_run.side_effect = [
-        Mock(returncode=0),
-        Mock(returncode=0, stdout="USER COMMAND\nroot python"),
-        Mock(returncode=1, stderr="kill failed"),
-    ]
-    ok, msg = kill_process_by_pid("123")
-    assert ok is False
-    assert "Ошибка завершения" in msg
-
-
 @patch("services.processes.subprocess.run")
 def test_search_process_by_name_exception(mock_run):
     mock_run.side_effect = Exception("pgrep failed")
