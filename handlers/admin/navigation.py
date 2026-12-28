@@ -51,8 +51,6 @@ from ui.keyboards import (
     analytics_menu_kb,
     backups_menu_kb,
     cascade_menu_kb,
-    clients_manage_menu_kb,
-    create_menu_kb,
     manage_menu_kb,
     network_menu_kb,
     system_menu_kb,
@@ -63,8 +61,6 @@ from ui.keyboards import (
     system_service_stats_http_kb,
     system_service_vps_monitor_kb,
     system_service_xray_kb,
-    system_services_menu_kb,
-    vpn_config_menu_kb,
 )
 from ui.screens import (
     ADMIN_AI_LOGS,
