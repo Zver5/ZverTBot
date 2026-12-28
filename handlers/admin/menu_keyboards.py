@@ -44,7 +44,6 @@ def build_clients_menu_keyboard():
     return clients_menu_kb(total_clients=_total_clients())
 
 
-
 def build_create_menu_keyboard():
     """Load installed protocols outside UI and render the create-client menu."""
     return create_menu_kb(installed_protocols=get_installed_protocols())
