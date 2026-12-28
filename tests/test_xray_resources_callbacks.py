@@ -66,7 +66,7 @@ def test_main_menu_exposes_server_wide_xray_resources(monkeypatch):
         lambda: {"available_version": None},
     )
 
-    menu = keyboards.main_menu_kb()
+    menu = keyboards.main_menu_kb(\n        total_clients=0,\n        configurable_protocols=['vless'],\n        installed_protocols=['xray'],\n        available_version=None,\n    )
     buttons = [button for row in menu.keyboard for button in row]
     callbacks = {button.callback_data for button in buttons}
 
