@@ -159,6 +159,30 @@ def test_handle_add_input_rejects_empty_username(monkeypatch):
     ]
 
 
+def test_handle_add_input_rejects_non_text_username(monkeypatch):
+    from handlers.admin import clients
+
+    message = type("Message", (), {})()
+    message.chat = type("Chat", (), {"id": 123})()
+    message.text = None
+
+    monkeypatch.setattr(clients, "is_admin", lambda cid: True)
+    monkeypatch.setattr(clients, "build_main_menu_keyboard", lambda: "MAIN_KB")
+
+    clients.bot = type("Bot", (), {})()
+    calls = []
+    clients.bot.send_message = lambda *args, **kwargs: calls.append((args, kwargs))
+
+    clients.handle_add_input(message, "add_vless")
+
+    assert calls == [
+        (
+            (123, "❌ Пустое имя"),
+            {"reply_markup": "MAIN_KB"},
+        )
+    ]
+
+
 def test_handle_add_input_rejects_unknown_protocol(monkeypatch):
     from handlers.admin import clients
 
@@ -345,6 +369,34 @@ def _rename_message(text, cid=123):
     message.message_id = 456
     message.text = text
     return message
+
+
+def test_process_rename_menu_rejects_non_text_input(monkeypatch):
+    from handlers.admin import clients
+
+    message = _rename_message(None)
+
+    monkeypatch.setattr(clients, "is_admin", lambda cid: True)
+    monkeypatch.setattr(clients, "safe_delete", lambda *args, **kwargs: None)
+
+    calls = []
+    registered = []
+    monkeypatch.setattr(
+        clients,
+        "_render_rename_screen",
+        lambda *args, **kwargs: calls.append((args, kwargs)),
+    )
+    monkeypatch.setitem(clients.INPUT_REQUEST_MSGS, 123, 999)
+    clients.bot = type("Bot", (), {})()
+    clients.bot.register_next_step_handler_by_chat_id = (
+        lambda *args: registered.append(args)
+    )
+
+    clients.process_rename_menu(message)
+
+    assert calls
+    assert "❌ Формат" in calls[0][0][3]
+    assert registered == [(123, clients.process_rename_menu)]
 
 
 def test_process_rename_menu_rejects_invalid_format(monkeypatch):
@@ -927,7 +979,7 @@ def test_process_search_input_found(monkeypatch):
     )
     monkeypatch.setattr(clients, "safe_delete", lambda *args: None)
 
-    clients.INPUT_REQUEST_MSGS[123] = 999
+    monkeypatch.setitem(clients.INPUT_REQUEST_MSGS, 123, 999)
     clients.bot = type("Bot", (), {})()
     clients.bot.send_message = lambda *args, **kwargs: calls.append((args, kwargs))
 
@@ -936,6 +988,29 @@ def test_process_search_input_found(monkeypatch):
     assert 123 not in clients.INPUT_REQUEST_MSGS
     assert calls[0][0] == (123, "🔍 Найдено 1 клиентов:")
     assert calls[0][1]["reply_markup"] == "KB"
+
+
+def test_process_search_input_rejects_non_text_and_rearms(monkeypatch):
+    from handlers.admin import clients
+
+    calls = []
+    registered = []
+
+    message = type("Message", (), {})()
+    message.chat = type("Chat", (), {"id": 123})()
+    message.text = None
+
+    monkeypatch.setattr(clients, "is_admin", lambda cid: True)
+    clients.INPUT_REQUEST_MSGS[123] = 999
+    clients.bot = type("Bot", (), {})()
+    clients.bot.send_message = lambda *args, **kwargs: calls.append((args, kwargs))
+    clients.bot.register_next_step_handler = lambda *args: registered.append(args)
+
+    clients.process_search_input(message, "vless")
+
+    assert clients.INPUT_REQUEST_MSGS[123] == 999
+    assert calls == [((123, "❌ Введите имя клиента для поиска."), {})]
+    assert registered == [(message, clients.process_search_input, "vless")]
 
 
 def test_process_search_input_not_found(monkeypatch):
