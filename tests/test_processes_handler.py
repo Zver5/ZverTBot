@@ -457,7 +457,13 @@ class TestProcessKillHandler:
             patch("handlers.features.processes.is_admin_actor", return_value=True),
             patch("handlers.features.processes.kill_process_by_pid") as mock_kill,
         ):
-            process_kill_confirm_handler(mock_bot, "1234", 99999, mock_message)
+            process_kill_confirm_handler(
+                mock_bot,
+                "1234",
+                99999,
+                "start-1234",
+                mock_message,
+            )
 
         mock_kill.assert_not_called()
         mock_bot.send_message.assert_called_once_with(
@@ -664,7 +670,13 @@ def test_process_kill_logs_failed_confirmation_result(
         ),
         patch("handlers.features.processes.log_action") as mock_log_action,
     ):
-        process_kill_confirm_handler(mock_bot, "1234", 99999, mock_message)
+        process_kill_confirm_handler(
+                mock_bot,
+                "1234",
+                99999,
+                "start-1234",
+                mock_message,
+            )
 
     mock_log_action.assert_called_once_with(
         "ЗАВЕРШЕНИЕ ПРОЦЕССА",
@@ -762,3 +774,23 @@ def test_process_kill_delete_errors_are_logged(mock_message, mock_bot):
     )
     assert isinstance(mock_debug.call_args_list[1].args[1], RuntimeError)
     assert str(mock_debug.call_args_list[1].args[1]) == "delete failed"
+
+
+
+def test_process_kill_requires_readable_process_identity(mock_message, mock_bot):
+    mock_message.text = "1234"
+    with (
+        patch("handlers.features.processes.is_admin_actor", return_value=True),
+        patch(
+            "handlers.features.processes.get_process_start_time",
+            return_value=None,
+        ),
+        patch("handlers.features.processes.get_process_name", return_value="worker"),
+    ):
+        process_kill_handler(mock_bot, 99999, mock_message)
+
+    mock_bot.register_next_step_handler.assert_not_called()
+    mock_bot.send_message.assert_called_once_with(
+        111222,
+        "❌ Процесс не найден или его нельзя безопасно проверить.",
+    )

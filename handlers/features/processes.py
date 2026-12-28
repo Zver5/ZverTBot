@@ -20,6 +20,8 @@ from core.navigation import (
 )
 from services.processes import (
     format_processes_text,
+    get_process_name,
+    get_process_start_time,
     kill_process_by_pid,
     search_process_by_name,
 )
