@@ -191,7 +191,7 @@ def start_add_cascade_node(bot, cid, call, data):
 
 def process_cascade_node_name(message):
     cid = message.chat.id
-    if not is_admin_actor(cid, message.from_user.id, telegram_bot):
+    if not is_admin_actor(cid, getattr(getattr(message, "from_user", None), "id", None), telegram_bot):
         telegram_bot.register_next_step_handler_by_chat_id(
             cid, process_cascade_node_name
         )
@@ -224,7 +224,7 @@ def process_cascade_node_name(message):
 
 def process_cascade_node_host(message):
     cid = message.chat.id
-    if not is_admin_actor(cid, message.from_user.id, telegram_bot):
+    if not is_admin_actor(cid, getattr(getattr(message, "from_user", None), "id", None), telegram_bot):
         telegram_bot.register_next_step_handler_by_chat_id(
             cid, process_cascade_node_host
         )
@@ -290,7 +290,7 @@ def process_cascade_node_host(message):
 
 def process_cascade_node_location(message):
     cid = message.chat.id
-    if not is_admin_actor(cid, message.from_user.id, telegram_bot):
+    if not is_admin_actor(cid, getattr(getattr(message, "from_user", None), "id", None), telegram_bot):
         telegram_bot.register_next_step_handler_by_chat_id(
             cid, process_cascade_node_location
         )
@@ -654,7 +654,7 @@ def start_add_cascade_chain(bot, cid, call, data):
 
 def process_cascade_chain_name(message):
     cid = message.chat.id
-    if not is_admin_actor(cid, message.from_user.id, telegram_bot):
+    if not is_admin_actor(cid, getattr(getattr(message, "from_user", None), "id", None), telegram_bot):
         telegram_bot.register_next_step_handler_by_chat_id(
             cid, process_cascade_chain_name
         )
@@ -1721,7 +1721,7 @@ def start_configure_cascade_connection(bot, cid, call, data):
 
 def process_cascade_vless_link(message):
     cid = message.chat.id
-    if not is_admin_actor(cid, message.from_user.id, telegram_bot):
+    if not is_admin_actor(cid, getattr(getattr(message, "from_user", None), "id", None), telegram_bot):
         telegram_bot.register_next_step_handler_by_chat_id(
             cid, process_cascade_vless_link
         )
