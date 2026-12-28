@@ -30,7 +30,11 @@ def test_entry_selection_explains_that_exit_must_be_another_node(monkeypatch):
             }
         },
     )
-    cascade_module.CASCADE_CHAIN_DRAFTS[123] = {"name": "Test chain"}
+    cascade_module.CASCADE_CHAIN_DRAFTS[123] = {
+        "owner_id": 123,
+        "stage": "entry",
+        "name": "Test chain",
+    }
 
     try:
         result = cascade_module.handle_cascade_chain_entry_callback(

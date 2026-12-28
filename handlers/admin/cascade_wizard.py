@@ -1,5 +1,6 @@
 """Guided end-to-end VPN cascade setup for administrators."""
 
+import functools
 import hashlib
 import html
 from datetime import datetime, timezone
@@ -28,6 +29,12 @@ from services.cascade.connection_status import save_connection_check
 from services.cascade.credentials import get_cascade_credentials
 from services.cascade.location import get_cascade_node_flag
 from services.cascade.models import validate_cascade_host
+from services.cascade.recovery_journal import (
+    begin_cascade_operation,
+    complete_cascade_operation,
+    load_pending_cascade_recovery,
+    record_cascade_recovery_required,
+)
 from services.cascade.repository import (
     create_chain,
     create_node,
@@ -41,9 +48,173 @@ from services.xray import config_manager
 from services.xray.client_routing import (
     discover_vless_clients as discover_cascade_clients,
 )
+from utils.admin_drafts import admin_draft_lock, draft_owner_id
+from utils.client_operation_lock import client_operation_lock
 from utils.helpers import safe_delete
+from utils.logger import logger
+from utils.ttl_dict import TTLDict
 
-CASCADE_WIZARD_DRAFTS = {}
+CASCADE_WIZARD_DRAFTS = TTLDict(ttl=1800)
+
+
+def _wizard_owner_matches(draft, cid, source):
+    owner_id = draft.get("owner_id", cid)
+    return owner_id == draft_owner_id(source, cid)
+
+
+def _wizard_actor_is_admin(cid, source):
+    if not is_admin(cid):
+        return False
+    actor_id = draft_owner_id(source, cid)
+    if actor_id == cid:
+        return True
+    try:
+        member = telegram_bot.get_chat_member(cid, actor_id)
+    except Exception:
+        logger.warning(
+            "cascade.wizard.group_admin_check_failed | chat_id=%s | user_id=%s",
+            cid,
+            actor_id,
+            exc_info=True,
+        )
+        return False
+    return getattr(member, "status", None) in {"administrator", "creator"}
+
+
+def _wizard_callback_state(func):
+    @admin_draft_lock(lambda bot, cid, call, *_args, **_kwargs: cid)
+    @functools.wraps(func)
+    def wrapper(bot, cid, call, *args, **kwargs):
+        if not _wizard_actor_is_admin(cid, call):
+            return CallbackResponse("Недостаточно прав", show_alert=True)
+        draft = CASCADE_WIZARD_DRAFTS.get(cid)
+        if draft is None:
+            prompt_id = INPUT_REQUEST_MSGS.get(cid)
+            callback_message_id = getattr(
+                getattr(call, "message", None), "message_id", None
+            )
+            if prompt_id is not None and prompt_id == callback_message_id:
+                telegram_bot.clear_step_handler_by_chat_id(cid)
+                INPUT_REQUEST_MSGS.pop(cid, None)
+        if draft is not None and not _wizard_owner_matches(draft, cid, call):
+            return CallbackResponse(
+                "Этот мастер запущен другим администратором.",
+                show_alert=True,
+            )
+        result = func(bot, cid, call, *args, **kwargs)
+        current = CASCADE_WIZARD_DRAFTS.get(cid)
+        if current is not None and _wizard_owner_matches(current, cid, call):
+            CASCADE_WIZARD_DRAFTS[cid] = current
+        return result
+
+    return wrapper
+
+
+def _wizard_message_state(func):
+    @functools.wraps(func)
+    def wrapper(message):
+        cid = message.chat.id
+        if not _wizard_actor_is_admin(cid, message):
+            safe_delete(telegram_bot, cid, message.message_id)
+            telegram_bot.send_message(
+                cid, "Недостаточно прав для настройки VPN-каскада."
+            )
+            telegram_bot.register_next_step_handler_by_chat_id(cid, wrapped)
+            return None
+        draft = CASCADE_WIZARD_DRAFTS.get(cid)
+        if draft is None:
+            if cid in INPUT_REQUEST_MSGS:
+                INPUT_REQUEST_MSGS.pop(cid, None)
+                telegram_bot.send_message(
+                    cid,
+                    "⌛ Сессия мастера настройки каскада истекла. "
+                    "Запустите мастер заново.",
+                )
+            return None
+        if not _wizard_owner_matches(draft, cid, message):
+            safe_delete(telegram_bot, cid, message.message_id)
+            telegram_bot.send_message(
+                cid,
+                "Этот мастер запущен другим администратором. "
+                "Его ввод защищён и не был изменён.",
+            )
+            telegram_bot.register_next_step_handler_by_chat_id(cid, wrapped)
+            return None
+
+        result = func(message)
+        current = CASCADE_WIZARD_DRAFTS.get(cid)
+        if current is not None and _wizard_owner_matches(current, cid, message):
+            CASCADE_WIZARD_DRAFTS[cid] = current
+        return result
+
+    wrapped = admin_draft_lock(lambda message: message.chat.id)(wrapper)
+    return wrapped
+
+
+def _has_rollback_failure(error):
+    """Detect failed rollback in wrapped service/transaction exceptions."""
+    pending = [error]
+    visited = set()
+    markers = ("ошибки отката", "ошибки восстановления")
+
+    while pending:
+        current = pending.pop()
+        if current is None or id(current) in visited:
+            continue
+        visited.add(id(current))
+        if any(marker in str(current).casefold() for marker in markers):
+            return True
+        pending.extend((current.__cause__, current.__context__))
+
+    return False
+
+
+def _exception_chain_details(error):
+    """Return unique messages from an exception and its wrapped causes."""
+    pending = [error]
+    visited = set()
+    messages = []
+
+    while pending:
+        current = pending.pop(0)
+        if current is None or id(current) in visited:
+            continue
+        visited.add(id(current))
+
+        message = str(current).strip()
+        if message and not any(message in existing for existing in messages):
+            messages.append(message)
+
+        if current.__cause__ is not None:
+            pending.append(current.__cause__)
+        if current.__context__ is not None:
+            pending.append(current.__context__)
+
+    return "\nCaused by: ".join(messages)
+
+
+def _format_recovery_notice(record):
+    if record.get("status") == "in_progress":
+        failure_label = "операция была прервана до завершения"
+    elif record.get("failure_type") == "rollback_failed":
+        failure_label = "ошибка отката"
+    else:
+        failure_label = "ошибка очистки созданных записей"
+    return (
+        "🚨 <b>Требуется ручная проверка VPN-каскада</b>\n\n"
+        f"Каскад: <code>{html.escape(record['chain_id'])}</code>\n"
+        f"Причина: <b>{failure_label}</b>\n"
+        f"Время: <code>{html.escape(record['created_at'])}</code>\n\n"
+        "В журнале сохранены диагностические данные:\n"
+        f"<pre>{html.escape(record['details'][:3000])}</pre>\n\n"
+        "Изменения конфигурации Xray через бота заблокированы до ручной проверки. "
+        "Проверьте config.json, состояние Xray, реестр каскадов и параметры "
+        "подключения. Перед снятием блокировки остановите zvertbot.service "
+        "и убедитесь, что бот не выполняет операцию. После проверки выполните "
+        "на сервере от "
+        "пользователя, под которым работает zvertbot.service:\n"
+        "<code>python scripts/resolve_cascade_recovery.py</code>"
+    )
 
 
 def _resume_text_step(bot, cid, prompt, handler):
@@ -217,9 +388,42 @@ def _edit(bot, cid, call, text, keyboard):
     )
 
 
+@_wizard_callback_state
 def start_cascade_wizard(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
+
+    try:
+        recovery = load_pending_cascade_recovery()
+    except Exception as error:
+        logger.critical(
+            "cascade.recovery.journal_unreadable | error=%s",
+            error,
+            exc_info=True,
+        )
+        _edit(
+            bot,
+            cid,
+            call,
+            "🚨 <b>Журнал восстановления каскада недоступен</b>\n\n"
+            "Для безопасности все изменения конфигурации Xray заблокированы. "
+            "Проверьте файл data/vpn_cascade_recovery.json и логи бота.",
+            _cancel_keyboard(),
+        )
+        return CallbackResponse(
+            "Нельзя продолжить: состояние восстановления не удалось проверить.",
+            show_alert=True,
+        )
+
+    if recovery is not None:
+        _edit(
+            bot,
+            cid,
+            call,
+            _format_recovery_notice(recovery),
+            _cancel_keyboard(),
+        )
+        return CallbackResponse()
 
     # Не допускаем вход в мастер до проверки установленного и настроенного Xray.
     xray_status = get_xray_status()
@@ -270,12 +474,16 @@ def start_cascade_wizard(bot, cid, call, data):
     if not entries:
         bot.clear_step_handler_by_chat_id(cid)
         existing_draft = CASCADE_WIZARD_DRAFTS.get(cid, {})
+        existing_draft.setdefault("owner_id", draft_owner_id(call, cid))
         if existing_draft.get("stage") not in {
             "entry_name",
             "entry_host",
             "entry_location",
         }:
-            existing_draft = {"stage": "entry_name"}
+            existing_draft = {
+                "owner_id": draft_owner_id(call, cid),
+                "stage": "entry_name",
+            }
             CASCADE_WIZARD_DRAFTS[cid] = existing_draft
         _edit(
             bot,
@@ -302,6 +510,7 @@ def start_cascade_wizard(bot, cid, call, data):
     if len(entries) == 1:
         entry = entries[0]
         CASCADE_WIZARD_DRAFTS[cid] = {
+            "owner_id": draft_owner_id(call, cid),
             "entry_node": entry,
             "new_exit": None,
             "new_entry": False,
@@ -339,6 +548,7 @@ def start_cascade_wizard(bot, cid, call, data):
     return CallbackResponse()
 
 
+@_wizard_message_state
 def process_wizard_entry_name(message):
     cid = message.chat.id
     if not is_admin(cid):
@@ -371,6 +581,7 @@ def process_wizard_entry_name(message):
     telegram_bot.register_next_step_handler_by_chat_id(cid, process_wizard_entry_host)
 
 
+@_wizard_message_state
 def process_wizard_entry_host(message):
     cid = message.chat.id
     if not is_admin(cid):
@@ -420,6 +631,7 @@ def process_wizard_entry_host(message):
     )
 
 
+@_wizard_message_state
 def process_wizard_entry_location(message):
     cid = message.chat.id
     if not is_admin(cid):
@@ -523,6 +735,7 @@ def _show_exit_choice(cid, bot=None, call=None):
         target.send_message(cid, message_text, parse_mode="HTML", reply_markup=keyboard)
 
 
+@_wizard_callback_state
 def handle_wizard_entry(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
@@ -533,6 +746,7 @@ def handle_wizard_entry(bot, cid, call, data):
             "Входной сервер не найден или не имеет нужной роли", show_alert=True
         )
     CASCADE_WIZARD_DRAFTS[cid] = {
+        "owner_id": draft_owner_id(call, cid),
         "entry_node": entry,
         "new_exit": None,
         "new_entry": False,
@@ -543,6 +757,7 @@ def handle_wizard_entry(bot, cid, call, data):
     return CallbackResponse()
 
 
+@_wizard_callback_state
 def handle_wizard_exit(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
@@ -630,6 +845,7 @@ def _prepare_existing_chain(bot, cid, call, draft, chain, connection):
     return CallbackResponse("Существующий каскад найден и проверен")
 
 
+@_wizard_callback_state
 def start_add_wizard_exit(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
@@ -653,6 +869,7 @@ def start_add_wizard_exit(bot, cid, call, data):
     return CallbackResponse()
 
 
+@_wizard_message_state
 def process_wizard_exit_name(message):
     cid = message.chat.id
     if not is_admin(cid):
@@ -692,6 +909,7 @@ def process_wizard_exit_name(message):
     )
 
 
+@_wizard_message_state
 def process_wizard_exit_location(message):
     cid = message.chat.id
     if not is_admin(cid):
@@ -750,6 +968,7 @@ def _send_link_prompt(cid):
     telegram_bot.register_next_step_handler_by_chat_id(cid, process_wizard_vless_link)
 
 
+@_wizard_message_state
 def process_wizard_vless_link(message):
     cid = message.chat.id
     if not is_admin(cid):
@@ -961,6 +1180,7 @@ def _show_client_choice(cid, call=None, specific=False):
             )
 
 
+@_wizard_callback_state
 def handle_wizard_select_all(bot, cid, call, data):
     if not is_admin(cid) or cid not in CASCADE_WIZARD_DRAFTS:
         return CallbackResponse("Сессия мастера не найдена", show_alert=True)
@@ -970,6 +1190,7 @@ def handle_wizard_select_all(bot, cid, call, data):
     return _show_wizard_preview(bot, cid, call)
 
 
+@_wizard_callback_state
 def handle_wizard_select_specific(bot, cid, call, data):
     if not is_admin(cid) or cid not in CASCADE_WIZARD_DRAFTS:
         return CallbackResponse("Сессия мастера не найдена", show_alert=True)
@@ -980,6 +1201,7 @@ def handle_wizard_select_specific(bot, cid, call, data):
     return CallbackResponse()
 
 
+@_wizard_callback_state
 def handle_wizard_toggle_client(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
@@ -999,6 +1221,7 @@ def handle_wizard_toggle_client(bot, cid, call, data):
     return CallbackResponse()
 
 
+@_wizard_callback_state
 def handle_wizard_selection_done(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
@@ -1043,9 +1266,31 @@ def _show_wizard_preview(bot, cid, call):
     return CallbackResponse()
 
 
+@_wizard_callback_state
+@client_operation_lock
 def handle_wizard_confirm(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
+
+    try:
+        recovery = load_pending_cascade_recovery()
+    except Exception as error:
+        logger.critical(
+            "cascade.recovery.journal_unreadable | error=%s",
+            error,
+            exc_info=True,
+        )
+        return CallbackResponse(
+            "Изменения заблокированы: журнал восстановления каскада "
+            "не удалось проверить.",
+            show_alert=True,
+        )
+    if recovery is not None:
+        return CallbackResponse(
+            "Изменения Xray заблокированы до ручной проверки каскада "
+            f"{recovery['chain_id']}.",
+            show_alert=True,
+        )
 
     draft = CASCADE_WIZARD_DRAFTS.get(cid)
     if draft and draft.get("rollback_failed"):
@@ -1078,6 +1323,7 @@ def handle_wizard_confirm(bot, cid, call, data):
 
     created_nodes = []
     created_chain = False
+    operation_record = None
 
     try:
         _edit(
@@ -1108,6 +1354,17 @@ def handle_wizard_confirm(bot, cid, call, data):
         registry = load_registry()
         registered_nodes = registry["nodes"]
         registered_chains = registry["chains"]
+
+        operation_record = begin_cascade_operation(
+            chain_id,
+            (
+                f"Настройка каскада {chain_id}: "
+                f"{entry.get('name', entry['id'])} -> "
+                f"{exit_node.get('name', exit_node['id'])}; "
+                "клиенты: "
+                + ", ".join(sorted(draft["selected_clients"], key=str.lower))
+            ),
+        )
 
         if draft.get("new_entry"):
             if entry["id"] in registered_nodes:
@@ -1181,10 +1438,11 @@ def handle_wizard_confirm(bot, cid, call, data):
             draft["connection"],
             sorted(draft["selected_clients"], key=str.lower),
             expected_node_ids=expected_node_ids,
+            recovery_operation_id=operation_record["operation_id"],
         )
 
     except Exception as error:
-        rollback_failed = "ОШИБКИ ОТКАТА" in str(error)
+        rollback_failed = _has_rollback_failure(error)
 
         # При неудачном откате ничего не удаляем:
         # ресурсы нужны для диагностики фактического состояния.
@@ -1231,23 +1489,73 @@ def handle_wizard_confirm(bot, cid, call, data):
             draft["cleanup_failed"] = True
             draft["cleanup_errors"] = cleanup_errors
 
+        journal_error = None
+        if rollback_failed or cleanup_errors:
+            failure_type = (
+                "rollback_failed" if rollback_failed else "cleanup_failed"
+            )
+            details = _exception_chain_details(error)
+            if cleanup_errors:
+                details += "\n" + "\n".join(cleanup_errors)
+            try:
+                record_cascade_recovery_required(
+                    draft["chain_id"],
+                    failure_type,
+                    details,
+                    operation_id=(
+                        operation_record["operation_id"] if operation_record else None
+                    ),
+                )
+            except Exception as persistence_error:
+                journal_error = persistence_error
+                draft["recovery_journal_failed"] = True
+                logger.critical(
+                    "cascade.recovery.journal_write_failed | chain_id=%s | error=%s",
+                    draft.get("chain_id"),
+                    persistence_error,
+                    exc_info=True,
+                )
+
+        if (
+            operation_record is not None
+            and not rollback_failed
+            and not cleanup_errors
+        ):
+            try:
+                complete_cascade_operation(
+                    operation_record["operation_id"], draft["chain_id"]
+                )
+            except Exception as persistence_error:
+                journal_error = persistence_error
+                draft["recovery_journal_failed"] = True
+                logger.critical(
+                    "cascade.recovery.journal_complete_failed | chain_id=%s | error=%s",
+                    draft.get("chain_id"),
+                    persistence_error,
+                    exc_info=True,
+                )
+
         keyboard = types.InlineKeyboardMarkup(row_width=2)
+        if not rollback_failed and not cleanup_errors and journal_error is None:
+            keyboard.add(
+                types.InlineKeyboardButton(
+                    "🔁 Повторить применение",
+                    callback_data=CASCADE_WIZARD_CONFIRM_CALLBACK,
+                )
+            )
         keyboard.add(
-            types.InlineKeyboardButton(
-                "🔁 Повторить применение",
-                callback_data=CASCADE_WIZARD_CONFIRM_CALLBACK,
-            ),
             types.InlineKeyboardButton(
                 "✖️ Отменить мастер",
                 callback_data=CASCADE_WIZARD_CANCEL_CALLBACK,
-            ),
+            )
         )
 
         if rollback_failed:
             recovery_note = (
-                "⚠️ Откат завершился с ошибками. Постоянные записи "
-                "сохранены для диагностики. Проверьте резервную копию "
-                "и состояние Xray вручную. Повторное применение заблокировано."
+                "⚠️ Восстановление завершилось с ошибками. Созданные записи "
+                "сохранены для диагностики. Проверьте резервную копию, "
+                "реестр, параметры подключения и состояние Xray вручную. "
+                "Повторное применение заблокировано."
             )
         elif cleanup_errors:
             cleanup_details = "\n".join(
@@ -1266,12 +1574,24 @@ def handle_wizard_confirm(bot, cid, call, data):
                 "Существующие ресурсы не затронуты."
             )
 
+        if journal_error is not None:
+            recovery_note += (
+                "\n\n🚨 <b>КРИТИЧНО: не удалось записать журнал блокировки.</b> "
+                "Не перезапускайте бота до ручной проверки Xray и реестра. "
+                f"Ошибка записи: {html.escape(str(journal_error))}"
+            )
+        elif rollback_failed or cleanup_errors:
+            recovery_note += (
+                "\n\nДолговременная блокировка записана. Все изменения "
+                "конфигурации Xray через бота заблокированы до ручной проверки."
+            )
+
         _edit(
             bot,
             cid,
             call,
             "❌ <b>Каскад не применён</b>\n\n"
-            f"{html.escape(str(error))}\n\n{recovery_note}",
+            f"{html.escape(_exception_chain_details(error)[:2500])}\n\n{recovery_note}",
             keyboard,
         )
         return CallbackResponse("Применение не выполнено", show_alert=True)
@@ -1294,6 +1614,24 @@ def handle_wizard_confirm(bot, cid, call, data):
         metadata_warnings.append(
             "⚠️ Не удалось сохранить результат проверки: "
             f"{html.escape(type(error).__name__)}."
+        )
+
+    try:
+        complete_cascade_operation(
+            operation_record["operation_id"], draft["chain_id"]
+        )
+    except Exception as persistence_error:
+        metadata_warnings.append(
+            "🚨 Журнал незавершённой операции не удалось закрыть. "
+            "Изменения Xray заблокированы до ручной проверки; "
+            "проверьте data/vpn_cascade_recovery.json и выполните "
+            "scripts/resolve_cascade_recovery.py."
+        )
+        logger.critical(
+            "cascade.recovery.journal_complete_failed | chain_id=%s | error=%s",
+            draft.get("chain_id"),
+            persistence_error,
+            exc_info=True,
         )
 
     names = ", ".join(
@@ -1345,9 +1683,22 @@ def cancel_cascade_wizard_state(cid):
     return None
 
 
+@_wizard_callback_state
+@client_operation_lock(allow_pending_delete=True)
 def cancel_cascade_wizard(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
+    draft = CASCADE_WIZARD_DRAFTS.get(cid)
+    if draft is None:
+        return CallbackResponse(
+            "Мастер уже завершён или неактивен.",
+            show_alert=True,
+        )
+    if draft.get("applying"):
+        return CallbackResponse(
+            "Каскад сейчас применяется. Дождитесь завершения операции.",
+            show_alert=True,
+        )
     failure_type = cancel_cascade_wizard_state(cid)
     if failure_type is None:
         # Мастер запускается из главного меню каскада, а не из экрана состояния.

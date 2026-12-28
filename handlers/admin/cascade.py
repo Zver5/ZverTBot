@@ -75,12 +75,16 @@ from services.xray.dependencies import (
     outbound_has_dependencies,
 )
 from ui.keyboards import add_buttons_two_per_row
+from utils.admin_drafts import admin_draft_lock, draft_owner_id, get_owned_draft
 from utils.client_operation_lock import client_operation_lock
 from utils.helpers import safe_delete
+from utils.ttl_dict import TTLDict
 
-CASCADE_NODE_DRAFTS = {}
-CASCADE_CHAIN_DRAFTS = {}
-CASCADE_CONNECTION_DRAFTS = {}
+CASCADE_INPUT_DRAFT_TTL = 1800
+CASCADE_NODE_DRAFTS = TTLDict(ttl=CASCADE_INPUT_DRAFT_TTL)
+CASCADE_CHAIN_DRAFTS = TTLDict(ttl=CASCADE_INPUT_DRAFT_TTL)
+CASCADE_CONNECTION_DRAFT_TTL = CASCADE_INPUT_DRAFT_TTL
+CASCADE_CONNECTION_DRAFTS = TTLDict(ttl=CASCADE_CONNECTION_DRAFT_TTL)
 
 
 def cascade_node_cancel_kb():
@@ -122,10 +126,97 @@ def format_cascade_node_roles(roles):
     return " · ".join(labels[role] for role in ("entry", "exit") if role in roles)
 
 
+def _store_cascade_draft_prompt(store, cid, draft, message):
+    message_id = getattr(message, "message_id", None)
+    if isinstance(message_id, int) and not isinstance(message_id, bool):
+        draft["prompt_message_id"] = message_id
+        store[cid] = draft
+        INPUT_REQUEST_MSGS[cid] = message_id
+
+
+def _cascade_draft_callback_error(store, cid, call, flow_name):
+    draft = get_owned_draft(store, cid, call)
+    if draft is None:
+        if store.get(cid) is not None:
+            return CallbackResponse(
+                f"Черновик {flow_name} принадлежит другому администратору.",
+                show_alert=True,
+            )
+        return CallbackResponse(
+            f"Черновик {flow_name} истёк. Начните заново.",
+            show_alert=True,
+        )
+
+    prompt_id = draft.get("prompt_message_id")
+    if prompt_id is not None and prompt_id != call.message.message_id:
+        return CallbackResponse(
+            "Эта кнопка устарела. Откройте актуальный экран.",
+            show_alert=True,
+        )
+    return None
+
+
+def _reject_cascade_text_input(store, cid, message, handler, flow_name):
+    safe_delete(telegram_bot, cid, message.message_id)
+    if store.get(cid) is not None:
+        telegram_bot.send_message(
+            cid,
+            f"⚠️ Ввод {flow_name} доступен только администратору, "
+            "который начал этот шаг.",
+        )
+        telegram_bot.register_next_step_handler_by_chat_id(cid, handler)
+        return
+
+    telegram_bot.send_message(
+        cid,
+        f"⌛ Черновик {flow_name} истёк. Начните операцию заново.",
+    )
+
+
+def _clear_cascade_draft(bot, store, cid):
+    draft = store.pop(cid, None)
+    if draft is None:
+        return
+    prompt_id = draft.get("prompt_message_id")
+    if prompt_id is not None and INPUT_REQUEST_MSGS.get(cid) == prompt_id:
+        bot.clear_step_handler_by_chat_id(cid)
+        INPUT_REQUEST_MSGS.pop(cid, None)
+
+
+def _clear_owned_cascade_input_drafts(bot, cid, actor_id):
+    stores = (
+        CASCADE_NODE_DRAFTS,
+        CASCADE_CHAIN_DRAFTS,
+        CASCADE_CONNECTION_DRAFTS,
+    )
+    for store in stores:
+        draft = store.get(cid)
+        if draft is not None and draft.get("owner_id") == actor_id:
+            _clear_cascade_draft(bot, store, cid)
+
+
+def _replace_cascade_input_drafts(bot, cid, actor_id):
+    stores = (
+        ("добавление сервера", CASCADE_NODE_DRAFTS),
+        ("создание каскада", CASCADE_CHAIN_DRAFTS),
+        ("настройка подключения", CASCADE_CONNECTION_DRAFTS),
+    )
+    for flow_name, store in stores:
+        draft = store.get(cid)
+        if draft is not None and draft.get("owner_id") != actor_id:
+            return flow_name
+
+    for _, store in stores:
+        _clear_cascade_draft(bot, store, cid)
+    return None
+
+
+@admin_draft_lock(lambda bot, cid, *_args, **_kwargs: cid)
 def show_cascade_nodes(bot, cid, call, data, notice=None):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
 
+    _clear_owned_cascade_input_drafts(bot, cid, draft_owner_id(call, cid))
     registry = load_registry()
     nodes = registry["nodes"]
 
@@ -168,11 +259,23 @@ def show_cascade_nodes(bot, cid, call, data, notice=None):
     return CallbackResponse()
 
 
+@admin_draft_lock(lambda bot, cid, *_args, **_kwargs: cid)
 def start_add_cascade_node(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
 
-    CASCADE_NODE_DRAFTS.pop(cid, None)
+    actor_id = draft_owner_id(call, cid)
+    active_flow = _replace_cascade_input_drafts(bot, cid, actor_id)
+    if active_flow is not None:
+        return CallbackResponse(
+            f"Сейчас активно {active_flow}, начатое другим администратором.",
+            show_alert=True,
+        )
+
+    draft = {
+        "owner_id": actor_id,
+        "stage": "name",
+    }
     bot.clear_step_handler_by_chat_id(cid)
     bot.edit_message_text(
         "➕ <b>Добавление сервера</b>\n\nШаг 1 из 4. Введите название сервера:",
@@ -181,7 +284,7 @@ def start_add_cascade_node(bot, cid, call, data):
         parse_mode="HTML",
         reply_markup=cascade_node_cancel_kb(),
     )
-    INPUT_REQUEST_MSGS[cid] = call.message.message_id
+    _store_cascade_draft_prompt(CASCADE_NODE_DRAFTS, cid, draft, call.message)
     bot.register_next_step_handler(
         call.message,
         process_cascade_node_name,
@@ -189,39 +292,66 @@ def start_add_cascade_node(bot, cid, call, data):
     return CallbackResponse()
 
 
+@admin_draft_lock(lambda message: message.chat.id)
 def process_cascade_node_name(message):
     cid = message.chat.id
     if not is_admin(cid):
+        return
+
+    draft = get_owned_draft(CASCADE_NODE_DRAFTS, cid, message)
+    if draft is None:
+        _reject_cascade_text_input(
+            CASCADE_NODE_DRAFTS,
+            cid,
+            message,
+            process_cascade_node_name,
+            "добавления сервера",
+        )
         return
 
     safe_delete(telegram_bot, cid, message.message_id)
     name = (message.text or "").strip()
 
     if not name or len(name) > 64:
-        telegram_bot.send_message(
+        prompt = telegram_bot.send_message(
             cid,
             "❌ Шаг 1 из 4. Название должно содержать от 1 до 64 символов. "
             "Введите название ещё раз:",
             reply_markup=cascade_node_cancel_kb(),
         )
+        _store_cascade_draft_prompt(CASCADE_NODE_DRAFTS, cid, draft, prompt)
         telegram_bot.register_next_step_handler_by_chat_id(
             cid, process_cascade_node_name
         )
         return
 
-    CASCADE_NODE_DRAFTS[cid] = {"name": name}
-    telegram_bot.send_message(
+    draft["name"] = name
+    draft["stage"] = "role"
+    prompt = telegram_bot.send_message(
         cid,
         f"✅ Название сервера: <b>{html.escape(name)}</b>\n\n"
         "Шаг 2 из 4. Сначала выберите роль сервера:",
         parse_mode="HTML",
         reply_markup=cascade_role_kb(),
     )
+    _store_cascade_draft_prompt(CASCADE_NODE_DRAFTS, cid, draft, prompt)
 
 
+@admin_draft_lock(lambda message: message.chat.id)
 def process_cascade_node_host(message):
     cid = message.chat.id
     if not is_admin(cid):
+        return
+
+    draft = get_owned_draft(CASCADE_NODE_DRAFTS, cid, message)
+    if draft is None:
+        _reject_cascade_text_input(
+            CASCADE_NODE_DRAFTS,
+            cid,
+            message,
+            process_cascade_node_host,
+            "добавления сервера",
+        )
         return
 
     safe_delete(telegram_bot, cid, message.message_id)
@@ -230,22 +360,15 @@ def process_cascade_node_host(message):
     try:
         host = validate_cascade_host(host)
     except ValueError as error:
-        telegram_bot.send_message(
+        prompt = telegram_bot.send_message(
             cid,
             f"❌ Шаг 3 из 4. {html.escape(str(error))}.\nВведите адрес ещё раз:",
             reply_markup=cascade_node_cancel_kb(),
             parse_mode="HTML",
         )
+        _store_cascade_draft_prompt(CASCADE_NODE_DRAFTS, cid, draft, prompt)
         telegram_bot.register_next_step_handler_by_chat_id(
             cid, process_cascade_node_host
-        )
-        return
-
-    draft = CASCADE_NODE_DRAFTS.get(cid)
-    if draft is None:
-        telegram_bot.send_message(
-            cid,
-            "❌ Черновик сервера не найден. Начните добавление заново.",
         )
         return
 
@@ -254,19 +377,21 @@ def process_cascade_node_host(message):
         str(node.get("host", "")).strip().casefold() == host.casefold()
         for node in registry["nodes"].values()
     ):
-        telegram_bot.send_message(
+        prompt = telegram_bot.send_message(
             cid,
             "❌ Шаг 3 из 4. Сервер с таким адресом уже зарегистрирован. "
             "Введите другой адрес:",
             reply_markup=cascade_node_cancel_kb(),
         )
+        _store_cascade_draft_prompt(CASCADE_NODE_DRAFTS, cid, draft, prompt)
         telegram_bot.register_next_step_handler_by_chat_id(
             cid, process_cascade_node_host
         )
         return
 
     draft["host"] = host
-    telegram_bot.send_message(
+    draft["stage"] = "location"
+    prompt = telegram_bot.send_message(
         cid,
         f"✅ Адрес сервера сохранён: <code>{html.escape(host)}</code>\n\n"
         "Шаг 4 из 4. Укажите локацию сервера:\n"
@@ -277,27 +402,46 @@ def process_cascade_node_host(message):
         parse_mode="HTML",
         reply_markup=cascade_node_cancel_kb(),
     )
+    _store_cascade_draft_prompt(CASCADE_NODE_DRAFTS, cid, draft, prompt)
     telegram_bot.register_next_step_handler_by_chat_id(
         cid, process_cascade_node_location
     )
 
 
+@admin_draft_lock(lambda message: message.chat.id)
+@client_operation_lock
 def process_cascade_node_location(message):
     cid = message.chat.id
     if not is_admin(cid):
         return
 
-    safe_delete(telegram_bot, cid, message.message_id)
-    location = (message.text or "").strip()
-    if location == "-":
-        location = ""
-
-    draft = CASCADE_NODE_DRAFTS.get(cid)
+    draft = get_owned_draft(CASCADE_NODE_DRAFTS, cid, message)
     if draft is None:
-        telegram_bot.send_message(
-            cid, "❌ Черновик сервера не найден. Начните добавление заново."
+        _reject_cascade_text_input(
+            CASCADE_NODE_DRAFTS,
+            cid,
+            message,
+            process_cascade_node_location,
+            "добавления сервера",
         )
         return
+
+    safe_delete(telegram_bot, cid, message.message_id)
+    location = (message.text or "").strip()
+    if not location:
+        prompt = telegram_bot.send_message(
+            cid,
+            "❌ Укажите локацию текстом или отправьте дефис (-), "
+            "если локация не нужна.",
+            reply_markup=cascade_node_cancel_kb(),
+        )
+        _store_cascade_draft_prompt(CASCADE_NODE_DRAFTS, cid, draft, prompt)
+        telegram_bot.register_next_step_handler_by_chat_id(
+            cid, process_cascade_node_location
+        )
+        return
+    if location == "-":
+        location = ""
 
     draft["location"] = location
     node = {
@@ -313,16 +457,23 @@ def process_cascade_node_location(message):
     try:
         save_node(node)
     except (ValueError, KeyError) as exc:
-        telegram_bot.send_message(
+        prompt = telegram_bot.send_message(
             cid,
-            f"❌ Не удалось сохранить сервер: {html.escape(str(exc))}",
+            f"❌ Не удалось сохранить сервер: {html.escape(str(exc))}\n"
+            "Повторите ввод локации или отмените добавление.",
             parse_mode="HTML",
             reply_markup=cascade_node_cancel_kb(),
+        )
+        _store_cascade_draft_prompt(CASCADE_NODE_DRAFTS, cid, draft, prompt)
+        telegram_bot.register_next_step_handler_by_chat_id(
+            cid, process_cascade_node_location
         )
         return
 
     CASCADE_NODE_DRAFTS.pop(cid, None)
-    INPUT_REQUEST_MSGS.pop(cid, None)
+    if INPUT_REQUEST_MSGS.get(cid) == draft.get("prompt_message_id"):
+        INPUT_REQUEST_MSGS.pop(cid, None)
+    telegram_bot.clear_step_handler_by_chat_id(cid)
     telegram_bot.send_message(
         cid,
         "✅ <b>Сервер добавлен</b>\n\n"
@@ -625,17 +776,43 @@ def show_cascade_outbounds(bot, cid, call, data):
     return CallbackResponse()
 
 
+def cascade_chain_cancel_kb():
+    kb = types.InlineKeyboardMarkup(row_width=1)
+    kb.add(
+        types.InlineKeyboardButton(
+            "⬅️ К списку каскадов",
+            callback_data=CASCADE_CHAINS_CALLBACK,
+        )
+    )
+    return kb
+
+
+@admin_draft_lock(lambda bot, cid, *_args, **_kwargs: cid)
 def start_add_cascade_chain(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
 
+    actor_id = draft_owner_id(call, cid)
+    active_flow = _replace_cascade_input_drafts(bot, cid, actor_id)
+    if active_flow is not None:
+        return CallbackResponse(
+            f"Сейчас активно {active_flow}, начатое другим администратором.",
+            show_alert=True,
+        )
+
+    draft = {
+        "owner_id": actor_id,
+        "stage": "name",
+    }
+    bot.clear_step_handler_by_chat_id(cid)
     bot.edit_message_text(
         "➕ <b>Создание VPN-каскада</b>\n\nШаг 1 из 3. Введите название каскада:",
         cid,
         call.message.message_id,
         parse_mode="HTML",
+        reply_markup=cascade_chain_cancel_kb(),
     )
-    INPUT_REQUEST_MSGS[cid] = call.message.message_id
+    _store_cascade_draft_prompt(CASCADE_CHAIN_DRAFTS, cid, draft, call.message)
     bot.register_next_step_handler(
         call.message,
         process_cascade_chain_name,
@@ -643,30 +820,48 @@ def start_add_cascade_chain(bot, cid, call, data):
     return CallbackResponse()
 
 
+@admin_draft_lock(lambda message: message.chat.id)
 def process_cascade_chain_name(message):
     cid = message.chat.id
     if not is_admin(cid):
+        return
+
+    draft = get_owned_draft(CASCADE_CHAIN_DRAFTS, cid, message)
+    if draft is None:
+        _reject_cascade_text_input(
+            CASCADE_CHAIN_DRAFTS,
+            cid,
+            message,
+            process_cascade_chain_name,
+            "создания каскада",
+        )
         return
 
     safe_delete(telegram_bot, cid, message.message_id)
     name = (message.text or "").strip()
 
     if not name or len(name) > 64:
-        telegram_bot.send_message(
+        prompt = telegram_bot.send_message(
             cid,
             "❌ Название должно содержать от 1 до 64 символов. "
             "Введите название ещё раз:",
+            reply_markup=cascade_chain_cancel_kb(),
         )
+        _store_cascade_draft_prompt(CASCADE_CHAIN_DRAFTS, cid, draft, prompt)
         telegram_bot.register_next_step_handler_by_chat_id(
             cid, process_cascade_chain_name
         )
         return
 
-    CASCADE_CHAIN_DRAFTS[cid] = {"name": name}
+    draft["name"] = name
+    draft["stage"] = "entry"
+    CASCADE_CHAIN_DRAFTS[cid] = draft
     nodes = load_registry()["nodes"]
-    entry_nodes = [node for node in nodes.values() if "entry" in node.get("roles", [])]
+    entry_nodes = [
+        node for node in nodes.values() if "entry" in node.get("roles", [])
+    ]
     if not entry_nodes:
-        CASCADE_CHAIN_DRAFTS.pop(cid, None)
+        _clear_cascade_draft(telegram_bot, CASCADE_CHAIN_DRAFTS, cid)
         kb = types.InlineKeyboardMarkup(row_width=2)
         kb.add(
             types.InlineKeyboardButton(
@@ -690,13 +885,14 @@ def process_cascade_chain_name(message):
         )
         return
 
-    telegram_bot.send_message(
+    prompt = telegram_bot.send_message(
         cid,
         f"✅ Название каскада: <b>{html.escape(name)}</b>\n\n"
         "Шаг 2 из 3. Выберите входной сервер:",
         reply_markup=cascade_chain_entry_kb(entry_nodes),
         parse_mode="HTML",
     )
+    _store_cascade_draft_prompt(CASCADE_CHAIN_DRAFTS, cid, draft, prompt)
 
 
 def cascade_chain_entry_kb(nodes):
@@ -735,18 +931,25 @@ def cascade_chain_exit_kb(nodes):
     return kb
 
 
+@admin_draft_lock(lambda bot, cid, *_args, **_kwargs: cid)
 def handle_cascade_chain_entry_callback(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
+
+    error = _cascade_draft_callback_error(
+        CASCADE_CHAIN_DRAFTS, cid, call, "создания каскада"
+    )
+    if error is not None:
+        return error
 
     node_id = data.removeprefix(CASCADE_CHAIN_ENTRY_CALLBACK_PREFIX)
     if not node_id:
         return CallbackResponse("Не указан ID входного сервера", show_alert=True)
 
-    draft = CASCADE_CHAIN_DRAFTS.get(cid)
-    if not draft:
+    draft = get_owned_draft(CASCADE_CHAIN_DRAFTS, cid, call)
+    if draft is None:
         return CallbackResponse(
-            "Черновик каскада не найден. Начните создание заново.",
+            "Черновик каскада истёк. Начните создание заново.",
             show_alert=True,
         )
 
@@ -772,9 +975,10 @@ def handle_cascade_chain_entry_callback(bot, cid, call, data):
         )
 
     draft["entry_node_id"] = node_id
+    draft["stage"] = "exit"
+    _store_cascade_draft_prompt(CASCADE_CHAIN_DRAFTS, cid, draft, call.message)
     bot.edit_message_text(
         f"✅ Входной сервер: <b>{html.escape(str(node['name']))}</b>\n\n"
-        ""
         "Шаг 3 из 3. Выберите выходной сервер:",
         cid,
         call.message.message_id,
@@ -784,19 +988,26 @@ def handle_cascade_chain_entry_callback(bot, cid, call, data):
     return CallbackResponse("Выберите выходной сервер")
 
 
+@admin_draft_lock(lambda bot, cid, *_args, **_kwargs: cid)
 @client_operation_lock
 def handle_cascade_chain_exit_callback(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
 
+    error = _cascade_draft_callback_error(
+        CASCADE_CHAIN_DRAFTS, cid, call, "создания каскада"
+    )
+    if error is not None:
+        return error
+
     node_id = data.removeprefix(CASCADE_CHAIN_EXIT_CALLBACK_PREFIX)
     if not node_id:
         return CallbackResponse("Не указан ID выходного сервера", show_alert=True)
 
-    draft = CASCADE_CHAIN_DRAFTS.get(cid)
+    draft = get_owned_draft(CASCADE_CHAIN_DRAFTS, cid, call)
     if not draft or not draft.get("entry_node_id"):
         return CallbackResponse(
-            "Черновик каскада не найден. Начните создание заново.",
+            "Черновик каскада истёк. Начните создание заново.",
             show_alert=True,
         )
 
@@ -828,14 +1039,19 @@ def handle_cascade_chain_exit_callback(bot, cid, call, data):
         return CallbackResponse(str(err), show_alert=True)
 
     CASCADE_CHAIN_DRAFTS.pop(cid, None)
+    if INPUT_REQUEST_MSGS.get(cid) == draft.get("prompt_message_id"):
+        INPUT_REQUEST_MSGS.pop(cid, None)
+    bot.clear_step_handler_by_chat_id(cid)
     show_cascade_chains(bot, cid, call, data, notice="Каскад создан")
     return CallbackResponse("Каскад создан")
 
 
+@admin_draft_lock(lambda bot, cid, *_args, **_kwargs: cid)
 def show_cascade_chains(bot, cid, call, data, notice=None):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
 
+    _clear_owned_cascade_input_drafts(bot, cid, draft_owner_id(call, cid))
     registry = load_registry()
     chains = registry["chains"]
     nodes = registry["nodes"]
@@ -1603,16 +1819,36 @@ def check_cascade_chain_connection(bot, cid, call, data):
     return CallbackResponse()
 
 
+@admin_draft_lock(lambda bot, cid, *_args, **_kwargs: cid)
 def cancel_cascade_connection(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
 
-    chain_id = CASCADE_CONNECTION_DRAFTS.pop(cid, None)
+    draft = get_owned_draft(CASCADE_CONNECTION_DRAFTS, cid, call)
+    if draft is None:
+        if CASCADE_CONNECTION_DRAFTS.get(cid) is None:
+            if INPUT_REQUEST_MSGS.get(cid) == call.message.message_id:
+                bot.clear_step_handler_by_chat_id(cid)
+                INPUT_REQUEST_MSGS.pop(cid, None)
+            return CallbackResponse(
+                "Сессия настройки истекла. Начните настройку заново.",
+                show_alert=True,
+            )
+        return CallbackResponse(
+            "Сессию настройки начал другой администратор.",
+            show_alert=True,
+        )
+
+    if INPUT_REQUEST_MSGS.get(cid) != call.message.message_id:
+        return CallbackResponse(
+            "Эта кнопка устарела. Откройте актуальную карточку каскада.",
+            show_alert=True,
+        )
+
+    chain_id = draft["chain_id"]
+    CASCADE_CONNECTION_DRAFTS.pop(cid, None)
     bot.clear_step_handler_by_chat_id(cid)
     INPUT_REQUEST_MSGS.pop(cid, None)
-
-    if not chain_id:
-        return CallbackResponse("Настройка уже завершена", show_alert=True)
 
     return show_cascade_chain(
         bot,
@@ -1633,6 +1869,7 @@ def cascade_connection_cancel_kb():
     return kb
 
 
+@admin_draft_lock(lambda bot, cid, *_args, **_kwargs: cid)
 def start_configure_cascade_connection(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
@@ -1690,7 +1927,19 @@ def start_configure_cascade_connection(bot, cid, call, data):
             "У каскада не настроен выходной сервер", show_alert=True
         )
 
-    CASCADE_CONNECTION_DRAFTS[cid] = chain_id
+    owner_id = draft_owner_id(call, cid)
+    active_flow = _replace_cascade_input_drafts(bot, cid, owner_id)
+    if active_flow is not None:
+        return CallbackResponse(
+            f"Сейчас активно {active_flow}, начатое другим администратором.",
+            show_alert=True,
+        )
+
+    bot.clear_step_handler_by_chat_id(cid)
+    CASCADE_CONNECTION_DRAFTS[cid] = {
+        "owner_id": owner_id,
+        "chain_id": chain_id,
+    }
     connection = get_cascade_credentials(chain_id)
     action = "Изменение" if connection else "Добавление"
     bot.edit_message_text(
@@ -1707,21 +1956,37 @@ def start_configure_cascade_connection(bot, cid, call, data):
     return CallbackResponse()
 
 
+@admin_draft_lock(lambda message: message.chat.id)
 def process_cascade_vless_link(message):
     cid = message.chat.id
     if not is_admin(cid):
-        CASCADE_CONNECTION_DRAFTS.pop(cid, None)
+        return
+
+    draft = get_owned_draft(CASCADE_CONNECTION_DRAFTS, cid, message)
+    if draft is None:
+        if CASCADE_CONNECTION_DRAFTS.get(cid) is not None:
+            # This input may contain a VLESS secret; remove it from shared chats.
+            safe_delete(telegram_bot, cid, message.message_id)
+            telegram_bot.send_message(
+                cid,
+                "⚠️ Настройку подключения начал другой администратор. "
+                "Его ввод не был изменён.",
+            )
+            telegram_bot.register_next_step_handler_by_chat_id(
+                cid, process_cascade_vless_link
+            )
+        else:
+            INPUT_REQUEST_MSGS.pop(cid, None)
+            telegram_bot.send_message(
+                cid,
+                "⌛ Сессия настройки подключения истекла. "
+                "Откройте карточку каскада и начните заново.",
+            )
         return
 
     link = (message.text or "").strip()
     safe_delete(telegram_bot, cid, message.message_id)
-    chain_id = CASCADE_CONNECTION_DRAFTS.get(cid)
-    if not chain_id:
-        telegram_bot.send_message(
-            cid,
-            "❌ Настройка подключения не найдена. Откройте карточку каскада заново.",
-        )
-        return
+    chain_id = draft["chain_id"]
 
     if link.lower() == "/cancel":
         CASCADE_CONNECTION_DRAFTS.pop(cid, None)
@@ -1759,6 +2024,7 @@ def process_cascade_vless_link(message):
             f"❌ {error}\n\nОтправьте корректную ссылку подключения.",
             reply_markup=cascade_connection_cancel_kb(),
         )
+        CASCADE_CONNECTION_DRAFTS[cid] = draft
         INPUT_REQUEST_MSGS[cid] = sent_message.message_id
         telegram_bot.register_next_step_handler_by_chat_id(
             cid, process_cascade_vless_link
@@ -1777,6 +2043,7 @@ def process_cascade_vless_link(message):
             parse_mode="HTML",
             reply_markup=cascade_connection_cancel_kb(),
         )
+        CASCADE_CONNECTION_DRAFTS[cid] = draft
         INPUT_REQUEST_MSGS[cid] = sent_message.message_id
         telegram_bot.register_next_step_handler_by_chat_id(
             cid, process_cascade_vless_link
@@ -1829,13 +2096,17 @@ def cascade_role_kb():
     return kb
 
 
+@admin_draft_lock(lambda bot, cid, *_args, **_kwargs: cid)
 def cancel_cascade_node_add(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
 
-    CASCADE_NODE_DRAFTS.pop(cid, None)
-    INPUT_REQUEST_MSGS.pop(cid, None)
-    bot.clear_step_handler_by_chat_id(cid)
+    error = _cascade_draft_callback_error(
+        CASCADE_NODE_DRAFTS, cid, call, "добавления сервера"
+    )
+    if error is not None:
+        return error
+    _clear_cascade_draft(bot, CASCADE_NODE_DRAFTS, cid)
     return show_cascade_nodes(
         bot,
         cid,
@@ -1845,10 +2116,16 @@ def cancel_cascade_node_add(bot, cid, call, data):
     )
 
 
-@client_operation_lock
+@admin_draft_lock(lambda bot, cid, *_args, **_kwargs: cid)
 def handle_cascade_role_callback(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
+
+    error = _cascade_draft_callback_error(
+        CASCADE_NODE_DRAFTS, cid, call, "добавления сервера"
+    )
+    if error is not None:
+        return error
 
     role = data.removeprefix(CASCADE_ROLE_CALLBACK_PREFIX)
     role_mapping = {
@@ -1860,7 +2137,7 @@ def handle_cascade_role_callback(bot, cid, call, data):
     if roles is None:
         return CallbackResponse("Некорректная роль", show_alert=True)
 
-    draft = CASCADE_NODE_DRAFTS.get(cid)
+    draft = get_owned_draft(CASCADE_NODE_DRAFTS, cid, call)
     if not draft or not draft.get("name"):
         return CallbackResponse(
             "Черновик сервера не найден. Начните добавление заново.",
@@ -1868,7 +2145,8 @@ def handle_cascade_role_callback(bot, cid, call, data):
         )
 
     draft["roles"] = roles
-    telegram_bot.send_message(
+    draft["stage"] = "host"
+    prompt = telegram_bot.send_message(
         cid,
         "✅ Роль сервера: <b>"
         f"{html.escape(format_cascade_node_roles(roles))}</b>\n\n"
@@ -1877,6 +2155,7 @@ def handle_cascade_role_callback(bot, cid, call, data):
         parse_mode="HTML",
         reply_markup=cascade_node_cancel_kb(),
     )
+    _store_cascade_draft_prompt(CASCADE_NODE_DRAFTS, cid, draft, prompt)
     telegram_bot.register_next_step_handler_by_chat_id(
         cid, process_cascade_node_host
     )
@@ -1935,6 +2214,7 @@ def request_cascade_node_delete(bot, cid, call, data):
     return CallbackResponse()
 
 
+@admin_draft_lock(lambda bot, cid, *_args, **_kwargs: cid)
 @client_operation_lock
 def confirm_cascade_node_delete(bot, cid, call, data):
     if not is_admin(cid):
@@ -2016,6 +2296,7 @@ def request_cascade_chain_delete(bot, cid, call, data):
     return CallbackResponse()
 
 
+@admin_draft_lock(lambda bot, cid, *_args, **_kwargs: cid)
 @client_operation_lock
 def confirm_cascade_chain_delete(bot, cid, call, data):
     if not is_admin(cid):

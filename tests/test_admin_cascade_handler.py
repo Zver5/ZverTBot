@@ -1,5 +1,7 @@
 import hashlib
 from html.parser import HTMLParser
+from threading import Barrier, Event, Thread
+from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
@@ -8,6 +10,8 @@ import handlers.admin.cascade as cascade_module
 import handlers.admin.xray_routing as xray_routing_module
 from services.cascade import connection_status, credentials, repository
 from services.cascade.config_builder import build_cascade_outbound
+from utils.admin_drafts import admin_draft_lock
+from utils.ttl_dict import TTLDict
 
 CASCADE_TEST_CONNECTION = {
     "address": "192.0.2.10",
@@ -62,10 +66,283 @@ def setup_cascade(tmp_path, monkeypatch):
     cascade_module.CASCADE_NODE_DRAFTS.clear()
     cascade_module.CASCADE_CHAIN_DRAFTS.clear()
     cascade_module.CASCADE_CONNECTION_DRAFTS.clear()
+    cascade_module.INPUT_REQUEST_MSGS.pop(123, None)
     yield
     cascade_module.CASCADE_NODE_DRAFTS.clear()
     cascade_module.CASCADE_CHAIN_DRAFTS.clear()
     cascade_module.CASCADE_CONNECTION_DRAFTS.clear()
+    cascade_module.INPUT_REQUEST_MSGS.pop(123, None)
+
+
+def test_connection_input_draft_rejects_a_different_admin(setup_cascade, monkeypatch):
+    cid = 123
+    draft = {"owner_id": 111, "chain_id": "chain-1"}
+    cascade_module.CASCADE_CONNECTION_DRAFTS[cid] = draft
+    message = SimpleNamespace(
+        chat=SimpleNamespace(id=cid),
+        from_user=SimpleNamespace(id=222),
+        message_id=456,
+        text="vless://must-not-be-processed",
+    )
+    safe_delete = Mock()
+    parse_link = Mock()
+    monkeypatch.setattr(cascade_module, "safe_delete", safe_delete)
+    monkeypatch.setattr(cascade_module, "parse_vless_reality_link", parse_link)
+
+    cascade_module.process_cascade_vless_link(message)
+
+    assert cascade_module.CASCADE_CONNECTION_DRAFTS[cid] is draft
+    safe_delete.assert_called_once_with(
+        cascade_module.telegram_bot, cid, message.message_id
+    )
+    parse_link.assert_not_called()
+    cascade_module.telegram_bot.register_next_step_handler_by_chat_id.assert_called_once_with(
+        cid, cascade_module.process_cascade_vless_link
+    )
+    assert "другой администратор" in (
+        cascade_module.telegram_bot.send_message.call_args.args[1]
+    )
+
+
+def test_connection_setup_cannot_overwrite_another_admins_draft(setup_cascade):
+    _create_test_cascade()
+    cid = 123
+    draft = {"owner_id": 111, "chain_id": "chain-1"}
+    cascade_module.CASCADE_CONNECTION_DRAFTS[cid] = draft
+    call = SimpleNamespace(
+        from_user=SimpleNamespace(id=222),
+        message=SimpleNamespace(message_id=789),
+    )
+    bot = Mock()
+
+    result = cascade_module.start_configure_cascade_connection(
+        bot, cid, call, "cascade:chain:configure:chain-1"
+    )
+
+    assert result.show_alert is True
+    assert cascade_module.CASCADE_CONNECTION_DRAFTS[cid] is draft
+    bot.edit_message_text.assert_not_called()
+    bot.register_next_step_handler.assert_not_called()
+
+
+def test_connection_cancel_cannot_clear_another_admins_draft(setup_cascade):
+    cid = 123
+    draft = {"owner_id": 111, "chain_id": "chain-1"}
+    cascade_module.CASCADE_CONNECTION_DRAFTS[cid] = draft
+    bot = Mock()
+    call = SimpleNamespace(
+        from_user=SimpleNamespace(id=222),
+        message=SimpleNamespace(message_id=789),
+    )
+
+    result = cascade_module.cancel_cascade_connection(
+        bot, cid, call, "cascade:connection:cancel"
+    )
+
+    assert result.show_alert is True
+    assert cascade_module.CASCADE_CONNECTION_DRAFTS[cid] is draft
+    bot.clear_step_handler_by_chat_id.assert_not_called()
+
+
+def test_stale_connection_cancel_button_cannot_clear_a_new_input_handler(
+    setup_cascade
+):
+    from core.state import INPUT_REQUEST_MSGS
+
+    cid = 123
+    cascade_module.CASCADE_CONNECTION_DRAFTS[cid] = {
+        "owner_id": 111,
+        "chain_id": "chain-1",
+    }
+    INPUT_REQUEST_MSGS[cid] = 999
+    call = SimpleNamespace(
+        from_user=SimpleNamespace(id=111),
+        message=SimpleNamespace(message_id=789),
+    )
+    bot = Mock()
+
+    result = cascade_module.cancel_cascade_connection(
+        bot, cid, call, "cascade:connection:cancel"
+    )
+
+    assert result.show_alert is True
+    assert "устарела" in result.text
+    assert cascade_module.CASCADE_CONNECTION_DRAFTS[cid]["chain_id"] == "chain-1"
+    assert INPUT_REQUEST_MSGS[cid] == 999
+    bot.clear_step_handler_by_chat_id.assert_not_called()
+
+
+def test_expired_connection_cancel_clears_stale_prompt(setup_cascade, monkeypatch):
+    from core.state import INPUT_REQUEST_MSGS
+
+    now = [0.0]
+    drafts = TTLDict(ttl=10, clock=lambda: now[0])
+    drafts[123] = {"owner_id": 111, "chain_id": "chain-1"}
+    monkeypatch.setattr(cascade_module, "CASCADE_CONNECTION_DRAFTS", drafts)
+    INPUT_REQUEST_MSGS[123] = 789
+    call = SimpleNamespace(
+        from_user=SimpleNamespace(id=111),
+        message=SimpleNamespace(message_id=789),
+    )
+    bot = Mock()
+    now[0] = 10.0
+
+    try:
+        result = cascade_module.cancel_cascade_connection(
+            bot, 123, call, "cascade:connection:cancel"
+        )
+
+        assert result.show_alert is True
+        assert "истекла" in result.text
+        assert 123 not in drafts
+        assert 123 not in INPUT_REQUEST_MSGS
+        bot.clear_step_handler_by_chat_id.assert_called_once_with(123)
+    finally:
+        INPUT_REQUEST_MSGS.pop(123, None)
+
+
+def test_expired_connection_draft_clears_stale_prompt_and_rejects_input(
+    setup_cascade, monkeypatch
+):
+    from core.state import INPUT_REQUEST_MSGS
+
+    now = [0.0]
+    drafts = TTLDict(ttl=10, clock=lambda: now[0])
+    drafts[123] = {"owner_id": 111, "chain_id": "chain-1"}
+    monkeypatch.setattr(cascade_module, "CASCADE_CONNECTION_DRAFTS", drafts)
+    INPUT_REQUEST_MSGS[123] = 789
+    message = SimpleNamespace(
+        chat=SimpleNamespace(id=123),
+        from_user=SimpleNamespace(id=111),
+        message_id=456,
+        text="vless://expired",
+    )
+    safe_delete = Mock()
+    apply_update = Mock()
+    monkeypatch.setattr(cascade_module, "safe_delete", safe_delete)
+    monkeypatch.setattr(cascade_module, "apply_cascade_connection_update", apply_update)
+    now[0] = 10.0
+
+    try:
+        cascade_module.process_cascade_vless_link(message)
+
+        assert 123 not in drafts
+        assert 123 not in INPUT_REQUEST_MSGS
+        safe_delete.assert_not_called()
+        apply_update.assert_not_called()
+        assert "истекла" in cascade_module.telegram_bot.send_message.call_args.args[1]
+    finally:
+        INPUT_REQUEST_MSGS.pop(123, None)
+
+
+def test_foreign_admin_cannot_consume_node_name_input(setup_cascade, monkeypatch):
+    cid = 123
+    draft = {
+        "owner_id": 111,
+        "stage": "name",
+        "prompt_message_id": 321,
+    }
+    cascade_module.CASCADE_NODE_DRAFTS[cid] = draft
+    safe_delete = Mock()
+    monkeypatch.setattr(cascade_module, "safe_delete", safe_delete)
+    message = Mock()
+    message.chat.id = cid
+    message.from_user.id = 222
+    message.message_id = 500
+    message.text = "Hijacked node name"
+
+    cascade_module.process_cascade_node_name(message)
+
+    assert cascade_module.CASCADE_NODE_DRAFTS[cid] is draft
+    assert "name" not in draft
+    safe_delete.assert_called_once_with(
+        cascade_module.telegram_bot, cid, message.message_id
+    )
+    assert "только администратору" in (
+        cascade_module.telegram_bot.send_message.call_args.args[1]
+    )
+    cascade_module.telegram_bot.register_next_step_handler_by_chat_id.assert_called_once_with(
+        cid, cascade_module.process_cascade_node_name
+    )
+
+
+def test_expired_node_draft_rejects_text_without_rearming(setup_cascade, monkeypatch):
+    now = [100.0]
+    store = cascade_module.TTLDict(ttl=1, clock=lambda: now[0])
+    store[123] = {"owner_id": 123, "stage": "host"}
+    monkeypatch.setattr(cascade_module, "CASCADE_NODE_DRAFTS", store)
+    monkeypatch.setattr(cascade_module, "safe_delete", Mock())
+    now[0] = 102.0
+    message = Mock()
+    message.chat.id = 123
+    message.from_user.id = 123
+    message.message_id = 501
+    message.text = "node.example.net"
+
+    cascade_module.process_cascade_node_host(message)
+
+    assert "истёк" in cascade_module.telegram_bot.send_message.call_args.args[1]
+    cascade_module.telegram_bot.register_next_step_handler_by_chat_id.assert_not_called()
+
+
+def test_connection_start_cannot_overwrite_another_admin_node_draft(
+    setup_cascade, monkeypatch
+):
+    cascade_module.CASCADE_NODE_DRAFTS[123] = {
+        "owner_id": 111,
+        "stage": "name",
+    }
+    monkeypatch.setattr(
+        cascade_module,
+        "load_registry",
+        lambda: {
+            "nodes": {
+                "entry-1": {"id": "entry-1", "name": "Entry", "roles": ["entry"]},
+                "exit-1": {"id": "exit-1", "name": "Exit", "roles": ["exit"]},
+            },
+            "chains": {
+                "chain-1": {
+                    "id": "chain-1",
+                    "node_ids": ["entry-1", "exit-1"],
+                }
+            },
+        },
+    )
+    bot = Mock()
+    call = Mock()
+    call.from_user.id = 222
+
+    response = cascade_module.start_configure_cascade_connection(
+        bot,
+        123,
+        call,
+        f"{cascade_module.CASCADE_CHAIN_CONFIGURE_CALLBACK_PREFIX}chain-1",
+    )
+
+    assert response.show_alert is True
+    assert "добавление сервера" in response.text
+    assert 123 not in cascade_module.CASCADE_CONNECTION_DRAFTS
+    assert cascade_module.CASCADE_NODE_DRAFTS[123]["owner_id"] == 111
+
+
+def test_start_node_does_not_overwrite_another_admin_chain_draft(setup_cascade):
+    cascade_module.CASCADE_CHAIN_DRAFTS[123] = {
+        "owner_id": 111,
+        "stage": "name",
+    }
+    bot = Mock()
+    call = Mock()
+    call.from_user.id = 222
+    call.message.message_id = 320
+
+    response = cascade_module.start_add_cascade_node(
+        bot, 123, call, "cascade:add"
+    )
+
+    assert response.show_alert is True
+    assert "создание каскада" in response.text
+    assert cascade_module.CASCADE_CHAIN_DRAFTS[123]["owner_id"] == 111
+    bot.register_next_step_handler.assert_not_called()
 
 
 def test_process_cascade_node_name_asks_role_before_host(setup_cascade, monkeypatch):
@@ -74,6 +351,10 @@ def test_process_cascade_node_name_asks_role_before_host(setup_cascade, monkeypa
     message.chat.id = 123
     message.message_id = 321
     message.text = "New node"
+    cascade_module.CASCADE_NODE_DRAFTS[123] = {
+        "owner_id": 123,
+        "stage": "name",
+    }
 
     cascade_module.process_cascade_node_name(message)
 
@@ -96,7 +377,11 @@ def test_process_cascade_node_name_asks_role_before_host(setup_cascade, monkeypa
 )
 def test_role_callback_is_selected_before_address(setup_cascade, role, expected_roles):
     cid = 123
-    cascade_module.CASCADE_NODE_DRAFTS[cid] = {"name": "Test node"}
+    cascade_module.CASCADE_NODE_DRAFTS[cid] = {
+        "owner_id": cid,
+        "stage": "role",
+        "name": "Test node",
+    }
     bot = Mock()
     call = Mock()
     call.message.message_id = 456
@@ -112,6 +397,62 @@ def test_role_callback_is_selected_before_address(setup_cascade, role, expected_
         cid, cascade_module.process_cascade_node_host
     )
 
+
+
+def test_foreign_admin_cannot_change_node_role(setup_cascade):
+    cascade_module.CASCADE_NODE_DRAFTS[123] = {
+        "owner_id": 111,
+        "stage": "role",
+        "name": "Protected node",
+    }
+    call = Mock()
+    call.from_user.id = 222
+    call.message.message_id = 456
+
+    response = cascade_module.handle_cascade_role_callback(
+        Mock(), 123, call, "cascade:role:entry"
+    )
+
+    assert response.show_alert is True
+    assert "другому администратору" in response.text
+    assert "roles" not in cascade_module.CASCADE_NODE_DRAFTS[123]
+
+
+def test_foreign_admin_cannot_cancel_node_draft(setup_cascade):
+    cascade_module.CASCADE_NODE_DRAFTS[123] = {
+        "owner_id": 111,
+        "stage": "name",
+        "prompt_message_id": 777,
+        "name": "Protected node",
+    }
+    call = Mock()
+    call.from_user.id = 222
+    call.message.message_id = 777
+
+    response = cascade_module.cancel_cascade_node_add(
+        Mock(), 123, call, "cascade:add:cancel"
+    )
+
+    assert response.show_alert is True
+    assert cascade_module.CASCADE_NODE_DRAFTS[123]["name"] == "Protected node"
+
+
+def test_show_node_list_clears_active_node_input_draft(setup_cascade):
+    cascade_module.CASCADE_NODE_DRAFTS[123] = {
+        "owner_id": 123,
+        "stage": "host",
+        "prompt_message_id": 778,
+    }
+    cascade_module.INPUT_REQUEST_MSGS[123] = 778
+    bot = Mock()
+    call = Mock()
+    call.message.message_id = 778
+
+    cascade_module.show_cascade_nodes(bot, 123, call, "cascade:nodes")
+
+    assert 123 not in cascade_module.CASCADE_NODE_DRAFTS
+    assert 123 not in cascade_module.INPUT_REQUEST_MSGS
+    bot.clear_step_handler_by_chat_id.assert_called_once_with(123)
 
 
 def test_show_cascade_nodes_lists_exits_before_entries_with_numbered_details(
@@ -153,6 +494,34 @@ def test_show_cascade_nodes_lists_exits_before_entries_with_numbered_details(
     assert "Роль: Входящий" in screen
 
 
+def test_process_cascade_node_location_rejects_empty_nontext_input(
+    setup_cascade, monkeypatch
+):
+    cid = 123
+    cascade_module.CASCADE_NODE_DRAFTS[cid] = {
+        "owner_id": cid,
+        "stage": "location",
+        "name": "Node",
+        "host": "node.example.net",
+        "roles": ["entry"],
+    }
+    save_node = Mock()
+    monkeypatch.setattr(cascade_module, "save_node", save_node)
+    message = Mock()
+    message.chat.id = cid
+    message.text = None
+
+    cascade_module.process_cascade_node_location(message)
+
+    save_node.assert_not_called()
+    assert "Укажите локацию текстом" in (
+        cascade_module.telegram_bot.send_message.call_args.args[1]
+    )
+    cascade_module.telegram_bot.register_next_step_handler_by_chat_id.assert_called_once_with(
+        cid, cascade_module.process_cascade_node_location
+    )
+
+
 def test_process_cascade_node_host_rejects_duplicate_host(setup_cascade):
     repository.save_node(
         {
@@ -164,6 +533,8 @@ def test_process_cascade_node_host_rejects_duplicate_host(setup_cascade):
     )
     cid = 123
     cascade_module.CASCADE_NODE_DRAFTS[cid] = {
+        "owner_id": cid,
+        "stage": "host",
         "name": "Duplicate",
         "roles": ["entry"],
     }
@@ -199,6 +570,8 @@ def test_start_add_cascade_node_shows_four_steps_and_cancel(setup_cascade):
 def test_process_cascade_node_location_persists_role_first_draft(setup_cascade):
     cid = 123
     cascade_module.CASCADE_NODE_DRAFTS[cid] = {
+        "owner_id": cid,
+        "stage": "location",
         "name": "Test node",
         "roles": ["entry"],
         "host": "node.example.net",
@@ -226,7 +599,11 @@ def test_process_cascade_node_location_persists_role_first_draft(setup_cascade):
 def test_process_cascade_node_host_rejects_invalid_address_and_stays_on_step(
     setup_cascade,
 ):
-    cascade_module.CASCADE_NODE_DRAFTS[123] = {"name": "Node"}
+    cascade_module.CASCADE_NODE_DRAFTS[123] = {
+        "owner_id": 123,
+        "stage": "host",
+        "name": "Node",
+    }
     message = Mock()
     message.chat.id = 123
     message.message_id = 321
@@ -234,7 +611,7 @@ def test_process_cascade_node_host_rejects_invalid_address_and_stays_on_step(
 
     cascade_module.process_cascade_node_host(message)
 
-    assert cascade_module.CASCADE_NODE_DRAFTS[123] == {"name": "Node"}
+    assert cascade_module.CASCADE_NODE_DRAFTS[123]["name"] == "Node"
     sent = cascade_module.telegram_bot.send_message.call_args
     assert "корректный IP-адрес" in sent.args[1]
     assert "Шаг 3 из 4" in sent.args[1]
@@ -256,7 +633,12 @@ def test_format_cascade_location_shows_turkey_for_bare_code():
 
 
 def test_cancel_node_wizard_clears_draft_and_returns_to_nodes(setup_cascade):
-    cascade_module.CASCADE_NODE_DRAFTS[123] = {"name": "Draft"}
+    cascade_module.CASCADE_NODE_DRAFTS[123] = {
+        "owner_id": 123,
+        "stage": "name",
+        "prompt_message_id": 777,
+        "name": "Draft",
+    }
     cascade_module.INPUT_REQUEST_MSGS[123] = 777
     repository.save_node(
         {
@@ -268,7 +650,7 @@ def test_cancel_node_wizard_clears_draft_and_returns_to_nodes(setup_cascade):
     )
     bot = Mock()
     call = Mock()
-    call.message.message_id = 322
+    call.message.message_id = 777
 
     cascade_module.cancel_cascade_node_add(bot, 123, call, "cascade:add:cancel")
 
@@ -294,6 +676,69 @@ def test_start_add_cascade_chain_requests_name(setup_cascade):
     assert cascade_module.INPUT_REQUEST_MSGS[123] == 321
 
 
+def test_start_chain_does_not_overwrite_another_admin_node_draft(setup_cascade):
+    cascade_module.CASCADE_NODE_DRAFTS[123] = {
+        "owner_id": 111,
+        "stage": "name",
+    }
+    bot = Mock()
+    call = Mock()
+    call.from_user.id = 222
+    call.message.message_id = 321
+
+    response = cascade_module.start_add_cascade_chain(
+        bot, 123, call, "cascade:chain:add"
+    )
+
+    assert response.show_alert is True
+    assert "добавление сервера" in response.text
+    assert cascade_module.CASCADE_NODE_DRAFTS[123]["owner_id"] == 111
+    bot.register_next_step_handler.assert_not_called()
+
+
+def test_foreign_admin_cannot_select_chain_entry(setup_cascade):
+    cascade_module.CASCADE_CHAIN_DRAFTS[123] = {
+        "owner_id": 111,
+        "stage": "entry",
+        "name": "Protected chain",
+    }
+    call = Mock()
+    call.from_user.id = 222
+    call.message.message_id = 789
+
+    response = cascade_module.handle_cascade_chain_entry_callback(
+        Mock(), 123, call, "cascade:chain:entry:entry-1"
+    )
+
+    assert response.show_alert is True
+    assert "другому администратору" in response.text
+    assert cascade_module.CASCADE_CHAIN_DRAFTS[123]["name"] == "Protected chain"
+
+
+def test_expired_chain_draft_rejects_exit_callback(setup_cascade, monkeypatch):
+    now = [100.0]
+    store = cascade_module.TTLDict(ttl=1, clock=lambda: now[0])
+    store[123] = {
+        "owner_id": 123,
+        "stage": "exit",
+        "name": "Expired chain",
+        "entry_node_id": "entry-1",
+    }
+    monkeypatch.setattr(cascade_module, "CASCADE_CHAIN_DRAFTS", store)
+    now[0] = 102.0
+    call = Mock()
+    call.from_user.id = 123
+    call.message.message_id = 789
+
+    response = cascade_module.handle_cascade_chain_exit_callback(
+        Mock(), 123, call, "cascade:chain:exit:exit-1"
+    )
+
+    assert response.show_alert is True
+    assert "истёк" in response.text
+    assert 123 not in cascade_module.CASCADE_CHAIN_DRAFTS
+
+
 def test_process_cascade_chain_name_saves_draft(setup_cascade):
     repository.save_node(
         {
@@ -307,10 +752,14 @@ def test_process_cascade_chain_name_saves_draft(setup_cascade):
     message.chat.id = 123
     message.message_id = 456
     message.text = "Germany to USA"
+    cascade_module.CASCADE_CHAIN_DRAFTS[123] = {
+        "owner_id": 123,
+        "stage": "name",
+    }
 
     cascade_module.process_cascade_chain_name(message)
 
-    assert cascade_module.CASCADE_CHAIN_DRAFTS[123] == {"name": "Germany to USA"}
+    assert cascade_module.CASCADE_CHAIN_DRAFTS[123]["name"] == "Germany to USA"
     cascade_module.telegram_bot.send_message.assert_called_once()
     args, kwargs = cascade_module.telegram_bot.send_message.call_args
     assert "Germany to USA" in args[1]
@@ -323,13 +772,56 @@ def test_process_cascade_chain_name_rejects_invalid_name(setup_cascade, name):
     message.chat.id = 123
     message.message_id = 457
     message.text = name
+    cascade_module.CASCADE_CHAIN_DRAFTS[123] = {
+        "owner_id": 123,
+        "stage": "name",
+    }
 
     cascade_module.process_cascade_chain_name(message)
 
-    assert 123 not in cascade_module.CASCADE_CHAIN_DRAFTS
+    assert "name" not in cascade_module.CASCADE_CHAIN_DRAFTS[123]
     cascade_module.telegram_bot.register_next_step_handler_by_chat_id.assert_called_once_with(
         123, cascade_module.process_cascade_chain_name
     )
+
+
+def test_show_chain_list_clears_active_chain_input_draft(setup_cascade):
+    cascade_module.CASCADE_CHAIN_DRAFTS[123] = {
+        "owner_id": 123,
+        "stage": "name",
+        "prompt_message_id": 777,
+    }
+    cascade_module.INPUT_REQUEST_MSGS[123] = 777
+    bot = Mock()
+    call = Mock()
+    call.message.message_id = 777
+
+    cascade_module.show_cascade_chains(bot, 123, call, "cascade:chains")
+
+    assert 123 not in cascade_module.CASCADE_CHAIN_DRAFTS
+    assert 123 not in cascade_module.INPUT_REQUEST_MSGS
+    bot.clear_step_handler_by_chat_id.assert_called_once_with(123)
+
+
+def test_other_admin_navigation_does_not_clear_active_cascade_draft(
+    setup_cascade,
+):
+    cascade_module.CASCADE_CHAIN_DRAFTS[123] = {
+        "owner_id": 111,
+        "stage": "name",
+        "prompt_message_id": 777,
+    }
+    cascade_module.INPUT_REQUEST_MSGS[123] = 777
+    bot = Mock()
+    call = Mock()
+    call.from_user.id = 222
+    call.message.message_id = 777
+
+    cascade_module.show_cascade_chains(bot, 123, call, "cascade:chains")
+
+    assert cascade_module.CASCADE_CHAIN_DRAFTS[123]["owner_id"] == 111
+    assert cascade_module.INPUT_REQUEST_MSGS[123] == 777
+    bot.clear_step_handler_by_chat_id.assert_not_called()
 
 
 def test_show_cascade_chains_empty(setup_cascade):
@@ -510,7 +1002,11 @@ def test_cascade_chain_entry_callback_saves_entry_node(setup_cascade):
             "roles": ["exit"],
         }
     )
-    cascade_module.CASCADE_CHAIN_DRAFTS[123] = {"name": "Germany to USA"}
+    cascade_module.CASCADE_CHAIN_DRAFTS[123] = {
+        "owner_id": 123,
+        "stage": "entry",
+        "name": "Germany to USA",
+    }
     bot = Mock()
     call = Mock()
     call.message.message_id = 789
@@ -531,7 +1027,7 @@ def test_cascade_chain_entry_callback_rejects_missing_draft(setup_cascade):
     )
 
     assert result is not None
-    assert "Черновик каскада не найден" in result.text
+    assert "истёк" in result.text
 
 
 def test_cascade_chain_entry_callback_rejects_node_without_entry_role(
@@ -545,7 +1041,11 @@ def test_cascade_chain_entry_callback_rejects_node_without_entry_role(
             "roles": ["exit"],
         }
     )
-    cascade_module.CASCADE_CHAIN_DRAFTS[123] = {"name": "Germany to USA"}
+    cascade_module.CASCADE_CHAIN_DRAFTS[123] = {
+        "owner_id": 123,
+        "stage": "entry",
+        "name": "Germany to USA",
+    }
 
     result = cascade_module.handle_cascade_chain_entry_callback(
         Mock(), 123, Mock(), "cascade:chain:entry:exit-1"
@@ -574,6 +1074,8 @@ def test_cascade_chain_exit_callback_creates_chain(setup_cascade):
         }
     )
     cascade_module.CASCADE_CHAIN_DRAFTS[123] = {
+        "owner_id": 123,
+        "stage": "exit",
         "name": "Germany to USA",
         "entry_node_id": "entry-1",
     }
@@ -606,7 +1108,7 @@ def test_cascade_chain_exit_callback_rejects_missing_draft(setup_cascade):
     )
 
     assert result is not None
-    assert "Черновик каскада не найден" in result.text
+    assert "истёк" in result.text
 
 
 def test_cascade_chain_exit_callback_rejects_node_without_exit_role(
@@ -621,6 +1123,8 @@ def test_cascade_chain_exit_callback_rejects_node_without_exit_role(
         }
     )
     cascade_module.CASCADE_CHAIN_DRAFTS[123] = {
+        "owner_id": 123,
+        "stage": "exit",
         "name": "Germany to USA",
         "entry_node_id": "entry-1",
     }
@@ -643,6 +1147,8 @@ def test_cascade_chain_exit_callback_rejects_same_node(setup_cascade):
         }
     )
     cascade_module.CASCADE_CHAIN_DRAFTS[123] = {
+        "owner_id": 123,
+        "stage": "exit",
         "name": "Invalid chain",
         "entry_node_id": "both-1",
     }
@@ -1283,7 +1789,9 @@ def test_start_configure_cascade_connection_requests_link(setup_cascade):
     )
 
     assert result is not None
-    assert cascade_module.CASCADE_CONNECTION_DRAFTS[123] == "chain-1"
+    draft = cascade_module.CASCADE_CONNECTION_DRAFTS[123]
+    assert draft["chain_id"] == "chain-1"
+    assert draft["owner_id"] == 123
     prompt = bot.edit_message_text.call_args.args[0]
     assert "Добавление выходного подключения" in prompt
     assert "VLESS Reality TCP" in prompt
@@ -1306,9 +1814,13 @@ def test_process_cascade_vless_link_applies_connection_without_leaking_link(
     monkeypatch.setattr(
         cascade_module, "apply_cascade_connection_update", apply_update
     )
-    cascade_module.CASCADE_CONNECTION_DRAFTS[123] = "chain-1"
+    cascade_module.CASCADE_CONNECTION_DRAFTS[123] = {
+        "owner_id": 123,
+        "chain_id": "chain-1",
+    }
     message = Mock()
     message.chat.id = 123
+    message.from_user = SimpleNamespace(id=123)
     message.message_id = 456
     message.text = CASCADE_TEST_VLESS_LINK
 
@@ -1330,9 +1842,13 @@ def test_process_cascade_vless_link_applies_connection_without_leaking_link(
 
 def test_process_cascade_vless_link_rejects_wrong_exit_host(setup_cascade):
     _create_test_cascade()
-    cascade_module.CASCADE_CONNECTION_DRAFTS[123] = "chain-1"
+    cascade_module.CASCADE_CONNECTION_DRAFTS[123] = {
+        "owner_id": 123,
+        "chain_id": "chain-1",
+    }
     message = Mock()
     message.chat.id = 123
+    message.from_user = SimpleNamespace(id=123)
     message.message_id = 456
     message.text = CASCADE_TEST_VLESS_LINK.replace(
         "exit.example.net", "other.example.net"
@@ -1341,7 +1857,7 @@ def test_process_cascade_vless_link_rejects_wrong_exit_host(setup_cascade):
     cascade_module.process_cascade_vless_link(message)
 
     assert credentials.get_cascade_credentials("chain-1") is None
-    assert cascade_module.CASCADE_CONNECTION_DRAFTS[123] == "chain-1"
+    assert cascade_module.CASCADE_CONNECTION_DRAFTS[123]["chain_id"] == "chain-1"
     cascade_module.telegram_bot.register_next_step_handler_by_chat_id.assert_called_once_with(
         123, cascade_module.process_cascade_vless_link
     )
@@ -1351,16 +1867,20 @@ def test_process_cascade_vless_link_rejects_wrong_exit_host(setup_cascade):
 
 def test_process_cascade_vless_link_rejects_invalid_link(setup_cascade):
     _create_test_cascade()
-    cascade_module.CASCADE_CONNECTION_DRAFTS[123] = "chain-1"
+    cascade_module.CASCADE_CONNECTION_DRAFTS[123] = {
+        "owner_id": 123,
+        "chain_id": "chain-1",
+    }
     message = Mock()
     message.chat.id = 123
+    message.from_user = SimpleNamespace(id=123)
     message.message_id = 456
     message.text = "not-a-vless-link"
 
     cascade_module.process_cascade_vless_link(message)
 
     assert credentials.get_cascade_credentials("chain-1") is None
-    assert cascade_module.CASCADE_CONNECTION_DRAFTS[123] == "chain-1"
+    assert cascade_module.CASCADE_CONNECTION_DRAFTS[123]["chain_id"] == "chain-1"
     cascade_module.telegram_bot.register_next_step_handler_by_chat_id.assert_called_once_with(
         123, cascade_module.process_cascade_vless_link
     )
@@ -1370,13 +1890,17 @@ def test_process_cascade_vless_link_cancel_clears_draft_and_returns_to_chain(
     setup_cascade, monkeypatch
 ):
     _create_test_cascade()
-    cascade_module.CASCADE_CONNECTION_DRAFTS[123] = "chain-1"
+    cascade_module.CASCADE_CONNECTION_DRAFTS[123] = {
+        "owner_id": 123,
+        "chain_id": "chain-1",
+    }
     cascade_module.INPUT_REQUEST_MSGS[123] = 789
     viewer = Mock()
     monkeypatch.setattr(cascade_module, "show_cascade_chain", viewer)
 
     message = Mock()
     message.chat.id = 123
+    message.from_user = SimpleNamespace(id=123)
     message.message_id = 456
     message.text = "/cancel"
 
@@ -2903,3 +3427,91 @@ def test_delete_cascade_keeps_metadata_when_xray_apply_fails(
     assert repository.load_registry()["chains"]["chain-1"]["name"] == "WAWA-DE"
     assert credentials.get_cascade_credentials("chain-1") == saved_credentials
     assert connection_status.get_connection_check("chain-1") == saved_check
+
+
+def test_draft_owner_id_uses_integer_telegram_actor_id():
+    source = Mock()
+    source.from_user.id = 456
+
+    assert cascade_module.draft_owner_id(source, 123) == 456
+
+
+def test_draft_owner_id_falls_back_to_chat_for_non_integer_test_double():
+    source = Mock()
+
+    assert cascade_module.draft_owner_id(source, 123) == 123
+
+
+def test_get_owned_draft_returns_only_matching_actor():
+    store = {123: {"owner_id": 456, "value": "secret"}}
+    owner = Mock()
+    owner.from_user.id = 456
+    other = Mock()
+    other.from_user.id = 789
+
+    assert cascade_module.get_owned_draft(store, 123, owner) is store[123]
+    assert cascade_module.get_owned_draft(store, 123, other) is None
+
+
+def test_admin_draft_lock_serializes_transitions_for_the_same_chat():
+    first_entered = Event()
+    release_first = Event()
+    second_entered = Event()
+
+    @admin_draft_lock(lambda chat_id, label: chat_id)
+    def operation(chat_id, label):
+        if label == "first":
+            first_entered.set()
+            release_first.wait(timeout=2)
+        else:
+            second_entered.set()
+
+    first = Thread(target=operation, args=(123, "first"))
+    second = Thread(target=operation, args=(123, "second"))
+    first.start()
+    assert first_entered.wait(timeout=1)
+    second.start()
+
+    assert not second_entered.wait(timeout=0.05)
+    release_first.set()
+    first.join(timeout=1)
+    second.join(timeout=1)
+
+    assert not first.is_alive()
+    assert not second.is_alive()
+    assert second_entered.is_set()
+
+
+def test_admin_draft_lock_allows_different_chats_to_progress_concurrently():
+    barrier = Barrier(2)
+    errors = []
+
+    @admin_draft_lock(lambda chat_id: chat_id)
+    def operation(chat_id):
+        try:
+            barrier.wait(timeout=1)
+        except Exception as error:
+            errors.append(error)
+
+    first = Thread(target=operation, args=(123,))
+    second = Thread(target=operation, args=(456,))
+    first.start()
+    second.start()
+    first.join(timeout=2)
+    second.join(timeout=2)
+
+    assert not first.is_alive()
+    assert not second.is_alive()
+    assert not errors
+
+
+def test_admin_draft_lock_is_reentrant_for_nested_same_chat_calls():
+    @admin_draft_lock(lambda chat_id: chat_id)
+    def inner(chat_id):
+        return "nested"
+
+    @admin_draft_lock(lambda chat_id: chat_id)
+    def outer(chat_id):
+        return inner(chat_id)
+
+    assert outer(123) == "nested"
