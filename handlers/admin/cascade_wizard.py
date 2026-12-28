@@ -91,7 +91,7 @@ def _exception_chain_details(error):
         if current.__context__ is not None:
             pending.append(current.__context__)
 
-    return "\\nCaused by: ".join(messages)
+    return "\nCaused by: ".join(messages)
 
 
 def _format_recovery_notice(record):
