@@ -252,9 +252,6 @@ def test_client_account_kb_awg():
 def test_main_menu_has_single_xray_management_entry(monkeypatch):
     monkeypatch.setattr(keyboards, "get_users_list", lambda proto: [])
     monkeypatch.setattr(
-        keyboards, "get_update_info", lambda: {"available_version": None}
-    )
-    monkeypatch.setattr(
         keyboards, "get_configurable_protocols", lambda: ["xray", "awg"]
     )
     monkeypatch.setattr(keyboards, "get_installed_protocols", lambda: ["xray"])
@@ -560,7 +557,6 @@ def test_main_menu_keyboard_uses_only_supplied_state(monkeypatch):
     monkeypatch.setattr(keyboards, "get_users_list", unexpected_call)
     monkeypatch.setattr(keyboards, "get_configurable_protocols", unexpected_call)
     monkeypatch.setattr(keyboards, "get_installed_protocols", unexpected_call)
-    monkeypatch.setattr(keyboards, "get_update_info", unexpected_call)
 
     markup = keyboards.main_menu_kb(
         total_clients=7,
