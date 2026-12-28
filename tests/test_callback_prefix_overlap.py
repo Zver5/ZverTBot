@@ -40,7 +40,7 @@ def test_longest_prefix_wins_when_prefixes_overlap():
     original = router.PREFIX_ROUTES
 
     try:
-        registry.PREFIX_ROUTES = tuple(
+        router.PREFIX_ROUTES = tuple(
             sorted(
                 (long, short),
                 key=lambda route: len(route.pattern),
@@ -51,4 +51,4 @@ def test_longest_prefix_wins_when_prefixes_overlap():
         assert router.resolve("test_special_value") is long
         assert router.resolve("test_other_value") is short
     finally:
-        registry.PREFIX_ROUTES = original
+        router.PREFIX_ROUTES = original
