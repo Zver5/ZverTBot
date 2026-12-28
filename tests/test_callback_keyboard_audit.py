@@ -590,10 +590,8 @@ def test_inline_keyboard_rows_are_limited_to_two_buttons():
                         )
 
     assert not violations, (
-        "Найдены клавиатуры с более чем двумя кнопками в строке:\
-"
-        + "\
-".join(f"  - {item}" for item in violations)
+        "Найдены клавиатуры с более чем двумя кнопками в строке:\n"
+        + "\n".join(f"  - {item}" for item in violations)
     )
 
 
