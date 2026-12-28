@@ -56,7 +56,7 @@ def load_states(path: Path = DEFAULT_STATE_FILE) -> MonitorStateMap:
 
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as error:
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
         preserved = _preserve_corrupt_state(path)
         raise RuntimeError(
             f"Corrupt monitor state file {path}; preserved at {preserved}"

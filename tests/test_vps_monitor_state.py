@@ -54,6 +54,36 @@ def test_invalid_json_is_quarantined_and_rejected(tmp_path: Path):
     assert path.read_text(encoding="utf-8") == original
 
 
+def test_wrong_json_root_type_is_quarantined_and_rejected(tmp_path: Path):
+    import pytest
+
+    path = tmp_path / "state.json"
+    original = '["not", "an", "object"]'
+    path.write_text(original, encoding="utf-8")
+
+    with pytest.raises(RuntimeError, match="Invalid monitor state root"):
+        load_states(path)
+
+    preserved = list(tmp_path.glob("state.json.corrupt-*"))
+    assert len(preserved) == 1
+    assert preserved[0].read_text(encoding="utf-8") == original
+    assert path.read_text(encoding="utf-8") == original
+
+
+def test_process_results_does_not_overwrite_corrupt_state(tmp_path: Path):
+    import pytest
+
+    path = tmp_path / "state.json"
+    original = "{broken"
+    path.write_text(original, encoding="utf-8")
+
+    with pytest.raises(RuntimeError, match="Corrupt monitor state file"):
+        process_results([result("zvertbot", True)], path)
+
+    assert path.read_text(encoding="utf-8") == original
+    assert len(list(tmp_path.glob("state.json.corrupt-*"))) == 1
+
+
 def test_invalid_state_values_are_quarantined_and_rejected(tmp_path: Path):
     import pytest
 
