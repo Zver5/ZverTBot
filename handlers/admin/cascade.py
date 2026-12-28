@@ -408,8 +408,8 @@ def process_cascade_node_host(message):
     )
 
 
-@client_operation_lock
 @admin_draft_lock(lambda message: message.chat.id)
+@client_operation_lock
 def process_cascade_node_location(message):
     cid = message.chat.id
     if not is_admin(cid):
@@ -931,8 +931,8 @@ def cascade_chain_exit_kb(nodes):
     return kb
 
 
-@client_operation_lock
 @admin_draft_lock(lambda bot, cid, *_args, **_kwargs: cid)
+@client_operation_lock
 def handle_cascade_chain_entry_callback(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
@@ -989,8 +989,8 @@ def handle_cascade_chain_entry_callback(bot, cid, call, data):
     return CallbackResponse("Выберите выходной сервер")
 
 
-@client_operation_lock
 @admin_draft_lock(lambda bot, cid, *_args, **_kwargs: cid)
+@client_operation_lock
 def handle_cascade_chain_exit_callback(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
@@ -2117,8 +2117,8 @@ def cancel_cascade_node_add(bot, cid, call, data):
     )
 
 
-@client_operation_lock
 @admin_draft_lock(lambda bot, cid, *_args, **_kwargs: cid)
+@client_operation_lock
 def handle_cascade_role_callback(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
@@ -2216,6 +2216,7 @@ def request_cascade_node_delete(bot, cid, call, data):
     return CallbackResponse()
 
 
+@admin_draft_lock(lambda bot, cid, *_args, **_kwargs: cid)
 @client_operation_lock
 def confirm_cascade_node_delete(bot, cid, call, data):
     if not is_admin(cid):
@@ -2297,6 +2298,7 @@ def request_cascade_chain_delete(bot, cid, call, data):
     return CallbackResponse()
 
 
+@admin_draft_lock(lambda bot, cid, *_args, **_kwargs: cid)
 @client_operation_lock
 def confirm_cascade_chain_delete(bot, cid, call, data):
     if not is_admin(cid):
