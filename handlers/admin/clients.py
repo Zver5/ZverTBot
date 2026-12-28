@@ -208,10 +208,10 @@ def handle_hysteria_rotate_callback(bot, cid, call, data):
         if not username or ":" in username:
             return CallbackResponse("❌ Некорректный клиент")
 
-        callback_response = CallbackResponse("⏳ Обновляю пароль и ссылку...")
+        callback_response = CallbackResponse("⏳ Обновляю пароль клиента и ссылку...")
 
         bot.edit_message_text(
-            f"⏳ Обновляю данные клиента <b>{html.escape(username)}</b>...",
+            f"⏳ Обновляю пароль клиента <b>{html.escape(username)}</b>...",
             cid,
             call.message.message_id,
             parse_mode="HTML",
@@ -245,7 +245,7 @@ def handle_hysteria_rotate_callback(bot, cid, call, data):
                 bot.send_message(
                     cid,
                     (
-                        f"✅ Секреты обновлены для клиента "
+                        f"✅ Пароль обновлён для клиента "
                         f"<b>{html.escape(username)}</b>.\n"
                         "Отправляю новую ссылку и QR-код подключения."
                     ),
