@@ -10,7 +10,7 @@ def test_render_protocol_screen_with_users(monkeypatch):
     monkeypatch.setattr(clients, "get_users_list", lambda proto: ["alice", "bob"])
     monkeypatch.setattr(
         clients,
-        "protocol_list_kb",
+        "build_protocol_list_keyboard",
         lambda proto, users: "KB",
     )
 
@@ -28,7 +28,7 @@ def test_render_protocol_screen_empty_users(monkeypatch):
     monkeypatch.setattr(clients, "get_users_list", lambda proto: [])
     monkeypatch.setattr(
         clients,
-        "protocol_list_kb",
+        "build_protocol_list_keyboard",
         lambda proto, users: "EMPTY_KB",
     )
 
@@ -52,7 +52,7 @@ def test_render_protocol_screen_get_users_error(monkeypatch):
     monkeypatch.setattr(clients, "get_users_list", fail)
     monkeypatch.setattr(
         clients,
-        "protocol_list_kb",
+        "build_protocol_list_keyboard",
         lambda proto, users: "KB",
     )
 
@@ -76,7 +76,7 @@ def test_render_protocol_screen_edit_error_returns_false(monkeypatch):
     monkeypatch.setattr(clients, "get_users_list", lambda proto: ["alice"])
     monkeypatch.setattr(
         clients,
-        "protocol_list_kb",
+        "build_protocol_list_keyboard",
         lambda proto, users: "KB",
     )
 
@@ -96,7 +96,7 @@ def test_render_protocol_screen_message_not_modified_is_ignored(monkeypatch):
     monkeypatch.setattr(clients, "get_users_list", lambda proto: ["alice"])
     monkeypatch.setattr(
         clients,
-        "protocol_list_kb",
+        "build_protocol_list_keyboard",
         lambda proto, users: "KB",
     )
 
@@ -747,7 +747,7 @@ def test_handle_lists_delete_callback_confirm_success(monkeypatch):
     )
     monkeypatch.setattr(
         clients,
-        "protocol_list_kb",
+        "build_protocol_list_keyboard",
         lambda proto, users: "KB",
     )
     monkeypatch.setattr(clients, "log_action", lambda *args: None)
@@ -797,7 +797,7 @@ def test_duplicate_delete_callback_is_ignored_while_in_progress(monkeypatch):
 
     monkeypatch.setattr(clients, "delete_client_service", service)
     monkeypatch.setattr(clients, "get_users_list", lambda proto: [])
-    monkeypatch.setattr(clients, "protocol_list_kb", lambda proto, users: "KB")
+    monkeypatch.setattr(clients, "build_protocol_list_keyboard", lambda proto, users: "KB")
     monkeypatch.setattr(clients, "log_action", lambda *args: None)
     monkeypatch.setattr(clients.threading, "Thread", HeldThread)
 
@@ -920,7 +920,7 @@ def test_process_search_input_found(monkeypatch):
 
     monkeypatch.setattr(clients, "is_admin", lambda cid: True)
     monkeypatch.setattr(clients, "get_users_list", lambda proto: ["alice", "bob"])
-    monkeypatch.setattr(clients, "protocol_list_kb", lambda proto, users: "KB")
+    monkeypatch.setattr(clients, "build_protocol_list_keyboard", lambda proto, users: "KB")
     monkeypatch.setattr(clients, "safe_delete", lambda *args: None)
 
     clients.INPUT_REQUEST_MSGS[123] = 999
