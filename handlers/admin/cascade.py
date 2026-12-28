@@ -233,7 +233,19 @@ def start_add_cascade_node(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
 
-    CASCADE_NODE_DRAFTS.pop(cid, None)
+    existing = CASCADE_NODE_DRAFTS.get(cid)
+    actor_id = draft_owner_id(call, cid)
+    if existing is not None and existing.get("owner_id") != actor_id:
+        return CallbackResponse(
+            "Добавление сервера уже начато другим администратором.",
+            show_alert=True,
+        )
+
+    _clear_cascade_draft(bot, CASCADE_NODE_DRAFTS, cid)
+    draft = {
+        "owner_id": actor_id,
+        "stage": "name",
+    }
     bot.clear_step_handler_by_chat_id(cid)
     bot.edit_message_text(
         "➕ <b>Добавление сервера</b>\n\nШаг 1 из 4. Введите название сервера:",
@@ -242,7 +254,7 @@ def start_add_cascade_node(bot, cid, call, data):
         parse_mode="HTML",
         reply_markup=cascade_node_cancel_kb(),
     )
-    INPUT_REQUEST_MSGS[cid] = call.message.message_id
+    _store_cascade_draft_prompt(CASCADE_NODE_DRAFTS, cid, draft, call.message)
     bot.register_next_step_handler(
         call.message,
         process_cascade_node_name,
@@ -255,34 +267,59 @@ def process_cascade_node_name(message):
     if not is_admin(cid):
         return
 
+    draft = get_owned_draft(CASCADE_NODE_DRAFTS, cid, message)
+    if draft is None:
+        _reject_cascade_text_input(
+            CASCADE_NODE_DRAFTS,
+            cid,
+            message,
+            process_cascade_node_name,
+            "добавления сервера",
+        )
+        return
+
     safe_delete(telegram_bot, cid, message.message_id)
     name = (message.text or "").strip()
 
     if not name or len(name) > 64:
-        telegram_bot.send_message(
+        prompt = telegram_bot.send_message(
             cid,
             "❌ Шаг 1 из 4. Название должно содержать от 1 до 64 символов. "
             "Введите название ещё раз:",
             reply_markup=cascade_node_cancel_kb(),
         )
+        _store_cascade_draft_prompt(CASCADE_NODE_DRAFTS, cid, draft, prompt)
         telegram_bot.register_next_step_handler_by_chat_id(
             cid, process_cascade_node_name
         )
         return
 
-    CASCADE_NODE_DRAFTS[cid] = {"name": name}
-    telegram_bot.send_message(
+    draft["name"] = name
+    draft["stage"] = "role"
+    prompt = telegram_bot.send_message(
         cid,
         f"✅ Название сервера: <b>{html.escape(name)}</b>\n\n"
         "Шаг 2 из 4. Сначала выберите роль сервера:",
         parse_mode="HTML",
         reply_markup=cascade_role_kb(),
     )
+    _store_cascade_draft_prompt(CASCADE_NODE_DRAFTS, cid, draft, prompt)
 
 
 def process_cascade_node_host(message):
     cid = message.chat.id
     if not is_admin(cid):
+        return
+
+    draft = get_owned_draft(CASCADE_NODE_DRAFTS, cid, message)
+    if draft is None:
+        _reject_cascade_text_input(
+            CASCADE_NODE_DRAFTS,
+            cid,
+            message,
+            process_cascade_node_host,
+            "добавления сервера",
+        )
         return
 
     safe_delete(telegram_bot, cid, message.message_id)
@@ -291,22 +328,15 @@ def process_cascade_node_host(message):
     try:
         host = validate_cascade_host(host)
     except ValueError as error:
-        telegram_bot.send_message(
+        prompt = telegram_bot.send_message(
             cid,
             f"❌ Шаг 3 из 4. {html.escape(str(error))}.\nВведите адрес ещё раз:",
             reply_markup=cascade_node_cancel_kb(),
             parse_mode="HTML",
         )
+        _store_cascade_draft_prompt(CASCADE_NODE_DRAFTS, cid, draft, prompt)
         telegram_bot.register_next_step_handler_by_chat_id(
             cid, process_cascade_node_host
-        )
-        return
-
-    draft = CASCADE_NODE_DRAFTS.get(cid)
-    if draft is None:
-        telegram_bot.send_message(
-            cid,
-            "❌ Черновик сервера не найден. Начните добавление заново.",
         )
         return
 
@@ -315,19 +345,21 @@ def process_cascade_node_host(message):
         str(node.get("host", "")).strip().casefold() == host.casefold()
         for node in registry["nodes"].values()
     ):
-        telegram_bot.send_message(
+        prompt = telegram_bot.send_message(
             cid,
             "❌ Шаг 3 из 4. Сервер с таким адресом уже зарегистрирован. "
             "Введите другой адрес:",
             reply_markup=cascade_node_cancel_kb(),
         )
+        _store_cascade_draft_prompt(CASCADE_NODE_DRAFTS, cid, draft, prompt)
         telegram_bot.register_next_step_handler_by_chat_id(
             cid, process_cascade_node_host
         )
         return
 
     draft["host"] = host
-    telegram_bot.send_message(
+    draft["stage"] = "location"
+    prompt = telegram_bot.send_message(
         cid,
         f"✅ Адрес сервера сохранён: <code>{html.escape(host)}</code>\n\n"
         "Шаг 4 из 4. Укажите локацию сервера:\n"
@@ -338,6 +370,7 @@ def process_cascade_node_host(message):
         parse_mode="HTML",
         reply_markup=cascade_node_cancel_kb(),
     )
+    _store_cascade_draft_prompt(CASCADE_NODE_DRAFTS, cid, draft, prompt)
     telegram_bot.register_next_step_handler_by_chat_id(
         cid, process_cascade_node_location
     )
@@ -348,17 +381,21 @@ def process_cascade_node_location(message):
     if not is_admin(cid):
         return
 
+    draft = get_owned_draft(CASCADE_NODE_DRAFTS, cid, message)
+    if draft is None:
+        _reject_cascade_text_input(
+            CASCADE_NODE_DRAFTS,
+            cid,
+            message,
+            process_cascade_node_location,
+            "добавления сервера",
+        )
+        return
+
     safe_delete(telegram_bot, cid, message.message_id)
     location = (message.text or "").strip()
     if location == "-":
         location = ""
-
-    draft = CASCADE_NODE_DRAFTS.get(cid)
-    if draft is None:
-        telegram_bot.send_message(
-            cid, "❌ Черновик сервера не найден. Начните добавление заново."
-        )
-        return
 
     draft["location"] = location
     node = {
@@ -374,16 +411,23 @@ def process_cascade_node_location(message):
     try:
         save_node(node)
     except (ValueError, KeyError) as exc:
-        telegram_bot.send_message(
+        prompt = telegram_bot.send_message(
             cid,
-            f"❌ Не удалось сохранить сервер: {html.escape(str(exc))}",
+            f"❌ Не удалось сохранить сервер: {html.escape(str(exc))}\n"
+            "Повторите ввод локации или отмените добавление.",
             parse_mode="HTML",
             reply_markup=cascade_node_cancel_kb(),
+        )
+        _store_cascade_draft_prompt(CASCADE_NODE_DRAFTS, cid, draft, prompt)
+        telegram_bot.register_next_step_handler_by_chat_id(
+            cid, process_cascade_node_location
         )
         return
 
     CASCADE_NODE_DRAFTS.pop(cid, None)
-    INPUT_REQUEST_MSGS.pop(cid, None)
+    if INPUT_REQUEST_MSGS.get(cid) == draft.get("prompt_message_id"):
+        INPUT_REQUEST_MSGS.pop(cid, None)
+    telegram_bot.clear_step_handler_by_chat_id(cid)
     telegram_bot.send_message(
         cid,
         "✅ <b>Сервер добавлен</b>\n\n"
