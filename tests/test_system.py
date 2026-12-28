@@ -44,9 +44,9 @@ def test_disk_cleanup_only_removes_old_zvertbot_compressed_logs(
     assert "Очистка завершена" in text
     commands = [call.args[0] for call in mock_run.call_args_list]
     assert commands[0] == ["apt-get", "clean"]
-    assert commands[1] == [
-        "find",
-        "/var/log",
+    assert commands[1][0] == "find"
+    assert str(commands[1][1]) == "/var/log"
+    assert commands[1][2:] == [
         "-maxdepth",
         "1",
         "-type",
