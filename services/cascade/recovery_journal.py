@@ -198,7 +198,7 @@ def record_cascade_recovery_required(
     return record
 
 
-@client_operation_lock
+@client_operation_lock(allow_pending_delete=True)
 def clear_pending_cascade_recovery(operation_id: str, chain_id: str) -> None:
     """Clear the journal only after an operator has manually verified recovery."""
     record = load_pending_cascade_recovery()
