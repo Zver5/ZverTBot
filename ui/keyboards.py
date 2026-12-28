@@ -64,7 +64,6 @@ from core.navigation import (
     XRAY_RESOURCES_CALLBACK,
 )
 from services.client_service import get_users_list
-from services.update_checker import get_update_info
 from services.vpn_config_status import (
     get_configurable_protocols,
     get_installed_protocols,
