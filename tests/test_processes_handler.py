@@ -363,6 +363,21 @@ class TestProcessKillHandler:
             "❌ Неверный формат PID",
         )
 
+    def test_kill_rejects_non_text_input(self, mock_message, mock_bot):
+        mock_message.text = None
+
+        with (
+            patch("handlers.features.processes.is_admin", return_value=True),
+            patch("handlers.features.processes.kill_process_by_pid") as mock_kill,
+        ):
+            process_kill_handler(mock_bot, 99999, mock_message)
+
+        mock_kill.assert_not_called()
+        mock_bot.send_message.assert_called_once_with(
+            111222,
+            "❌ Неверный формат PID",
+        )
+
     def test_kill_admin_calls_kill(self, mock_message, mock_bot):
         """Тест: админ вызывает kill_process_by_pid"""
         mock_message.text = "1234"
