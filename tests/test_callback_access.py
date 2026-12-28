@@ -6,7 +6,6 @@ from core import callback_router as router
 def test_public_routes_are_public():
     public_callbacks = {
         "request_bind",
-        "request_bind",
     }
 
     for callback in public_callbacks:
