@@ -1513,7 +1513,12 @@ def cancel_cascade_wizard(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
     draft = CASCADE_WIZARD_DRAFTS.get(cid)
-    if draft and draft.get("applying"):
+    if draft is None:
+        return CallbackResponse(
+            "Мастер уже завершён или неактивен.",
+            show_alert=True,
+        )
+    if draft.get("applying"):
         return CallbackResponse(
             "Каскад сейчас применяется. Дождитесь завершения операции.",
             show_alert=True,
