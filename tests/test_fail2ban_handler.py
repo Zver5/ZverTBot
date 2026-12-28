@@ -348,6 +348,24 @@ def test_process_fail2ban_unban_invalid_ip_returns_error(mock_message, mock_bot)
     mock_unban.assert_not_called()
 
 
+def test_process_fail2ban_unban_non_text_input_returns_error(mock_message, mock_bot):
+    mock_message.text = None
+
+    with (
+        patch("handlers.features.fail2ban.is_admin", return_value=True),
+        patch("handlers.features.fail2ban.validate_ip", return_value=False) as validate,
+        patch("handlers.features.fail2ban.unban_ip") as mock_unban,
+    ):
+        process_fail2ban_unban(mock_bot, 67890, mock_message)
+
+    validate.assert_called_once_with("")
+    mock_bot.send_message.assert_called_once_with(
+        111222,
+        "❌ Неверный IPv4-адрес",
+    )
+    mock_unban.assert_not_called()
+
+
 def test_process_fail2ban_unban_delete_prompt_error_is_logged(
     mock_message,
     mock_bot,
