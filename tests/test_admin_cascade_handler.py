@@ -657,6 +657,24 @@ def test_process_cascade_chain_name_rejects_invalid_name(setup_cascade, name):
     )
 
 
+def test_show_chain_list_clears_active_chain_input_draft(setup_cascade):
+    cascade_module.CASCADE_CHAIN_DRAFTS[123] = {
+        "owner_id": 123,
+        "stage": "name",
+        "prompt_message_id": 777,
+    }
+    cascade_module.INPUT_REQUEST_MSGS[123] = 777
+    bot = Mock()
+    call = Mock()
+    call.message.message_id = 777
+
+    cascade_module.show_cascade_chains(bot, 123, call, "cascade:chains")
+
+    assert 123 not in cascade_module.CASCADE_CHAIN_DRAFTS
+    assert 123 not in cascade_module.INPUT_REQUEST_MSGS
+    bot.clear_step_handler_by_chat_id.assert_called_once_with(123)
+
+
 def test_show_cascade_chains_empty(setup_cascade):
     bot = Mock()
     call = Mock()
