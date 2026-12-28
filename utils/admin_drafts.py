@@ -1,17 +1,17 @@
-from functools import wraps
-from threading import RLock
-from weakref import WeakValueDictionary
+import functools
+import threading
+import weakref
 
 
-_DRAFT_LOCKS = WeakValueDictionary()
-_DRAFT_LOCKS_GUARD = RLock()
+_DRAFT_LOCKS = weakref.WeakValueDictionary()
+_DRAFT_LOCKS_GUARD = threading.RLock()
 
 
 def admin_draft_lock(chat_id_getter):
     """Serialize draft transitions per chat without blocking other chats."""
 
     def decorator(func):
-        @wraps(func)
+        @functools.wraps(func)
         def wrapper(*args, **kwargs):
             chat_id = chat_id_getter(*args, **kwargs)
             with _DRAFT_LOCKS_GUARD:
