@@ -60,11 +60,6 @@ def test_main_menu_exposes_server_wide_xray_resources(monkeypatch):
     monkeypatch.setattr(keyboards, "get_users_list", lambda _protocol: [])
     monkeypatch.setattr(keyboards, "get_configurable_protocols", lambda: ["vless"])
     monkeypatch.setattr(keyboards, "get_installed_protocols", lambda: ["xray"])
-    monkeypatch.setattr(
-        keyboards,
-        "get_update_info",
-        lambda: {"available_version": None},
-    )
 
     menu = keyboards.main_menu_kb(
         total_clients=0,
