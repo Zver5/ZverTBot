@@ -14,22 +14,26 @@ def test_build_main_menu_keyboard_collects_data_before_rendering(monkeypatch):
         calls.append(("users", protocol))
         return clients[protocol]
 
+    def get_configurable_protocols():
+        calls.append(("configurable", None))
+        return ["xray", "awg"]
+
+    def get_installed_protocols():
+        calls.append(("installed", None))
+        return ["xray", "awg"]
+
+    def get_update_info():
+        calls.append(("update", None))
+        return {"available_version": "2.0.7"}
+
     monkeypatch.setattr(menu_keyboards, "get_users_list", get_users)
     monkeypatch.setattr(
-        menu_keyboards,
-        "get_configurable_protocols",
-        lambda: ["xray", "awg"],
+        menu_keyboards, "get_configurable_protocols", get_configurable_protocols
     )
     monkeypatch.setattr(
-        menu_keyboards,
-        "get_installed_protocols",
-        lambda: ["xray", "awg"],
+        menu_keyboards, "get_installed_protocols", get_installed_protocols
     )
-    monkeypatch.setattr(
-        menu_keyboards,
-        "get_update_info",
-        lambda: {"available_version": "2.0.7"},
-    )
+    monkeypatch.setattr(menu_keyboards, "get_update_info", get_update_info)
     monkeypatch.setattr(
         menu_keyboards,
         "main_menu_kb",
@@ -49,6 +53,9 @@ def test_build_main_menu_keyboard_collects_data_before_rendering(monkeypatch):
         ("users", "awg"),
         ("users", "hysteria"),
         ("users", "naiveproxy"),
+        ("configurable", None),
+        ("installed", None),
+        ("update", None),
     ]
 
 
