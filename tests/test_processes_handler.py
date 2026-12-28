@@ -433,12 +433,12 @@ class TestProcessKillHandler:
             patch("handlers.features.processes.log_action") as mock_log,
         ):
             process_kill_confirm_handler(
-                mock_bot,
-                "1234",
-                99999,
-                "start-1234",
-                mock_message,
-            )
+            mock_bot,
+            "1234",
+            99999,
+            "start-1234",
+            mock_message,
+        )
 
         mock_kill.assert_called_once_with(
             "1234",
