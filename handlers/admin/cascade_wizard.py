@@ -83,7 +83,7 @@ def _exception_chain_details(error):
         visited.add(id(current))
 
         message = str(current).strip()
-        if message and message not in messages:
+        if message and not any(message in existing for existing in messages):
             messages.append(message)
 
         if current.__cause__ is not None:
