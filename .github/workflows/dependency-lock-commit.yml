@@ -15,9 +15,9 @@ jobs:
     if: >-
       ${{ github.event.workflow_run.conclusion == 'success' &&
           github.event.workflow_run.event == 'pull_request' &&
-          github.event.workflow_run.head_branch == 'deps/pin-and-split-python-dependencies' &&
+          github.event.workflow_run.head_branch == 'deps/restore-previous-tested-versions' &&
           github.event.workflow_run.head_repository.full_name == github.repository &&
-          github.event.workflow_run.pull_requests[0].head.ref == 'deps/pin-and-split-python-dependencies' }}
+          github.event.workflow_run.pull_requests[0].head.ref == 'deps/restore-previous-tested-versions' }}
     runs-on: ubuntu-latest
     permissions:
       actions: read
@@ -67,5 +67,5 @@ jobs:
             echo "Dependency lock files are already up to date."
           else
             git commit -m "build(deps): add hash-locked dependency files"
-            git push origin "HEAD:deps/pin-and-split-python-dependencies"
+            git push origin "HEAD:deps/restore-previous-tested-versions"
           fi
