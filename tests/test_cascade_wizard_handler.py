@@ -26,6 +26,124 @@ def allow_cascade_wizard_prerequisites(monkeypatch):
     )
 
 
+def test_stale_cancel_after_success_does_not_rewrite_success_state(monkeypatch):
+    cancel_state = Mock()
+    monkeypatch.setattr(wizard, "is_admin", lambda chat_id: True)
+    monkeypatch.setattr(wizard, "CASCADE_WIZARD_DRAFTS", {})
+    monkeypatch.setattr(wizard, "cancel_cascade_wizard_state", cancel_state)
+
+    response = wizard.cancel_cascade_wizard(
+        Mock(), 461, Mock(), "cascade:wizard:cancel"
+    )
+
+    assert response.show_alert is True
+    assert "уже завершён" in response.text
+    cancel_state.assert_not_called()
+
+
+def test_cancel_wizard_does_not_interrupt_an_active_apply(monkeypatch):
+    cid = 460
+    draft = {"applying": True, "chain_id": "chain-123"}
+    cancel_state = Mock()
+    monkeypatch.setattr(wizard, "is_admin", lambda chat_id: True)
+    monkeypatch.setattr(wizard, "CASCADE_WIZARD_DRAFTS", {cid: draft})
+    monkeypatch.setattr(wizard, "cancel_cascade_wizard_state", cancel_state)
+
+    response = wizard.cancel_cascade_wizard(
+        Mock(), cid, Mock(), "cascade:wizard:cancel"
+    )
+
+    assert response.show_alert is True
+    assert "Дождитесь завершения" in response.text
+    assert wizard.CASCADE_WIZARD_DRAFTS[cid] is draft
+    cancel_state.assert_not_called()
+
+
+def test_start_wizard_blocks_when_recovery_journal_exists(monkeypatch):
+    record = {
+        "chain_id": "chain-123",
+        "failure_type": "rollback_failed",
+        "created_at": "2026-12-28T12:00:00+00:00",
+        "details": "rollback failed",
+    }
+    monkeypatch.setattr(wizard, "is_admin", lambda cid: True)
+    monkeypatch.setattr(wizard, "load_pending_cascade_recovery", lambda: record)
+    bot = Mock()
+    call = Mock()
+    call.message.message_id = 120
+
+    result = wizard.start_cascade_wizard(
+        bot, 456, call, "cascade:wizard:start"
+    )
+
+    assert result is not None
+    message = bot.edit_message_text.call_args.args[0]
+    assert "ручная проверка VPN-каскада" in message
+    assert "chain-123" in message
+    assert "resolve_cascade_recovery.py" in message
+    bot.send_message.assert_not_called()
+
+
+def test_start_wizard_fails_closed_when_recovery_journal_is_unreadable(
+    monkeypatch,
+):
+    monkeypatch.setattr(wizard, "is_admin", lambda cid: True)
+    monkeypatch.setattr(
+        wizard,
+        "load_pending_cascade_recovery",
+        Mock(side_effect=RuntimeError("invalid journal")),
+    )
+    bot = Mock()
+    call = Mock()
+    call.message.message_id = 121
+
+    result = wizard.start_cascade_wizard(
+        bot, 457, call, "cascade:wizard:start"
+    )
+
+    assert result.show_alert is True
+    assert "не удалось проверить" in result.text
+    assert "Журнал восстановления" in bot.edit_message_text.call_args.args[0]
+
+
+def test_confirm_blocks_when_recovery_journal_exists(monkeypatch):
+    record = {
+        "chain_id": "chain-123",
+        "failure_type": "rollback_failed",
+    }
+    monkeypatch.setattr(wizard, "is_admin", lambda cid: True)
+    monkeypatch.setattr(wizard, "load_pending_cascade_recovery", lambda: record)
+    apply_mock = Mock()
+    monkeypatch.setattr(wizard, "apply_cascade_setup", apply_mock)
+
+    response = wizard.handle_wizard_confirm(
+        Mock(), 458, Mock(), "cascade:wizard:confirm"
+    )
+
+    assert response.show_alert is True
+    assert "chain-123" in response.text
+    apply_mock.assert_not_called()
+
+
+def test_confirm_fails_closed_when_recovery_journal_is_unreadable(monkeypatch):
+    monkeypatch.setattr(wizard, "is_admin", lambda cid: True)
+    monkeypatch.setattr(
+        wizard,
+        "load_pending_cascade_recovery",
+        Mock(side_effect=RuntimeError("invalid journal")),
+    )
+    apply_mock = Mock()
+    monkeypatch.setattr(wizard, "apply_cascade_setup", apply_mock)
+
+    response = wizard.handle_wizard_confirm(
+        Mock(), 459, Mock(), "cascade:wizard:confirm"
+    )
+
+    assert response.show_alert is True
+    assert "не удалось проверить" in response.text
+    apply_mock.assert_not_called()
+
+
 def test_start_wizard_explains_flow_and_lists_entry_nodes(monkeypatch):
     monkeypatch.setattr(wizard, "is_admin", lambda cid: True)
     monkeypatch.setattr(wizard, "telegram_bot", Mock())
@@ -425,6 +543,87 @@ def test_confirm_wizard_blocks_apply_after_rollback_failure(monkeypatch):
     bot.edit_message_text.assert_not_called()
 
 
+def test_confirm_persists_wrapped_rollback_failure_before_unlocking(monkeypatch):
+    cid = 905
+    bot = Mock()
+    call = Mock()
+    call.message.message_id = 1233
+    draft = {
+        "stage": "preview",
+        "chain_id": "metadata-rollback-chain",
+        "entry_node": {
+            "id": "metadata-entry",
+            "name": "Entry",
+            "host": "entry.example.net",
+        },
+        "exit_node": {
+            "id": "metadata-exit",
+            "name": "Exit",
+            "host": "exit.example.net",
+        },
+        "new_entry": True,
+        "new_exit": True,
+        "connection": {"address": "exit.example.net"},
+        "selected_clients": {"alice"},
+    }
+    metadata_error = RuntimeError(
+        "ОШИБКИ ВОССТАНОВЛЕНИЯ: не удалось вернуть credentials"
+    )
+    transaction_error = RuntimeError(
+        "Исходная конфигурация Xray восстановлена"
+    )
+    transaction_error.__cause__ = metadata_error
+    apply_mock = Mock(side_effect=transaction_error)
+    delete_chain_mock = Mock()
+    delete_node_mock = Mock()
+    record_mock = Mock()
+
+    monkeypatch.setattr(wizard, "is_admin", lambda chat_id: True)
+    monkeypatch.setattr(wizard, "CASCADE_WIZARD_DRAFTS", {cid: draft})
+    monkeypatch.setattr(
+        wizard,
+        "load_registry",
+        lambda: {"nodes": {}, "chains": {}},
+    )
+    monkeypatch.setattr(
+        wizard,
+        "check_cascade_connection",
+        lambda *args: {"success": True, "message": "OK"},
+    )
+    monkeypatch.setattr(wizard, "create_node", lambda node: None)
+    monkeypatch.setattr(wizard, "create_chain", lambda chain: None)
+    monkeypatch.setattr(wizard, "apply_cascade_setup", apply_mock)
+    monkeypatch.setattr(wizard, "delete_chain", delete_chain_mock)
+    monkeypatch.setattr(wizard, "delete_node", delete_node_mock)
+    monkeypatch.setattr(wizard, "record_cascade_recovery_required", record_mock)
+    edit_mock = Mock()
+    monkeypatch.setattr(wizard, "_edit", edit_mock)
+
+    response = wizard.handle_wizard_confirm(
+        bot, cid, call, "cascade:wizard:confirm"
+    )
+
+    assert response is not None
+    assert draft["applying"] is False
+    assert draft["rollback_failed"] is True
+    buttons = [
+        button
+        for row in edit_mock.call_args.args[4].keyboard
+        for button in row
+    ]
+    callback_data = {button.callback_data for button in buttons}
+    assert wizard.CASCADE_WIZARD_CONFIRM_CALLBACK not in callback_data
+    assert wizard.CASCADE_WIZARD_CANCEL_CALLBACK in callback_data
+    delete_chain_mock.assert_not_called()
+    delete_node_mock.assert_not_called()
+    record_mock.assert_called_once()
+    assert record_mock.call_args.args[:2] == (
+        "metadata-rollback-chain",
+        "rollback_failed",
+    )
+    assert "ОШИБКИ ВОССТАНОВЛЕНИЯ" in record_mock.call_args.args[2]
+
+
 def test_confirm_blocks_retry_when_cleanup_fails(monkeypatch):
     cid = 906
     bot = Mock()
@@ -471,6 +670,8 @@ def test_confirm_blocks_retry_when_cleanup_fails(monkeypatch):
     monkeypatch.setattr(wizard, "apply_cascade_setup", apply_mock)
     monkeypatch.setattr(wizard, "delete_chain", delete_chain_mock)
     monkeypatch.setattr(wizard, "delete_node", delete_node_mock)
+    record_mock = Mock()
+    monkeypatch.setattr(wizard, "record_cascade_recovery_required", record_mock)
     monkeypatch.setattr(wizard, "_edit", lambda *args: None)
 
     response = wizard.handle_wizard_confirm(bot, cid, call, "cascade:wizard:confirm")
@@ -478,6 +679,8 @@ def test_confirm_blocks_retry_when_cleanup_fails(monkeypatch):
     assert response is not None
     assert draft["applying"] is False
     assert draft["cleanup_failed"] is True
+    record_mock.assert_called_once()
+    assert record_mock.call_args.args[:2] == ("new-chain", "cleanup_failed")
     assert draft["cleanup_errors"]
     assert "new-chain" in draft["cleanup_errors"][0]
 
