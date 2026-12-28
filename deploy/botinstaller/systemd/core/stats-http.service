@@ -3,6 +3,7 @@ Description=VPS Stats HTTP Server
 After=network.target
 
 [Service]
+UMask=0077
 Type=simple
 User=root
 Environment=PYTHONPATH={{INSTALL_DIR}}
