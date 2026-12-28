@@ -15,52 +15,84 @@ CALLBACK_ROUTES = (
     *CLIENT_ROUTES,
 )
 
+
+def _handler_name(route: CallbackRoute) -> str:
+    """Return a stable, useful handler label for registry errors."""
+    handler = route.handler
+    return f"{handler.__module__}.{handler.__qualname__}"
+
+
+def _assert_unique_patterns(routes, *, route_kind: str) -> None:
+    """Reject duplicate patterns instead of silently choosing one handler."""
+    seen: dict[str, CallbackRoute] = {}
+
+    for route in routes:
+        previous = seen.get(route.pattern)
+        if previous is not None:
+            raise ValueError(
+                f"Duplicate {route_kind} callback route {route.pattern!r}: "
+                f"{_handler_name(previous)} and {_handler_name(route)}"
+            )
+        seen[route.pattern] = route
+
+
 # ==========================================================
 # INDEXES
 # ==========================================================
 
-def _build_exact_index() -> dict[str, CallbackRoute]:
-    """Построить индекс exact-маршрутов из единого registry."""
-    return {route.pattern: route for route in CALLBACK_ROUTES if not route.prefix}
 
-def _build_prefix_index() -> tuple[CallbackRoute, ...]:
-    """Построить индекс prefix-маршрутов из единого registry."""
+def _build_exact_index(routes=CALLBACK_ROUTES) -> dict[str, CallbackRoute]:
+    """Build the exact-route index and fail on ambiguous declarations."""
+    exact_routes = tuple(route for route in routes if not route.prefix)
+    _assert_unique_patterns(exact_routes, route_kind="exact")
+    return {route.pattern: route for route in exact_routes}
+
+
+def _build_prefix_index(routes=CALLBACK_ROUTES) -> tuple[CallbackRoute, ...]:
+    """Build the prefix index, rejecting duplicates and prioritizing specificity."""
+    prefix_routes = tuple(route for route in routes if route.prefix)
+    _assert_unique_patterns(prefix_routes, route_kind="prefix")
     return tuple(
         sorted(
-            (route for route in CALLBACK_ROUTES if route.prefix),
+            prefix_routes,
             key=lambda route: len(route.pattern),
             reverse=True,
         )
     )
 
+
 EXACT_ROUTES = _build_exact_index()
 PREFIX_ROUTES = _build_prefix_index()
+
 
 # ==========================================================
 # REGISTRY VIEWS
 # ==========================================================
 
+
 def all_callbacks() -> dict[str, CallbackRoute]:
-    """Вернуть exact-маршруты."""
+    """Return exact routes."""
     return dict(EXACT_ROUTES)
 
+
 def all_prefixes() -> dict[str, CallbackRoute]:
-    """Вернуть prefix-маршруты."""
+    """Return prefix routes."""
     return {route.pattern: route for route in PREFIX_ROUTES}
+
 
 # ==========================================================
 # ROUTING
 # ==========================================================
 
+
 def resolve(data: str) -> CallbackRoute | None:
     """
-    Найти полный маршрут callback.
+    Resolve a callback payload.
 
-    Exact всегда проверяется первым.
-    Затем prefix в порядке длины от большего к меньшему.
+    Exact routes are checked first; prefix routes are checked from longest
+    to shortest so the most specific matching route wins.
     """
     route = EXACT_ROUTES.get(data)
-
     if route is not None:
         return route
 
@@ -70,8 +102,8 @@ def resolve(data: str) -> CallbackRoute | None:
 
     return None
 
+
 def get(data: str):
-    """Найти обработчик callback."""
+    """Return the callback handler for a payload."""
     route = resolve(data)
     return route.handler if route else None
-
