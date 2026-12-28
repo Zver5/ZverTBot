@@ -532,13 +532,13 @@ def handle_admin_reply(bot, cid, call, data):
 def process_admin_reply(message):
     cid = message.chat.id
 
-    if message.text and message.text.lower() == "/cancel":
-        bot.send_message(cid, "❌ Ответ отменён.")
-        bot.clear_step_handler_by_chat_id(cid)
     if not is_admin_actor(cid, getattr(message.from_user, "id", None), bot):
         bot.register_next_step_handler_by_chat_id(cid, process_admin_reply)
         return
 
+    if message.text and message.text.lower() == "/cancel":
+        bot.send_message(cid, "❌ Ответ отменён.")
+        bot.clear_step_handler_by_chat_id(cid)
         if cid in _admin_reply_drafts:
             del _admin_reply_drafts[cid]
         return

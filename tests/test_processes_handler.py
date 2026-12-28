@@ -7,10 +7,10 @@ from unittest.mock import Mock, mock_open, patch
 
 import pytest
 
+import handlers.features.processes as processes_module
 from handlers.features.processes import (
     handle_processes_callback,
     process_kill_handler,
-import handlers.features.processes as processes_module
     process_search_handler,
     render_processes_kill_input,
     render_processes_menu,
@@ -21,9 +21,6 @@ import handlers.features.processes as processes_module
 )
 
 
-@pytest.fixture
-def mock_bot():
-    bot = Mock()
 @pytest.fixture(autouse=True)
 def allow_legacy_admin_actor_checks(monkeypatch):
     monkeypatch.setattr(
@@ -33,6 +30,9 @@ def allow_legacy_admin_actor_checks(monkeypatch):
     )
 
 
+@pytest.fixture
+def mock_bot():
+    bot = Mock()
     bot.edit_message_text = Mock()
     bot.send_message = Mock()
     bot.answer_callback_query = Mock()
@@ -329,7 +329,7 @@ class TestProcessSearchHandler:
         mock_message.text = None
 
         with (
-            patch("handlers.features.processes.is_admin_actor", return_value=True),
+            patch("handlers.features.processes.is_admin", return_value=True),
             patch(
                 "handlers.features.processes.search_process_by_name"
             ) as mock_search,
@@ -377,7 +377,7 @@ class TestProcessKillHandler:
         mock_message.text = None
 
         with (
-            patch("handlers.features.processes.is_admin_actor", return_value=True),
+            patch("handlers.features.processes.is_admin", return_value=True),
             patch("handlers.features.processes.kill_process_by_pid") as mock_kill,
         ):
             process_kill_handler(mock_bot, 99999, mock_message)
@@ -415,7 +415,7 @@ class TestProcessKillHandler:
         """Тест: kill отправляет результат"""
         mock_message.text = "1234"
         with (
-            patch("handlers.features.processes.is_admin", return_value=True),
+            patch("handlers.features.processes.is_admin_actor", return_value=True),
             patch(
                 "handlers.features.processes.kill_process_by_pid",
                 return_value=(True, "✅ PID 1234 завершён"),
@@ -428,7 +428,7 @@ class TestProcessKillHandler:
         """Тест: kill удаляет пробелы из PID"""
         mock_message.text = "  1234  "
         with (
-            patch("handlers.features.processes.is_admin", return_value=True),
+            patch("handlers.features.processes.is_admin_actor", return_value=True),
             patch(
                 "handlers.features.processes.kill_process_by_pid",
                 return_value=(True, "✅"),

@@ -1,15 +1,5 @@
 from pathlib import Path
 
-    message.from_user = type("User", (), {"id": 123})()
-
-def test_render_protocol_screen_with_users(monkeypatch):
-    from handlers.admin import clients
-    assert registered == [(123, clients.process_rename_menu)]
-
-    clients.bot.register_next_step_handler_by_chat_id = (
-        lambda *args: registered.append(args)
-    )
-    registered = []
 import pytest
 
 from handlers.admin import clients as clients_module
@@ -23,6 +13,9 @@ def allow_legacy_admin_actor_checks(monkeypatch):
         lambda chat_id, user_id, bot: True,
     )
 
+
+def test_render_protocol_screen_with_users(monkeypatch):
+    from handlers.admin import clients
 
     bot = type("Bot", (), {})()
     bot.edit_message_text = lambda *args, **kwargs: None
@@ -128,6 +121,7 @@ def test_handle_add_input_denies_non_admin(monkeypatch):
 
     message = type("Message", (), {})()
     message.chat = type("Chat", (), {"id": 123})()
+    message.from_user = type("User", (), {"id": 123})()
     message.text = "alice"
 
     monkeypatch.setattr(clients, "is_admin_actor", lambda *args: False)
@@ -245,7 +239,7 @@ def test_handle_add_input_vless_creation_error_result(monkeypatch):
     message.chat = type("Chat", (), {"id": 123})()
     message.text = "alice"
 
-    monkeypatch.setattr(clients, "is_admin", lambda cid: True)
+    monkeypatch.setattr(clients, "is_admin_actor", lambda *args: True)
     monkeypatch.setattr(clients, "build_main_menu_keyboard", lambda: "MAIN_KB")
 
     progress = type("Message", (), {"message_id": 456})()
@@ -663,7 +657,7 @@ def test_handle_add_input_clear_step_handler_error(monkeypatch):
     message.chat = type("Chat", (), {"id": 123})()
     message.text = "alice"
 
-    monkeypatch.setattr(clients, "is_admin", lambda cid: True)
+    monkeypatch.setattr(clients, "is_admin_actor", lambda *args: True)
 
     progress = type("Message", (), {"message_id": 456})()
 
@@ -744,12 +738,15 @@ def test_process_rename_menu_ignores_non_admin(monkeypatch):
 
     monkeypatch.setattr(clients, "is_admin_actor", lambda *args: False)
 
+    registered = []
     clients.bot = type("Bot", (), {})()
+    clients.bot.register_next_step_handler_by_chat_id = lambda *args: registered.append(args)
     clients.bot.send_message = lambda *args, **kwargs: (_ for _ in ()).throw(
         AssertionError("send_message не должен вызываться")
     )
 
     clients.process_rename_menu(message)
+    assert registered == [(123, clients.process_rename_menu)]
 
 
 def test_render_rename_screen_renders_error(monkeypatch):
@@ -1145,7 +1142,7 @@ def test_process_rename_menu_reply_to_message_missing_and_taken(monkeypatch):
             return type("Message", (), {"message_id": 777})()
 
     clients.bot = Bot()
-    monkeypatch.setattr(clients, "is_admin", lambda cid: True)
+    monkeypatch.setattr(clients, "is_admin_actor", lambda *args: True)
     monkeypatch.setattr(clients, "safe_delete", lambda *args, **kwargs: None)
     monkeypatch.setattr(clients, "validate_username", lambda name: True)
 

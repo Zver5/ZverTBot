@@ -7,19 +7,16 @@ from unittest.mock import Mock, patch
 
 import pytest
 
+import handlers.features.fail2ban as fail2ban_module
 from handlers.features.fail2ban import (
     handle_fail2ban_callback,
     process_fail2ban_unban,
-import handlers.features.fail2ban as fail2ban_module
     render_fail2ban_logs,
     render_fail2ban_menu,
     render_fail2ban_unban_input,
 )
 
 
-@pytest.fixture
-def mock_bot():
-    bot = Mock()
 @pytest.fixture(autouse=True)
 def allow_legacy_admin_actor_checks(monkeypatch):
     monkeypatch.setattr(
@@ -29,6 +26,9 @@ def allow_legacy_admin_actor_checks(monkeypatch):
     )
 
 
+@pytest.fixture
+def mock_bot():
+    bot = Mock()
     bot.edit_message_text = Mock()
     bot.send_message = Mock()
     bot.answer_callback_query = Mock()
@@ -362,7 +362,7 @@ def test_process_fail2ban_unban_non_text_input_returns_error(mock_message, mock_
     mock_message.text = None
 
     with (
-        patch("handlers.features.fail2ban.is_admin_actor", return_value=True),
+        patch("handlers.features.fail2ban.is_admin", return_value=True),
         patch("handlers.features.fail2ban.validate_ip", return_value=False) as validate,
         patch("handlers.features.fail2ban.unban_ip") as mock_unban,
     ):
@@ -412,7 +412,7 @@ def test_process_fail2ban_unban_delete_ip_error_is_logged(
     ]
 
     with (
-        patch("handlers.features.fail2ban.is_admin", return_value=True),
+        patch("handlers.features.fail2ban.is_admin_actor", return_value=True),
         patch(
             "handlers.features.fail2ban.unban_ip",
             return_value=(True, "✅ Разбанен"),

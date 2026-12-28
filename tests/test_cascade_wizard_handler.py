@@ -8,9 +8,6 @@ from utils.ttl_dict import TTLDict
 
 
 @pytest.fixture(autouse=True)
-def allow_cascade_wizard_prerequisites(monkeypatch):
-    """Keep wizard flow tests independent from host-installed VPN services."""
-@pytest.fixture(autouse=True)
 def allow_legacy_admin_actor_checks(monkeypatch):
     monkeypatch.setattr(
         wizard,
@@ -19,6 +16,9 @@ def allow_legacy_admin_actor_checks(monkeypatch):
     )
 
 
+@pytest.fixture(autouse=True)
+def allow_cascade_wizard_prerequisites(monkeypatch):
+    """Keep wizard flow tests independent from host-installed VPN services."""
     monkeypatch.setattr(
         wizard,
         "begin_cascade_operation",

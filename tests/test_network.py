@@ -1,30 +1,6 @@
 """
 Тесты сетевого handler'а.
 
-    def test_non_admin_group_message_does_not_consume_mtr_input(
-        self,
-        mock_bot,
-    ):
-        message = Mock()
-        message.chat.id = -100123
-        message.from_user.id = 456
-        message.text = "not allowed"
-
-        with patch(
-            "handlers.features.network.is_admin_actor",
-            return_value=False,
-        ):
-            process_mtr_input(message, mock_bot, -100123)
-
-        mock_bot.send_message.assert_not_called()
-        mock_bot.register_next_step_handler_by_chat_id.assert_called_once_with(
-            -100123,
-            process_mtr_input,
-            mock_bot,
-            -100123,
-        )
-
-
 Проверяет MTR и очистку ожидаемого ввода при навигации назад.
 """
 
@@ -32,14 +8,12 @@ from unittest.mock import Mock, patch
 
 import pytest
 
+import handlers.features.network as network_module
 from core.state import INPUT_REQUEST_MSGS
 from handlers.admin.navigation import handle_navigation_callback
 from handlers.features.network import handle_network_callback, process_mtr_input
 
 
-@pytest.fixture
-def mock_bot():
-    """Фикстура: мок бота."""
 @pytest.fixture(autouse=True)
 def allow_mtr_admin_actor(monkeypatch):
     monkeypatch.setattr(
@@ -49,7 +23,9 @@ def allow_mtr_admin_actor(monkeypatch):
     )
 
 
-import handlers.features.network as network_module
+@pytest.fixture
+def mock_bot():
+    """Фикстура: мок бота."""
     bot = Mock()
     bot.edit_message_text = Mock()
     bot.send_message = Mock()
@@ -356,6 +332,30 @@ class TestProcessMtrInput:
             111222,
             54321,
             "example.com",
+        )
+
+
+    def test_non_admin_group_message_does_not_consume_mtr_input(
+        self,
+        mock_bot,
+    ):
+        message = Mock()
+        message.chat.id = -100123
+        message.from_user.id = 456
+        message.text = "not allowed"
+
+        with patch(
+            "handlers.features.network.is_admin_actor",
+            return_value=False,
+        ):
+            process_mtr_input(message, mock_bot, -100123)
+
+        mock_bot.send_message.assert_not_called()
+        mock_bot.register_next_step_handler_by_chat_id.assert_called_once_with(
+            -100123,
+            process_mtr_input,
+            mock_bot,
+            -100123,
         )
 
 

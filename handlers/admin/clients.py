@@ -61,11 +61,11 @@ from utils.logger import logger
 from utils.notifications import log_action
 from utils.validators import validate_username
 
-_DELETE_IN_PROGRESS = set()
-_DELETE_IN_PROGRESS_LOCK = threading.Lock()
 # Backwards-compatible module-level helper for existing integrations/tests.
 is_admin = _is_admin
 
+_DELETE_IN_PROGRESS = set()
+_DELETE_IN_PROGRESS_LOCK = threading.Lock()
 
 
 @handle_errors("Ошибка в handle_lists_delete_callback")

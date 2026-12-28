@@ -44,9 +44,6 @@ class _CodeElementText(HTMLParser):
             self.values.append(data)
 
 
-@pytest.fixture
-def setup_cascade(tmp_path, monkeypatch):
-    monkeypatch.setattr(repository, "CASCADE_REGISTRY", tmp_path / "registry.json")
 @pytest.fixture(autouse=True)
 def allow_legacy_admin_actor_checks(monkeypatch):
     monkeypatch.setattr(
@@ -56,6 +53,9 @@ def allow_legacy_admin_actor_checks(monkeypatch):
     )
 
 
+@pytest.fixture
+def setup_cascade(tmp_path, monkeypatch):
+    monkeypatch.setattr(repository, "CASCADE_REGISTRY", tmp_path / "registry.json")
     monkeypatch.setattr(
         credentials, "CASCADE_CREDENTIALS", tmp_path / "credentials.json"
     )
