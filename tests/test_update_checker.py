@@ -148,3 +148,42 @@ def test_get_update_info_ignores_cache_from_previous_version(monkeypatch, tmp_pa
     assert info["installed_version"] == "1.6.0"
     assert info["available_version"] is None
     assert info["release_url"] is None
+
+
+
+def test_stop_update_checker_sets_event_and_joins_worker(monkeypatch):
+    from unittest.mock import Mock
+
+    thread = Mock()
+    thread.is_alive.return_value = False
+    monkeypatch.setattr(update_checker, "_thread", thread)
+    update_checker._stop_event.clear()
+
+    assert update_checker.stop_update_checker(timeout=0.5) is True
+
+    assert update_checker._stop_event.is_set()
+    thread.join.assert_called_once_with(timeout=0.5)
+    assert update_checker._thread is None
+
+
+def test_stop_update_checker_returns_true_without_worker(monkeypatch):
+    monkeypatch.setattr(update_checker, "_thread", None)
+    update_checker._stop_event.clear()
+
+    assert update_checker.stop_update_checker() is True
+    assert update_checker._stop_event.is_set()
+
+
+def test_stop_update_checker_reports_join_timeout(monkeypatch):
+    from unittest.mock import Mock
+
+    thread = Mock()
+    thread.is_alive.return_value = True
+    monkeypatch.setattr(update_checker, "_thread", thread)
+    update_checker._stop_event.clear()
+
+    assert update_checker.stop_update_checker(timeout=0) is False
+
+    assert update_checker._stop_event.is_set()
+    thread.join.assert_called_once_with(timeout=0.0)
+    assert update_checker._thread is thread
