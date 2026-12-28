@@ -231,6 +231,7 @@ def test_load_usage_strict_quarantines_invalid_clients_section(tmp_path):
 def test_collect_does_not_overwrite_corrupt_usage_store(monkeypatch, tmp_path):
     import importlib.util
     from pathlib import Path
+
     import pytest
 
     path = Path(__file__).resolve().parents[1] / "hass/traffic/xray-traffic-collect.py"
