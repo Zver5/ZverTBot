@@ -183,6 +183,18 @@ def _clear_cascade_draft(bot, store, cid):
         INPUT_REQUEST_MSGS.pop(cid, None)
 
 
+def _clear_owned_cascade_input_drafts(bot, cid, actor_id):
+    stores = (
+        CASCADE_NODE_DRAFTS,
+        CASCADE_CHAIN_DRAFTS,
+        CASCADE_CONNECTION_DRAFTS,
+    )
+    for store in stores:
+        draft = store.get(cid)
+        if draft is not None and draft.get("owner_id") == actor_id:
+            _clear_cascade_draft(bot, store, cid)
+
+
 def _replace_cascade_input_drafts(bot, cid, actor_id):
     stores = (
         ("добавление сервера", CASCADE_NODE_DRAFTS),
@@ -203,9 +215,7 @@ def show_cascade_nodes(bot, cid, call, data, notice=None):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
 
-    node_draft = CASCADE_NODE_DRAFTS.get(cid)
-    if node_draft and node_draft.get("owner_id") == draft_owner_id(call, cid):
-        _clear_cascade_draft(bot, CASCADE_NODE_DRAFTS, cid)
+    _clear_owned_cascade_input_drafts(bot, cid, draft_owner_id(call, cid))
     registry = load_registry()
     nodes = registry["nodes"]
 
@@ -1018,9 +1028,7 @@ def show_cascade_chains(bot, cid, call, data, notice=None):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
 
-    chain_draft = CASCADE_CHAIN_DRAFTS.get(cid)
-    if chain_draft and chain_draft.get("owner_id") == draft_owner_id(call, cid):
-        _clear_cascade_draft(bot, CASCADE_CHAIN_DRAFTS, cid)
+    _clear_owned_cascade_input_drafts(bot, cid, draft_owner_id(call, cid))
     registry = load_registry()
     chains = registry["chains"]
     nodes = registry["nodes"]
