@@ -75,7 +75,7 @@ from services.xray.dependencies import (
     outbound_has_dependencies,
 )
 from ui.keyboards import add_buttons_two_per_row
-from utils.admin_drafts import draft_owner_id, get_owned_draft
+from utils.admin_drafts import admin_draft_lock, draft_owner_id, get_owned_draft
 from utils.client_operation_lock import client_operation_lock
 from utils.helpers import safe_delete
 from utils.ttl_dict import TTLDict
@@ -211,6 +211,7 @@ def _replace_cascade_input_drafts(bot, cid, actor_id):
     return None
 
 
+@admin_draft_lock(lambda bot, cid, *_args, **_kwargs: cid)
 def show_cascade_nodes(bot, cid, call, data, notice=None):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
@@ -258,6 +259,7 @@ def show_cascade_nodes(bot, cid, call, data, notice=None):
     return CallbackResponse()
 
 
+@admin_draft_lock(lambda bot, cid, *_args, **_kwargs: cid)
 def start_add_cascade_node(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
@@ -290,6 +292,7 @@ def start_add_cascade_node(bot, cid, call, data):
     return CallbackResponse()
 
 
+@admin_draft_lock(lambda message: message.chat.id)
 def process_cascade_node_name(message):
     cid = message.chat.id
     if not is_admin(cid):
@@ -334,6 +337,7 @@ def process_cascade_node_name(message):
     _store_cascade_draft_prompt(CASCADE_NODE_DRAFTS, cid, draft, prompt)
 
 
+@admin_draft_lock(lambda message: message.chat.id)
 def process_cascade_node_host(message):
     cid = message.chat.id
     if not is_admin(cid):
@@ -405,6 +409,7 @@ def process_cascade_node_host(message):
 
 
 @client_operation_lock
+@admin_draft_lock(lambda message: message.chat.id)
 def process_cascade_node_location(message):
     cid = message.chat.id
     if not is_admin(cid):
@@ -782,6 +787,7 @@ def cascade_chain_cancel_kb():
     return kb
 
 
+@admin_draft_lock(lambda bot, cid, *_args, **_kwargs: cid)
 def start_add_cascade_chain(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
@@ -814,6 +820,7 @@ def start_add_cascade_chain(bot, cid, call, data):
     return CallbackResponse()
 
 
+@admin_draft_lock(lambda message: message.chat.id)
 def process_cascade_chain_name(message):
     cid = message.chat.id
     if not is_admin(cid):
@@ -925,6 +932,7 @@ def cascade_chain_exit_kb(nodes):
 
 
 @client_operation_lock
+@admin_draft_lock(lambda bot, cid, *_args, **_kwargs: cid)
 def handle_cascade_chain_entry_callback(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
@@ -981,6 +989,8 @@ def handle_cascade_chain_entry_callback(bot, cid, call, data):
     return CallbackResponse("Выберите выходной сервер")
 
 
+@client_operation_lock
+@admin_draft_lock(lambda bot, cid, *_args, **_kwargs: cid)
 def handle_cascade_chain_exit_callback(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
@@ -1037,6 +1047,7 @@ def handle_cascade_chain_exit_callback(bot, cid, call, data):
     return CallbackResponse("Каскад создан")
 
 
+@admin_draft_lock(lambda bot, cid, *_args, **_kwargs: cid)
 def show_cascade_chains(bot, cid, call, data, notice=None):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
@@ -1809,6 +1820,7 @@ def check_cascade_chain_connection(bot, cid, call, data):
     return CallbackResponse()
 
 
+@admin_draft_lock(lambda bot, cid, *_args, **_kwargs: cid)
 def cancel_cascade_connection(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
@@ -1858,6 +1870,7 @@ def cascade_connection_cancel_kb():
     return kb
 
 
+@admin_draft_lock(lambda bot, cid, *_args, **_kwargs: cid)
 def start_configure_cascade_connection(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
@@ -1944,6 +1957,7 @@ def start_configure_cascade_connection(bot, cid, call, data):
     return CallbackResponse()
 
 
+@admin_draft_lock(lambda message: message.chat.id)
 def process_cascade_vless_link(message):
     cid = message.chat.id
     if not is_admin(cid):
@@ -2083,6 +2097,7 @@ def cascade_role_kb():
     return kb
 
 
+@admin_draft_lock(lambda bot, cid, *_args, **_kwargs: cid)
 def cancel_cascade_node_add(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
@@ -2103,6 +2118,7 @@ def cancel_cascade_node_add(bot, cid, call, data):
 
 
 @client_operation_lock
+@admin_draft_lock(lambda bot, cid, *_args, **_kwargs: cid)
 def handle_cascade_role_callback(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
