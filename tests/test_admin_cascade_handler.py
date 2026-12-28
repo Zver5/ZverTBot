@@ -283,6 +283,38 @@ def test_expired_node_draft_rejects_text_without_rearming(setup_cascade, monkeyp
     cascade_module.telegram_bot.register_next_step_handler_by_chat_id.assert_not_called()
 
 
+def test_connection_start_cannot_overwrite_another_admin_node_draft(
+    setup_cascade, monkeypatch
+):
+    cascade_module.CASCADE_NODE_DRAFTS[123] = {
+        "owner_id": 111,
+        "stage": "name",
+    }
+    monkeypatch.setattr(
+        cascade_module,
+        "load_registry",
+        lambda: {
+            "nodes": {},
+            "chains": {"chain-1": {"id": "chain-1", "node_ids": []}},
+        },
+    )
+    bot = Mock()
+    call = Mock()
+    call.from_user.id = 222
+
+    response = cascade_module.start_configure_cascade_connection(
+        bot,
+        123,
+        call,
+        f"{cascade_module.CASCADE_CHAIN_CONFIGURE_CALLBACK_PREFIX}chain-1",
+    )
+
+    assert response.show_alert is True
+    assert "добавление сервера" in response.text
+    assert 123 not in cascade_module.CASCADE_CONNECTION_DRAFTS
+    assert cascade_module.CASCADE_NODE_DRAFTS[123]["owner_id"] == 111
+
+
 def test_start_node_does_not_overwrite_another_admin_chain_draft(setup_cascade):
     cascade_module.CASCADE_CHAIN_DRAFTS[123] = {
         "owner_id": 111,
