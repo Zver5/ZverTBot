@@ -271,7 +271,7 @@ def handle_processes_callback(bot, cid, call, data):
 def process_search_handler(bot, prompt_message_id, message):
     """Обрабатывает ввод имени процесса для поиска."""
     cid = message.chat.id
-    if not is_admin_actor(cid, message.from_user.id, bot):
+    if not is_admin_actor(cid, getattr(getattr(message, "from_user", None), "id", None), bot):
         bot.register_next_step_handler_by_chat_id(
             cid, partial(process_search_handler, bot, prompt_message_id)
         )
@@ -311,7 +311,7 @@ def process_search_handler(bot, prompt_message_id, message):
 def process_kill_handler(bot, prompt_message_id, message):
     """Обрабатывает ввод PID для завершения процесса."""
     cid = message.chat.id
-    if not is_admin_actor(cid, message.from_user.id, bot):
+    if not is_admin_actor(cid, getattr(getattr(message, "from_user", None), "id", None), bot):
         bot.register_next_step_handler_by_chat_id(
             cid, partial(process_kill_handler, bot, prompt_message_id)
         )
