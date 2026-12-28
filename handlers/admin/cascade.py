@@ -1612,8 +1612,15 @@ def cancel_cascade_connection(bot, cid, call, data):
 
     draft = get_owned_draft(CASCADE_CONNECTION_DRAFTS, cid, call)
     if draft is None:
+        if CASCADE_CONNECTION_DRAFTS.get(cid) is None:
+            bot.clear_step_handler_by_chat_id(cid)
+            INPUT_REQUEST_MSGS.pop(cid, None)
+            return CallbackResponse(
+                "Сессия настройки истекла. Начните настройку заново.",
+                show_alert=True,
+            )
         return CallbackResponse(
-            "Сессия настройки устарела или принадлежит другому администратору.",
+            "Сессию настройки начал другой администратор.",
             show_alert=True,
         )
 
