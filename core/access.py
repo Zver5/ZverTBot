@@ -41,7 +41,7 @@ def is_client(chat_id):
 # deliberately never cached.
 _ADMIN_ACTOR_CACHE_TTL_SECONDS = 30
 _ADMIN_ACTOR_CACHE_MAX_ENTRIES = 1024
-_admin_actor_cache: OrderedDict[tuple[int, str, str], float] = OrderedDict()
+_admin_actor_cache: OrderedDict[tuple[object, str, str], float] = OrderedDict()
 _admin_actor_cache_lock = threading.Lock()
 
 
@@ -52,7 +52,7 @@ def clear_admin_actor_cache() -> None:
 
 
 def _is_cached_group_admin(chat_id, user_id, bot) -> bool:
-    key = (id(bot), str(chat_id), str(user_id))
+    key = (bot, str(chat_id), str(user_id))
     now = time.monotonic()
     with _admin_actor_cache_lock:
         expires_at = _admin_actor_cache.get(key)
