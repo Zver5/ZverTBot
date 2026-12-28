@@ -1079,6 +1079,25 @@ def test_new_exit_host_is_taken_from_vless_link(monkeypatch):
         wizard.INPUT_REQUEST_MSGS.pop(cid, None)
 
 
+def test_group_chat_members_without_admin_role_cannot_start_wizard(monkeypatch):
+    cid = -100125
+    bot = Mock()
+    bot.get_chat_member.return_value.status = "member"
+    monkeypatch.setattr(wizard, "telegram_bot", bot)
+    monkeypatch.setattr(wizard, "is_admin", lambda chat_id: True)
+    call = Mock()
+    call.from_user.id = 222
+
+    response = wizard.start_cascade_wizard(
+        bot, cid, call, "cascade:wizard:start"
+    )
+
+    assert response.show_alert is True
+    assert "Недостаточно прав" in response.text
+    bot.get_chat_member.assert_called_once_with(cid, 222)
+    bot.edit_message_text.assert_not_called()
+
+
 def test_wizard_callback_rejects_another_admin_in_the_same_chat(monkeypatch):
     cid = -100123
     draft = {
@@ -1089,6 +1108,9 @@ def test_wizard_callback_rejects_another_admin_in_the_same_chat(monkeypatch):
     }
     wizard.CASCADE_WIZARD_DRAFTS[cid] = draft
     monkeypatch.setattr(wizard, "is_admin", lambda chat_id: True)
+    monkeypatch.setattr(
+        wizard, "_wizard_actor_is_admin", lambda chat_id, source: True
+    )
     call = Mock()
     call.from_user.id = 222
 
@@ -1116,6 +1138,9 @@ def test_wizard_text_input_rejects_foreign_admin_and_rearms_owner_handler(
     bot = Mock()
     monkeypatch.setattr(wizard, "telegram_bot", bot)
     monkeypatch.setattr(wizard, "is_admin", lambda chat_id: True)
+    monkeypatch.setattr(
+        wizard, "_wizard_actor_is_admin", lambda chat_id, source: True
+    )
     monkeypatch.setattr(wizard, "safe_delete", Mock())
     message = Mock()
     message.chat.id = cid
