@@ -11,6 +11,16 @@ def allow_cascade_wizard_prerequisites(monkeypatch):
     """Keep wizard flow tests independent from host-installed VPN services."""
     monkeypatch.setattr(
         wizard,
+        "begin_cascade_operation",
+        lambda chain_id, details: {
+            "operation_id": "a" * 32,
+            "chain_id": chain_id,
+            "status": "in_progress",
+        },
+    )
+    monkeypatch.setattr(wizard, "complete_cascade_operation", Mock())
+    monkeypatch.setattr(
+        wizard,
         "get_xray_status",
         lambda: SimpleNamespace(installed=True, working=True),
     )
