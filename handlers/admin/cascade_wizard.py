@@ -85,7 +85,6 @@ def _wizard_callback_state(func):
 
 
 def _wizard_message_state(func):
-    @admin_draft_lock(lambda message: message.chat.id)
     @functools.wraps(func)
     def wrapper(message):
         cid = message.chat.id
@@ -106,7 +105,7 @@ def _wizard_message_state(func):
                 "Этот мастер запущен другим администратором. "
                 "Его ввод защищён и не был изменён.",
             )
-            telegram_bot.register_next_step_handler_by_chat_id(cid, wrapper)
+            telegram_bot.register_next_step_handler_by_chat_id(cid, wrapped)
             return None
 
         result = func(message)
@@ -115,8 +114,8 @@ def _wizard_message_state(func):
             CASCADE_WIZARD_DRAFTS[cid] = current
         return result
 
-    return wrapper
-
+    wrapped = admin_draft_lock(lambda message: message.chat.id)(wrapper)
+    return wrapped
 
 def _has_rollback_failure(error):
     """Detect failed rollback in wrapped service/transaction exceptions."""
