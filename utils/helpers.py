@@ -109,7 +109,6 @@ def safe_send_message(
             from core.state import replace_message_id as update_state_message_id
 
             update_state_message_id(
-                chat_id,
                 replace_message_id,
                 msg.message_id,
             )
