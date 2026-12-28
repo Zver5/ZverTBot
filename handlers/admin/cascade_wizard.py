@@ -1434,7 +1434,7 @@ def handle_wizard_confirm(bot, cid, call, data):
             cid,
             call,
             "❌ <b>Каскад не применён</b>\n\n"
-            f"{html.escape(_exception_chain_details(error))}\n\n{recovery_note}",
+            f"{html.escape(_exception_chain_details(error)[:2500])}\n\n{recovery_note}",
             keyboard,
         )
         return CallbackResponse("Применение не выполнено", show_alert=True)
