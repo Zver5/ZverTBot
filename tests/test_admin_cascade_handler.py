@@ -237,6 +237,10 @@ def test_process_cascade_node_name_asks_role_before_host(setup_cascade, monkeypa
     message.chat.id = 123
     message.message_id = 321
     message.text = "New node"
+    cascade_module.CASCADE_NODE_DRAFTS[123] = {
+        "owner_id": 123,
+        "stage": "name",
+    }
 
     cascade_module.process_cascade_node_name(message)
 
@@ -259,7 +263,11 @@ def test_process_cascade_node_name_asks_role_before_host(setup_cascade, monkeypa
 )
 def test_role_callback_is_selected_before_address(setup_cascade, role, expected_roles):
     cid = 123
-    cascade_module.CASCADE_NODE_DRAFTS[cid] = {"name": "Test node"}
+    cascade_module.CASCADE_NODE_DRAFTS[cid] = {
+        "owner_id": cid,
+        "stage": "role",
+        "name": "Test node",
+    }
     bot = Mock()
     call = Mock()
     call.message.message_id = 456
@@ -327,6 +335,8 @@ def test_process_cascade_node_host_rejects_duplicate_host(setup_cascade):
     )
     cid = 123
     cascade_module.CASCADE_NODE_DRAFTS[cid] = {
+        "owner_id": cid,
+        "stage": "host",
         "name": "Duplicate",
         "roles": ["entry"],
     }
@@ -362,6 +372,8 @@ def test_start_add_cascade_node_shows_four_steps_and_cancel(setup_cascade):
 def test_process_cascade_node_location_persists_role_first_draft(setup_cascade):
     cid = 123
     cascade_module.CASCADE_NODE_DRAFTS[cid] = {
+        "owner_id": cid,
+        "stage": "location",
         "name": "Test node",
         "roles": ["entry"],
         "host": "node.example.net",
@@ -389,7 +401,11 @@ def test_process_cascade_node_location_persists_role_first_draft(setup_cascade):
 def test_process_cascade_node_host_rejects_invalid_address_and_stays_on_step(
     setup_cascade,
 ):
-    cascade_module.CASCADE_NODE_DRAFTS[123] = {"name": "Node"}
+    cascade_module.CASCADE_NODE_DRAFTS[123] = {
+        "owner_id": 123,
+        "stage": "host",
+        "name": "Node",
+    }
     message = Mock()
     message.chat.id = 123
     message.message_id = 321
@@ -397,7 +413,7 @@ def test_process_cascade_node_host_rejects_invalid_address_and_stays_on_step(
 
     cascade_module.process_cascade_node_host(message)
 
-    assert cascade_module.CASCADE_NODE_DRAFTS[123] == {"name": "Node"}
+    assert cascade_module.CASCADE_NODE_DRAFTS[123]["name"] == "Node"
     sent = cascade_module.telegram_bot.send_message.call_args
     assert "корректный IP-адрес" in sent.args[1]
     assert "Шаг 3 из 4" in sent.args[1]
@@ -419,7 +435,12 @@ def test_format_cascade_location_shows_turkey_for_bare_code():
 
 
 def test_cancel_node_wizard_clears_draft_and_returns_to_nodes(setup_cascade):
-    cascade_module.CASCADE_NODE_DRAFTS[123] = {"name": "Draft"}
+    cascade_module.CASCADE_NODE_DRAFTS[123] = {
+        "owner_id": 123,
+        "stage": "name",
+        "prompt_message_id": 777,
+        "name": "Draft",
+    }
     cascade_module.INPUT_REQUEST_MSGS[123] = 777
     repository.save_node(
         {
@@ -431,7 +452,7 @@ def test_cancel_node_wizard_clears_draft_and_returns_to_nodes(setup_cascade):
     )
     bot = Mock()
     call = Mock()
-    call.message.message_id = 322
+    call.message.message_id = 777
 
     cascade_module.cancel_cascade_node_add(bot, 123, call, "cascade:add:cancel")
 
@@ -473,7 +494,7 @@ def test_process_cascade_chain_name_saves_draft(setup_cascade):
 
     cascade_module.process_cascade_chain_name(message)
 
-    assert cascade_module.CASCADE_CHAIN_DRAFTS[123] == {"name": "Germany to USA"}
+    assert cascade_module.CASCADE_CHAIN_DRAFTS[123]["name"] == "Germany to USA"
     cascade_module.telegram_bot.send_message.assert_called_once()
     args, kwargs = cascade_module.telegram_bot.send_message.call_args
     assert "Germany to USA" in args[1]
@@ -673,7 +694,11 @@ def test_cascade_chain_entry_callback_saves_entry_node(setup_cascade):
             "roles": ["exit"],
         }
     )
-    cascade_module.CASCADE_CHAIN_DRAFTS[123] = {"name": "Germany to USA"}
+    cascade_module.CASCADE_CHAIN_DRAFTS[123] = {
+        "owner_id": 123,
+        "stage": "entry",
+        "name": "Germany to USA",
+    }
     bot = Mock()
     call = Mock()
     call.message.message_id = 789
@@ -694,7 +719,7 @@ def test_cascade_chain_entry_callback_rejects_missing_draft(setup_cascade):
     )
 
     assert result is not None
-    assert "Черновик каскада не найден" in result.text
+    assert "истёк" in result.text
 
 
 def test_cascade_chain_entry_callback_rejects_node_without_entry_role(
@@ -737,6 +762,8 @@ def test_cascade_chain_exit_callback_creates_chain(setup_cascade):
         }
     )
     cascade_module.CASCADE_CHAIN_DRAFTS[123] = {
+        "owner_id": 123,
+        "stage": "exit",
         "name": "Germany to USA",
         "entry_node_id": "entry-1",
     }
@@ -806,6 +833,8 @@ def test_cascade_chain_exit_callback_rejects_same_node(setup_cascade):
         }
     )
     cascade_module.CASCADE_CHAIN_DRAFTS[123] = {
+        "owner_id": 123,
+        "stage": "exit",
         "name": "Invalid chain",
         "entry_node_id": "both-1",
     }
