@@ -277,11 +277,10 @@ def rename_client(old_name, new_name):
         # Hysteria 2
         if old_name in hysteria_users:
             try:
-                renamed, message = hysteria_rename_user(old_name, new_name)
+                renamed = hysteria_rename_user(old_name, new_name)
                 if not renamed:
                     raise RuntimeError(
-                        message
-                        or f"Не удалось переименовать клиента Hysteria 2 {old_name!r}"
+                        f"Не удалось переименовать клиента Hysteria 2 {old_name!r}"
                     )
                 hysteria_changed = True
                 success = True
@@ -338,11 +337,9 @@ def rename_client(old_name, new_name):
 
         if hysteria_changed:
             try:
-                renamed, message = hysteria_rename_user(new_name, old_name)
+                renamed = hysteria_rename_user(new_name, old_name)
                 if not renamed:
-                    raise RuntimeError(
-                        message or "Не удалось восстановить имя клиента Hysteria 2"
-                    )
+                    raise RuntimeError("Не удалось восстановить имя клиента Hysteria 2")
             except Exception as rollback_error:
                 errors.append(f"rollback Hysteria 2: {rollback_error}")
 
