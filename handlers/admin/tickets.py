@@ -539,7 +539,7 @@ def process_admin_reply(message):
             del _admin_reply_drafts[cid]
         return
 
-    reply_text = message.text.strip()
+    reply_text = (message.text or "").strip()
     if not reply_text:
         bot.send_message(cid, "⚠️ Текст ответа не может быть пустым.")
         bot.register_next_step_handler(message, process_admin_reply)
