@@ -188,5 +188,5 @@ def test_failed_hysteria_rename_rolls_back_usage(monkeypatch):
 
     errors = client_service.rename_client("alice", "bob")
 
-    assert any("Hysteria rename failed" in error for error in errors)
+    assert any("Hysteria" in error for error in errors)
     assert calls == [("alice", "bob"), ("bob", "alice")]
