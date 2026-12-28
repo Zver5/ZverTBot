@@ -1,13 +1,42 @@
 """Persistent Telegram notification queue for VPS monitoring."""
 
 import json
+import os
 import tempfile
+import uuid
 from dataclasses import asdict, dataclass
+from datetime import datetime, timezone
 from pathlib import Path
 
 from services.vps_monitor import MonitorState
 
 DEFAULT_NOTIFICATION_STATE_FILE = Path("data/vps_monitor_notifications.json")
+
+
+class NotificationQueueError(RuntimeError):
+    """Base error for notification queue storage failures."""
+
+
+class NotificationQueueCorruptionError(NotificationQueueError):
+    """Raised after a corrupt queue file has been preserved for recovery."""
+
+
+def _quarantine_corrupt_file(path: Path, reason: str) -> None:
+    timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+    backup = path.with_name(
+        f"{path.name}.corrupt-{timestamp}-{uuid.uuid4().hex[:8]}"
+    )
+    try:
+        os.replace(path, backup)
+    except OSError as error:
+        raise NotificationQueueCorruptionError(
+            f"Notification queue is corrupt ({reason}) and could not be "
+            f"quarantined: {error}"
+        ) from error
+
+    raise NotificationQueueCorruptionError(
+        f"Notification queue is corrupt ({reason}); preserved at {backup}"
+    )
 
 
 @dataclass(frozen=True)
@@ -22,23 +51,33 @@ class PendingNotification:
 def load_pending_notifications(
     path: Path | None = None,
 ) -> list[PendingNotification]:
-    """Load pending Telegram notifications from disk."""
+    """Load pending Telegram notifications without discarding corrupt data."""
     path = path or DEFAULT_NOTIFICATION_STATE_FILE
-    if not path.exists():
+    if not path.exists() and not path.is_symlink():
         return []
+    if path.is_symlink():
+        _quarantine_corrupt_file(path, "symbolic link")
 
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return []
+    except json.JSONDecodeError as error:
+        _quarantine_corrupt_file(path, f"invalid JSON at line {error.lineno}")
+    except OSError as error:
+        raise NotificationQueueError(
+            f"Cannot read notification queue {path}: {error}"
+        ) from error
 
     if not isinstance(data, list):
-        return []
+        _quarantine_corrupt_file(path, "root value must be a list")
 
     result = []
-    for item in data:
+    for index, item in enumerate(data):
         if not isinstance(item, dict):
-            continue
+            _quarantine_corrupt_file(
+                path,
+                f"entry {index} must be an object",
+            )
+
         chat_id = item.get("chat_id")
         service = item.get("service")
         state = item.get("state")
@@ -46,32 +85,43 @@ def load_pending_notifications(
         kind = item.get("kind", "transition")
         valid = (
             isinstance(chat_id, str)
+            and bool(chat_id)
             and isinstance(service, str)
+            and bool(service)
             and isinstance(message, str)
+            and bool(message)
             and (
                 (kind == "transition" and state in ("up", "down"))
                 or (kind in ("reminder", "event") and state is None)
             )
         )
-        if valid:
-            result.append(
-                PendingNotification(
-                    chat_id=chat_id,
-                    service=service,
-                    state=MonitorState(state) if state else None,
-                    message=message,
-                    kind=kind,
-                )
+        if not valid:
+            _quarantine_corrupt_file(
+                path,
+                f"entry {index} does not match the notification schema",
             )
-    return result
 
+        result.append(
+            PendingNotification(
+                chat_id=chat_id,
+                service=service,
+                state=MonitorState(state) if state else None,
+                message=message,
+                kind=kind,
+            )
+        )
+    return result
 
 def save_pending_notifications(
     pending: list[PendingNotification],
     path: Path | None = None,
 ) -> None:
-    """Atomically persist Telegram notifications."""
+    """Atomically persist Telegram notifications with private permissions."""
     path = path or DEFAULT_NOTIFICATION_STATE_FILE
+    if path.is_symlink():
+        raise NotificationQueueError(
+            f"Refusing to replace notification queue symlink: {path}"
+        )
     if not pending:
         try:
             path.unlink()
@@ -81,18 +131,32 @@ def save_pending_notifications(
 
     path.parent.mkdir(parents=True, exist_ok=True)
     payload = [asdict(item) for item in pending]
-    with tempfile.NamedTemporaryFile(
-        mode="w",
-        encoding="utf-8",
-        dir=path.parent,
-        prefix=f".{path.name}.",
-        suffix=".tmp",
-        delete=False,
-    ) as handle:
-        temp_path = Path(handle.name)
-        json.dump(payload, handle, ensure_ascii=False, indent=2)
-        handle.write("\n")
-    temp_path.replace(path)
+    temp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            dir=path.parent,
+            prefix=f".{path.name}.",
+            suffix=".tmp",
+            delete=False,
+        ) as handle:
+            temp_path = Path(handle.name)
+            json.dump(payload, handle, ensure_ascii=False, indent=2)
+            handle.write("\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+            os.fchmod(handle.fileno(), 0o600)
+
+        os.replace(temp_path, path)
+        directory_fd = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(directory_fd)
+        finally:
+            os.close(directory_fd)
+    finally:
+        if temp_path is not None and temp_path.exists():
+            temp_path.unlink()
 
 
 def enqueue_pending_notifications(
