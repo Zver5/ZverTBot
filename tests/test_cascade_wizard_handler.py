@@ -4,6 +4,7 @@ from unittest.mock import Mock
 import pytest
 
 import handlers.admin.cascade_wizard as wizard
+from utils.ttl_dict import TTLDict
 
 
 @pytest.fixture(autouse=True)
@@ -991,4 +992,114 @@ def test_new_exit_host_is_taken_from_vless_link(monkeypatch):
         assert draft["stage"] == "client_select"
     finally:
         wizard.CASCADE_WIZARD_DRAFTS.pop(cid, None)
+        wizard.INPUT_REQUEST_MSGS.pop(cid, None)
+
+
+def test_wizard_callback_rejects_another_admin_in_the_same_chat(monkeypatch):
+    cid = -100123
+    draft = {
+        "owner_id": 111,
+        "stage": "client_select",
+        "clients": [{"name": "alice"}],
+        "selected_clients": set(),
+    }
+    wizard.CASCADE_WIZARD_DRAFTS[cid] = draft
+    monkeypatch.setattr(wizard, "is_admin", lambda chat_id: True)
+    call = Mock()
+    call.from_user.id = 222
+
+    response = wizard.handle_wizard_select_all(
+        Mock(), cid, call, "cascade:wizard:clients:all"
+    )
+
+    assert response.show_alert is True
+    assert "другим администратором" in response.text
+    assert wizard.CASCADE_WIZARD_DRAFTS[cid] is draft
+    assert draft["selected_clients"] == set()
+
+
+def test_wizard_text_input_rejects_foreign_admin_and_rearms_owner_handler(
+    monkeypatch,
+):
+    cid = -100124
+    draft = {
+        "owner_id": 111,
+        "stage": "exit_name",
+        "entry_node": {"id": "entry", "name": "Entry"},
+    }
+    wizard.CASCADE_WIZARD_DRAFTS[cid] = draft
+    bot = Mock()
+    monkeypatch.setattr(wizard, "telegram_bot", bot)
+    monkeypatch.setattr(wizard, "is_admin", lambda chat_id: True)
+    monkeypatch.setattr(wizard, "safe_delete", Mock())
+    message = Mock()
+    message.chat.id = cid
+    message.from_user.id = 222
+    message.message_id = 901
+    message.text = "Hijacked exit"
+
+    wizard.process_wizard_exit_name(message)
+
+    assert wizard.CASCADE_WIZARD_DRAFTS[cid] is draft
+    assert "new_exit" not in draft
+    assert "другим администратором" in bot.send_message.call_args.args[1]
+    bot.register_next_step_handler_by_chat_id.assert_called_once_with(
+        cid, wizard.process_wizard_exit_name
+    )
+
+
+def test_expired_wizard_text_input_is_rejected_without_state_mutation(monkeypatch):
+    now = [100.0]
+    cid = 9905
+    drafts = TTLDict(ttl=5, clock=lambda: now[0])
+    draft = {"owner_id": cid, "stage": "exit_name"}
+    drafts[cid] = draft
+    monkeypatch.setattr(wizard, "CASCADE_WIZARD_DRAFTS", drafts)
+    bot = Mock()
+    monkeypatch.setattr(wizard, "telegram_bot", bot)
+    monkeypatch.setattr(wizard, "is_admin", lambda chat_id: True)
+    wizard.INPUT_REQUEST_MSGS[cid] = 1234
+    message = Mock()
+    message.chat.id = cid
+    message.from_user.id = cid
+    message.message_id = 1235
+    message.text = "Late input"
+    now[0] = 105.0
+
+    try:
+        wizard.process_wizard_exit_name(message)
+
+        assert cid not in drafts
+        assert cid not in wizard.INPUT_REQUEST_MSGS
+        assert "истекла" in bot.send_message.call_args.args[1]
+        bot.register_next_step_handler_by_chat_id.assert_not_called()
+    finally:
+        wizard.INPUT_REQUEST_MSGS.pop(cid, None)
+
+
+def test_valid_wizard_input_refreshes_draft_ttl(monkeypatch):
+    now = [100.0]
+    cid = 9906
+    drafts = TTLDict(ttl=5, clock=lambda: now[0])
+    drafts[cid] = {"owner_id": cid, "stage": "exit_name"}
+    bot = Mock()
+    monkeypatch.setattr(wizard, "CASCADE_WIZARD_DRAFTS", drafts)
+    monkeypatch.setattr(wizard, "telegram_bot", bot)
+    monkeypatch.setattr(wizard, "is_admin", lambda chat_id: True)
+    monkeypatch.setattr(wizard, "safe_delete", Mock())
+    message = Mock()
+    message.chat.id = cid
+    message.from_user.id = cid
+    message.message_id = 1236
+    message.text = "Finland"
+
+    try:
+        now[0] = 104.0
+        wizard.process_wizard_exit_name(message)
+        now[0] = 108.0
+
+        assert drafts[cid]["stage"] == "exit_location"
+        assert cid in drafts
+    finally:
+        drafts.pop(cid, None)
         wizard.INPUT_REQUEST_MSGS.pop(cid, None)
