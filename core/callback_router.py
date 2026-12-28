@@ -12,6 +12,7 @@ from core.callback_registry import (
     PREFIX_ROUTES,
     all_callbacks,
     all_prefixes,
+    get,
     resolve,
 )
 from core.callback_response import CallbackResponse
@@ -34,13 +35,6 @@ __all__ = [
     "register_callback_router",
     "resolve",
 ]
-
-
-def get(data: str):
-    """Find the callback handler through the canonical registry."""
-    from core.callback_registry import get as get_callback
-
-    return get_callback(data)
 
 
 def register_callback_router(bot):
