@@ -1508,9 +1508,16 @@ def cancel_cascade_wizard_state(cid):
     return None
 
 
+@client_operation_lock(allow_pending_delete=True)
 def cancel_cascade_wizard(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
+    draft = CASCADE_WIZARD_DRAFTS.get(cid)
+    if draft and draft.get("applying"):
+        return CallbackResponse(
+            "Каскад сейчас применяется. Дождитесь завершения операции.",
+            show_alert=True,
+        )
     failure_type = cancel_cascade_wizard_state(cid)
     if failure_type is None:
         # Мастер запускается из главного меню каскада, а не из экрана состояния.
