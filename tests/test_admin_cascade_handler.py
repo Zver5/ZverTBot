@@ -1395,7 +1395,9 @@ def test_start_configure_cascade_connection_requests_link(setup_cascade):
     )
 
     assert result is not None
-    assert cascade_module.CASCADE_CONNECTION_DRAFTS[123] == "chain-1"
+    draft = cascade_module.CASCADE_CONNECTION_DRAFTS[123]
+    assert draft["chain_id"] == "chain-1"
+    assert draft["owner_id"] == call.from_user.id
     prompt = bot.edit_message_text.call_args.args[0]
     assert "Добавление выходного подключения" in prompt
     assert "VLESS Reality TCP" in prompt
@@ -1418,9 +1420,13 @@ def test_process_cascade_vless_link_applies_connection_without_leaking_link(
     monkeypatch.setattr(
         cascade_module, "apply_cascade_connection_update", apply_update
     )
-    cascade_module.CASCADE_CONNECTION_DRAFTS[123] = "chain-1"
+    cascade_module.CASCADE_CONNECTION_DRAFTS[123] = {
+        "owner_id": 123,
+        "chain_id": "chain-1",
+    }
     message = Mock()
     message.chat.id = 123
+    message.from_user = SimpleNamespace(id=123)
     message.message_id = 456
     message.text = CASCADE_TEST_VLESS_LINK
 
@@ -1442,9 +1448,13 @@ def test_process_cascade_vless_link_applies_connection_without_leaking_link(
 
 def test_process_cascade_vless_link_rejects_wrong_exit_host(setup_cascade):
     _create_test_cascade()
-    cascade_module.CASCADE_CONNECTION_DRAFTS[123] = "chain-1"
+    cascade_module.CASCADE_CONNECTION_DRAFTS[123] = {
+        "owner_id": 123,
+        "chain_id": "chain-1",
+    }
     message = Mock()
     message.chat.id = 123
+    message.from_user = SimpleNamespace(id=123)
     message.message_id = 456
     message.text = CASCADE_TEST_VLESS_LINK.replace(
         "exit.example.net", "other.example.net"
@@ -1453,7 +1463,7 @@ def test_process_cascade_vless_link_rejects_wrong_exit_host(setup_cascade):
     cascade_module.process_cascade_vless_link(message)
 
     assert credentials.get_cascade_credentials("chain-1") is None
-    assert cascade_module.CASCADE_CONNECTION_DRAFTS[123] == "chain-1"
+    assert cascade_module.CASCADE_CONNECTION_DRAFTS[123]["chain_id"] == "chain-1"
     cascade_module.telegram_bot.register_next_step_handler_by_chat_id.assert_called_once_with(
         123, cascade_module.process_cascade_vless_link
     )
@@ -1463,9 +1473,13 @@ def test_process_cascade_vless_link_rejects_wrong_exit_host(setup_cascade):
 
 def test_process_cascade_vless_link_rejects_invalid_link(setup_cascade):
     _create_test_cascade()
-    cascade_module.CASCADE_CONNECTION_DRAFTS[123] = "chain-1"
+    cascade_module.CASCADE_CONNECTION_DRAFTS[123] = {
+        "owner_id": 123,
+        "chain_id": "chain-1",
+    }
     message = Mock()
     message.chat.id = 123
+    message.from_user = SimpleNamespace(id=123)
     message.message_id = 456
     message.text = "not-a-vless-link"
 
@@ -1482,13 +1496,17 @@ def test_process_cascade_vless_link_cancel_clears_draft_and_returns_to_chain(
     setup_cascade, monkeypatch
 ):
     _create_test_cascade()
-    cascade_module.CASCADE_CONNECTION_DRAFTS[123] = "chain-1"
+    cascade_module.CASCADE_CONNECTION_DRAFTS[123] = {
+        "owner_id": 123,
+        "chain_id": "chain-1",
+    }
     cascade_module.INPUT_REQUEST_MSGS[123] = 789
     viewer = Mock()
     monkeypatch.setattr(cascade_module, "show_cascade_chain", viewer)
 
     message = Mock()
     message.chat.id = 123
+    message.from_user = SimpleNamespace(id=123)
     message.message_id = 456
     message.text = "/cancel"
 
