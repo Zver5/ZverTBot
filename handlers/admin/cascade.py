@@ -8,7 +8,7 @@ from uuid import uuid4
 
 from telebot import types
 
-from core.access import is_admin
+from core.access import is_admin, is_admin_actor
 from core.bot import bot as telegram_bot
 from core.callback_response import CallbackResponse
 from core.navigation import (
@@ -295,7 +295,12 @@ def start_add_cascade_node(bot, cid, call, data):
 @admin_draft_lock(lambda message: message.chat.id)
 def process_cascade_node_name(message):
     cid = message.chat.id
-    if not is_admin(cid):
+    if not is_admin_actor(
+        cid,
+        getattr(getattr(message, "from_user", None), "id", None),
+        telegram_bot,
+    ):
+        telegram_bot.register_next_step_handler_by_chat_id(cid, process_cascade_node_name)
         return
 
     draft = get_owned_draft(CASCADE_NODE_DRAFTS, cid, message)
@@ -340,7 +345,12 @@ def process_cascade_node_name(message):
 @admin_draft_lock(lambda message: message.chat.id)
 def process_cascade_node_host(message):
     cid = message.chat.id
-    if not is_admin(cid):
+    if not is_admin_actor(
+        cid,
+        getattr(getattr(message, "from_user", None), "id", None),
+        telegram_bot,
+    ):
+        telegram_bot.register_next_step_handler_by_chat_id(cid, process_cascade_node_host)
         return
 
     draft = get_owned_draft(CASCADE_NODE_DRAFTS, cid, message)
@@ -412,7 +422,12 @@ def process_cascade_node_host(message):
 @client_operation_lock
 def process_cascade_node_location(message):
     cid = message.chat.id
-    if not is_admin(cid):
+    if not is_admin_actor(
+        cid,
+        getattr(getattr(message, "from_user", None), "id", None),
+        telegram_bot,
+    ):
+        telegram_bot.register_next_step_handler_by_chat_id(cid, process_cascade_node_location)
         return
 
     draft = get_owned_draft(CASCADE_NODE_DRAFTS, cid, message)
@@ -823,7 +838,12 @@ def start_add_cascade_chain(bot, cid, call, data):
 @admin_draft_lock(lambda message: message.chat.id)
 def process_cascade_chain_name(message):
     cid = message.chat.id
-    if not is_admin(cid):
+    if not is_admin_actor(
+        cid,
+        getattr(getattr(message, "from_user", None), "id", None),
+        telegram_bot,
+    ):
+        telegram_bot.register_next_step_handler_by_chat_id(cid, process_cascade_chain_name)
         return
 
     draft = get_owned_draft(CASCADE_CHAIN_DRAFTS, cid, message)
@@ -1959,7 +1979,12 @@ def start_configure_cascade_connection(bot, cid, call, data):
 @admin_draft_lock(lambda message: message.chat.id)
 def process_cascade_vless_link(message):
     cid = message.chat.id
-    if not is_admin(cid):
+    if not is_admin_actor(
+        cid,
+        getattr(getattr(message, "from_user", None), "id", None),
+        telegram_bot,
+    ):
+        telegram_bot.register_next_step_handler_by_chat_id(cid, process_cascade_vless_link)
         return
 
     draft = get_owned_draft(CASCADE_CONNECTION_DRAFTS, cid, message)
