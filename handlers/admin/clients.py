@@ -245,7 +245,7 @@ def handle_hysteria_rotate_callback(bot, cid, call, data):
                 bot.send_message(
                     cid,
                     (
-                        f"✅ Секреты обновлены для клиента "
+                        f"✅ Пароль клиента обновлён для "
                         f"<b>{html.escape(username)}</b>.\n"
                         "Отправляю новую ссылку и QR-код подключения."
                     ),
@@ -274,7 +274,7 @@ def handle_hysteria_rotate_callback(bot, cid, call, data):
                 )
                 if rotation_applied:
                     error_text = (
-                        "⚠️ Пароль и секрет Salamander уже обновлены, "
+                        "⚠️ Пароль клиента уже обновлён, "
                         "но новую ссылку не удалось получить или отправить. "
                         "Старая ссылка больше не работает. "
                         "Повторно запроси конфигурацию клиента."
