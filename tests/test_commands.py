@@ -18,8 +18,10 @@ class DummyMessage:
     def __init__(self, chat_id):
         self.chat = MagicMock()
         self.chat.id = chat_id
+        self.chat.type = "private"
 
         self.from_user = MagicMock()
+        self.from_user.id = chat_id
         self.from_user.username = "tester"
         self.from_user.first_name = "Tester"
 
@@ -86,6 +88,25 @@ def test_start_guest(mock_bot):
         commands.cmd_start(msg)
 
         assert mock_bot.send_message.call_count == 1
+        assert "Доступ ограничен" in mock_bot.send_message.call_args.args[1]
+
+
+@patch("handlers.commands.bot")
+def test_start_group_member_cannot_enter_client_menu(mock_bot):
+    msg = DummyMessage(-100123)
+    msg.chat.type = "supergroup"
+    msg.from_user.id = 123
+
+    with (
+        patch("handlers.commands.is_admin", return_value=False),
+        patch("handlers.commands.is_client", return_value=True),
+    ):
+        commands.cmd_start(msg)
+
+    mock_bot.send_message.assert_called_once_with(
+        -100123,
+        "Для клиентского доступа откройте бота в личном чате.",
+    )
 
 
 def test_get_client_accounts_empty():
@@ -205,6 +226,22 @@ def test_my_id_client_with_only_hysteria_and_naiveproxy(mock_bot):
     assert "📱 Ваши аккаунты:" in message_text
     assert "🌊 Hysteria 2: HysteriaUser" in message_text
     assert "🕶️ NaiveProxy: NaiveUser" in message_text
+
+
+@patch("handlers.commands.bot")
+def test_my_id_group_does_not_create_pending_binding(mock_bot):
+    msg = DummyMessage(-100123)
+    msg.chat.type = "supergroup"
+    msg.from_user.id = 123
+
+    with patch("handlers.commands.add_pending_binding") as add_pending:
+        commands.cmd_my_id(msg)
+
+    add_pending.assert_not_called()
+    mock_bot.send_message.assert_called_once_with(
+        -100123,
+        "Для привязки клиента откройте бота в личном чате.",
+    )
 
 
 @patch("handlers.commands.bot")

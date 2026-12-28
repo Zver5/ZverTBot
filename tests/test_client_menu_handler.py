@@ -44,7 +44,9 @@ def mock_call():
     call.message.message_id = 67890
     call.message.id = 67890
     call.message.chat.id = 111222
+    call.message.chat.type = "private"
     call.from_user = Mock()
+    call.from_user.id = 111222
     call.from_user.username = "testuser"
     call.from_user.first_name = "Test"
     return call

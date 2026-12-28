@@ -4,6 +4,10 @@
 Централизованные функции проверки ролей пользователей.
 """
 
+import threading
+import time
+from collections import OrderedDict
+
 from config.secrets import ADMIN_CHATS
 from data.storage import load_client_bindings
 from services.bindings import normalize_bindings_list
@@ -32,18 +36,61 @@ def is_client(chat_id):
     return bool(get_client_accounts(chat_id))
 
 
+# Positive-only cache: an administrator demotion can remain effective for
+# at most this short TTL. Telegram API failures and non-admin results are
+# deliberately never cached.
+_ADMIN_ACTOR_CACHE_TTL_SECONDS = 30
+_ADMIN_ACTOR_CACHE_MAX_ENTRIES = 1024
+_admin_actor_cache: OrderedDict[tuple[object, str, str], float] = OrderedDict()
+_admin_actor_cache_lock = threading.Lock()
+
+
+def clear_admin_actor_cache() -> None:
+    """Clear cached group-admin decisions (useful after explicit role changes)."""
+    with _admin_actor_cache_lock:
+        _admin_actor_cache.clear()
+
+
+def _is_cached_group_admin(chat_id, user_id, bot) -> bool:
+    key = (bot, str(chat_id), str(user_id))
+    now = time.monotonic()
+    with _admin_actor_cache_lock:
+        expires_at = _admin_actor_cache.get(key)
+        if expires_at is None:
+            return False
+        if expires_at <= now:
+            del _admin_actor_cache[key]
+            return False
+        _admin_actor_cache.move_to_end(key)
+        return True
+
+
+def _cache_group_admin(chat_id, user_id, bot) -> None:
+    key = (bot, str(chat_id), str(user_id))
+    expires_at = time.monotonic() + _ADMIN_ACTOR_CACHE_TTL_SECONDS
+    with _admin_actor_cache_lock:
+        _admin_actor_cache[key] = expires_at
+        _admin_actor_cache.move_to_end(key)
+        while len(_admin_actor_cache) > _ADMIN_ACTOR_CACHE_MAX_ENTRIES:
+            _admin_actor_cache.popitem(last=False)
+
+
 def is_admin_actor(chat_id, user_id, bot):
     """
-    Проверяет не только allowlist чата, но и фактическую роль отправителя.
+    Проверяет allowlist чата и фактическую роль отправителя.
 
-    Для личного чата Telegram chat_id совпадает с user_id. Для группового
-    админского чата требуется подтверждение статуса administrator/creator
-    через Telegram API. При ошибке проверки доступ закрывается.
+    В личном чате chat_id совпадает с user_id. В группах роль проверяется
+    через Telegram API. Только положительный результат кэшируется на 30 секунд:
+    отзыв прав не блокируется долгим TTL, а ошибки и обычные участники
+    всегда перепроверяются. Ошибка Telegram API закрывает доступ.
     """
     if not is_admin(chat_id) or user_id is None:
         return False
 
     if str(chat_id) == str(user_id):
+        return True
+
+    if _is_cached_group_admin(chat_id, user_id, bot):
         return True
 
     try:
@@ -57,4 +104,7 @@ def is_admin_actor(chat_id, user_id, bot):
         )
         return False
 
-    return getattr(member, "status", None) in {"administrator", "creator"}
+    is_group_admin = getattr(member, "status", None) in {"administrator", "creator"}
+    if is_group_admin:
+        _cache_group_admin(chat_id, user_id, bot)
+    return is_group_admin
