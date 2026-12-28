@@ -1486,7 +1486,7 @@ def test_process_cascade_vless_link_rejects_invalid_link(setup_cascade):
     cascade_module.process_cascade_vless_link(message)
 
     assert credentials.get_cascade_credentials("chain-1") is None
-    assert cascade_module.CASCADE_CONNECTION_DRAFTS[123] == "chain-1"
+    assert cascade_module.CASCADE_CONNECTION_DRAFTS[123]["chain_id"] == "chain-1"
     cascade_module.telegram_bot.register_next_step_handler_by_chat_id.assert_called_once_with(
         123, cascade_module.process_cascade_vless_link
     )
