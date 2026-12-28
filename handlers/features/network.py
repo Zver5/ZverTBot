@@ -88,9 +88,10 @@ def handle_network_callback(bot, cid, call, data):
 
 def process_mtr_input(message, bot, cid):
     """Обрабатывает текстовый ввод цели для MTR"""
-    target = message.text.strip()
+    target = (message.text or "").strip()
     if not target or len(target) < 3:
         bot.send_message(cid, "❌ Некорректный ввод. Попробуйте ещё раз:")
+        bot.register_next_step_handler_by_chat_id(cid, process_mtr_input, bot, cid)
         return
 
     # Запускаем MTR
