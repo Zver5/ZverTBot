@@ -212,6 +212,7 @@ class TestNetworkCallback:
 
         assert result.show_alert is False
         assert result.text is None
+        mock_bot.clear_step_handler_by_chat_id.assert_called_once_with(111222)
         mock_run.assert_called_once_with(
             mock_bot,
             111222,
