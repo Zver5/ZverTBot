@@ -10,8 +10,8 @@ from core.callback_registry import (
     CALLBACK_ROUTES,
     EXACT_ROUTES,
     PREFIX_ROUTES,
-    resolve as _resolve,
 )
+from core.callback_registry import resolve as _resolve
 from core.callback_response import CallbackResponse
 from core.callback_types import CallbackAccess, CallbackRoute
 from data.storage import record_stat_action
