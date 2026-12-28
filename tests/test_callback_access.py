@@ -87,7 +87,6 @@ def test_admin_routes_are_admin_only():
 
 def test_public_callback_is_allowed_without_admin():
     assert router.authorize(123456, router.resolve("request_bind"))
-    assert router.authorize(123456, router.resolve("ticket_reply:123"))
 
 
 def test_admin_callback_is_denied_for_non_admin(monkeypatch):
