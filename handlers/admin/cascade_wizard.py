@@ -88,6 +88,14 @@ def _wizard_callback_state(func):
         if not _wizard_actor_is_admin(cid, call):
             return CallbackResponse("Недостаточно прав", show_alert=True)
         draft = CASCADE_WIZARD_DRAFTS.get(cid)
+        if draft is None:
+            prompt_id = INPUT_REQUEST_MSGS.get(cid)
+            callback_message_id = getattr(
+                getattr(call, "message", None), "message_id", None
+            )
+            if prompt_id is not None and prompt_id == callback_message_id:
+                telegram_bot.clear_step_handler_by_chat_id(cid)
+                INPUT_REQUEST_MSGS.pop(cid, None)
         if draft is not None and not _wizard_owner_matches(draft, cid, call):
             return CallbackResponse(
                 "Этот мастер запущен другим администратором.",
