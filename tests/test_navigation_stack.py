@@ -350,3 +350,23 @@ class TestNavigationCallbacks:
 
     def test_home_callback_is_universal(self):
         assert NAV_HOME_CALLBACK == "nav:home"
+
+
+
+def test_navigation_stack_concurrent_pushes_keep_history_consistent():
+    from concurrent.futures import ThreadPoolExecutor
+
+    nav = NavigationStack()
+    nav.start(100, "root")
+
+    def push(index):
+        nav.push(100, f"screen-{index}")
+        nav.history(100)
+        nav.current(100)
+
+    with ThreadPoolExecutor(max_workers=8) as executor:
+        list(executor.map(push, range(250)))
+
+    history = nav.history(100)
+    assert len(history) == 251
+    assert len(set(history)) == 251
