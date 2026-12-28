@@ -1,5 +1,6 @@
 import hashlib
 from html.parser import HTMLParser
+from threading import Barrier, Event, Thread
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -9,6 +10,7 @@ import handlers.admin.cascade as cascade_module
 import handlers.admin.xray_routing as xray_routing_module
 from services.cascade import connection_status, credentials, repository
 from services.cascade.config_builder import build_cascade_outbound
+from utils.admin_drafts import admin_draft_lock
 from utils.ttl_dict import TTLDict
 
 CASCADE_TEST_CONNECTION = {
@@ -3441,3 +3443,50 @@ def test_get_owned_draft_returns_only_matching_actor():
 
     assert cascade_module.get_owned_draft(store, 123, owner) is store[123]
     assert cascade_module.get_owned_draft(store, 123, other) is None
+
+
+def test_admin_draft_lock_serializes_transitions_for_the_same_chat():
+    first_entered = Event()
+    release_first = Event()
+    second_entered = Event()
+
+    @admin_draft_lock(lambda chat_id, label: chat_id)
+    def operation(chat_id, label):
+        if label == "first":
+            first_entered.set()
+            release_first.wait(timeout=2)
+        else:
+            second_entered.set()
+
+    first = Thread(target=operation, args=(123, "first"))
+    second = Thread(target=operation, args=(123, "second"))
+    first.start()
+    assert first_entered.wait(timeout=1)
+    second.start()
+
+    assert not second_entered.wait(timeout=0.05)
+    release_first.set()
+    first.join(timeout=1)
+    second.join(timeout=1)
+
+    assert not first.is_alive()
+    assert not second.is_alive()
+    assert second_entered.is_set()
+
+
+def test_admin_draft_lock_allows_different_chats_to_progress_concurrently():
+    barrier = Barrier(2)
+
+    @admin_draft_lock(lambda chat_id: chat_id)
+    def operation(chat_id):
+        barrier.wait(timeout=1)
+
+    first = Thread(target=operation, args=(123,))
+    second = Thread(target=operation, args=(456,))
+    first.start()
+    second.start()
+    first.join(timeout=2)
+    second.join(timeout=2)
+
+    assert not first.is_alive()
+    assert not second.is_alive()
