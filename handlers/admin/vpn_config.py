@@ -720,7 +720,7 @@ def _render_result_screen(bot, cid, message_id):
 
 def _handle_custom_input(message):
     cid = message.chat.id
-    user_id = message.from_user.id
+    user_id = getattr(getattr(message, "from_user", None), "id", None)
     key = _draft_key(cid, user_id)
     screen_message_id = _SCREEN_MESSAGES.get(str(cid))
 
