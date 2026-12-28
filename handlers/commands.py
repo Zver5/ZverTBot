@@ -49,7 +49,7 @@ from utils.validators import validate_chat_id, validate_username
 @bot.message_handler(commands=["start", "help"])
 def cmd_start(message):
     cid = message.chat.id
-    admin_actor = is_admin_actor(cid, getattr(getattr(message, "from_user", None), "id", None), bot)
+    admin_actor = is_admin_actor(cid, getattr(message.from_user, "id", None), bot)
     client_actor = not is_admin(cid) and is_client(cid)
 
     # A message from an untrusted member of an allowlisted group must not
@@ -107,7 +107,7 @@ def cmd_start(message):
 
 @bot.message_handler(commands=["rename"])
 def cmd_rename(message):
-    if not is_admin_actor(message.chat.id, getattr(getattr(message, "from_user", None), "id", None), bot):
+    if not is_admin_actor(message.chat.id, getattr(message.from_user, "id", None), bot):
         return
     args = message.text.split()[1:]
     if len(args) != 2:
@@ -144,7 +144,7 @@ def cmd_rename(message):
 
 @bot.message_handler(commands=["pending"])
 def cmd_pending(message):
-    if not is_admin_actor(message.chat.id, getattr(getattr(message, "from_user", None), "id", None), bot):
+    if not is_admin_actor(message.chat.id, getattr(message.from_user, "id", None), bot):
         return
     pending = get_pending_bindings()
     if not pending:
@@ -168,14 +168,14 @@ def cmd_pending(message):
 
 @bot.message_handler(commands=["status"])
 def cmd_status(message):
-    if not is_admin_actor(message.chat.id, getattr(getattr(message, "from_user", None), "id", None), bot):
+    if not is_admin_actor(message.chat.id, getattr(message.from_user, "id", None), bot):
         return
     bot.send_message(message.chat.id, get_status_text(), parse_mode="Markdown")
 
 
 @bot.message_handler(commands=["history"])
 def cmd_history(message):
-    if not is_admin_actor(message.chat.id, getattr(getattr(message, "from_user", None), "id", None), bot):
+    if not is_admin_actor(message.chat.id, getattr(message.from_user, "id", None), bot):
         return
     show_history_action(bot, message.chat.id)
 
@@ -327,7 +327,7 @@ def cmd_my_id(message):
 
 @bot.message_handler(commands=["bind"])
 def cmd_bind(message):
-    if not is_admin_actor(message.chat.id, getattr(getattr(message, "from_user", None), "id", None), bot):
+    if not is_admin_actor(message.chat.id, getattr(message.from_user, "id", None), bot):
         return
     args = message.text.split()[1:]
     if len(args) != 2:
@@ -406,7 +406,7 @@ def cmd_bind(message):
 
 @bot.message_handler(commands=["unbind"])
 def cmd_unbind(message):
-    if not is_admin_actor(message.chat.id, getattr(getattr(message, "from_user", None), "id", None), bot):
+    if not is_admin_actor(message.chat.id, getattr(message.from_user, "id", None), bot):
         return
     args = message.text.split()[1:]
     if len(args) != 2:
