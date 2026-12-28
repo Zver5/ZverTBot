@@ -1,4 +1,5 @@
-# Exact versions selected for the dependency baseline.
+# Versions verified in the VPS environment and CI; keep the dependency
+# constraints and generated hash-locked files synchronized.
 certifi==2026.11.20
 coverage==7.18.1
 idna==3.22
