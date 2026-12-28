@@ -1118,6 +1118,24 @@ class TestProcessAdminReply:
             process_admin_reply,
         )
 
+    def test_non_text_reply_rearms_handler(self, mock_bot):
+        from handlers.admin.tickets import process_admin_reply
+
+        message = Mock()
+        message.chat.id = 111222
+        message.text = None
+
+        process_admin_reply(message)
+
+        mock_bot.send_message.assert_called_once_with(
+            111222,
+            "⚠️ Текст ответа не может быть пустым.",
+        )
+        mock_bot.register_next_step_handler.assert_called_once_with(
+            message,
+            process_admin_reply,
+        )
+
     def test_missing_ticket_context(self, mock_bot):
         from handlers.admin.tickets import process_admin_reply
 
