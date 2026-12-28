@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -17,6 +18,27 @@ from services.cascade.recovery_journal import (  # noqa: E402
 
 
 def main() -> int:
+    try:
+        service = subprocess.run(
+            ["systemctl", "is-active", "zvertbot.service"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except OSError as error:
+        print(f"Не удалось проверить zvertbot.service: {error}")
+        print("Журнал оставлен без изменений.")
+        return 1
+
+    service_state = service.stdout.strip()
+    if service_state not in {"inactive", "failed", "dead"}:
+        print(
+            "Сначала остановите zvertbot.service и убедитесь, что процесс бота "
+            f"не выполняет операцию (текущее состояние: {service_state or 'unknown'})."
+        )
+        print("Журнал оставлен без изменений.")
+        return 1
+
     record = load_pending_cascade_recovery()
     if record is None:
         print("Незавершённых инцидентов восстановления каскада нет.")
