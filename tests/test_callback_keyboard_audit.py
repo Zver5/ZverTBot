@@ -591,11 +591,7 @@ def test_inline_keyboard_rows_are_limited_to_two_buttons():
 
 
 
-def test_main_menu_uses_single_server_wide_xray_entry(monkeypatch):
-    monkeypatch.setattr(keyboards, "get_users_list", lambda _protocol: [])
-    monkeypatch.setattr(keyboards, "get_configurable_protocols", lambda: ["xray"])
-    monkeypatch.setattr(keyboards, "get_installed_protocols", lambda: ["xray"])
-
+def test_main_menu_uses_single_server_wide_xray_entry():
     markup = keyboards.main_menu_kb(
         total_clients=0,
         configurable_protocols=['xray'],
