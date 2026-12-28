@@ -388,7 +388,9 @@ def test_process_rename_menu_rejects_non_text_input(monkeypatch):
     )
     clients.INPUT_REQUEST_MSGS[123] = 999
     clients.bot = type("Bot", (), {})()
-    clients.bot.register_next_step_handler_by_chat_id = lambda *args: registered.append(args)
+    clients.bot.register_next_step_handler_by_chat_id = (
+        lambda *args: registered.append(args)
+    )
 
     clients.process_rename_menu(message)
 
