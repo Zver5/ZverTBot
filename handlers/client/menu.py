@@ -194,6 +194,12 @@ def handle_client_conf(bot, cid, call, data):
 
 
 def handle_request_bind(bot, cid, call, data):
+    actor_id = getattr(getattr(call, "from_user", None), "id", None)
+    chat_type = getattr(getattr(call, "message", None), "chat", None)
+    chat_type = getattr(chat_type, "type", None)
+    if chat_type != "private" or actor_id is None or str(actor_id) != str(cid):
+        return CallbackResponse("Для привязки откройте бота в личном чате.")
+
     if is_admin(cid):
         return CallbackResponse("Вы администратор!")
 
