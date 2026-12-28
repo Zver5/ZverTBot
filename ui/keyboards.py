@@ -228,7 +228,7 @@ def update_confirm_kb():
     return kb
 
 
-def create_menu_kb(installed_protocols=()):
+def create_menu_kb(installed_protocols):
     kb = types.InlineKeyboardMarkup(row_width=2)
     installed = set(installed_protocols)
     protocol_buttons = []
@@ -296,10 +296,9 @@ def clients_menu_kb(*, total_clients: int = 0):
     return kb
 
 
-def clients_manage_menu_kb(installed_protocols=(), client_counts=None):
+def clients_manage_menu_kb(installed_protocols, client_counts):
     kb = types.InlineKeyboardMarkup(row_width=2)
     installed = set(installed_protocols)
-    client_counts = client_counts or {}
     protocol_buttons = []
 
     if "xray" in installed:
@@ -545,10 +544,9 @@ def log_close_kb():
     return kb
 
 
-def protocol_list_kb(proto, users, *, ports_by_user=None):
+def protocol_list_kb(proto, users, *, ports_by_user):
     """Клавиатура управления клиентами: до трёх кнопок в строке."""
     kb = types.InlineKeyboardMarkup(row_width=3)
-    ports_by_user = ports_by_user or {}
 
     for u in users:
         if proto == "vless":
@@ -816,7 +814,7 @@ def ai_diagnosis_menu_kb():
     return kb
 
 
-def vpn_config_menu_kb(protocols=()):
+def vpn_config_menu_kb(protocols):
     """Выбор VPN-протокола: два варианта в одной строке."""
 
     kb = types.InlineKeyboardMarkup(row_width=2)
@@ -897,7 +895,7 @@ def vpn_config_result_kb():
     return kb
 
 
-def system_services_menu_kb(installed_protocols=()):
+def system_services_menu_kb(installed_protocols):
     """Список основных служб и установленных VPN-служб."""
     kb = types.InlineKeyboardMarkup(row_width=2)
     buttons = [
