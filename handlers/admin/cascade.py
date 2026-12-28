@@ -946,14 +946,20 @@ def handle_cascade_chain_exit_callback(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
 
+    error = _cascade_draft_callback_error(
+        CASCADE_CHAIN_DRAFTS, cid, call, "создания каскада"
+    )
+    if error is not None:
+        return error
+
     node_id = data.removeprefix(CASCADE_CHAIN_EXIT_CALLBACK_PREFIX)
     if not node_id:
         return CallbackResponse("Не указан ID выходного сервера", show_alert=True)
 
-    draft = CASCADE_CHAIN_DRAFTS.get(cid)
+    draft = get_owned_draft(CASCADE_CHAIN_DRAFTS, cid, call)
     if not draft or not draft.get("entry_node_id"):
         return CallbackResponse(
-            "Черновик каскада не найден. Начните создание заново.",
+            "Черновик каскада истёк. Начните создание заново.",
             show_alert=True,
         )
 
@@ -985,6 +991,9 @@ def handle_cascade_chain_exit_callback(bot, cid, call, data):
         return CallbackResponse(str(err), show_alert=True)
 
     CASCADE_CHAIN_DRAFTS.pop(cid, None)
+    if INPUT_REQUEST_MSGS.get(cid) == draft.get("prompt_message_id"):
+        INPUT_REQUEST_MSGS.pop(cid, None)
+    bot.clear_step_handler_by_chat_id(cid)
     show_cascade_chains(bot, cid, call, data, notice="Каскад создан")
     return CallbackResponse("Каскад создан")
 
