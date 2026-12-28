@@ -10,6 +10,7 @@ import pytest
 import handlers.features.processes as processes_module
 from handlers.features.processes import (
     handle_processes_callback,
+    process_kill_confirm_handler,
     process_kill_handler,
     process_search_handler,
     render_processes_kill_input,
@@ -388,18 +389,20 @@ class TestProcessKillHandler:
             "❌ Неверный формат PID",
         )
 
-    def test_kill_admin_calls_kill(self, mock_message, mock_bot):
-        """Тест: админ вызывает kill_process_by_pid"""
+    def test_kill_admin_requests_confirmation_before_kill(
+        self, mock_message, mock_bot
+    ):
         mock_message.text = "1234"
         with (
             patch("handlers.features.processes.is_admin_actor", return_value=True),
-            patch(
-                "handlers.features.processes.kill_process_by_pid",
-                return_value=(True, "✅ Процесс завершён"),
-            ) as mock_kill,
+            patch("handlers.features.processes.kill_process_by_pid") as mock_kill,
         ):
             process_kill_handler(mock_bot, 99999, mock_message)
-            mock_kill.assert_called_once_with("1234")
+
+        mock_kill.assert_not_called()
+        mock_bot.send_message.assert_called_once()
+        assert "отправьте" in mock_bot.send_message.call_args.args[1]
+        mock_bot.register_next_step_handler.assert_called_once()
 
     def test_kill_not_admin_returns(self, mock_message, mock_bot):
         """Тест: не админ не вызывает kill_process_by_pid"""
@@ -411,31 +414,52 @@ class TestProcessKillHandler:
             process_kill_handler(mock_bot, 99999, mock_message)
             mock_kill.assert_not_called()
 
-    def test_kill_sends_result(self, mock_message, mock_bot):
-        """Тест: kill отправляет результат"""
-        mock_message.text = "1234"
+    def test_kill_sends_result_after_confirmation(self, mock_message, mock_bot):
+        mock_message.text = "ДА"
         with (
             patch("handlers.features.processes.is_admin_actor", return_value=True),
             patch(
                 "handlers.features.processes.kill_process_by_pid",
                 return_value=(True, "✅ PID 1234 завершён"),
-            ),
+            ) as mock_kill,
+            patch("handlers.features.processes.log_action") as mock_log,
         ):
-            process_kill_handler(mock_bot, 99999, mock_message)
-            mock_bot.send_message.assert_called_once()
+            process_kill_confirm_handler(mock_bot, "1234", 99999, mock_message)
 
-    def test_kill_strips_whitespace(self, mock_message, mock_bot):
-        """Тест: kill удаляет пробелы из PID"""
+        mock_kill.assert_called_once_with("1234")
+        mock_log.assert_called_once_with(
+            "ЗАВЕРШЕНИЕ ПРОЦЕССА", "PID=1234", "SUCCESS"
+        )
+        assert "PID 1234 завершён" in mock_bot.send_message.call_args.args[1]
+
+    def test_kill_confirmation_cancel_does_not_terminate(
+        self, mock_message, mock_bot
+    ):
+        mock_message.text = "нет"
+        with (
+            patch("handlers.features.processes.is_admin_actor", return_value=True),
+            patch("handlers.features.processes.kill_process_by_pid") as mock_kill,
+        ):
+            process_kill_confirm_handler(mock_bot, "1234", 99999, mock_message)
+
+        mock_kill.assert_not_called()
+        mock_bot.send_message.assert_called_once_with(
+            111222, "❎ Операция отменена."
+        )
+
+    def test_kill_strips_whitespace_before_confirmation(
+        self, mock_message, mock_bot
+    ):
         mock_message.text = "  1234  "
         with (
             patch("handlers.features.processes.is_admin_actor", return_value=True),
-            patch(
-                "handlers.features.processes.kill_process_by_pid",
-                return_value=(True, "✅"),
-            ) as mock_kill,
+            patch("handlers.features.processes.kill_process_by_pid") as mock_kill,
         ):
             process_kill_handler(mock_bot, 99999, mock_message)
-            mock_kill.assert_called_once_with("1234")
+
+        mock_kill.assert_not_called()
+        callback = mock_bot.register_next_step_handler.call_args.args[1]
+        assert callback.args[1] == "1234"
 
 
 def test_processes_menu_when_already_current_returns_true(
@@ -601,11 +625,10 @@ def test_handle_processes_callback_suppresses_telegram_message_error(
     assert result is False
 
 
-def test_process_kill_reads_process_name_and_logs_error(
-    mock_message,
-    mock_bot,
+def test_process_kill_logs_failed_confirmation_result(
+    mock_message, mock_bot
 ):
-    mock_message.text = "1234"
+    mock_message.text = "ДА"
 
     with (
         patch("handlers.features.processes.is_admin_actor", return_value=True),
@@ -614,23 +637,15 @@ def test_process_kill_reads_process_name_and_logs_error(
             return_value=(False, "❌ Не удалось завершить"),
         ),
         patch("handlers.features.processes.log_action") as mock_log_action,
-        patch(
-            "builtins.open",
-            return_value=Mock(
-                __enter__=Mock(return_value=Mock(read=Mock(return_value="xray\n"))),
-                __exit__=Mock(return_value=None),
-            ),
-        ),
     ):
-        process_kill_handler(mock_bot, 99999, mock_message)
+        process_kill_confirm_handler(mock_bot, "1234", 99999, mock_message)
 
     mock_log_action.assert_called_once_with(
         "ЗАВЕРШЕНИЕ ПРОЦЕССА",
-        "xray",
+        "PID=1234",
         "ERROR",
         "❌ Не удалось завершить",
     )
-
 
 def test_render_processes_search_input(mock_bot):
     result = render_processes_search_input(mock_bot, 123, 456)
