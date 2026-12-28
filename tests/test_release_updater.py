@@ -192,9 +192,17 @@ def test_deploy_archive_accepts_matching_version(tmp_path, monkeypatch):
 
     UPDATER.deploy_archive(archive, tmp_path, FakeProgress(), "1.6.2")
 
-    assert len(commands) == 9
-    assert commands[0][0] == "rsync"
-    assert commands[1] == [
+    assert len(commands) == 12
+    services = (
+        "zvertbot.service",
+        "stats-http.service",
+        "zvertbot-vps-monitor.service",
+    )
+    for index, service in enumerate(services):
+        assert commands[index] == ["systemctl", "stop", service]
+
+    assert commands[3][0] == "rsync"
+    assert commands[4] == [
         str(live_root / ".venv/bin/python"),
         "-m",
         "pip",
@@ -203,13 +211,63 @@ def test_deploy_archive_accepts_matching_version(tmp_path, monkeypatch):
         "-r",
         str(live_root / "requirements.lock"),
     ]
-    assert commands[2] == ["systemctl", "daemon-reload"]
+    assert commands[5] == ["systemctl", "daemon-reload"]
 
-    services = (
-        "zvertbot.service",
-        "stats-http.service",
-        "zvertbot-vps-monitor.service",
-    )
     for index, service in enumerate(services):
-        assert commands[3 + index * 2] == ["systemctl", "restart", service]
-        assert commands[4 + index * 2] == ["systemctl", "is-active", "--quiet", service]
+        assert commands[6 + index * 2] == ["systemctl", "restart", service]
+        assert commands[7 + index * 2] == ["systemctl", "is-active", "--quiet", service]
+
+
+
+def test_deploy_archive_restores_previous_files_after_partial_rsync_failure(
+    tmp_path, monkeypatch
+):
+    import io
+    import tarfile
+    import pytest
+
+    archive = tmp_path / "release.tar.gz"
+    files = {
+        "config/config.py": b'BOT_VERSION = "1.6.2"\n',
+        "requirements.lock": b"pytest==9.1.2 --hash=sha256:" + b"1" * 64 + b"\n",
+        "new_module.py": b"new release code\n",
+    }
+    with tarfile.open(archive, "w:gz") as package:
+        for name, content in files.items():
+            info = tarfile.TarInfo(f"ZverTBot/{name}")
+            info.size = len(content)
+            package.addfile(info, io.BytesIO(content))
+
+    live_root = tmp_path / "live"
+    (live_root / "config").mkdir(parents=True)
+    (live_root / ".venv/bin").mkdir(parents=True)
+    (live_root / ".venv/bin/python").write_text("#!/bin/sh\n")
+    old_config = b'BOT_VERSION = "1.6.1"\n'
+    old_lock = b"pytest==9.1.1 --hash=sha256:" + b"0" * 64 + b"\n"
+    (live_root / "config/config.py").write_bytes(old_config)
+    (live_root / "requirements.lock").write_bytes(old_lock)
+    monkeypatch.setattr(UPDATER, "ROOT", live_root)
+
+    commands = []
+
+    def fake_run(command, **kwargs):
+        commands.append(command)
+        if command[0] == "rsync":
+            (live_root / "config/config.py").write_bytes(files["config/config.py"])
+            (live_root / "new_module.py").write_bytes(files["new_module.py"])
+            (live_root / "requirements.lock").write_bytes(files["requirements.lock"])
+            raise RuntimeError("simulated partial rsync failure")
+
+    monkeypatch.setattr(UPDATER.subprocess, "run", fake_run)
+
+    class FakeProgress:
+        def install(self, *args):
+            pass
+
+    with pytest.raises(RuntimeError, match="предыдущая версия восстановлена"):
+        UPDATER.deploy_archive(archive, tmp_path, FakeProgress(), "1.6.2")
+
+    assert (live_root / "config/config.py").read_bytes() == old_config
+    assert (live_root / "requirements.lock").read_bytes() == old_lock
+    assert not (live_root / "new_module.py").exists()
+    assert ["systemctl", "restart", "zvertbot.service"] in commands
