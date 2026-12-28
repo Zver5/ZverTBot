@@ -7,7 +7,9 @@ from services.vps_monitor_incidents import collect_due_reminders, process_incide
 from services.vps_monitor_state import StateUpdate
 
 
-def transition(previous, current, notify=True, failure=None, details=""):
+def transition(
+    previous, current, notify=True, failure=None, details="", confirmed=True
+):
     return StateUpdate(
         name="zvertbot",
         previous=previous,
@@ -15,6 +17,7 @@ def transition(previous, current, notify=True, failure=None, details=""):
         notify=notify,
         failure=failure,
         details=details,
+        confirmed=confirmed,
     )
 
 
@@ -50,6 +53,28 @@ def test_recovery_closes_incident_with_duration(tmp_path: Path):
     assert len(data["history"]) == 1
     assert data["history"][0]["duration_seconds"] >= 0
     assert data["history"][0]["recovered_at"]
+
+
+def test_unconfirmed_up_does_not_close_active_incident_after_state_reset(
+    tmp_path: Path,
+):
+    path = tmp_path / "incidents.json"
+    process_incidents([transition(None, MonitorState.DOWN)], path)
+
+    data = process_incidents(
+        [
+            transition(
+                None,
+                MonitorState.UP,
+                notify=False,
+                confirmed=False,
+            )
+        ],
+        path,
+    )
+
+    assert "zvertbot" in data["active"]
+    assert data["history"] == []
 
 
 def test_unconfirmed_transition_is_ignored(tmp_path: Path):

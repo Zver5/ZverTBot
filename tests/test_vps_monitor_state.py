@@ -38,23 +38,45 @@ def test_save_and_load_states(tmp_path: Path):
     assert load_states(path) == states
 
 
-def test_invalid_json_returns_empty(tmp_path: Path):
+def test_invalid_json_is_quarantined_and_rejected(tmp_path: Path):
+    import pytest
+
     path = tmp_path / "state.json"
-    path.write_text("{broken", encoding="utf-8")
+    original = "{broken"
+    path.write_text(original, encoding="utf-8")
 
-    assert load_states(path) == {}
+    with pytest.raises(RuntimeError, match="Corrupt monitor state file"):
+        load_states(path)
+
+    preserved = list(tmp_path.glob("state.json.corrupt-*"))
+    assert len(preserved) == 1
+    assert preserved[0].read_text(encoding="utf-8") == original
+    assert path.read_text(encoding="utf-8") == original
 
 
-def test_invalid_state_values_are_ignored(tmp_path: Path):
+def test_invalid_state_values_are_quarantined_and_rejected(tmp_path: Path):
+    import pytest
+
     path = tmp_path / "state.json"
-    path.write_text(
-        '{"zvertbot":"up","broken":"something"}',
-        encoding="utf-8",
-    )
+    original = '{"zvertbot":"up","broken":"something"}'
+    path.write_text(original, encoding="utf-8")
 
-    assert load_states(path) == {
-        "zvertbot": MonitorState.UP,
-    }
+    with pytest.raises(RuntimeError, match="Invalid monitor state value"):
+        load_states(path)
+
+    preserved = list(tmp_path.glob("state.json.corrupt-*"))
+    assert len(preserved) == 1
+    assert preserved[0].read_text(encoding="utf-8") == original
+
+
+def test_first_unconfirmed_failure_exposes_unconfirmed_state():
+    from services.vps_monitor_state import MonitorStateMap
+
+    update = update_state(result("zvertbot", False), MonitorStateMap())
+
+    assert update.current == MonitorState.UP
+    assert update.confirmed is False
+    assert update.notify is False
 
 
 def test_first_up_observation_is_silent():

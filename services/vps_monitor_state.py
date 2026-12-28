@@ -1,8 +1,11 @@
 """Persistent state handling for VPS monitoring."""
 
 import json
+import shutil
 import tempfile
+import uuid
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path
 
 from services.vps_monitor import MonitorFailure, MonitorResult, MonitorState
@@ -28,20 +31,42 @@ class StateUpdate:
     notify: bool
     failure: MonitorFailure | None = None
     details: str = ""
+    confirmed: bool = True
+
+
+def _preserve_corrupt_state(path: Path) -> Path:
+    """Keep the original monitor state before rejecting unreadable data."""
+    timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    preserved = path.with_name(
+        f"{path.name}.corrupt-{timestamp}-{uuid.uuid4().hex[:8]}"
+    )
+    try:
+        shutil.copy2(path, preserved)
+    except OSError as error:
+        raise RuntimeError(
+            f"Cannot preserve corrupt monitor state file {path}"
+        ) from error
+    return preserved
 
 
 def load_states(path: Path = DEFAULT_STATE_FILE) -> MonitorStateMap:
-    """Load states and counters; accept the legacy flat JSON format."""
+    """Load states and counters; quarantine corruption instead of resetting it."""
     if not path.exists():
         return MonitorStateMap()
 
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return MonitorStateMap()
+    except (OSError, json.JSONDecodeError) as error:
+        preserved = _preserve_corrupt_state(path)
+        raise RuntimeError(
+            f"Corrupt monitor state file {path}; preserved at {preserved}"
+        ) from error
 
     if not isinstance(data, dict):
-        return MonitorStateMap()
+        preserved = _preserve_corrupt_state(path)
+        raise RuntimeError(
+            f"Invalid monitor state root in {path}; preserved at {preserved}"
+        )
 
     if isinstance(data.get("states"), dict):
         raw_states = data["states"]
@@ -50,12 +75,22 @@ def load_states(path: Path = DEFAULT_STATE_FILE) -> MonitorStateMap:
         raw_states = data
         raw_checks = {}
 
+    if not isinstance(raw_checks, dict):
+        preserved = _preserve_corrupt_state(path)
+        raise RuntimeError(
+            f"Invalid monitor state counters in {path}; preserved at {preserved}"
+        )
+
     states = MonitorStateMap(checks=raw_checks)
     for name, value in raw_states.items():
         try:
             states[name] = MonitorState(value)
-        except (TypeError, ValueError):
-            continue
+        except (TypeError, ValueError) as error:
+            preserved = _preserve_corrupt_state(path)
+            raise RuntimeError(
+                f"Invalid monitor state value for {name} in {path}; "
+                f"preserved at {preserved}"
+            ) from error
 
     return states
 
@@ -138,7 +173,13 @@ def update_state(
         or (previous is not None and previous != target)
     )
     return StateUpdate(
-        result.name, previous, current, notify, result.failure, result.details
+        result.name,
+        previous,
+        current,
+        notify,
+        result.failure,
+        result.details,
+        confirmed=confirmed,
     )
 
 
