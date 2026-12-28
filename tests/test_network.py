@@ -271,6 +271,12 @@ class TestProcessMtrInput:
             111222,
             "❌ Некорректный ввод. Попробуйте ещё раз:",
         )
+        mock_bot.register_next_step_handler_by_chat_id.assert_called_once_with(
+            111222,
+            process_mtr_input,
+            mock_bot,
+            111222,
+        )
 
     def test_non_text_input_is_rejected_and_handler_is_rearmed(
         self,
