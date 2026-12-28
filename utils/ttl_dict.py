@@ -90,6 +90,11 @@ class TTLDict(dict):
             self._cleanup()
             return dict.__len__(self)
 
+    def __reversed__(self):
+        with self._lock:
+            self._cleanup()
+            return iter(tuple(reversed(tuple(dict.keys(self)))))
+
     def pop(self, key, *args):
         with self._lock:
             self._cleanup()
