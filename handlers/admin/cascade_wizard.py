@@ -70,6 +70,30 @@ def _has_rollback_failure(error):
     return False
 
 
+def _exception_chain_details(error):
+    """Return unique messages from an exception and its wrapped causes."""
+    pending = [error]
+    visited = set()
+    messages = []
+
+    while pending:
+        current = pending.pop(0)
+        if current is None or id(current) in visited:
+            continue
+        visited.add(id(current))
+
+        message = str(current).strip()
+        if message and message not in messages:
+            messages.append(message)
+
+        if current.__cause__ is not None:
+            pending.append(current.__cause__)
+        if current.__context__ is not None:
+            pending.append(current.__context__)
+
+    return "\\nCaused by: ".join(messages)
+
+
 def _format_recovery_notice(record):
     failure_label = (
         "ошибка отката"
@@ -1335,7 +1359,7 @@ def handle_wizard_confirm(bot, cid, call, data):
             failure_type = (
                 "rollback_failed" if rollback_failed else "cleanup_failed"
             )
-            details = str(error)
+            details = _exception_chain_details(error)
             if cleanup_errors:
                 details += "\n" + "\n".join(cleanup_errors)
             try:
@@ -1410,7 +1434,7 @@ def handle_wizard_confirm(bot, cid, call, data):
             cid,
             call,
             "❌ <b>Каскад не применён</b>\n\n"
-            f"{html.escape(str(error))}\n\n{recovery_note}",
+            f"{html.escape(_exception_chain_details(error))}\n\n{recovery_note}",
             keyboard,
         )
         return CallbackResponse("Применение не выполнено", show_alert=True)
