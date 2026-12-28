@@ -37,8 +37,12 @@ from core.navigation import (
 )
 from core.state import LAST_MAIN_MENU_MSGS
 from handlers.admin.menu_keyboards import (
+    build_clients_manage_menu_keyboard,
     build_clients_menu_keyboard,
+    build_create_menu_keyboard,
     build_main_menu_keyboard,
+    build_system_services_menu_keyboard,
+    build_vpn_config_menu_keyboard,
 )
 from services.llm_diagnosis import get_llm_configuration_error
 from services.vpn_config_status import get_installed_protocols
@@ -155,11 +159,11 @@ _STATIC_SCREENS = {
             "Создайте или перенастройте VPN-службу на этом сервере. "
             "Выберите протокол для настройки:"
         ),
-        vpn_config_menu_kb,
+        build_vpn_config_menu_keyboard,
     ),
     ADMIN_CREATE: _render_static_screen(
         _create_screen_text,
-        create_menu_kb,
+        build_create_menu_keyboard,
     ),
     ADMIN_CLIENTS: _render_static_screen(
         lambda: "👥 *Клиенты*",
@@ -167,7 +171,7 @@ _STATIC_SCREENS = {
     ),
     ADMIN_CLIENTS_MANAGE: _render_static_screen(
         _clients_manage_screen_text,
-        clients_manage_menu_kb,
+        build_clients_manage_menu_keyboard,
     ),
     ADMIN_MANAGE: _render_static_screen(
         lambda: "🌐 *Сеть и безопасность*",
@@ -183,7 +187,7 @@ _STATIC_SCREENS = {
     ),
     ADMIN_SYSTEM_SERVICES: _render_static_screen(
         lambda: "🛠 *Службы*",
-        system_services_menu_kb,
+        build_system_services_menu_keyboard,
     ),
     ADMIN_SYSTEM_SERVICE_BOT: _render_static_screen(
         lambda: "🤖 *Бот*",
