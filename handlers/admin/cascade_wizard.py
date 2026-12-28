@@ -1348,19 +1348,20 @@ def handle_wizard_confirm(bot, cid, call, data):
 
         if rollback_failed:
             recovery_note = (
-                "⚠️ Откат завершился с ошибками. Постоянные записи "
-                "сохранены для диагностики. Проверьте резервную копию "
-                "и состояние Xray вручную. Повторное применение заблокировано."
+                "⚠️ Восстановление завершилось с ошибками. Созданные записи "
+                "сохранены для диагностики. Проверьте резервную копию, "
+                "реестр, параметры подключения и состояние Xray вручную. "
+                "Повторное применение заблокировано."
             )
         elif cleanup_errors:
-            cleanup_details = "\n".join(
+            cleanup_details = "\\n".join(
                 f"• {html.escape(item)}" for item in cleanup_errors
             )
             recovery_note = (
                 "⚠️ Рабочая конфигурация Xray восстановлена, "
                 "но очистка новых записей завершилась не полностью. "
                 "Оставшиеся записи сохранены для диагностики. "
-                "Повторное применение заблокировано.\n" + cleanup_details
+                "Повторное применение заблокировано.\\n" + cleanup_details
             )
         else:
             recovery_note = (
@@ -1369,12 +1370,24 @@ def handle_wizard_confirm(bot, cid, call, data):
                 "Существующие ресурсы не затронуты."
             )
 
+        if journal_error is not None:
+            recovery_note += (
+                "\\n\\n🚨 <b>КРИТИЧНО: не удалось записать журнал блокировки.</b> "
+                "Не перезапускайте бота до ручной проверки Xray и реестра. "
+                f"Ошибка записи: {html.escape(str(journal_error))}"
+            )
+        elif rollback_failed or cleanup_errors:
+            recovery_note += (
+                "\\n\\nДолговременная блокировка записана. Все изменения "
+                "конфигурации Xray через бота заблокированы до ручной проверки."
+            )
+
         _edit(
             bot,
             cid,
             call,
-            "❌ <b>Каскад не применён</b>\n\n"
-            f"{html.escape(str(error))}\n\n{recovery_note}",
+            "❌ <b>Каскад не применён</b>\\n\\n"
+            f"{html.escape(str(error))}\\n\\n{recovery_note}",
             keyboard,
         )
         return CallbackResponse("Применение не выполнено", show_alert=True)
