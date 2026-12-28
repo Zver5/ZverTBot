@@ -129,7 +129,7 @@ Job явно запрашивает `permissions: contents: write`, выполн
 | `services/vps_status_cli.py` | Внутренний потребитель — его тест; installer/systemd/docs references не обнаружены. CLI запускается как `python -m services.vps_status_cli`. | Оставить и документировать как operator CLI либо удалить вместе с тестом после решения, что CLI не поддерживается. |
 | `services/cascade/routing_policy.py` и `routing_policy_applier.py` | Внутренних call sites не обнаружено; модули объявляют backward compatibility. | Не удалять до проверки внешних импортов/периода deprecation. В PR #47 wildcard exports заменены явными. |
 | Orphan callback routes | Тест печатает кандидатов, но не классифицирует и не падает. Динамические callback могут не находиться простым поиском. | Только ручная классификация по route, UI, внешним старым сообщениям и callback history. |
-| `scripts/check_passport.py` | Крупный самостоятельный script; его операторское назначение не следует выводить только из отсутствия внутренних импортов. | Проверить, используется ли вручную; если да — добавить документацию, если нет — вынести из deploy package/удалить. |
+| `scripts/check_passport.py` | Это не dead code: `handlers/features/passport_check.py` запускает его как subprocess и выдаёт полный отчёт администратору. | Сохранить. Проверять его контракт совместно с handler, timeout, report-path validation и коды возврата; не удалять как неиспользуемый. |
 
 Ни один из этих пунктов не является основанием для безусловного удаления.
 
