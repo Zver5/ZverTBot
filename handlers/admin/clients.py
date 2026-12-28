@@ -10,8 +10,7 @@ import threading
 from telebot import types
 
 from config.paths import RU_GEO_CONF
-from core.access import is_admin as _is_admin
-from core.access import is_admin_actor
+from core.access import is_admin as _is_admin, is_admin_actor
 from core.bot import bot
 from core.callback_prefixes import (
     ASK_DELETE_PREFIX,
@@ -39,8 +38,6 @@ from handlers.admin.menu_keyboards import (
 )
 from services.client_service import (
     delete_client as delete_client_service,
-)
-from services.client_service import (
     get_users_list,
     rename_client,
     send_qr_or_conf,
@@ -53,9 +50,7 @@ from services.xray.config_manager import (
     load_xray_config,
 )
 from services.xray.link_generator import xray_get_link_for_port
-from ui.keyboards import (
-    client_card_kb,
-)
+from ui.keyboards import client_card_kb
 from ui.messages import build_client_card
 from utils.error_handler import handle_errors
 from utils.helpers import escape_md, safe_delete
