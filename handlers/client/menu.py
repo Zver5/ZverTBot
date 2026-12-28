@@ -6,6 +6,7 @@
 import contextlib
 import os
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 
 from telebot import types
@@ -43,6 +44,18 @@ from utils.helpers import (
     safe_send_message,
 )
 from utils.logger import logger
+
+
+# Bound both worker count and accepted in-flight work. The semaphore prevents
+# ThreadPoolExecutor's otherwise unbounded submission queue from growing.
+_STATS_WORKER_COUNT = 2
+_STATS_EXECUTOR = ThreadPoolExecutor(
+    max_workers=_STATS_WORKER_COUNT,
+    thread_name_prefix="client-stats",
+)
+_STATS_SLOTS = threading.BoundedSemaphore(_STATS_WORKER_COUNT)
+_STATS_PENDING = set()
+_STATS_PENDING_LOCK = threading.Lock()
 
 
 def render_client_home(bot, cid, message_id):
@@ -310,6 +323,14 @@ def handle_client_stats(bot, cid, call, data):
     if proto is None:
         return CallbackResponse("❌ Клиент не найден")
 
+    pending_key = (str(cid), username.casefold())
+    with _STATS_PENDING_LOCK:
+        if pending_key in _STATS_PENDING:
+            return CallbackResponse("⏳ Статистика уже загружается")
+        if not _STATS_SLOTS.acquire(blocking=False):
+            return CallbackResponse("⏳ Сервис статистики занят. Повторите позже.")
+        _STATS_PENDING.add(pending_key)
+
     def _send_client_stats():
         try:
             text = get_client_stats_text(username, proto)
@@ -339,7 +360,22 @@ def handle_client_stats(bot, cid, call, data):
                 cid,
                 call.message.id,
             )
+        finally:
+            with _STATS_PENDING_LOCK:
+                _STATS_PENDING.discard(pending_key)
+            _STATS_SLOTS.release()
 
-    threading.Thread(target=_send_client_stats, daemon=True).start()
+    try:
+        _STATS_EXECUTOR.submit(_send_client_stats)
+    except RuntimeError as error:
+        with _STATS_PENDING_LOCK:
+            _STATS_PENDING.discard(pending_key)
+        _STATS_SLOTS.release()
+        logger.error(
+            "client.stats.submit_failed | username=%s | error=%s",
+            username,
+            error,
+        )
+        return CallbackResponse("❌ Не удалось запустить загрузку статистики")
 
     return CallbackResponse()
