@@ -1,3 +1,4 @@
+import json
 import os
 
 import pytest
@@ -174,7 +175,7 @@ def test_recovery_journal_supports_legacy_incident_records(tmp_path, monkeypatch
         "details": "legacy cleanup failure",
     }
     path.write_text(
-        __import__("json").dumps(legacy),
+        json.dumps(legacy),
         encoding="utf-8",
     )
     path.chmod(0o600)
