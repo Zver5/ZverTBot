@@ -731,6 +731,27 @@ def test_show_chain_list_clears_active_chain_input_draft(setup_cascade):
     bot.clear_step_handler_by_chat_id.assert_called_once_with(123)
 
 
+def test_other_admin_navigation_does_not_clear_active_cascade_draft(
+    setup_cascade,
+):
+    cascade_module.CASCADE_CHAIN_DRAFTS[123] = {
+        "owner_id": 111,
+        "stage": "name",
+        "prompt_message_id": 777,
+    }
+    cascade_module.INPUT_REQUEST_MSGS[123] = 777
+    bot = Mock()
+    call = Mock()
+    call.from_user.id = 222
+    call.message.message_id = 777
+
+    cascade_module.show_cascade_chains(bot, 123, call, "cascade:chains")
+
+    assert cascade_module.CASCADE_CHAIN_DRAFTS[123]["owner_id"] == 111
+    assert cascade_module.INPUT_REQUEST_MSGS[123] == 777
+    bot.clear_step_handler_by_chat_id.assert_not_called()
+
+
 def test_show_cascade_chains_empty(setup_cascade):
     bot = Mock()
     call = Mock()
