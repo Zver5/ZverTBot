@@ -116,7 +116,9 @@ def _wizard_message_state(func):
         cid = message.chat.id
         if not _wizard_actor_is_admin(cid, message):
             safe_delete(telegram_bot, cid, message.message_id)
-            telegram_bot.send_message(cid, "Недостаточно прав для настройки VPN-каскада.")
+            telegram_bot.send_message(
+                cid, "Недостаточно прав для настройки VPN-каскада."
+            )
             telegram_bot.register_next_step_handler_by_chat_id(cid, wrapped)
             return None
         draft = CASCADE_WIZARD_DRAFTS.get(cid)
