@@ -1613,14 +1613,21 @@ def cancel_cascade_connection(bot, cid, call, data):
     draft = get_owned_draft(CASCADE_CONNECTION_DRAFTS, cid, call)
     if draft is None:
         if CASCADE_CONNECTION_DRAFTS.get(cid) is None:
-            bot.clear_step_handler_by_chat_id(cid)
-            INPUT_REQUEST_MSGS.pop(cid, None)
+            if INPUT_REQUEST_MSGS.get(cid) == call.message.message_id:
+                bot.clear_step_handler_by_chat_id(cid)
+                INPUT_REQUEST_MSGS.pop(cid, None)
             return CallbackResponse(
                 "Сессия настройки истекла. Начните настройку заново.",
                 show_alert=True,
             )
         return CallbackResponse(
             "Сессию настройки начал другой администратор.",
+            show_alert=True,
+        )
+
+    if INPUT_REQUEST_MSGS.get(cid) != call.message.message_id:
+        return CallbackResponse(
+            "Эта кнопка устарела. Откройте актуальную карточку каскада.",
             show_alert=True,
         )
 
