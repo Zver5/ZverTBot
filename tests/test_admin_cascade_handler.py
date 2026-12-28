@@ -98,6 +98,27 @@ def test_connection_input_draft_rejects_a_different_admin(setup_cascade, monkeyp
     )
 
 
+def test_connection_setup_cannot_overwrite_another_admins_draft(setup_cascade):
+    _create_test_cascade()
+    cid = 123
+    draft = {"owner_id": 111, "chain_id": "chain-1"}
+    cascade_module.CASCADE_CONNECTION_DRAFTS[cid] = draft
+    call = SimpleNamespace(
+        from_user=SimpleNamespace(id=222),
+        message=SimpleNamespace(message_id=789),
+    )
+    bot = Mock()
+
+    result = cascade_module.start_configure_cascade_connection(
+        bot, cid, call, "cascade:chain:configure:chain-1"
+    )
+
+    assert result.show_alert is True
+    assert cascade_module.CASCADE_CONNECTION_DRAFTS[cid] is draft
+    bot.edit_message_text.assert_not_called()
+    bot.register_next_step_handler.assert_not_called()
+
+
 def test_connection_cancel_cannot_clear_another_admins_draft(setup_cascade):
     cid = 123
     draft = {"owner_id": 111, "chain_id": "chain-1"}
