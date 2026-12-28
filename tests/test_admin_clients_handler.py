@@ -105,7 +105,10 @@ class TestHandleListsDeleteCallback:
         with (
             patch("handlers.admin.clients.threading.Thread") as mock_thread,
             patch("handlers.admin.clients.get_users_list", return_value=[]),
-            patch("handlers.admin.clients.protocol_list_kb", return_value="KB"),
+            patch(
+                "handlers.admin.clients.build_protocol_list_keyboard",
+                return_value="KB",
+            ),
         ):
             result = handle_lists_delete_callback(
                 mock_bot, 111222, mock_call, "confirm_del:vless:user1"
@@ -118,7 +121,10 @@ class TestHandleListsDeleteCallback:
         with (
             patch("handlers.admin.clients.threading.Thread") as mock_thread,
             patch("handlers.admin.clients.get_users_list", return_value=[]),
-            patch("handlers.admin.clients.protocol_list_kb", return_value="KB"),
+            patch(
+                "handlers.admin.clients.build_protocol_list_keyboard",
+                return_value="KB",
+            ),
         ):
             result = handle_lists_delete_callback(
                 mock_bot, 111222, mock_call, "confirm_del:awg:user1"
@@ -674,7 +680,7 @@ def test_confirm_delete_success(mock_bot, mock_call):
             return_value=["user2"],
         ),
         patch(
-            "handlers.admin.clients.protocol_list_kb",
+            "handlers.admin.clients.build_protocol_list_keyboard",
             return_value="CLIENTS_KB",
         ),
         patch(
@@ -776,7 +782,7 @@ def test_process_search_input_sends_filtered_clients(mock_bot):
             return_value=["user1", "other", "testuser"],
         ),
         patch(
-            "handlers.admin.clients.protocol_list_kb",
+            "handlers.admin.clients.build_protocol_list_keyboard",
             return_value="CLIENTS_KB",
         ),
         patch(

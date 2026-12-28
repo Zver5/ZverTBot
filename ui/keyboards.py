@@ -63,13 +63,7 @@ from core.navigation import (
     SYSTEM_SERVICES_CALLBACK,
     XRAY_RESOURCES_CALLBACK,
 )
-from services.client_service import get_users_list
-from services.vpn_config_status import (
-    get_configurable_protocols,
-    get_installed_protocols,
-)
 from services.vpn_protocols import protocol_label
-from services.xray.link_generator import xray_get_ports
 
 
 def add_buttons_two_per_row(keyboard, buttons):
@@ -234,9 +228,9 @@ def update_confirm_kb():
     return kb
 
 
-def create_menu_kb():
+def create_menu_kb(installed_protocols):
     kb = types.InlineKeyboardMarkup(row_width=2)
-    installed = set(get_installed_protocols())
+    installed = set(installed_protocols)
     protocol_buttons = []
 
     if "xray" in installed:
@@ -302,15 +296,15 @@ def clients_menu_kb(*, total_clients: int = 0):
     return kb
 
 
-def clients_manage_menu_kb():
+def clients_manage_menu_kb(installed_protocols, client_counts):
     kb = types.InlineKeyboardMarkup(row_width=2)
-    installed = set(get_installed_protocols())
+    installed = set(installed_protocols)
     protocol_buttons = []
 
     if "xray" in installed:
         protocol_buttons.append(
             types.InlineKeyboardButton(
-                f"⚡ VLESS ({len(get_users_list('vless'))})",
+                f"⚡ VLESS ({client_counts.get('vless', 0)})",
                 callback_data=NAV_CLIENTS_VLESS_CALLBACK,
             )
         )
@@ -318,7 +312,7 @@ def clients_manage_menu_kb():
     if "awg" in installed:
         protocol_buttons.append(
             types.InlineKeyboardButton(
-                f"🛡 AWG ({len(get_users_list('awg'))})",
+                f"🛡 AWG ({client_counts.get('awg', 0)})",
                 callback_data=NAV_CLIENTS_AWG_CALLBACK,
             )
         )
@@ -326,7 +320,7 @@ def clients_manage_menu_kb():
     if "hysteria" in installed:
         protocol_buttons.append(
             types.InlineKeyboardButton(
-                f"🌊 Hysteria 2 ({len(get_users_list('hysteria'))})",
+                f"🌊 Hysteria 2 ({client_counts.get('hysteria', 0)})",
                 callback_data=NAV_CLIENTS_HYSTERIA_CALLBACK,
             )
         )
@@ -336,7 +330,7 @@ def clients_manage_menu_kb():
             types.InlineKeyboardButton(
                 (
                     f"{protocol_label('naiveproxy', short=True)} "
-                    f"({len(get_users_list('naiveproxy'))})"
+                    f"({client_counts.get('naiveproxy', 0)})"
                 ),
                 callback_data=NAV_CLIENTS_NAIVEPROXY_CALLBACK,
             )
@@ -550,13 +544,13 @@ def log_close_kb():
     return kb
 
 
-def protocol_list_kb(proto, users):
+def protocol_list_kb(proto, users, *, ports_by_user):
     """Клавиатура управления клиентами: до трёх кнопок в строке."""
     kb = types.InlineKeyboardMarkup(row_width=3)
 
     for u in users:
         if proto == "vless":
-            vless_ports = xray_get_ports(u)
+            vless_ports = ports_by_user.get(u, ())
             port_text = ", ".join(map(str, vless_ports))
             kb.add(
                 types.InlineKeyboardButton(
@@ -820,10 +814,8 @@ def ai_diagnosis_menu_kb():
     return kb
 
 
-def vpn_config_menu_kb(protocols=None):
+def vpn_config_menu_kb(protocols):
     """Выбор VPN-протокола: два варианта в одной строке."""
-    if protocols is None:
-        protocols = get_configurable_protocols()
 
     kb = types.InlineKeyboardMarkup(row_width=2)
     buttons = []
@@ -903,7 +895,7 @@ def vpn_config_result_kb():
     return kb
 
 
-def system_services_menu_kb():
+def system_services_menu_kb(installed_protocols):
     """Список основных служб и установленных VPN-служб."""
     kb = types.InlineKeyboardMarkup(row_width=2)
     buttons = [
@@ -916,7 +908,7 @@ def system_services_menu_kb():
         ),
     ]
 
-    installed = set(get_installed_protocols())
+    installed = set(installed_protocols)
     if "awg" in installed:
         buttons.append(
             types.InlineKeyboardButton(

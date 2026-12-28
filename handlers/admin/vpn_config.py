@@ -9,6 +9,7 @@ from core.access import is_admin
 from core.bot import bot as telegram_bot
 from core.navigation import navigation
 from data.storage import load_awg_registry
+from handlers.admin.menu_keyboards import build_vpn_config_menu_keyboard
 from services.awg.client_manager import awg_add_user
 from services.awg.config_manager import (
     get_awg_interface_params,
@@ -39,7 +40,6 @@ from services.xray.config_manager import (
 )
 from ui.keyboards import (
     vpn_config_confirm_kb,
-    vpn_config_menu_kb,
     vpn_config_params_kb,
     vpn_config_result_kb,
 )
@@ -641,7 +641,7 @@ def _render_params_screen(bot, cid, message_id):
             cid,
             message_id,
             "Черновик настройки истёк. Выбери протокол заново.",
-            vpn_config_menu_kb(),
+            build_vpn_config_menu_keyboard(),
         )
 
     _SCREEN_MESSAGES[str(cid)] = message_id
@@ -672,7 +672,7 @@ def _render_confirm_screen(bot, cid, message_id):
             cid,
             message_id,
             "Черновик настройки истёк. Начни настройку заново.",
-            vpn_config_menu_kb(),
+            build_vpn_config_menu_keyboard(),
         )
 
     protocol = draft["protocol"]

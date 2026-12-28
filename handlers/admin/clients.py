@@ -35,6 +35,7 @@ from core.state import INPUT_REQUEST_MSGS
 from handlers.admin.menu_keyboards import (
     build_clients_menu_keyboard,
     build_main_menu_keyboard,
+    build_protocol_list_keyboard,
 )
 from services.client_service import delete_client as delete_client_service
 from services.client_service import (
@@ -52,7 +53,6 @@ from services.xray.config_manager import (
 from services.xray.link_generator import xray_get_link_for_port
 from ui.keyboards import (
     client_card_kb,
-    protocol_list_kb,
 )
 from ui.messages import build_client_card
 from utils.error_handler import handle_errors
@@ -112,7 +112,7 @@ def handle_lists_delete_callback(bot, cid, call, data):
             try:
                 delete_client_service(username, proto)
                 users = get_users_list(proto)
-                kb = protocol_list_kb(proto, users)
+                kb = build_protocol_list_keyboard(proto, users)
 
                 log_action("УДАЛЕНИЕ", username, "SUCCESS", f"Protocol: {proto}")
 
@@ -307,14 +307,14 @@ def render_protocol_screen(bot, cid, message_id, proto):
 
     if users is None:
         text = "❌ Не удалось загрузить список клиентов. Попробуйте позже."
-        kb = protocol_list_kb(proto, [])
+        kb = build_protocol_list_keyboard(proto, [])
     else:
         text = (
             f"📭 {proto.upper()} список пуст"
             if not users
             else "👥 Управление клиентами"
         )
-        kb = protocol_list_kb(proto, users)
+        kb = build_protocol_list_keyboard(proto, users)
 
     try:
         bot.edit_message_text(
@@ -417,7 +417,7 @@ def process_search_input(message, proto):
         bot.send_message(
             cid,
             f"🔍 Найдено {len(filtered)} клиентов:",
-            reply_markup=protocol_list_kb(proto, filtered),
+            reply_markup=build_protocol_list_keyboard(proto, filtered),
         )
     else:
         kb = types.InlineKeyboardMarkup(row_width=2)

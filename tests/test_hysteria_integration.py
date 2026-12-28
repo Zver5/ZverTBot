@@ -85,11 +85,12 @@ def test_hysteria_config_only_sends_connection_uri(monkeypatch):
     )
 
 
-def test_hysteria_create_and_manage_menus_are_visible(monkeypatch):
-    monkeypatch.setattr(keyboards, "get_installed_protocols", lambda: {"hysteria"})
-
-    create_menu = keyboards.create_menu_kb()
-    manage_menu = keyboards.clients_manage_menu_kb()
+def test_hysteria_create_and_manage_menus_are_visible():
+    create_menu = keyboards.create_menu_kb(["hysteria"])
+    manage_menu = keyboards.clients_manage_menu_kb(
+        installed_protocols=["hysteria"],
+        client_counts={"hysteria": 1},
+    )
 
     callbacks = [
         button.callback_data

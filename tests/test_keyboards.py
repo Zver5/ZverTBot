@@ -1,5 +1,3 @@
-from unittest.mock import patch
-
 from ui import keyboards
 
 
@@ -78,11 +76,8 @@ def test_system_menu_required_buttons():
     assert "nav:home" in callbacks
 
 
-def test_system_menu_hides_uninstalled_protocols(monkeypatch):
-    from ui import keyboards
-
-    monkeypatch.setattr(keyboards, "get_installed_protocols", lambda: ["awg"])
-    menu = keyboards.system_services_menu_kb()
+def test_system_menu_hides_uninstalled_protocols():
+    menu = keyboards.system_services_menu_kb(installed_protocols=["awg"])
     callbacks = {button.callback_data for row in menu.keyboard for button in row}
 
     assert "system_service:awg" in callbacks
@@ -90,12 +85,8 @@ def test_system_menu_hides_uninstalled_protocols(monkeypatch):
     assert "system_service:hysteria" not in callbacks
     assert all(len(row) == 2 for row in menu.keyboard)
 
-
-def test_system_menu_without_vpn_protocols(monkeypatch):
-    from ui import keyboards
-
-    monkeypatch.setattr(keyboards, "get_installed_protocols", lambda: [])
-    menu = keyboards.system_services_menu_kb()
+def test_system_menu_without_vpn_protocols():
+    menu = keyboards.system_services_menu_kb(installed_protocols=[])
     callbacks = {button.callback_data for row in menu.keyboard for button in row}
 
     assert "system_service:bot" in callbacks
@@ -106,27 +97,13 @@ def test_system_menu_without_vpn_protocols(monkeypatch):
     assert "system_service:hysteria" not in callbacks
     assert all(len(row) == 2 for row in menu.keyboard)
 
-
 def test_clients_manage_menu_kb():
     from core.navigation import NAV_BACK_CALLBACK
-    from ui.keyboards import clients_manage_menu_kb
 
-    with (
-        patch(
-            "ui.keyboards.get_installed_protocols",
-            return_value=["xray", "awg", "hysteria"],
-        ),
-        patch(
-            "ui.keyboards.get_users_list",
-            side_effect={
-                "vless": ["alice", "bob"],
-                "awg": ["carol"],
-                "hysteria": ["dave", "eve", "frank"],
-            }.get,
-        ),
-    ):
-        kb = clients_manage_menu_kb()
-
+    kb = keyboards.clients_manage_menu_kb(
+        installed_protocols=["xray", "awg", "hysteria"],
+        client_counts={"vless": 2, "awg": 1, "hysteria": 3},
+    )
     buttons = [button for row in kb.keyboard for button in row]
 
     assert [(b.text, b.callback_data) for b in buttons] == [
@@ -136,14 +113,13 @@ def test_clients_manage_menu_kb():
         ("↩️ Назад", NAV_BACK_CALLBACK),
     ]
 
-
 def test_clients_manage_menu_kb_filters_uninstalled_protocols():
     from core.navigation import NAV_BACK_CALLBACK
-    from ui.keyboards import clients_manage_menu_kb
 
     cases = [
         (
             ["xray"],
+            {"vless": 2},
             [
                 ("⚡ VLESS (2)", "nav:clients_vless"),
                 ("↩️ Назад", NAV_BACK_CALLBACK),
@@ -151,6 +127,7 @@ def test_clients_manage_menu_kb_filters_uninstalled_protocols():
         ),
         (
             ["awg"],
+            {"awg": 1},
             [
                 ("🛡 AWG (1)", "nav:clients_awg"),
                 ("↩️ Назад", NAV_BACK_CALLBACK),
@@ -158,32 +135,18 @@ def test_clients_manage_menu_kb_filters_uninstalled_protocols():
         ),
         (
             [],
-            [
-                ("↩️ Назад", NAV_BACK_CALLBACK),
-            ],
+            {},
+            [("↩️ Назад", NAV_BACK_CALLBACK)],
         ),
     ]
 
-    for installed, expected in cases:
-        with (
-            patch(
-                "ui.keyboards.get_installed_protocols",
-                return_value=installed,
-            ),
-            patch(
-                "ui.keyboards.get_users_list",
-                side_effect={
-                    "vless": ["alice", "bob"],
-                    "awg": ["carol"],
-                    "hysteria": [],
-                }.get,
-            ),
-        ):
-            kb = clients_manage_menu_kb()
-
+    for installed, counts, expected in cases:
+        kb = keyboards.clients_manage_menu_kb(
+            installed_protocols=installed,
+            client_counts=counts,
+        )
         buttons = [button for row in kb.keyboard for button in row]
         assert [(b.text, b.callback_data) for b in buttons] == expected
-
 
 def test_client_accounts_kb_with_accounts():
     from ui.keyboards import client_accounts_kb
@@ -249,13 +212,7 @@ def test_client_account_kb_awg():
     ]
 
 
-def test_main_menu_has_single_xray_management_entry(monkeypatch):
-    monkeypatch.setattr(keyboards, "get_users_list", lambda proto: [])
-    monkeypatch.setattr(
-        keyboards, "get_configurable_protocols", lambda: ["xray", "awg"]
-    )
-    monkeypatch.setattr(keyboards, "get_installed_protocols", lambda: ["xray"])
-
+def test_main_menu_has_single_xray_management_entry():
     buttons = get_buttons(
         keyboards.main_menu_kb(
             total_clients=0,
@@ -323,44 +280,29 @@ def test_main_menu_shows_update_button_when_update_available():
 
 
 def test_create_menu_shows_both_installed_protocols():
-    with patch(
-        "ui.keyboards.get_installed_protocols",
-        return_value=["xray", "awg"],
-    ):
-        buttons = get_buttons(keyboards.create_menu_kb())
-
+    buttons = get_buttons(keyboards.create_menu_kb(["xray", "awg"]))
     callbacks = {button.callback_data for button in buttons}
+
     assert "add_vless" in callbacks
     assert "add_awg" in callbacks
     assert any(button.text == "↩️ Назад" for button in buttons)
 
-
 def test_create_menu_shows_only_installed_protocol():
-    with patch(
-        "ui.keyboards.get_installed_protocols",
-        return_value=["xray"],
-    ):
-        buttons = get_buttons(keyboards.create_menu_kb())
-
+    buttons = get_buttons(keyboards.create_menu_kb(["xray"]))
     callbacks = {button.callback_data for button in buttons}
+
     assert "add_vless" in callbacks
     assert "add_awg" not in callbacks
     assert any(button.text == "↩️ Назад" for button in buttons)
 
-
 def test_create_menu_without_protocols_shows_only_back():
-    with patch(
-        "ui.keyboards.get_installed_protocols",
-        return_value=[],
-    ):
-        buttons = get_buttons(keyboards.create_menu_kb())
-
+    buttons = get_buttons(keyboards.create_menu_kb([]))
     callbacks = {button.callback_data for button in buttons}
+
     assert "add_vless" not in callbacks
     assert "add_awg" not in callbacks
     assert len(buttons) == 1
     assert buttons[0].text == "↩️ Назад"
-
 
 def test_ai_diagnosis_menu_includes_hysteria():
     buttons = get_buttons(keyboards.ai_diagnosis_menu_kb())
@@ -374,23 +316,23 @@ def test_ai_diagnosis_menu_includes_hysteria():
     assert "ai_server_health" in callbacks
 
 
-def test_vpn_cascade_is_inside_vpn_config_menu(monkeypatch):
-    monkeypatch.setattr(keyboards, "get_users_list", lambda proto: [])
-    monkeypatch.setattr(
-        keyboards,
-        "get_configurable_protocols",
-        lambda: ["xray", "awg", "hysteria"],
+def test_vpn_cascade_is_inside_vpn_config_menu():
+    main_buttons = get_buttons(
+        keyboards.main_menu_kb(
+            total_clients=0,
+            configurable_protocols=["xray", "awg", "hysteria"],
+            installed_protocols=["xray", "awg", "hysteria"],
+        )
     )
-
-    main_buttons = get_buttons(keyboards.main_menu_kb())
-    vpn_buttons = get_buttons(keyboards.vpn_config_menu_kb())
+    vpn_buttons = get_buttons(
+        keyboards.vpn_config_menu_kb(["xray", "awg", "hysteria"])
+    )
 
     assert not any(b.callback_data == "nav:cascade" for b in main_buttons)
 
     cascade_buttons = [b for b in vpn_buttons if b.callback_data == "nav:cascade"]
     assert len(cascade_buttons) == 1
     assert cascade_buttons[0].text == "🔀 VPN-каскад"
-
 
 def test_cascade_menu_copy_matches_setup_button_and_uses_short_labels():
     from ui.keyboards import cascade_home_text, cascade_menu_kb
@@ -417,12 +359,8 @@ def test_cascade_menu_copy_matches_setup_button_and_uses_short_labels():
     assert all(len(button.text) <= 24 for button in buttons)
 
 
-def test_clients_menu_bindings_button_uses_phone_icon(monkeypatch):
-    import ui.keyboards as keyboards
-
-    monkeypatch.setattr(keyboards, "get_users_list", lambda proto: [])
-
-    kb = keyboards.clients_menu_kb()
+def test_clients_menu_bindings_button_uses_phone_icon():
+    kb = keyboards.clients_menu_kb(total_clients=0)
     buttons = [button for row in kb.keyboard for button in row]
 
     bindings_button = next(
@@ -431,11 +369,12 @@ def test_clients_menu_bindings_button_uses_phone_icon(monkeypatch):
 
     assert bindings_button.text == "📱 Привязки"
 
-
-def test_protocol_list_vless_keeps_three_button_rows(monkeypatch):
-    monkeypatch.setattr(keyboards, "xray_get_ports", lambda username: [443, 2096])
-
-    menu = keyboards.protocol_list_kb("vless", ["alice"])
+def test_protocol_list_vless_keeps_three_button_rows():
+    menu = keyboards.protocol_list_kb(
+        "vless",
+        ["alice"],
+        ports_by_user={"alice": [443, 2096]},
+    )
     buttons = [button for row in menu.keyboard for button in row]
 
     assert [len(row) for row in menu.keyboard] == [3, 2]
@@ -449,7 +388,6 @@ def test_protocol_list_vless_keeps_three_button_rows(monkeypatch):
         "qr:vless:alice",
         "stats_vless_alice",
     ]
-
 
 def test_ai_diagnosis_menu_exposes_only_log_analysis_actions():
     menu = keyboards.ai_diagnosis_menu_kb()
@@ -547,13 +485,10 @@ def test_hysteria_existing_configuration_keeps_reconfigure_label():
     assert action.text == "⚙️ Перенастроить Hysteria 2"
 
 
-def test_main_menu_keyboard_uses_only_supplied_state(monkeypatch):
-    def unexpected_call(*_args, **_kwargs):
-        raise AssertionError("UI keyboard must not query services")
-
-    monkeypatch.setattr(keyboards, "get_users_list", unexpected_call)
-    monkeypatch.setattr(keyboards, "get_configurable_protocols", unexpected_call)
-    monkeypatch.setattr(keyboards, "get_installed_protocols", unexpected_call)
+def test_main_menu_keyboard_uses_only_supplied_state():
+    assert not hasattr(keyboards, "get_users_list")
+    assert not hasattr(keyboards, "get_configurable_protocols")
+    assert not hasattr(keyboards, "get_installed_protocols")
 
     markup = keyboards.main_menu_kb(
         total_clients=7,
@@ -569,11 +504,8 @@ def test_main_menu_keyboard_uses_only_supplied_state(monkeypatch):
     assert labels["nav:update"] == "🚀 Доступно обновление v2.0.7"
 
 
-def test_clients_menu_keyboard_uses_only_supplied_count(monkeypatch):
-    def unexpected_call(*_args, **_kwargs):
-        raise AssertionError("UI keyboard must not query services")
-
-    monkeypatch.setattr(keyboards, "get_users_list", unexpected_call)
+def test_clients_menu_keyboard_uses_only_supplied_count():
+    assert not hasattr(keyboards, "get_users_list")
 
     markup = keyboards.clients_menu_kb(total_clients=3)
     labels = {
