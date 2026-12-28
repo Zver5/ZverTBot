@@ -26,6 +26,7 @@ def _apply_xray_and_credentials(
     chain_id,
     connection,
     status_update=None,
+    recovery_operation_id=None,
 ):
     """Apply Xray and commit cascade metadata with compensating rollback."""
     previous = get_cascade_credentials(chain_id)
@@ -55,6 +56,11 @@ def _apply_xray_and_credentials(
             expected_config=expected_config,
             require_active=True,
             after_restart=commit_metadata,
+            **(
+                {"cascade_operation_id": recovery_operation_id}
+                if recovery_operation_id is not None
+                else {}
+            ),
         )
         # An identical Xray candidate skips the restart callback, but metadata
         # still needs to be reconciled with the selected connection.
@@ -105,6 +111,7 @@ def apply_cascade_setup(
     connection: dict,
     client_names: list[str],
     expected_node_ids: list[str] | None = None,
+    recovery_operation_id: str | None = None,
 ) -> dict:
     """Add one managed outbound and route selected clients in one Xray transaction."""
     if not isinstance(client_names, list) or not client_names:
@@ -165,6 +172,7 @@ def apply_cascade_setup(
         chain_id,
         connection,
         status_update=status_update,
+        recovery_operation_id=recovery_operation_id,
     )
 
     return {
