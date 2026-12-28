@@ -39,6 +39,8 @@ from handlers.admin.menu_keyboards import (
 )
 from services.client_service import (
     delete_client as delete_client_service,
+)
+from services.client_service import (
     get_users_list,
     rename_client,
     send_qr_or_conf,
