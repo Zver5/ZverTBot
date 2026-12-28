@@ -160,7 +160,7 @@ def record_cascade_recovery_required(
     """Persist an unresolved rollback/cleanup failure before releasing the op lock."""
     if not isinstance(chain_id, str) or not chain_id or len(chain_id) > 128:
         raise ValueError("Некорректный ID каскада для журнала восстановления")
-    if failure_type not in _FAILURE_TYPES:
+    if not isinstance(failure_type, str) or failure_type not in _FAILURE_TYPES:
         raise ValueError("Неизвестный тип ошибки восстановления каскада")
     if not isinstance(details, str) or not details.strip():
         raise ValueError("Для журнала восстановления нужны диагностические данные")
