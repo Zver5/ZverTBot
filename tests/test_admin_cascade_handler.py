@@ -452,6 +452,34 @@ def test_show_cascade_nodes_lists_exits_before_entries_with_numbered_details(
     assert "Роль: Входящий" in screen
 
 
+def test_process_cascade_node_location_rejects_empty_nontext_input(
+    setup_cascade, monkeypatch
+):
+    cid = 123
+    cascade_module.CASCADE_NODE_DRAFTS[cid] = {
+        "owner_id": cid,
+        "stage": "location",
+        "name": "Node",
+        "host": "node.example.net",
+        "roles": ["entry"],
+    }
+    save_node = Mock()
+    monkeypatch.setattr(cascade_module, "save_node", save_node)
+    message = Mock()
+    message.chat.id = cid
+    message.text = None
+
+    cascade_module.process_cascade_node_location(message)
+
+    save_node.assert_not_called()
+    assert "Укажите локацию текстом" in (
+        cascade_module.telegram_bot.send_message.call_args.args[1]
+    )
+    cascade_module.telegram_bot.register_next_step_handler_by_chat_id.assert_called_once_with(
+        cid, cascade_module.process_cascade_node_location
+    )
+
+
 def test_process_cascade_node_host_rejects_duplicate_host(setup_cascade):
     repository.save_node(
         {
