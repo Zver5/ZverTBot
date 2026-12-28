@@ -8,7 +8,6 @@ from services.vpn_config_status import (
 )
 from ui.keyboards import clients_menu_kb, main_menu_kb
 
-
 _PROTOCOLS = ("vless", "awg", "hysteria", "naiveproxy")
 
 
