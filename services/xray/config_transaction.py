@@ -79,7 +79,7 @@ def apply_xray_config(
             status = recovery.get("status", "recovery_required")
             failure = recovery.get("failure_type") or status
             raise RuntimeError(
-                "Изменения конфигурации Xray заблокированы до проверки "
+                "Изменения конфигурации Xray заблокированы до ручной проверки "
                 f"каскада {recovery['chain_id']} (состояние: {failure}). "
                 "После проверки выполните "
                 "python scripts/resolve_cascade_recovery.py."
