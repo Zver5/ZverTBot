@@ -932,7 +932,6 @@ def cascade_chain_exit_kb(nodes):
 
 
 @admin_draft_lock(lambda bot, cid, *_args, **_kwargs: cid)
-@client_operation_lock
 def handle_cascade_chain_entry_callback(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
@@ -2118,7 +2117,6 @@ def cancel_cascade_node_add(bot, cid, call, data):
 
 
 @admin_draft_lock(lambda bot, cid, *_args, **_kwargs: cid)
-@client_operation_lock
 def handle_cascade_role_callback(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
