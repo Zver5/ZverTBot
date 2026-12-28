@@ -10,10 +10,7 @@ from core.callback_registry import (
     CALLBACK_ROUTES,
     EXACT_ROUTES,
     PREFIX_ROUTES,
-    all_callbacks,
-    all_prefixes,
-    get,
-    resolve,
+    resolve as _resolve,
 )
 from core.callback_response import CallbackResponse
 from core.callback_types import CallbackAccess, CallbackRoute
@@ -35,6 +32,31 @@ __all__ = [
     "register_callback_router",
     "resolve",
 ]
+
+
+def all_callbacks():
+    """Return exact routes from the public router index."""
+    return dict(EXACT_ROUTES)
+
+
+def all_prefixes():
+    """Return prefix routes from the public router index."""
+    return {route.pattern: route for route in PREFIX_ROUTES}
+
+
+def resolve(data: str) -> CallbackRoute | None:
+    """Resolve through the canonical registry algorithm."""
+    return _resolve(
+        data,
+        exact_routes=EXACT_ROUTES,
+        prefix_routes=PREFIX_ROUTES,
+    )
+
+
+def get(data: str):
+    """Return the handler for a callback resolved by this facade."""
+    route = resolve(data)
+    return route.handler if route else None
 
 
 def register_callback_router(bot):
