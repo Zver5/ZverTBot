@@ -1067,7 +1067,7 @@ class TestHysteriaCredentialRotation:
 
         mock_bot.send_message.assert_not_called()
         error_text = mock_bot.edit_message_text.call_args.args[0]
-        assert "Пароль и секрет Salamander уже обновлены" in error_text
+        assert "Пароль клиента уже обновлён" in error_text
         assert "Старая ссылка больше не работает" in error_text
         assert "private secret" not in error_text
 
