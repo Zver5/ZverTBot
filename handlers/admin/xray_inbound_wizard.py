@@ -167,7 +167,7 @@ def _find_available_inbound_port(config, listen, *, attempts=64):
 
 def _receive_name(bot, message):
     cid = message.chat.id
-    if not is_admin_actor(cid, getattr(getattr(message, "from_user", None), "id", None), bot):
+    if not is_admin_actor(cid, getattr(message.from_user, "id", None), bot):
         bot.register_next_step_handler_by_chat_id(
             cid, lambda next_message: _receive_name(bot, next_message)
         )
