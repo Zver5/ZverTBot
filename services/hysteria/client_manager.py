@@ -160,7 +160,7 @@ def hysteria_add_user(username: str) -> tuple[bool, str]:
 
 @client_operation_lock
 def hysteria_rotate_credentials(username: str) -> tuple[bool, str]:
-    """Rotate a user's password and Salamander secret atomically."""
+    """Rotate only the selected user's password, preserving shared settings."""
     try:
         config = load_hysteria_config()
         previous = deepcopy(config)
@@ -173,17 +173,13 @@ def hysteria_rotate_credentials(username: str) -> tuple[bool, str]:
             return False, f"Клиент {username} не найден"
 
         auth = config.get("auth")
-        obfs = config.get("obfs")
-        salamander = obfs.get("salamander") if isinstance(obfs, dict) else None
-        if not isinstance(auth, dict) or not isinstance(auth.get("userpass"), dict):
+        userpass = auth.get("userpass") if isinstance(auth, dict) else None
+        if not isinstance(userpass, dict):
             return False, "Некорректная конфигурация авторизации Hysteria"
-        if not isinstance(salamander, dict):
-            return False, "Некорректная конфигурация Salamander"
 
-        auth["userpass"][actual] = secrets.token_urlsafe(32)
-        salamander["password"] = secrets.token_urlsafe(32)
+        userpass[actual] = secrets.token_urlsafe(32)
         _apply(config, previous)
-        return True, "Пароль клиента и секрет Salamander обновлены"
+        return True, "Пароль клиента обновлён"
     except Exception as exc:
         return False, str(exc)
 

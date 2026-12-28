@@ -1,6 +1,7 @@
 from copy import deepcopy
 
 from services.hysteria import client_manager as manager
+from services.hysteria import link_generator as links
 
 
 def sample_config():
@@ -56,7 +57,7 @@ def test_add_user_rejects_case_insensitive_duplicate(monkeypatch):
     assert state["restarts"] == 0
 
 
-def test_rotate_credentials_changes_user_and_salamander_passwords(monkeypatch):
+def test_rotate_credentials_changes_only_selected_user_password(monkeypatch):
     state = setup_manager(monkeypatch)
     original_user_password = state["config"]["auth"]["userpass"]["alice"]
     original_obfs_password = state["config"]["obfs"]["salamander"]["password"]
@@ -64,9 +65,32 @@ def test_rotate_credentials_changes_user_and_salamander_passwords(monkeypatch):
     ok, message = manager.hysteria_rotate_credentials("alice")
 
     assert ok
-    assert message == "Пароль клиента и секрет Salamander обновлены"
+    assert message == "Пароль клиента обновлён"
     assert state["config"]["auth"]["userpass"]["alice"] != original_user_password
-    assert state["config"]["obfs"]["salamander"]["password"] != original_obfs_password
+    assert state["config"]["obfs"]["salamander"]["password"] == original_obfs_password
+    assert state["restarts"] == 1
+
+
+def test_rotate_credentials_preserves_other_users_password_and_link(monkeypatch):
+    state = setup_manager(monkeypatch)
+    state["config"]["auth"]["userpass"]["bob"] = "bob-secret"
+    monkeypatch.setattr(
+        links,
+        "load_hysteria_config",
+        lambda: deepcopy(state["config"]),
+    )
+    monkeypatch.setattr(links, "SERVER_IP", "203.0.113.10")
+
+    bob_password = state["config"]["auth"]["userpass"]["bob"]
+    bob_link_before = links.hysteria_get_link("bob")
+    shared_obfs_password = state["config"]["obfs"]["salamander"]["password"]
+
+    ok, _message = manager.hysteria_rotate_credentials("alice")
+
+    assert ok
+    assert state["config"]["auth"]["userpass"]["bob"] == bob_password
+    assert state["config"]["obfs"]["salamander"]["password"] == shared_obfs_password
+    assert links.hysteria_get_link("bob") == bob_link_before
     assert state["restarts"] == 1
 
 
