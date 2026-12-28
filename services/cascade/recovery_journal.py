@@ -23,7 +23,9 @@ _MAX_JOURNAL_SIZE = 16 * 1024
 def _validate_record(record: object) -> dict:
     if not isinstance(record, dict):
         raise RuntimeError("Журнал восстановления каскада имеет неверный формат")
-    allowed_fields = {
+
+    schema_version = record.get("schema_version")
+    legacy_fields = {
         "schema_version",
         "operation_id",
         "action",
@@ -32,12 +34,11 @@ def _validate_record(record: object) -> dict:
         "created_at",
         "details",
     }
-    if set(record) != allowed_fields:
+    current_fields = legacy_fields | {"status"}
+    expected_fields = legacy_fields if schema_version == 1 else current_fields
+    if set(record) != expected_fields:
         raise RuntimeError("В журнале восстановления каскада неверный набор полей")
-    if (
-        type(record.get("schema_version")) is not int
-        or record["schema_version"] != _SCHEMA_VERSION
-    ):
+    if type(schema_version) is not int or schema_version not in {1, 2}:
         raise RuntimeError("Неизвестная версия журнала восстановления каскада")
     if record.get("action") != "cascade_setup":
         raise RuntimeError("Неизвестная операция в журнале восстановления каскада")
@@ -60,8 +61,15 @@ def _validate_record(record: object) -> dict:
     ):
         raise RuntimeError("В журнале указан некорректный ID каскада")
 
+    status = "recovery_required" if schema_version == 1 else record.get("status")
+    if status not in {"in_progress", "recovery_required"}:
+        raise RuntimeError("В журнале указан неизвестный статус операции")
+
     failure_type = record.get("failure_type")
-    if not isinstance(failure_type, str) or failure_type not in _FAILURE_TYPES:
+    if status == "in_progress":
+        if failure_type is not None:
+            raise RuntimeError("У незавершённой операции не должно быть типа сбоя")
+    elif not isinstance(failure_type, str) or failure_type not in _FAILURE_TYPES:
         raise RuntimeError("В журнале указан неизвестный тип ошибки восстановления")
 
     created_at = record.get("created_at")
@@ -79,12 +87,13 @@ def _validate_record(record: object) -> dict:
         not isinstance(details, str)
         or not details
         or len(details) > 8192
-        or any(ord(char) < 32 and char not in "\t\n\r" for char in details)
+        or any(ord(char) < 32 and char not in "\\t\\n\\r" for char in details)
     ):
         raise RuntimeError("Некорректные диагностические данные журнала каскада")
 
-    return record
-
+    normalized = dict(record)
+    normalized["status"] = status
+    return normalized
 
 def _write_record(record: dict) -> None:
     path = Path(JOURNAL_PATH)
@@ -146,6 +155,83 @@ def load_pending_cascade_recovery() -> dict | None:
     return _validate_record(record)
 
 
+
+def _new_record(chain_id: str, status: str, failure_type: str | None, details: str):
+    details = "".join(
+        char if ord(char) >= 32 or char in "\\t\\n\\r" else " "
+        for char in details
+    ).strip()[:8192]
+    if not details:
+        raise ValueError("Для журнала восстановления нужны диагностические данные")
+    record = {
+        "schema_version": 2,
+        "operation_id": uuid.uuid4().hex,
+        "action": "cascade_setup",
+        "chain_id": chain_id,
+        "status": status,
+        "failure_type": failure_type,
+        "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "details": details,
+    }
+    _validate_record(record)
+    return record
+
+
+def _validate_operation_args(chain_id: str, details: str) -> None:
+    if not isinstance(chain_id, str) or not chain_id or len(chain_id) > 128:
+        raise ValueError("Некорректный ID каскада для журнала восстановления")
+    if not isinstance(details, str) or not details.strip():
+        raise ValueError("Для журнала восстановления нужны диагностические данные")
+
+
+@client_operation_lock
+def begin_cascade_operation(chain_id: str, details: str) -> dict:
+    """Durably mark a cascade transaction before its first persistent write."""
+    _validate_operation_args(chain_id, details)
+    pending = load_pending_cascade_recovery()
+    if pending is not None:
+        raise RuntimeError(
+            "Нельзя начать каскад: уже есть незавершённая операция "
+            f"{pending['chain_id']} ({pending['status']})"
+        )
+    record = _new_record(chain_id, "in_progress", None, details)
+    _write_record(record)
+    logger.info(
+        "cascade.operation.started | chain_id=%s | operation_id=%s | journal=%s",
+        chain_id,
+        record["operation_id"],
+        JOURNAL_PATH,
+    )
+    return record
+
+
+@client_operation_lock(allow_pending_delete=True)
+def complete_cascade_operation(operation_id: str, chain_id: str) -> None:
+    """Remove only the matching in-progress record after a successful commit."""
+    record = load_pending_cascade_recovery()
+    if record is None:
+        raise RuntimeError("Журнал незавершённой операции каскада отсутствует")
+    if record["operation_id"] != operation_id or record["chain_id"] != chain_id:
+        raise RuntimeError("Отказ от завершения чужой операции каскада")
+    if record["status"] != "in_progress":
+        raise RuntimeError("Нельзя завершить операцию с требованием ручного восстановления")
+    _remove_record(chain_id, operation_id, "cascade.operation.completed")
+
+
+def _remove_record(chain_id: str, operation_id: str, event: str) -> None:
+    path = Path(JOURNAL_PATH)
+    directory_fd = os.open(
+        path.parent,
+        os.O_RDONLY | getattr(os, "O_DIRECTORY", 0),
+    )
+    try:
+        path.unlink()
+        os.fsync(directory_fd)
+    finally:
+        os.close(directory_fd)
+    logger.warning("%s | chain_id=%s | operation_id=%s", event, chain_id, operation_id)
+
+
 def has_pending_cascade_recovery() -> bool:
     """Return whether Xray mutations must remain blocked."""
     return load_pending_cascade_recovery() is not None
@@ -156,38 +242,36 @@ def record_cascade_recovery_required(
     chain_id: str,
     failure_type: str,
     details: str,
+    operation_id: str | None = None,
 ) -> dict:
-    """Persist an unresolved rollback/cleanup failure before releasing the op lock."""
-    if not isinstance(chain_id, str) or not chain_id or len(chain_id) > 128:
-        raise ValueError("Некорректный ID каскада для журнала восстановления")
+    """Promote this operation's intent to a durable manual-recovery incident."""
+    _validate_operation_args(chain_id, details)
     if not isinstance(failure_type, str) or failure_type not in _FAILURE_TYPES:
         raise ValueError("Неизвестный тип ошибки восстановления каскада")
-    if not isinstance(details, str) or not details.strip():
-        raise ValueError("Для журнала восстановления нужны диагностические данные")
-    details = "".join(
-        char if ord(char) >= 32 or char in "\t\n\r" else " "
-        for char in details
-    ).strip()[:8192]
-    if not details:
-        raise ValueError("Для журнала восстановления нужны диагностические данные")
 
     pending = load_pending_cascade_recovery()
-    if pending is not None:
-        raise RuntimeError(
-            "Нельзя перезаписать незавершённый журнал восстановления "
-            f"каскада {pending['chain_id']}"
-        )
+    if pending is None:
+        if operation_id is not None:
+            raise RuntimeError("Журнал операции исчез до фиксации ошибки восстановления")
+        record = _new_record(chain_id, "recovery_required", failure_type, details)
+    else:
+        if (
+            pending["chain_id"] != chain_id
+            or pending["operation_id"] != operation_id
+            or pending["status"] != "in_progress"
+        ):
+            raise RuntimeError(
+                "Нельзя перезаписать чужую или уже заблокированную операцию каскада"
+            )
+        record = dict(pending)
+        record["status"] = "recovery_required"
+        record["failure_type"] = failure_type
+        record["details"] = "".join(
+            char if ord(char) >= 32 or char in "\\t\\n\\r" else " "
+            for char in details
+        ).strip()[:8192]
+        _validate_record(record)
 
-    record = {
-        "schema_version": _SCHEMA_VERSION,
-        "operation_id": uuid.uuid4().hex,
-        "action": "cascade_setup",
-        "chain_id": chain_id,
-        "failure_type": failure_type,
-        "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "details": details,
-    }
-    _validate_record(record)
     _write_record(record)
     logger.critical(
         "cascade.recovery.required | chain_id=%s | failure_type=%s | journal=%s",
@@ -196,7 +280,6 @@ def record_cascade_recovery_required(
         JOURNAL_PATH,
     )
     return record
-
 
 @client_operation_lock(allow_pending_delete=True)
 def clear_pending_cascade_recovery(operation_id: str, chain_id: str) -> None:
@@ -210,19 +293,6 @@ def clear_pending_cascade_recovery(operation_id: str, chain_id: str) -> None:
     ):
         raise RuntimeError("Отказ от очистки чужой записи журнала восстановления")
 
-    path = Path(JOURNAL_PATH)
-    directory_fd = os.open(
-        path.parent,
-        os.O_RDONLY | getattr(os, "O_DIRECTORY", 0),
-    )
-    try:
-        path.unlink()
-        os.fsync(directory_fd)
-    finally:
-        os.close(directory_fd)
-
-    logger.warning(
-        "cascade.recovery.acknowledged | chain_id=%s | operation_id=%s",
-        chain_id,
-        operation_id,
-    )
+    if record["status"] not in {"in_progress", "recovery_required"}:
+        raise RuntimeError("Неизвестный статус журнала восстановления")
+    _remove_record(chain_id, operation_id, "cascade.recovery.acknowledged")
