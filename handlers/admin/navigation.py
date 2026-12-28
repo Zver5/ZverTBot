@@ -38,6 +38,10 @@ from core.navigation import (
 from core.state import LAST_MAIN_MENU_MSGS
 from services.llm_diagnosis import get_llm_configuration_error
 from services.vpn_config_status import get_installed_protocols
+from handlers.admin.menu_keyboards import (
+    build_clients_menu_keyboard,
+    build_main_menu_keyboard,
+)
 from ui.keyboards import (
     ai_diagnosis_menu_kb,
     analytics_menu_kb,
@@ -146,7 +150,7 @@ def _cascade_screen_text():
 
 
 _STATIC_SCREENS = {
-    ADMIN_HOME: _render_static_screen(get_help_text, main_menu_kb),
+    ADMIN_HOME: _render_static_screen(get_help_text, build_main_menu_keyboard),
     ADMIN_VPN_CONFIG: _render_static_screen(
         lambda: (
             "⚙️ Создание серверного конфига\n\n"
@@ -161,7 +165,7 @@ _STATIC_SCREENS = {
     ),
     ADMIN_CLIENTS: _render_static_screen(
         lambda: "👥 *Клиенты*",
-        clients_menu_kb,
+        build_clients_menu_keyboard,
     ),
     ADMIN_CLIENTS_MANAGE: _render_static_screen(
         _clients_manage_screen_text,
