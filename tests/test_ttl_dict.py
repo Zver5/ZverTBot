@@ -155,9 +155,11 @@ def test_mapping_views_are_stable_snapshots():
     keys = data.keys()
     items = data.items()
     values = data.values()
+    iterator = iter(data)
 
     data["two"] = 2
 
+    assert list(iterator) == ["one"]
     assert list(keys) == ["one"]
     assert list(items) == [("one", 1)]
     assert list(values) == [1]
