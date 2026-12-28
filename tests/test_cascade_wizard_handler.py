@@ -26,6 +26,24 @@ def allow_cascade_wizard_prerequisites(monkeypatch):
     )
 
 
+def test_cancel_wizard_does_not_interrupt_an_active_apply(monkeypatch):
+    cid = 460
+    draft = {"applying": True, "chain_id": "chain-123"}
+    cancel_state = Mock()
+    monkeypatch.setattr(wizard, "is_admin", lambda chat_id: True)
+    monkeypatch.setattr(wizard, "CASCADE_WIZARD_DRAFTS", {cid: draft})
+    monkeypatch.setattr(wizard, "cancel_cascade_wizard_state", cancel_state)
+
+    response = wizard.cancel_cascade_wizard(
+        Mock(), cid, Mock(), "cascade:wizard:cancel"
+    )
+
+    assert response.show_alert is True
+    assert "Дождитесь завершения" in response.text
+    assert wizard.CASCADE_WIZARD_DRAFTS[cid] is draft
+    cancel_state.assert_not_called()
+
+
 def test_start_wizard_blocks_when_recovery_journal_exists(monkeypatch):
     record = {
         "chain_id": "chain-123",
