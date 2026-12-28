@@ -1,10 +1,12 @@
+# ruff: noqa: I001
+
 import functools
 import threading
 import weakref
 
 
 _DRAFT_LOCKS = weakref.WeakValueDictionary()
-_DRAFT_LOCKS_GUARD = threading.RLock()
+_DRAFT_LOCKS_GUARD = threading.threading.RLock()
 
 
 def admin_draft_lock(chat_id_getter):
