@@ -6,13 +6,7 @@ from core import callback_router as router
 def test_public_routes_are_public():
     public_callbacks = {
         "request_bind",
-        "create_ticket",
-        "ticket_topic_internet",
-        "ticket_topic_vpn",
-        "ticket_topic_config",
-        "ticket_topic_other",
-        "ticket_cancel",
-        "ticket_reply:123",
+        "request_bind",
     }
 
     for callback in public_callbacks:
@@ -20,6 +14,44 @@ def test_public_routes_are_public():
 
         assert route is not None, callback
         assert route.access is router.CallbackAccess.PUBLIC, callback
+
+
+def test_ticket_routes_require_client_access():
+    callbacks = {
+        "create_ticket",
+        "ticket_topic_internet",
+        "ticket_topic_vpn",
+        "ticket_topic_config",
+        "ticket_topic_other",
+        "ticket_cancel",
+        "ticket_reply:123",
+        "ticket_reply_cancel:123",
+    }
+
+    for callback in callbacks:
+        route = router.resolve(callback)
+        assert route is not None, callback
+        assert route.access is router.CallbackAccess.CLIENT, callback
+
+
+def test_client_binding_does_not_authorize_group_members(monkeypatch):
+    monkeypatch.setattr("core.access.is_client", lambda chat_id: True)
+
+    client_route = router.resolve("client:account:Alice")
+    ticket_route = router.resolve("create_ticket")
+    qr_route = router.resolve("qr_select_Alice*443")
+
+    assert not router.authorize(-100123456, client_route, actor_id=123456)
+    assert not router.authorize(-100123456, ticket_route, actor_id=123456)
+    assert not router.authorize(-100123456, qr_route, actor_id=123456)
+
+
+def test_client_binding_authorizes_only_matching_private_chat(monkeypatch):
+    monkeypatch.setattr("core.access.is_client", lambda chat_id: True)
+
+    route = router.resolve("client:account:Alice")
+    assert router.authorize(123456, route, actor_id=123456)
+    assert not router.authorize(123456, route, actor_id=654321)
 
 
 def test_qr_select_route_is_client_accessible():
