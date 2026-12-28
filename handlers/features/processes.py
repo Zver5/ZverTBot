@@ -344,25 +344,56 @@ def process_kill_handler(bot, prompt_message_id, message):
         bot.send_message(cid, "❌ Неверный формат PID")
         return
 
-    # Получаем имя процесса ДО убийства
-    proc_name = "unknown"
-    try:
-        with open(f"/proc/{pid}/comm") as f:
-            proc_name = f.read().strip()
-    except Exception as e:
-        logger.debug(
-            "processes.kill.process_lookup_failed | pid=%s | error=%s",
+    confirmation = bot.send_message(
+        cid,
+        f"⚠️ Завершить процесс PID `{pid}`?\n"
+        "Для подтверждения отправьте `ДА`. Любой другой ответ отменит операцию.",
+        parse_mode="Markdown",
+    )
+    bot.register_next_step_handler(
+        confirmation,
+        partial(
+            process_kill_confirm_handler,
+            bot,
             pid,
-            e,
+            confirmation.message_id,
+        ),
+    )
+
+
+def process_kill_confirm_handler(bot, pid, prompt_message_id, message):
+    """Require a second explicit admin message before terminating a process."""
+    cid = message.chat.id
+    if not is_admin_actor(cid, getattr(message.from_user, "id", None), bot):
+        bot.clear_step_handler_by_chat_id(cid)
+        bot.send_message(cid, "❌ Недостаточно прав для завершения процесса.")
+        return
+
+    bot.clear_step_handler_by_chat_id(cid)
+    answer = (message.text or "").strip().casefold()
+    if answer not in {"да", "yes"}:
+        bot.send_message(cid, "❎ Операция отменена.")
+        return
+
+    try:
+        bot.delete_message(cid, prompt_message_id)
+    except Exception as error:
+        logger.debug(
+            "processes.kill.confirmation_cleanup_failed | error=%s",
+            error,
         )
-        proc_name = f"PID={pid}"
 
     ok, result = kill_process_by_pid(pid)
-    # Логирование действия
     if ok:
-        log_action("ЗАВЕРШЕНИЕ ПРОЦЕССА", proc_name, "SUCCESS")
+        log_action("ЗАВЕРШЕНИЕ ПРОЦЕССА", f"PID={pid}", "SUCCESS")
     else:
-        log_action("ЗАВЕРШЕНИЕ ПРОЦЕССА", proc_name, "ERROR", result[:100])
+        log_action(
+            "ЗАВЕРШЕНИЕ ПРОЦЕССА",
+            f"PID={pid}",
+            "ERROR",
+            result[:100],
+        )
+
     kb = types.InlineKeyboardMarkup(row_width=1)
     kb.add(types.InlineKeyboardButton("↩️ Назад", callback_data=NAV_BACK_CALLBACK))
     bot.send_message(cid, result, parse_mode="Markdown", reply_markup=kb)
