@@ -563,7 +563,8 @@ def test_confirm_persists_wrapped_rollback_failure_before_unlocking(monkeypatch)
     monkeypatch.setattr(wizard, "delete_chain", delete_chain_mock)
     monkeypatch.setattr(wizard, "delete_node", delete_node_mock)
     monkeypatch.setattr(wizard, "record_cascade_recovery_required", record_mock)
-    monkeypatch.setattr(wizard, "_edit", lambda *args: None)
+    edit_mock = Mock()
+    monkeypatch.setattr(wizard, "_edit", edit_mock)
 
     response = wizard.handle_wizard_confirm(
         bot, cid, call, "cascade:wizard:confirm"
@@ -572,6 +573,14 @@ def test_confirm_persists_wrapped_rollback_failure_before_unlocking(monkeypatch)
     assert response is not None
     assert draft["applying"] is False
     assert draft["rollback_failed"] is True
+    buttons = [
+        button
+        for row in edit_mock.call_args.args[4].keyboard
+        for button in row
+    ]
+    callback_data = {button.callback_data for button in buttons}
+    assert wizard.CASCADE_WIZARD_CONFIRM_CALLBACK not in callback_data
+    assert wizard.CASCADE_WIZARD_CANCEL_CALLBACK in callback_data
     delete_chain_mock.assert_not_called()
     delete_node_mock.assert_not_called()
     record_mock.assert_called_once()
