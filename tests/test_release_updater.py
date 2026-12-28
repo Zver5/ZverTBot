@@ -224,6 +224,7 @@ def test_deploy_archive_restores_previous_files_after_partial_rsync_failure(
 ):
     import io
     import tarfile
+
     import pytest
 
     archive = tmp_path / "release.tar.gz"
