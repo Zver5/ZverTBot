@@ -227,7 +227,6 @@ def format_cascade_location(location):
     return value
 
 
-
 def get_cascade_location_flag(location):
     """Return a country flag for a recognized location, otherwise None."""
     formatted = format_cascade_location(location)
@@ -238,7 +237,6 @@ def get_cascade_location_flag(location):
     ):
         return flag
     return None
-
 
 
 def get_cascade_node_flag(node, default="🖥"):
