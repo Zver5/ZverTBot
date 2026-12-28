@@ -8,8 +8,8 @@ from config.paths import AWG_CONF
 from core.access import is_admin
 from core.bot import bot as telegram_bot
 from core.navigation import navigation
-from handlers.admin.menu_keyboards import build_vpn_config_menu_keyboard
 from data.storage import load_awg_registry
+from handlers.admin.menu_keyboards import build_vpn_config_menu_keyboard
 from services.awg.client_manager import awg_add_user
 from services.awg.config_manager import (
     get_awg_interface_params,
