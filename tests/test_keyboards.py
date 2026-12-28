@@ -259,7 +259,13 @@ def test_main_menu_has_single_xray_management_entry(monkeypatch):
     )
     monkeypatch.setattr(keyboards, "get_installed_protocols", lambda: ["xray"])
 
-    buttons = get_buttons(keyboards.main_menu_kb(total_clients=0, configurable_protocols=['xray', 'awg'], installed_protocols=['xray']))
+    buttons = get_buttons(
+        keyboards.main_menu_kb(
+            total_clients=0,
+            configurable_protocols=['xray', 'awg'],
+            installed_protocols=['xray'],
+        )
+    )
     xray_buttons = [
         button for button in buttons
         if button.callback_data in {"xray:resources", "xray:routing"}
@@ -591,3 +597,41 @@ def test_hysteria_existing_configuration_keeps_reconfigure_label():
         if button.callback_data == "vpn_config:review:hysteria"
     )
     assert action.text == "⚙️ Перенастроить Hysteria 2"
+
+def test_main_menu_keyboard_uses_only_supplied_state(monkeypatch):
+    def unexpected_call(*_args, **_kwargs):
+        raise AssertionError("UI keyboard must not query services")
+
+    monkeypatch.setattr(keyboards, "get_users_list", unexpected_call)
+    monkeypatch.setattr(keyboards, "get_configurable_protocols", unexpected_call)
+    monkeypatch.setattr(keyboards, "get_installed_protocols", unexpected_call)
+    monkeypatch.setattr(keyboards, "get_update_info", unexpected_call)
+
+    markup = keyboards.main_menu_kb(
+        total_clients=7,
+        configurable_protocols=["xray"],
+        installed_protocols=["xray"],
+        available_version="2.0.7",
+    )
+    buttons = get_buttons(markup)
+    labels = {button.callback_data: button.text for button in buttons}
+
+    assert labels[keyboards.NAV_CLIENTS_CALLBACK] == "👥 Клиенты (7)"
+    assert labels["xray:resources"] == "🚦 Маршрутизация"
+    assert labels["nav:update"] == "🚀 Доступно обновление v2.0.7"
+
+
+def test_clients_menu_keyboard_uses_only_supplied_count(monkeypatch):
+    def unexpected_call(*_args, **_kwargs):
+        raise AssertionError("UI keyboard must not query services")
+
+    monkeypatch.setattr(keyboards, "get_users_list", unexpected_call)
+
+    markup = keyboards.clients_menu_kb(total_clients=3)
+    labels = {
+        button.callback_data: button.text
+        for button in get_buttons(markup)
+    }
+
+    assert labels[keyboards.NAV_CLIENTS_MANAGE_CALLBACK] == "👥 Управление (3)"
+
