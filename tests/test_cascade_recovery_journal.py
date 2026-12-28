@@ -72,6 +72,7 @@ def test_recovery_journal_rejects_symlink_and_corrupt_json(tmp_path, monkeypatch
 
     path.unlink()
     path.write_text("{broken", encoding="utf-8")
+    path.chmod(0o600)
     with pytest.raises(RuntimeError, match="Не удалось прочитать"):
         recovery_journal.load_pending_cascade_recovery()
 
