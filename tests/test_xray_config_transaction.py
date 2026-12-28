@@ -77,6 +77,47 @@ def test_apply_xray_config_creates_backup_and_restarts(transaction_env):
     assert state["restarts"] == 1
 
 
+def test_pending_cascade_recovery_blocks_all_xray_config_changes(
+    transaction_env, monkeypatch
+):
+    path, original, state = transaction_env
+    candidate = _config()
+    candidate["outbounds"].append({"tag": "proxy", "protocol": "freedom"})
+    monkeypatch.setattr(
+        config_transaction,
+        "load_pending_cascade_recovery",
+        lambda: {
+            "chain_id": "chain-123",
+            "failure_type": "rollback_failed",
+        },
+    )
+
+    with pytest.raises(RuntimeError, match="заблокированы до ручной проверки"):
+        config_transaction.apply_xray_config(candidate)
+
+    assert json.loads(path.read_text(encoding="utf-8")) == original
+    assert state["restarts"] == 0
+
+
+def test_unreadable_cascade_recovery_journal_fails_closed(
+    transaction_env, monkeypatch
+):
+    path, original, state = transaction_env
+
+    def fail_journal_read():
+        raise RuntimeError("journal is unreadable")
+
+    monkeypatch.setattr(
+        config_transaction, "load_pending_cascade_recovery", fail_journal_read
+    )
+
+    with pytest.raises(RuntimeError, match="не удалось проверить журнал"):
+        config_transaction.apply_xray_config(_config())
+
+    assert json.loads(path.read_text(encoding="utf-8")) == original
+    assert state["restarts"] == 0
+
+
 def test_backup_failure_leaves_existing_config_unchanged(
     transaction_env, monkeypatch
 ):
