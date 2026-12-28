@@ -885,18 +885,25 @@ def cascade_chain_exit_kb(nodes):
     return kb
 
 
+@client_operation_lock
 def handle_cascade_chain_entry_callback(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
+
+    error = _cascade_draft_callback_error(
+        CASCADE_CHAIN_DRAFTS, cid, call, "создания каскада"
+    )
+    if error is not None:
+        return error
 
     node_id = data.removeprefix(CASCADE_CHAIN_ENTRY_CALLBACK_PREFIX)
     if not node_id:
         return CallbackResponse("Не указан ID входного сервера", show_alert=True)
 
-    draft = CASCADE_CHAIN_DRAFTS.get(cid)
-    if not draft:
+    draft = get_owned_draft(CASCADE_CHAIN_DRAFTS, cid, call)
+    if draft is None:
         return CallbackResponse(
-            "Черновик каскада не найден. Начните создание заново.",
+            "Черновик каскада истёк. Начните создание заново.",
             show_alert=True,
         )
 
@@ -922,9 +929,10 @@ def handle_cascade_chain_entry_callback(bot, cid, call, data):
         )
 
     draft["entry_node_id"] = node_id
+    draft["stage"] = "exit"
+    _store_cascade_draft_prompt(CASCADE_CHAIN_DRAFTS, cid, draft, call.message)
     bot.edit_message_text(
         f"✅ Входной сервер: <b>{html.escape(str(node['name']))}</b>\n\n"
-        ""
         "Шаг 3 из 3. Выберите выходной сервер:",
         cid,
         call.message.message_id,
@@ -934,7 +942,6 @@ def handle_cascade_chain_entry_callback(bot, cid, call, data):
     return CallbackResponse("Выберите выходной сервер")
 
 
-@client_operation_lock
 def handle_cascade_chain_exit_callback(bot, cid, call, data):
     if not is_admin(cid):
         return CallbackResponse("Недостаточно прав", show_alert=True)
