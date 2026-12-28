@@ -187,3 +187,29 @@ def test_stop_update_checker_reports_join_timeout(monkeypatch):
     assert update_checker._stop_event.is_set()
     thread.join.assert_called_once_with(timeout=0.0)
     assert update_checker._thread is thread
+
+
+
+def test_main_stops_update_checker_from_shutdown_finally():
+    import ast
+    from pathlib import Path
+
+    tree = ast.parse(Path("main.py").read_text(encoding="utf-8"))
+    polling_try = next(
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Try)
+        and any(
+            isinstance(child, ast.Call)
+            and isinstance(child.func, ast.Attribute)
+            and child.func.attr == "infinity_polling"
+            for child in ast.walk(node)
+        )
+    )
+
+    assert any(
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id == "stop_update_checker"
+        for node in ast.walk(ast.Module(body=polling_try.finalbody, type_ignores=[]))
+    )
