@@ -1,6 +1,11 @@
 from concurrent.futures import ThreadPoolExecutor
 
-from core.state import LAST_MAIN_MENU_MSGS, LAST_MY_ID_ADMIN_MSGS, ThreadSafeDict, replace_message_id
+from core.state import (
+    LAST_MAIN_MENU_MSGS,
+    LAST_MY_ID_ADMIN_MSGS,
+    ThreadSafeDict,
+    replace_message_id,
+)
 
 
 def test_thread_safe_dict_wraps_nested_mappings():
