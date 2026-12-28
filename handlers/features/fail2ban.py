@@ -154,7 +154,7 @@ def process_fail2ban_unban(bot, prompt_message_id, message):
     except Exception as e:
         logger.debug("fail2ban.handler.ip_message_cleanup_failed | error=%s", e)
 
-    ip = message.text.strip()
+    ip = (message.text or "").strip()
 
     if not validate_ip(ip):
         bot.send_message(cid, "❌ Неверный IPv4-адрес")
