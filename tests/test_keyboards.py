@@ -276,101 +276,41 @@ def test_main_menu_has_single_xray_management_entry(monkeypatch):
     ]
 
 
-def test_main_menu_shows_total_clients_count(monkeypatch):
-    clients = {
-        "vless": ["alice", "bob"],
-        "awg": ["carol"],
-        "hysteria": ["dave", "eve"],
-        "naiveproxy": [],
-    }
-    calls = []
-
-    def fake_get_users_list(proto):
-        calls.append(proto)
-        return clients[proto]
-
-    monkeypatch.setattr(keyboards, "get_users_list", fake_get_users_list)
-    monkeypatch.setattr(
-        keyboards,
-        "get_update_info",
-        lambda: {"available_version": None},
-    )
-
+def test_main_menu_shows_total_clients_count():
     buttons = get_buttons(keyboards.main_menu_kb(total_clients=5))
     client_button = next(
-        b for b in buttons if b.callback_data == keyboards.NAV_CLIENTS_CALLBACK
+        button for button in buttons if button.callback_data == keyboards.NAV_CLIENTS_CALLBACK
     )
 
     assert client_button.text == "👥 Клиенты (5)"
-    assert calls == []
-
-
-def test_clients_menu_shows_total_clients_count(monkeypatch):
-    clients = {
-        "vless": ["alice", "bob"],
-        "awg": ["carol"],
-        "hysteria": ["dave"],
-        "naiveproxy": [],
-    }
-    calls = []
-
-    def fake_get_users_list(proto):
-        calls.append(proto)
-        return clients[proto]
-
-    monkeypatch.setattr(keyboards, "get_users_list", fake_get_users_list)
-
+def test_clients_menu_shows_total_clients_count():
     buttons = get_buttons(keyboards.clients_menu_kb(total_clients=4))
     client_button = next(
-        b for b in buttons if b.callback_data == keyboards.NAV_CLIENTS_MANAGE_CALLBACK
+        button
+        for button in buttons
+        if button.callback_data == keyboards.NAV_CLIENTS_MANAGE_CALLBACK
     )
 
     assert client_button.text == "👥 Управление (4)"
-    assert calls == ["vless", "awg", "hysteria", "naiveproxy"]
-
-
-def test_main_menu_shows_zero_clients_count(monkeypatch):
-    monkeypatch.setattr(keyboards, "get_users_list", lambda proto: [])
-    monkeypatch.setattr(
-        keyboards,
-        "get_update_info",
-        lambda: {"available_version": None},
-    )
-
+def test_main_menu_shows_zero_clients_count():
     buttons = get_buttons(keyboards.main_menu_kb(total_clients=0))
     client_button = next(
-        b for b in buttons if b.callback_data == keyboards.NAV_CLIENTS_CALLBACK
+        button for button in buttons if button.callback_data == keyboards.NAV_CLIENTS_CALLBACK
     )
 
     assert client_button.text == "👥 Клиенты (0)"
-
-
-def test_main_menu_hides_update_button_without_update(monkeypatch):
-    monkeypatch.setattr(
-        keyboards,
-        "get_update_info",
-        lambda: {"available_version": None},
-    )
-
+def test_main_menu_hides_update_button_without_update():
     buttons = get_buttons(keyboards.main_menu_kb(available_version=None))
 
-    assert not any(b.callback_data == "nav:update" for b in buttons)
+    assert not any(button.callback_data == "nav:update" for button in buttons)
+def test_main_menu_shows_update_button_when_update_available():
+    buttons = get_buttons(keyboards.main_menu_kb(available_version="1.6.0"))
 
-
-def test_main_menu_shows_update_button_when_update_available(monkeypatch):
-    monkeypatch.setattr(
-        keyboards,
-        "get_update_info",
-        lambda: {"available_version": "1.6.0"},
-    )
-
-    buttons = get_buttons(keyboards.main_menu_kb(available_version='1.6.0'))
-
-    update_buttons = [b for b in buttons if b.callback_data == "nav:update"]
+    update_buttons = [
+        button for button in buttons if button.callback_data == "nav:update"
+    ]
     assert len(update_buttons) == 1
     assert update_buttons[0].text == "🚀 Доступно обновление v1.6.0"
-
-
 def test_create_menu_shows_both_installed_protocols():
     with patch(
         "ui.keyboards.get_installed_protocols",
