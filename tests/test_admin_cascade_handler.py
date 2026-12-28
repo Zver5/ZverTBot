@@ -231,6 +231,76 @@ def test_expired_connection_draft_clears_stale_prompt_and_rejects_input(
         INPUT_REQUEST_MSGS.pop(123, None)
 
 
+def test_foreign_admin_cannot_consume_node_name_input(setup_cascade, monkeypatch):
+    cid = 123
+    draft = {
+        "owner_id": 111,
+        "stage": "name",
+        "prompt_message_id": 321,
+    }
+    cascade_module.CASCADE_NODE_DRAFTS[cid] = draft
+    safe_delete = Mock()
+    monkeypatch.setattr(cascade_module, "safe_delete", safe_delete)
+    message = Mock()
+    message.chat.id = cid
+    message.from_user.id = 222
+    message.message_id = 500
+    message.text = "Hijacked node name"
+
+    cascade_module.process_cascade_node_name(message)
+
+    assert cascade_module.CASCADE_NODE_DRAFTS[cid] is draft
+    assert "name" not in draft
+    safe_delete.assert_called_once_with(
+        cascade_module.telegram_bot, cid, message.message_id
+    )
+    assert "только администратору" in (
+        cascade_module.telegram_bot.send_message.call_args.args[1]
+    )
+    cascade_module.telegram_bot.register_next_step_handler_by_chat_id.assert_called_once_with(
+        cid, cascade_module.process_cascade_node_name
+    )
+
+
+def test_expired_node_draft_rejects_text_without_rearming(setup_cascade, monkeypatch):
+    now = [100.0]
+    store = cascade_module.TTLDict(ttl=1, clock=lambda: now[0])
+    store[123] = {"owner_id": 123, "stage": "host"}
+    monkeypatch.setattr(cascade_module, "CASCADE_NODE_DRAFTS", store)
+    monkeypatch.setattr(cascade_module, "safe_delete", Mock())
+    now[0] = 102.0
+    message = Mock()
+    message.chat.id = 123
+    message.from_user.id = 123
+    message.message_id = 501
+    message.text = "node.example.net"
+
+    cascade_module.process_cascade_node_host(message)
+
+    assert "истёк" in cascade_module.telegram_bot.send_message.call_args.args[1]
+    cascade_module.telegram_bot.register_next_step_handler_by_chat_id.assert_not_called()
+
+
+def test_start_node_does_not_overwrite_another_admin_chain_draft(setup_cascade):
+    cascade_module.CASCADE_CHAIN_DRAFTS[123] = {
+        "owner_id": 111,
+        "stage": "name",
+    }
+    bot = Mock()
+    call = Mock()
+    call.from_user.id = 222
+    call.message.message_id = 320
+
+    response = cascade_module.start_add_cascade_node(
+        bot, 123, call, "cascade:add"
+    )
+
+    assert response.show_alert is True
+    assert "создание каскада" in response.text
+    assert cascade_module.CASCADE_CHAIN_DRAFTS[123]["owner_id"] == 111
+    bot.register_next_step_handler.assert_not_called()
+
+
 def test_process_cascade_node_name_asks_role_before_host(setup_cascade, monkeypatch):
     monkeypatch.setattr(cascade_module, "safe_delete", lambda *args: None)
     message = Mock()
