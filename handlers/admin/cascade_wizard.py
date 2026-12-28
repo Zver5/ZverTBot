@@ -341,7 +341,7 @@ def start_cascade_wizard(bot, cid, call, data):
 
 def process_wizard_entry_name(message):
     cid = message.chat.id
-    if not is_admin_actor(cid, getattr(getattr(message, "from_user", None), "id", None), telegram_bot):
+    if not is_admin_actor(cid, getattr(message.from_user, "id", None), telegram_bot):
         telegram_bot.register_next_step_handler_by_chat_id(
             cid, process_wizard_entry_name
         )
@@ -376,7 +376,7 @@ def process_wizard_entry_name(message):
 
 def process_wizard_entry_host(message):
     cid = message.chat.id
-    if not is_admin_actor(cid, getattr(getattr(message, "from_user", None), "id", None), telegram_bot):
+    if not is_admin_actor(cid, getattr(message.from_user, "id", None), telegram_bot):
         telegram_bot.register_next_step_handler_by_chat_id(
             cid, process_wizard_entry_host
         )
@@ -428,7 +428,7 @@ def process_wizard_entry_host(message):
 
 def process_wizard_entry_location(message):
     cid = message.chat.id
-    if not is_admin_actor(cid, getattr(getattr(message, "from_user", None), "id", None), telegram_bot):
+    if not is_admin_actor(cid, getattr(message.from_user, "id", None), telegram_bot):
         telegram_bot.register_next_step_handler_by_chat_id(
             cid, process_wizard_entry_location
         )
@@ -664,7 +664,7 @@ def start_add_wizard_exit(bot, cid, call, data):
 
 def process_wizard_exit_name(message):
     cid = message.chat.id
-    if not is_admin_actor(cid, getattr(getattr(message, "from_user", None), "id", None), telegram_bot):
+    if not is_admin_actor(cid, getattr(message.from_user, "id", None), telegram_bot):
         telegram_bot.register_next_step_handler_by_chat_id(
             cid, process_wizard_exit_name
         )
@@ -706,7 +706,7 @@ def process_wizard_exit_name(message):
 
 def process_wizard_exit_location(message):
     cid = message.chat.id
-    if not is_admin_actor(cid, getattr(getattr(message, "from_user", None), "id", None), telegram_bot):
+    if not is_admin_actor(cid, getattr(message.from_user, "id", None), telegram_bot):
         telegram_bot.register_next_step_handler_by_chat_id(
             cid, process_wizard_exit_location
         )
@@ -767,7 +767,7 @@ def _send_link_prompt(cid):
 
 def process_wizard_vless_link(message):
     cid = message.chat.id
-    if not is_admin_actor(cid, getattr(getattr(message, "from_user", None), "id", None), telegram_bot):
+    if not is_admin_actor(cid, getattr(message.from_user, "id", None), telegram_bot):
         telegram_bot.register_next_step_handler_by_chat_id(
             cid, process_wizard_vless_link
         )
