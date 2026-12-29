@@ -71,7 +71,10 @@ class TestClientsMarkdownEscaping:
         assert "`user_test`" in text
 
     def test_delete_progress_preserves_username(self, mock_bot, mock_call):
-        with patch("handlers.admin.clients.submit_background_task", return_value=Mock()):
+        with patch(
+            "handlers.admin.clients.submit_background_task",
+            return_value=Mock(),
+        ):
             handle_lists_delete_callback(
                 mock_bot,
                 111222,
@@ -118,7 +121,10 @@ class TestHandleListsDeleteCallback:
 
     def test_confirm_del_vless(self, mock_bot, mock_call):
         with (
-            patch("handlers.admin.clients.submit_background_task", return_value=Mock()) as mock_task,
+            patch(
+                "handlers.admin.clients.submit_background_task",
+                return_value=Mock(),
+            ) as mock_task,
             patch("handlers.admin.clients.get_users_list", return_value=[]),
             patch(
                 "handlers.admin.clients.build_protocol_list_keyboard",
@@ -149,7 +155,10 @@ class TestHandleListsDeleteCallback:
             mock_task.assert_called_once()
 
     def test_client_stats(self, mock_bot, mock_call):
-        with patch("handlers.admin.management.submit_background_task", return_value=Mock()) as mock_task:
+        with patch(
+            "handlers.admin.management.submit_background_task",
+            return_value=Mock(),
+        ) as mock_task:
             result = handle_management_part4_callback(
                 mock_bot, 111222, mock_call, "stats_vless_user1"
             )
@@ -649,7 +658,7 @@ def test_conf_callback_unknown_protocol(mock_bot, mock_call):
 
 
 def test_confirm_delete_handles_service_error(mock_bot, mock_call):
-        with (
+    with (
         patch(
             "handlers.admin.clients.delete_client_service",
             side_effect=RuntimeError("delete failed"),
@@ -676,7 +685,7 @@ def test_confirm_delete_handles_service_error(mock_bot, mock_call):
 
 
 def test_confirm_delete_success(mock_bot, mock_call):
-        with (
+    with (
         patch(
             "handlers.admin.clients.delete_client_service",
         ),
