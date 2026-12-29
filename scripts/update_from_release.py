@@ -254,7 +254,9 @@ def download(url, destination, progress=None, name="файл"):
 def load_release_manifest(path: Path) -> set[Path] | None:
     """Load the previous package's ownership manifest, if one exists."""
     if path.is_symlink():
-        raise RuntimeError(f"Манифест релиза не может быть символической ссылкой: {path}")
+        raise RuntimeError(
+            f"Манифест релиза не может быть символической ссылкой: {path}"
+        )
     if not path.is_file():
         return None
 

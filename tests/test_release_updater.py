@@ -1,5 +1,8 @@
 import importlib.util
+import json
 from pathlib import Path
+
+import pytest
 
 SPEC = importlib.util.spec_from_file_location(
     "update_from_release",
@@ -330,9 +333,6 @@ def test_deploy_archive_defers_when_backup_is_running(tmp_path, monkeypatch):
 
 
 def test_release_manifest_rejects_unsafe_and_duplicate_paths(tmp_path):
-    import json
-    import pytest
-
     manifest = tmp_path / "manifest.json"
     manifest.write_text(
         json.dumps({"schema_version": 1, "files": ["safe.py", "../outside.py"]}),
@@ -350,9 +350,6 @@ def test_release_manifest_rejects_unsafe_and_duplicate_paths(tmp_path):
 
 
 def test_release_manifest_protects_runtime_and_secret_paths(tmp_path):
-    import json
-    import pytest
-
     manifest = tmp_path / "manifest.json"
     for unsafe in (".env", ".venv/bin/python", "hass/stats/runtime.json"):
         manifest.write_text(
