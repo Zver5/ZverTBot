@@ -909,30 +909,6 @@ if rclone_conf.is_file():
 else:
     warn("rclone.conf               НЕ НАЙДЕН — необходимо настроить rclone")
 
-backup_status = run(
-    [
-        "systemctl",
-        "show",
-        "zvertbot-backup.service",
-        "-p",
-        "Result",
-        "-p",
-        "ExecMainStatus",
-        "-p",
-        "ExecMainExitTimestamp",
-    ]
-)
-
-backup_timer = run(
-    [
-        "systemctl",
-        "show",
-        "zvertbot-backup.timer",
-        "-p",
-        "ActiveState",
-    ]
-)
-
 section("🔐 XRAY")
 
 # Xray является опциональным компонентом.
