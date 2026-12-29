@@ -31,7 +31,8 @@ def main() -> int:
     failures = []
     for workflow in sorted(WORKFLOW_DIR.glob("*.yml")):
         for finding in find_unpinned_actions(workflow.read_text(encoding="utf-8")):
-            failures.append(f"{workflow.relative_to(WORKFLOW_DIR.parent.parent)}: {finding}")
+            relative_path = workflow.relative_to(WORKFLOW_DIR.parent.parent)
+            failures.append(f"{relative_path}: {finding}")
 
     if failures:
         print("Unpinned GitHub Actions found:", file=sys.stderr)

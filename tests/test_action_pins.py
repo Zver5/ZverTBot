@@ -2,7 +2,10 @@ from scripts.check_action_pins import find_unpinned_actions
 
 
 def test_full_commit_sha_is_accepted():
-    workflow = "      uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5"
+    workflow = (
+        "      uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 "
+        "# v5"
+    )
 
     assert find_unpinned_actions(workflow) == []
 
