@@ -45,6 +45,9 @@ fi
 
 cd "$INSTALL_DIR"
 
+# Include project and root-local tool locations; systemd has a smaller PATH than an interactive shell.
+export PATH="$INSTALL_DIR/.venv/bin:$HOME/.local/bin:$PATH"
+
 # systemd runs this script as root while the checkout may belong to the deploy user.
 # Scope Git safe.directory to this invocation; do not modify global Git configuration.
 git() {
@@ -95,8 +98,9 @@ if [[ ! -x "$PYTHON" ]]; then
     echo "ERROR: project virtualenv Python not found: $PYTHON"
     exit 1
 fi
-if ! command -v ruff >/dev/null 2>&1; then
-    echo "ERROR: ruff is not installed or not on PATH."
+RUFF="$(command -v ruff || true)"
+if [[ -z "$RUFF" ]]; then
+    echo "ERROR: ruff is not installed in the project venv, root user-local bin, or system PATH."
     exit 1
 fi
 
@@ -104,7 +108,7 @@ echo "===== pip check ====="
 "$PYTHON" -m pip check
 
 echo "===== Ruff ====="
-ruff check .
+"$RUFF" check .
 
 echo "===== compileall ====="
 "$PYTHON" -m compileall -q main.py config core data handlers hass scripts services ui utils
