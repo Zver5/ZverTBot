@@ -238,21 +238,3 @@ def prepare_hysteria_port(
     except Exception:
         transaction.rollback()
         raise
-
-
-def remove_hysteria_port(port: int, rules_path: Path | None = None) -> None:
-    _valid_port(port)
-    path = rules_path or IPTABLES_RULES
-    _load_persistent_rules(path)
-    current = path.read_text(encoding="utf-8")
-    if _active_rule_exists(port, "udp"):
-        _delete_active_rule(port, "udp")
-    if _active_rule_exists(80, "tcp"):
-        _delete_active_rule(80, "tcp")
-    managed = {_rule_line(port, "udp"), _rule_line(80, "tcp")}
-    updated = (
-        "\n".join(line for line in current.splitlines() if line.strip() not in managed)
-        + "\n"
-    )
-    if updated != current:
-        atomic_write(path, updated)
