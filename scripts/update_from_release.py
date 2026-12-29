@@ -17,7 +17,12 @@ import urllib.parse
 import urllib.request
 from pathlib import Path, PurePosixPath
 
-ROOT = Path("/opt/ZverTBot")
+def resolve_install_dir(script_path: Path) -> Path:
+    """Resolve installation root from the updater deployment path."""
+    return Path(script_path).resolve().parent.parent
+
+
+ROOT = resolve_install_dir(Path(__file__))
 SYSTEMD_DIR = Path("/etc/systemd/system")
 SYSTEMD_TEMPLATE_DIRS = (
     Path("deploy/botinstaller/systemd/core"),

@@ -12,6 +12,12 @@ UPDATER = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(UPDATER)
 
 
+def test_install_dir_is_discovered_from_updater_location(tmp_path):
+    install_dir = tmp_path / "srv" / "zvertbot"
+    updater_path = install_dir / "scripts" / "update_from_release.py"
+    assert UPDATER.resolve_install_dir(updater_path) == install_dir.resolve()
+
+
 def test_verify_archive_checksum_accepts_matching_hash(tmp_path):
     import hashlib
 
@@ -409,7 +415,7 @@ def test_systemd_templates_are_rendered_and_only_installed_optional_units_update
     core.mkdir(parents=True)
     optional.mkdir(parents=True)
     systemd.mkdir(parents=True)
-    monkeypatch.setattr(UPDATER, "ROOT", Path("/opt/ZverTBot"))
+    monkeypatch.setattr(UPDATER, "ROOT", tmp_path / "srv" / "zvertbot")
 
     (core / "zvertbot.service").write_text(
         "WorkingDirectory={{INSTALL_DIR}}\n"
@@ -441,12 +447,12 @@ def test_systemd_templates_are_rendered_and_only_installed_optional_units_update
     backups = UPDATER.install_systemd_unit_templates(source, systemd)
 
     assert (systemd / "zvertbot.service").read_text(encoding="utf-8") == (
-        "WorkingDirectory=/opt/ZverTBot\n"
-        "ExecStart=/opt/ZverTBot/.venv/bin/python main.py\n"
+        f"WorkingDirectory={UPDATER.ROOT}\n"
+        f"ExecStart={UPDATER.ROOT}/.venv/bin/python main.py\n"
     )
     assert (systemd / "zvertbot-backup.service").read_text(encoding="utf-8") == (
-        "WorkingDirectory=/opt/ZverTBot\n"
-        "ExecStart=/bin/bash /opt/ZverTBot/scripts/backup-to-yandex.sh\n"
+        f"WorkingDirectory={UPDATER.ROOT}\n"
+        f"ExecStart=/bin/bash {UPDATER.ROOT}/scripts/backup-to-yandex.sh\n"
     )
     assert (systemd / "zvertbot-backup.timer").read_text(encoding="utf-8") == (
         "[Timer]\nOnCalendar=*-*-* 00/8:00:00\n"
@@ -477,7 +483,7 @@ def test_systemd_template_with_unresolved_placeholder_is_rejected_and_rolled_bac
     optional.mkdir(parents=True)
     systemd = tmp_path / "etc/systemd/system"
     systemd.mkdir(parents=True)
-    monkeypatch.setattr(UPDATER, "ROOT", Path("/opt/ZverTBot"))
+    monkeypatch.setattr(UPDATER, "ROOT", tmp_path / "srv" / "zvertbot")
 
     (optional / "a-existing.service").write_text(
         "WorkingDirectory={{INSTALL_DIR}}\n", encoding="utf-8"
