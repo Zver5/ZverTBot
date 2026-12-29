@@ -6,6 +6,7 @@ services/llm_diagnosis.py
 маскируются. Для анализа используются последние записи логов.
 """
 
+import ipaddress
 import logging
 import re
 from urllib.parse import urlparse
@@ -76,12 +77,34 @@ SERVER_SECTION_BUDGETS = {
 }
 
 
+_SECRET_ASSIGNMENT_PATTERN = re.compile(
+    r"""(?ix)
+    (?P<prefix>
+        ["']?
+        \b[A-Z0-9_-]*(?:TOKEN|API[_-]?KEY|APIKEY|SECRET|PASSWORD|
+        PASSWD|PRIVATE[_ -]?KEY|UUID|CREDENTIALS?)\b
+        ["']?
+        \s*[:=]\s*
+    )
+    (?P<value>
+        "(?:\\.|[^"\\])*"
+        | '(?:\\.|[^'\\])*'
+        | [^\s,}\]]+
+    )
+    """
+)
+
+
+def _redact_secret_assignment(match: re.Match[str]) -> str:
+    """Mask a secret value while preserving JSON/YAML-style quotes."""
+    prefix = match.group("prefix")
+    value = match.group("value")
+    if len(value) >= 2 and value[0] in {"'", '"'} and value[-1] == value[0]:
+        return f"{prefix}{value[0]}***{value[-1]}"
+    return f"{prefix}***"
+
+
 _SECRET_PATTERNS = (
-    re.compile(
-        r"(?i)\b([A-Z0-9_-]*(?:TOKEN|API[_-]?KEY|APIKEY|SECRET|PASSWORD|"
-        r"PASSWD|PRIVATE[_ -]?KEY|UUID|CREDENTIALS?))"
-        r"\b(\s*[:=]\s*)([^\s,'\"]+)"
-    ),
     re.compile(
         r"(?i)\b(telegram[_-]?(?:user|chat)[_-]?id|user[_-]?id|chat[_-]?id)"
         r"\b(\s*[:=]\s*)(-?\d+)"
@@ -105,6 +128,9 @@ _IPV4_PATTERN = re.compile(
     r"\b(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}"
     r"(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\b"
 )
+_IPV6_CANDIDATE_PATTERN = re.compile(
+    r"(?<![0-9A-Za-z])([0-9A-Fa-f:.]+(?:%[A-Za-z0-9_.-]+)?)(?![0-9A-Za-z])"
+)
 
 
 def is_secure_llm_api_url(url: str) -> bool:
@@ -127,6 +153,11 @@ def sanitize_logs(logs: str) -> str:
     """Mask credentials and personal identifiers before external LLM upload."""
     sanitized = logs
 
+    sanitized = _SECRET_ASSIGNMENT_PATTERN.sub(
+        _redact_secret_assignment,
+        sanitized,
+    )
+
     for pattern in _SECRET_PATTERNS:
         sanitized = pattern.sub(
             lambda match: "".join(match.groups()[:-1]) + "***",
@@ -135,13 +166,24 @@ def sanitize_logs(logs: str) -> str:
 
     ip_map = {}
 
-    def mask_ip(match):
-        address = match.group(0)
+    def mask_ip(address: str) -> str:
         if address not in ip_map:
             ip_map[address] = f"[IP_{len(ip_map) + 1}]"
         return ip_map[address]
 
-    return _IPV4_PATTERN.sub(mask_ip, sanitized)
+    def mask_ipv6(match):
+        candidate = match.group(1)
+        address = candidate.split("%", 1)[0]
+        try:
+            parsed = ipaddress.ip_address(address)
+        except ValueError:
+            return candidate
+        if not isinstance(parsed, ipaddress.IPv6Address):
+            return candidate
+        return mask_ip(candidate)
+
+    sanitized = _IPV6_CANDIDATE_PATTERN.sub(mask_ipv6, sanitized)
+    return _IPV4_PATTERN.sub(lambda match: mask_ip(match.group(0)), sanitized)
 
 
 def extract_relevant_log_lines(logs: str) -> str:

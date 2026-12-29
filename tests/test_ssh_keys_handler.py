@@ -11,6 +11,11 @@ from handlers.features.ssh_keys import (
     handle_ssh_callback,
 )
 
+SSH_FINGERPRINT_SUFFIX = "A" * 43
+SSH_FINGERPRINT = f"SHA256:{SSH_FINGERPRINT_SUFFIX}"
+SSH_DELETE_CONFIRM_DATA = f"ssh_delete_confirm_{SSH_FINGERPRINT_SUFFIX}"
+SSH_DELETE_FINAL_DATA = f"ssh_delete_final_{SSH_FINGERPRINT_SUFFIX}"
+
 
 @pytest.fixture
 def mock_bot():
@@ -104,7 +109,7 @@ class TestHandleSSHCallback:
     def test_ssh_delete_returns_true(self, mock_bot, mock_call):
         """Тест: data='ssh_delete' возвращает True"""
         mock_result = Mock()
-        mock_result.stdout = "256 SHA256:abc123 HA_Tunnel (ED25519)"
+        mock_result.stdout = f"256 {SSH_FINGERPRINT} HA_Tunnel (ED25519)"
         with (
             patch(
                 "handlers.features.ssh_keys.subprocess.run", return_value=mock_result
@@ -117,7 +122,7 @@ class TestHandleSSHCallback:
     def test_ssh_delete_calls_ssh_keygen(self, mock_bot, mock_call):
         """Тест: ssh_delete вызывает subprocess.run с ssh-keygen"""
         mock_result = Mock()
-        mock_result.stdout = "256 SHA256:abc123 HA_Tunnel (ED25519)"
+        mock_result.stdout = f"256 {SSH_FINGERPRINT} HA_Tunnel (ED25519)"
         with (
             patch(
                 "handlers.features.ssh_keys.subprocess.run", return_value=mock_result
@@ -129,13 +134,19 @@ class TestHandleSSHCallback:
             assert "ssh-keygen" in str(mock_run.call_args)
 
     def test_ssh_delete_confirm_returns_true(self, mock_bot, mock_call):
-        """Тест: data='ssh_delete_confirm_HA_Tunnel' возвращает True"""
+        """Тест подтверждения удаления возвращает успешный callback."""
         with patch(
             "handlers.features.ssh_keys.SSH_KEY_MAP",
-            {"SHA256:abc": {"name": "HA_Tunnel", "emoji": "🔑", "desc": "Туннель"}},
+            {
+                SSH_FINGERPRINT: {
+                    "name": "HA_Tunnel",
+                    "emoji": "🔑",
+                    "desc": "Туннель",
+                }
+            },
         ):
             result = handle_ssh_callback(
-                mock_bot, 111222, mock_call, "ssh_delete_confirm_HA_Tunnel"
+                mock_bot, 111222, mock_call, SSH_DELETE_CONFIRM_DATA
             )
             assert result.show_alert is False
 
@@ -143,21 +154,27 @@ class TestHandleSSHCallback:
         """Тест: ssh_delete_confirm_ вызывает edit_message_text"""
         with patch(
             "handlers.features.ssh_keys.SSH_KEY_MAP",
-            {"SHA256:abc": {"name": "HA_Tunnel", "emoji": "🔑", "desc": "Туннель"}},
+            {
+                SSH_FINGERPRINT: {
+                    "name": "HA_Tunnel",
+                    "emoji": "🔑",
+                    "desc": "Туннель",
+                }
+            },
         ):
             handle_ssh_callback(
-                mock_bot, 111222, mock_call, "ssh_delete_confirm_HA_Tunnel"
+                mock_bot, 111222, mock_call, SSH_DELETE_CONFIRM_DATA
             )
             mock_bot.edit_message_text.assert_called_once()
 
     def test_ssh_delete_final_returns_true(self, mock_bot, mock_call):
-        """Тест: data='ssh_delete_final_HA_Tunnel' возвращает True"""
+        """Тест финального удаления возвращает успешный callback."""
         with patch(
             "handlers.features.ssh_keys.delete_ssh_key",
             return_value=(True, "✅ Ключ удалён"),
         ):
             result = handle_ssh_callback(
-                mock_bot, 111222, mock_call, "ssh_delete_final_HA_Tunnel"
+                mock_bot, 111222, mock_call, SSH_DELETE_FINAL_DATA
             )
             assert result.text == "Удаляю ключ..."
             assert result.show_alert is False
@@ -169,9 +186,9 @@ class TestHandleSSHCallback:
             return_value=(True, "✅ Ключ удалён"),
         ) as mock_delete:
             handle_ssh_callback(
-                mock_bot, 111222, mock_call, "ssh_delete_final_HA_Tunnel"
+                mock_bot, 111222, mock_call, SSH_DELETE_FINAL_DATA
             )
-            mock_delete.assert_called_once_with("HA_Tunnel")
+            mock_delete.assert_called_once_with(SSH_FINGERPRINT)
 
     def test_ssh_delete_final_logs_action(self, mock_bot, mock_call):
         """Тест: ssh_delete_final_ вызывает log_action при успехе"""
@@ -183,7 +200,7 @@ class TestHandleSSHCallback:
             patch("handlers.features.ssh_keys.log_action") as mock_log,
         ):
             handle_ssh_callback(
-                mock_bot, 111222, mock_call, "ssh_delete_final_HA_Tunnel"
+                mock_bot, 111222, mock_call, SSH_DELETE_FINAL_DATA
             )
             mock_log.assert_called_once()
 
@@ -197,7 +214,7 @@ class TestHandleSSHCallback:
             patch("handlers.features.ssh_keys.log_action") as mock_log,
         ):
             handle_ssh_callback(
-                mock_bot, 111222, mock_call, "ssh_delete_final_HA_Tunnel"
+                mock_bot, 111222, mock_call, SSH_DELETE_FINAL_DATA
             )
             mock_log.assert_not_called()
 
@@ -395,3 +412,15 @@ def test_ssh_delete_no_keys_edits_message(mock_bot, mock_call):
     assert mock_edit.call_args.args[0] is mock_bot
     assert mock_edit.call_args.args[1] == "🔑 SSH-ключи для удаления не найдены."
     assert mock_edit.call_args.args[2:] == (111222, 67890)
+
+
+
+def test_ssh_fingerprint_callback_payloads_fit_telegram_limit():
+    from core.callback_prefixes import (
+        SSH_DELETE_CONFIRM_PREFIX,
+        SSH_DELETE_FINAL_PREFIX,
+    )
+
+    suffix = "A" * 43
+    assert len(f"{SSH_DELETE_CONFIRM_PREFIX}{suffix}".encode("utf-8")) <= 64
+    assert len(f"{SSH_DELETE_FINAL_PREFIX}{suffix}".encode("utf-8")) <= 64

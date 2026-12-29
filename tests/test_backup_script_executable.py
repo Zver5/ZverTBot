@@ -40,3 +40,19 @@ def test_deploy_archive_preserves_backup_script_executable_mode(deploy_archive):
     assert member.mode & (stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH), (
         f"{expected_path} is not executable in the deployment archive"
     )
+
+
+
+def test_backup_script_uses_configured_vpn_and_ssh_paths():
+    script = BACKUP_SCRIPT.read_text(encoding="utf-8")
+    assert 'XRAY_CONFIG="${XRAY_CONF:-/usr/local/etc/xray/config.json}"' in script
+    assert 'AWG_CONFIG="${AWG_CONF:-/etc/amnezia/amneziawg/awg0.conf}"' in script
+    assert (
+        'NAIVEPROXY_CONFIG="${NAIVEPROXY_CONF:-/etc/naiveproxy/config.json}"'
+        in script
+    )
+    assert 'SSH_HOME="${SSH_HOME:-/root}"' in script
+    assert "cp -a --parents /etc/naiveproxy" in script
+    assert 'SSH_DIR="${SSH_HOME%/}/.ssh"' in script
+    assert 'cp --parents "${XRAY_CONFIG}"' in script
+    assert 'cp --parents "${AWG_CONFIG}"' in script

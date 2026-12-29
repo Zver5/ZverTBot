@@ -179,127 +179,84 @@ class TestGetSSHKeysList:
 
 
 class TestDeleteSSHKey:
+    @staticmethod
+    def fingerprint(line):
+        return ssh_keys._fingerprint_authorized_key_line(line)
+
     def test_missing_file(self, tmp_path):
         auth = tmp_path / "missing_authorized_keys"
-
         with patch.object(ssh_keys, "SSH_AUTHORIZED_KEYS", auth):
-            ok, text = ssh_keys.delete_ssh_key("TEST")
-
+            ok, text = ssh_keys.delete_ssh_key("SHA256:" + "A" * 43)
         assert ok is False
-        assert text == "❌ Файл authorized_keys не найден"
+        assert "не найден" in text
 
-    def test_delete_existing_key(self, tmp_path):
+    def test_rejects_invalid_fingerprint_without_touching_file(self, tmp_path):
         auth = tmp_path / "authorized_keys"
-        auth.write_text("ssh-ed25519 AAAA KEY_ONE\nssh-ed25519 BBBB KEY_TWO\n")
-
+        original = "ssh-ed25519 AAAA KEY_ONE\n"
+        auth.write_text(original)
         with patch.object(ssh_keys, "SSH_AUTHORIZED_KEYS", auth):
             ok, text = ssh_keys.delete_ssh_key("KEY_ONE")
+        assert ok is False
+        assert "Некорректный" in text
+        assert auth.read_text() == original
 
+    def test_deletes_exact_key_by_fingerprint_and_keeps_backup(self, tmp_path):
+        auth = tmp_path / "authorized_keys"
+        first = 'from="192.0.2.0/24" ssh-ed25519 AAAA KEY.*[1]\n'
+        second = "ssh-ed25519 BBBB KEY_TWO\n"
+        original = first + second
+        auth.write_text(original)
+        fingerprint = self.fingerprint(first)
+        with patch.object(ssh_keys, "SSH_AUTHORIZED_KEYS", auth):
+            ok, text = ssh_keys.delete_ssh_key(fingerprint)
         assert ok is True
+        assert auth.read_text() == second
         assert "удалён" in text
-        assert "KEY_ONE" not in auth.read_text()
-        assert "KEY_TWO" in auth.read_text()
+        backup = list(tmp_path.glob("authorized_keys.bak_*"))
+        assert len(backup) == 1
+        assert backup[0].read_text() == original
 
     def test_delete_last_key(self, tmp_path):
         auth = tmp_path / "authorized_keys"
-        auth.write_text("ssh-ed25519 AAAA LAST_KEY\n")
-
+        line = "ssh-ed25519 AAAA LAST_KEY\n"
+        auth.write_text(line)
         with patch.object(ssh_keys, "SSH_AUTHORIZED_KEYS", auth):
-            ok, text = ssh_keys.delete_ssh_key("LAST_KEY")
-
+            ok, text = ssh_keys.delete_ssh_key(self.fingerprint(line))
         assert ok is True
         assert "удалён" in text
         assert auth.read_text() == ""
 
-    def test_key_not_found_restores_backup(self, tmp_path):
+    def test_key_not_found_does_not_change_file(self, tmp_path):
         auth = tmp_path / "authorized_keys"
         original = "ssh-ed25519 AAAA KEY_ONE\nssh-ed25519 BBBB KEY_TWO\n"
         auth.write_text(original)
-
         with patch.object(ssh_keys, "SSH_AUTHORIZED_KEYS", auth):
-            ok, text = ssh_keys.delete_ssh_key("MISSING")
-
+            ok, text = ssh_keys.delete_ssh_key("SHA256:" + "C" * 43)
         assert ok is False
         assert "не найден" in text
         assert auth.read_text() == original
+        assert not list(tmp_path.glob("authorized_keys.bak_*"))
 
-    def test_grep_error(self, tmp_path):
+    def test_duplicate_fingerprint_is_rejected_without_changes(self, tmp_path):
         auth = tmp_path / "authorized_keys"
-        auth.write_text("ssh-ed25519 AAAA KEY_ONE\n")
-
-        result = Mock(
-            returncode=2,
-            stdout="",
-            stderr="grep error",
-        )
-
-        with (
-            patch.object(ssh_keys, "SSH_AUTHORIZED_KEYS", auth),
-            patch.object(ssh_keys.subprocess, "run", return_value=result),
-        ):
-            ok, text = ssh_keys.delete_ssh_key("KEY_ONE")
-
-        assert ok is False
-        assert "Ошибка поиска ключа" in text
-        assert "grep error" in text
-
-    def test_grep_returncode_one_with_stdout(self, tmp_path):
-        auth = tmp_path / "authorized_keys"
-        auth.write_text("ssh-ed25519 AAAA KEY_ONE\n")
-
-        result = Mock(
-            returncode=1,
-            stdout="unexpected output",
-            stderr="",
-        )
-
-        with (
-            patch.object(ssh_keys, "SSH_AUTHORIZED_KEYS", auth),
-            patch.object(ssh_keys.subprocess, "run", return_value=result),
-        ):
-            ok, text = ssh_keys.delete_ssh_key("KEY_ONE")
-
-        assert ok is False
-        assert "Ошибка удаления ключа" in text
-
-    def test_unexpected_delete_error(self, tmp_path):
-        auth = tmp_path / "authorized_keys"
-        auth.write_text("ssh-ed25519 AAAA KEY_ONE\n")
-
-        with (
-            patch.object(ssh_keys, "SSH_AUTHORIZED_KEYS", auth),
-            patch.object(
-                ssh_keys.shutil,
-                "copy2",
-                side_effect=OSError("copy failed"),
-            ),
-        ):
-            ok, text = ssh_keys.delete_ssh_key("KEY_ONE")
-
-        assert ok is False
-        assert text == "❌ Ошибка: copy failed"
-
-    def test_count_unchanged_restores_original(self, tmp_path):
-        auth = tmp_path / "authorized_keys"
-        original = "ssh-ed25519 AAAA KEY_ONE\n"
+        original = "ssh-ed25519 AAAA FIRST\nssh-ed25519 AAAA SECOND\n"
         auth.write_text(original)
-
-        result = Mock(
-            returncode=0,
-            stdout=original,
-            stderr="",
-        )
-
-        with (
-            patch.object(ssh_keys, "SSH_AUTHORIZED_KEYS", auth),
-            patch.object(ssh_keys.subprocess, "run", return_value=result),
-        ):
-            ok, text = ssh_keys.delete_ssh_key("MISSING")
-
+        fingerprint = self.fingerprint(original.splitlines()[0])
+        with patch.object(ssh_keys, "SSH_AUTHORIZED_KEYS", auth):
+            ok, text = ssh_keys.delete_ssh_key(fingerprint)
         assert ok is False
-        assert "не найден" in text
+        assert "несколько записей" in text
         assert auth.read_text() == original
 
+    def test_malformed_lines_are_preserved(self, tmp_path):
+        auth = tmp_path / "authorized_keys"
+        malformed = "# keep this comment\nnot-a-key malformed\n"
+        key = "ssh-ed25519 AAAA KEY_ONE\n"
+        auth.write_text(malformed + key)
+        with patch.object(ssh_keys, "SSH_AUTHORIZED_KEYS", auth):
+            ok, _ = ssh_keys.delete_ssh_key(self.fingerprint(key))
+        assert ok is True
+        assert auth.read_text() == malformed
 
 class TestGetSSHHistory:
     def test_last_error(self):
@@ -692,3 +649,63 @@ class TestExports:
         assert "get_ssh_history" in ssh_keys.__all__
         assert "get_ssh_keys_list" in ssh_keys.__all__
         assert "get_ssh_status" in ssh_keys.__all__
+
+
+
+def test_delete_ssh_key_backup_failure_keeps_authorized_keys_unchanged(tmp_path):
+    auth = tmp_path / "authorized_keys"
+    original = "ssh-ed25519 AAAA KEY_ONE\n"
+    auth.write_text(original)
+    fingerprint = ssh_keys._fingerprint_authorized_key_line(original)
+    with (
+        patch.object(ssh_keys, "SSH_AUTHORIZED_KEYS", auth),
+        patch.object(ssh_keys.shutil, "copy2", side_effect=OSError("backup failed")),
+    ):
+        ok, text = ssh_keys.delete_ssh_key(fingerprint)
+    assert ok is False
+    assert "backup failed" in text
+    assert auth.read_text() == original
+
+
+
+def test_fingerprint_parser_ignores_key_like_text_inside_command_option():
+    option_line = 'command="echo ssh-ed25519 AAAA" ssh-ed25519 BBBB actual-key\n'
+    actual_line = "ssh-ed25519 BBBB actual-key"
+    misleading_line = "ssh-ed25519 AAAA not-the-key"
+    assert ssh_keys._fingerprint_authorized_key_line(option_line) == (
+        ssh_keys._fingerprint_authorized_key_line(actual_line)
+    )
+    assert ssh_keys._fingerprint_authorized_key_line(option_line) != (
+        ssh_keys._fingerprint_authorized_key_line(misleading_line)
+    )
+
+
+
+def test_delete_ssh_key_restores_backup_when_atomic_write_fails(tmp_path):
+    auth = tmp_path / "authorized_keys"
+    original = "ssh-ed25519 AAAA KEY_ONE\nssh-ed25519 BBBB KEY_TWO\n"
+    auth.write_text(original)
+    fingerprint = ssh_keys._fingerprint_authorized_key_line(original.splitlines()[0])
+
+    def fail_after_replacement(path, content):
+        Path(path).write_text(content, encoding="utf-8")
+        raise OSError("directory fsync failed")
+
+    with (
+        patch.object(ssh_keys, "SSH_AUTHORIZED_KEYS", auth),
+        patch.object(ssh_keys, "atomic_write", side_effect=fail_after_replacement),
+    ):
+        ok, text = ssh_keys.delete_ssh_key(fingerprint)
+
+    assert ok is False
+    assert "directory fsync failed" in text
+    assert auth.read_text() == original
+
+
+
+def test_fingerprint_parser_ignores_unbalanced_quotes_in_trailing_comment():
+    line = 'ssh-ed25519 BBBB key comment with an unmatched " quote'
+    expected = ssh_keys._fingerprint_authorized_key_line(
+        "ssh-ed25519 BBBB ordinary-comment"
+    )
+    assert ssh_keys._fingerprint_authorized_key_line(line) == expected

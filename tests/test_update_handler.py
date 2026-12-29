@@ -194,3 +194,12 @@ def test_render_update_screen_handles_empty_release_notes(bot, monkeypatch):
 
     text = update._safe_edit.call_args.args[3]
     assert "Описание релиза не указано." in text
+
+
+
+def test_update_handler_paths_follow_configured_project_root():
+    from config.paths import PROJECT_ROOT
+
+    assert update.ROOT == PROJECT_ROOT
+    assert update.UPDATER == str(PROJECT_ROOT / "scripts" / "update_from_release.py")
+    assert update.PYTHON == str(PROJECT_ROOT / ".venv" / "bin" / "python")

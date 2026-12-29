@@ -113,7 +113,10 @@ def render_ssh_delete(bot, cid, message_id):
                 kb.add(
                     types.InlineKeyboardButton(
                         f"🗑️ {key_info['emoji']} {key_info['name']}",
-                        callback_data=f"{SSH_DELETE_CONFIRM_PREFIX}{comment}",
+                        callback_data=(
+                            f"{SSH_DELETE_CONFIRM_PREFIX}"
+                            f"{parts[1].removeprefix('SHA256:')}"
+                        ),
                     )
                 )
 
@@ -168,16 +171,22 @@ def handle_ssh_callback(bot, cid, call, data):
             return CallbackResponse(notice)
 
         if data.startswith(SSH_DELETE_CONFIRM_PREFIX):
-            comment = data.replace(SSH_DELETE_CONFIRM_PREFIX, "")
-            key_info = SSH_KEY_MAP.get("", {"name": comment, "emoji": "🔑"})
-            for _fp, info in SSH_KEY_MAP.items():
-                if info["name"] == comment:
-                    key_info = info
-                    break
+            fingerprint_suffix = data[len(SSH_DELETE_CONFIRM_PREFIX) :]
+            fingerprint = f"SHA256:{fingerprint_suffix}"
+            if len(fingerprint_suffix) != 43:
+                return CallbackResponse(
+                    "Некорректный отпечаток SSH-ключа.",
+                    show_alert=True,
+                )
+            key_info = SSH_KEY_MAP.get(
+                fingerprint,
+                {"name": fingerprint, "desc": "SSH-ключ", "emoji": "🔑"},
+            )
             kb = types.InlineKeyboardMarkup(row_width=2)
             kb.add(
                 types.InlineKeyboardButton(
-                    "🔴 УДАЛИТЬ", callback_data=f"{SSH_DELETE_FINAL_PREFIX}{comment}"
+                    "🔴 УДАЛИТЬ",
+                    callback_data=f"{SSH_DELETE_FINAL_PREFIX}{fingerprint_suffix}",
                 ),
                 types.InlineKeyboardButton("❌ Отмена", callback_data="ssh_delete"),
             )
@@ -198,8 +207,14 @@ def handle_ssh_callback(bot, cid, call, data):
             return CallbackResponse()
 
         if data.startswith(SSH_DELETE_FINAL_PREFIX):
-            comment = data.replace(SSH_DELETE_FINAL_PREFIX, "")
-            ok, result = delete_ssh_key(comment)
+            fingerprint_suffix = data[len(SSH_DELETE_FINAL_PREFIX) :]
+            if len(fingerprint_suffix) != 43:
+                return CallbackResponse(
+                    "Некорректный отпечаток SSH-ключа.",
+                    show_alert=True,
+                )
+            fingerprint = f"SHA256:{fingerprint_suffix}"
+            ok, result = delete_ssh_key(fingerprint)
             kb = types.InlineKeyboardMarkup(row_width=1)
             kb.add(
                 types.InlineKeyboardButton("↩️ Назад", callback_data=NAV_BACK_CALLBACK)
@@ -212,7 +227,7 @@ def handle_ssh_callback(bot, cid, call, data):
                 reply_markup=kb,
             )
             if ok:
-                log_action("УДАЛЕНИЕ SSH-КЛЮЧА", comment, "SUCCESS")
+                log_action("УДАЛЕНИЕ SSH-КЛЮЧА", fingerprint, "SUCCESS")
             return CallbackResponse("Удаляю ключ...")
 
         if data == "ssh_export":

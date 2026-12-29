@@ -349,3 +349,19 @@ def test_core_zvertbot_services_use_private_umask():
         "stats-http.service",
     ):
         assert "UMask=0077" in (systemd / name).read_text()
+
+
+
+def test_hysteria_cert_renew_unit_passes_dynamic_project_paths():
+    unit = (
+        ROOT
+        / "deploy"
+        / "botinstaller"
+        / "systemd"
+        / "optional"
+        / "zvertbot-hysteria-cert-renew.service"
+    ).read_text(encoding="utf-8")
+    assert "Environment=ZVERTBOT_PROJECT_ROOT={{INSTALL_DIR}}" in unit
+    assert "Environment=ZVERTBOT_PYTHON={{INSTALL_DIR}}/.venv/bin/python" in unit
+    assert "{{INSTALL_DIR}}/scripts/hysteria-cert-deploy.sh" in unit
+    assert "/opt/ZverTBot/scripts/hysteria-cert-deploy.sh" not in unit

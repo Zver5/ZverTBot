@@ -1,3 +1,7 @@
+import os
+import shutil
+import subprocess
+import sys
 import tarfile
 from pathlib import Path
 
@@ -126,3 +130,119 @@ def test_archive_contains_no_secret_values(deploy_archive):
                 found.append(f"{member.name}: Telegram token pattern")
 
     assert not found, f"Possible secret values found: {found}"
+
+
+
+def test_builder_excludes_untracked_secret_files(tmp_path):
+    source_root = Path(__file__).resolve().parents[1]
+    copied_root = tmp_path / "source"
+
+    def ignore(directory, names):
+        ignored = {
+            ".git",
+            ".venv",
+            ".ssh",
+            "__pycache__",
+            ".pytest_cache",
+            ".ruff_cache",
+            "htmlcov",
+            "logs",
+            "backup",
+            "backups",
+            "output",
+        }
+        relative_dir = Path(directory).relative_to(source_root)
+        result = set()
+        for name in names:
+            if name in ignored or name.endswith(".pyc"):
+                result.add(name)
+                continue
+            if name == ".env" or (
+                name.startswith(".env.")
+                and name != ".env.example"
+            ):
+                result.add(name)
+                continue
+            if name == "authorized_keys" or name.startswith(
+                ("id_rsa", "id_ed25519")
+            ):
+                result.add(name)
+                continue
+            if name.endswith(
+                (".pem", ".key", ".token", ".p12", ".pfx", ".keystore", ".log")
+            ):
+                result.add(name)
+                continue
+            if name.endswith(".json") and (
+                relative_dir == Path("data")
+                or relative_dir.parts[:1] == ("hass",)
+            ):
+                result.add(name)
+        return result
+
+    shutil.copytree(source_root, copied_root, ignore=ignore)
+
+    venv_bin = copied_root / ".venv" / "bin"
+    venv_bin.mkdir(parents=True)
+    (venv_bin / "python").symlink_to(sys.executable)
+
+    secret_files = {
+        ".env.local": "BOT_TOKEN=not-a-real-token",
+        "nested/.env.production": "API_KEY=not-a-real-key",
+        ".ssh/authorized_keys": "ssh-ed25519 AAAA test",
+        ".ssh/config": "Host internal\\n    IdentityFile ~/.ssh/id_ecdsa",
+        ".ssh/id_ed25519": "not-a-real-private-key",
+        ".ssh/id_ecdsa": "not-a-real-private-key",
+        "config/private.pem": "not-a-real-private-key",
+        "config/server.key": "not-a-real-private-key",
+        "config/bot.token": "not-a-real-token",
+        "config/client.p12": "not-a-real-keystore",
+    }
+    for relative, content in secret_files.items():
+        path = copied_root / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding="utf-8")
+
+    output_dir = tmp_path / "output"
+    build_dir = tmp_path / "build"
+    env = os.environ.copy()
+    env.update(
+        {
+            "OUTPUT_DIR": str(output_dir),
+            "BUILD_DIR": str(build_dir),
+        }
+    )
+    subprocess.run(
+        ["bash", str(copied_root / "deploy/build.sh")],
+        cwd=copied_root,
+        env=env,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+
+    archives = list(output_dir.glob("ZverTBot-deploy-*.tar.gz"))
+    assert len(archives) == 1
+    with tarfile.open(archives[0], "r:gz") as archive:
+        names = archive.getnames()
+
+    leaked = [
+        name
+        for name in names
+        if ".ssh" in Path(name).parts
+        or any(
+            marker in Path(name).name
+            for marker in (
+                ".env.local",
+                ".env.production",
+                "authorized_keys",
+                "id_ed25519",
+                "id_ecdsa",
+                "private.pem",
+                "server.key",
+                "bot.token",
+                "client.p12",
+            )
+        )
+    ]
+    assert leaked == []

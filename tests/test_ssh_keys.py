@@ -61,7 +61,10 @@ def test_delete_ssh_key(monkeypatch, tmp_path):
 
     monkeypatch.setattr(ssh_keys, "SSH_AUTHORIZED_KEYS", auth)
 
-    ok, result = ssh_keys.delete_ssh_key("KEY_ONE")
+    fingerprint = ssh_keys._fingerprint_authorized_key_line(
+        "ssh-ed25519 AAAA KEY_ONE"
+    )
+    ok, result = ssh_keys.delete_ssh_key(fingerprint)
 
     assert ok is True
     assert "удалён" in result
@@ -104,7 +107,10 @@ def test_delete_last_ssh_key(monkeypatch, tmp_path):
 
     monkeypatch.setattr(ssh_keys, "SSH_AUTHORIZED_KEYS", auth)
 
-    ok, result = ssh_keys.delete_ssh_key("LAST_KEY")
+    fingerprint = ssh_keys._fingerprint_authorized_key_line(
+        "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILASTTESTKEY LAST_KEY"
+    )
+    ok, result = ssh_keys.delete_ssh_key(fingerprint)
 
     assert ok is True
     assert "удалён" in result

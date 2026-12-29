@@ -1123,3 +1123,41 @@ def test_llm_configuration_error_is_none_when_configuration_is_complete(
     monkeypatch.setattr(llm_diagnosis, "LLM_MODEL", "gpt-5")
 
     assert llm_diagnosis.get_llm_configuration_error() is None
+
+
+
+def test_sanitize_logs_anonymizes_ipv6_addresses_consistently():
+    text = (
+        "remote=2001:db8::1 again=2001:db8::1 "
+        "loopback=::1 mapped=::ffff:192.0.2.10"
+    )
+    result = llm_diagnosis.sanitize_logs(text)
+    assert "2001:db8::1" not in result
+    assert "::1" not in result
+    assert "::ffff:192.0.2.10" not in result
+    assert result.count("[IP_1]") == 2
+    assert "[IP_2]" in result
+    assert "[IP_3]" in result
+
+
+def test_sanitize_logs_does_not_mask_non_ip_colon_values():
+    text = "duration=12:30 status=ok"
+    assert llm_diagnosis.sanitize_logs(text) == text
+
+
+
+def test_sanitize_logs_masks_quoted_and_json_secret_assignments():
+    text = (
+        'PASSWORD="multi word password" '
+        '"api_key":"json-secret-value" '
+        "client_secret: 'yaml secret value' "
+        "BOT_TOKEN=123456:telegram-secret"
+    )
+    result = llm_diagnosis.sanitize_logs(text)
+    assert "multi word password" not in result
+    assert "json-secret-value" not in result
+    assert "yaml secret value" not in result
+    assert "123456:telegram-secret" not in result
+    assert 'PASSWORD="***"' in result
+    assert '"api_key":"***"' in result
+    assert "client_secret: '***'" in result

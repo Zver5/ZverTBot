@@ -53,6 +53,10 @@ BACKUP_START_TIME=$(date +%s)
 # Backup configuration is loaded from the project .env.
 BACKUP_REMOTE="${BACKUP_REMOTE:-}"
 BACKUP_ROOT_DIR="${BACKUP_ROOT_DIR:-}"
+XRAY_CONFIG="${XRAY_CONF:-/usr/local/etc/xray/config.json}"
+AWG_CONFIG="${AWG_CONF:-/etc/amnezia/amneziawg/awg0.conf}"
+NAIVEPROXY_CONFIG="${NAIVEPROXY_CONF:-/etc/naiveproxy/config.json}"
+SSH_HOME="${SSH_HOME:-/root}"
 
 STATUS_FILE="${INSTALL_DIR}/hass/backup/rclone_backup_status.json"
 
@@ -263,14 +267,12 @@ cd /
 log_info "backup.section.started | section=critical"
 
 
-# Xray
-
-if [ -e /usr/local/etc/xray/config.json ]; then
-
-    cp --parents \
-    /usr/local/etc/xray/config.json \
-    "${TEMP_DIR}/"
-
+# Xray — use the same path as the running application.
+if [ -e "${XRAY_CONFIG}" ]; then
+    if ! cp --parents "${XRAY_CONFIG}" "${TEMP_DIR}/"; then
+        log_error "backup.xray.copy_failed | path=${XRAY_CONFIG}"
+        exit 1
+    fi
 fi
 
 # Hysteria 2 config and the short-lived Let's Encrypt IP certificate lineage.
@@ -337,14 +339,32 @@ else
 fi
 
 
-# SSH
+# NaiveProxy config contains user credentials and its generated Caddyfile.
+if [ -d /etc/naiveproxy ]; then
+    if ! cp -a --parents /etc/naiveproxy "${TEMP_DIR}/"; then
+        log_error "backup.naiveproxy.copy_failed | path=/etc/naiveproxy"
+        exit 1
+    fi
+fi
+case "${NAIVEPROXY_CONFIG}" in
+    /etc/naiveproxy/*) ;;
+    *)
+        if [ -e "${NAIVEPROXY_CONFIG}" ]; then
+            if ! cp --parents "${NAIVEPROXY_CONFIG}" "${TEMP_DIR}/"; then
+                log_error "backup.naiveproxy.config_copy_failed | path=${NAIVEPROXY_CONFIG}"
+                exit 1
+            fi
+        fi
+        ;;
+esac
 
-if [ -d /root/.ssh ]; then
-
-    cp -r --parents \
-    /root/.ssh \
-    "${TEMP_DIR}/"
-
+# SSH — back up the configured home, matching config.paths.SSH_HOME.
+SSH_DIR="${SSH_HOME%/}/.ssh"
+if [ -d "${SSH_DIR}" ]; then
+    if ! cp -a --parents "${SSH_DIR}" "${TEMP_DIR}/"; then
+        log_error "backup.ssh.copy_failed | path=${SSH_DIR}"
+        exit 1
+    fi
 fi
 
 
@@ -420,6 +440,20 @@ if [ -d /etc/amnezia/amneziawg ]; then
     done < "${AWG_FILES_LIST}"
 
 fi
+
+# Also preserve a non-default AWG_CONF configured outside the native directory.
+case "${AWG_CONFIG}" in
+    /etc/amnezia/amneziawg/*) ;;
+    *)
+        if [ -f "${AWG_CONFIG}" ]; then
+            if ! cp --parents "${AWG_CONFIG}" "${TEMP_DIR}/"; then
+                log_error "backup.awg.custom_config_copy_failed | path=${AWG_CONFIG}"
+                write_failed_status 1 "Failed to copy custom AWG configuration" || true
+                exit 1
+            fi
+        fi
+        ;;
+esac
 
 
 log_info "backup.section.completed | section=critical"

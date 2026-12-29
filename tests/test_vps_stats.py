@@ -998,3 +998,20 @@ def test_collect_system_runtime_handles_errors(monkeypatch):
         },
         "processes": 0,
     }
+
+
+
+def test_get_services_status_uses_configured_awg_conf(monkeypatch, tmp_path):
+    configured_awg = tmp_path / "custom-awg.conf"
+    monkeypatch.setenv("AWG_CONF", str(configured_awg))
+    module = load_vps_stats()
+    assert module.AWG_CONF == configured_awg
+
+    monkeypatch.setattr(module, "list_service_units", lambda: [])
+    monkeypatch.setattr(module, "service_exists", lambda service: True)
+    monkeypatch.setattr(module, "get_service_state", lambda service: "active")
+    monkeypatch.setattr(module, "get_service_uptime_seconds", lambda service: None)
+    with patch.object(module.Path, "is_file", lambda path: path == configured_awg):
+        result = module.get_services_status()
+
+    assert result["awg-quick@awg0.service"]["status"] == 0

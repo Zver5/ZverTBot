@@ -34,6 +34,7 @@ from config.paths import (  # noqa: E402
     HYSTERIA_CERT,
     HYSTERIA_CONF,
     NAIVEPROXY_CONF,
+    SSH_AUTHORIZED_KEYS,
     XRAY_CONF,
 )
 from config.secrets import HA_TUNNEL_IP, SERVER_IP  # noqa: E402
@@ -821,7 +822,7 @@ print_port_table(
 
 
 section("🛡️ БЕЗОПАСНОСТЬ И ДОСТУП (SSH)")
-auth_keys = Path.home() / ".ssh" / "authorized_keys"
+auth_keys = SSH_AUTHORIZED_KEYS
 
 if auth_keys.is_file():
     mode = oct(auth_keys.stat().st_mode)[-3:]

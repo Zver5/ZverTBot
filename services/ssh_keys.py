@@ -4,8 +4,11 @@ services/ssh_keys.py
 Функции: список ключей, удаление, история подключений, экспорт.
 """
 
+import base64
+import hashlib
 import os
 import re
+import shlex
 import shutil
 import subprocess
 from datetime import datetime
@@ -111,61 +114,90 @@ def get_ssh_keys_list():
         return f"❌ Ошибка: {e}"
 
 
-@client_operation_lock
-def delete_ssh_key(comment):
-    """Удаляет SSH-ключ по комментарию с бэкапом"""
+_SSH_KEY_TYPE_RE = re.compile(r"(?:ssh-|ecdsa-|sk-)[A-Za-z0-9@._+-]+")
+
+
+def _fingerprint_authorized_key_line(line: str) -> str | None:
+    """Return the OpenSSH SHA256 fingerprint for one authorized_keys entry."""
+    lexer = shlex.shlex(line, posix=True)
+    lexer.whitespace_split = True
+    lexer.commenters = ""
+
     try:
-        auth_keys = SSH_AUTHORIZED_KEYS
-        if not os.path.exists(auth_keys):
-            return False, "❌ Файл authorized_keys не найден"
+        for key_type in lexer:
+            if not _SSH_KEY_TYPE_RE.fullmatch(key_type):
+                continue
+            key_data = next(lexer)
+            key_blob = base64.b64decode(key_data, validate=True)
+            digest = base64.b64encode(hashlib.sha256(key_blob).digest()).decode(
+                "ascii"
+            )
+            return f"SHA256:{digest.rstrip('=')}"
+    except (ValueError, StopIteration, base64.binascii.Error):
+        return None
+    return None
 
-        # Создаём бэкап перед удалением
-        backup_path = f"{auth_keys}.bak_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+
+@client_operation_lock
+def delete_ssh_key(fingerprint: str):
+    """Delete exactly one authorized_keys entry selected by its SHA256 fingerprint."""
+    if not isinstance(fingerprint, str) or not re.fullmatch(
+        r"SHA256:[A-Za-z0-9+/]{43}", fingerprint
+    ):
+        return False, "Некорректный отпечаток SSH-ключа"
+
+    auth_keys = SSH_AUTHORIZED_KEYS
+    try:
+        if not auth_keys.is_file():
+            return False, "Файл authorized_keys не найден"
+        original = auth_keys.read_text(encoding="utf-8")
+        lines = original.splitlines(keepends=True)
+        matching_indexes = [
+            index
+            for index, line in enumerate(lines)
+            if _fingerprint_authorized_key_line(line) == fingerprint
+        ]
+        if not matching_indexes:
+            return False, f"Ключ {fingerprint} не найден в authorized_keys"
+        if len(matching_indexes) > 1:
+            return False, (
+                "Найдено несколько записей с одинаковым отпечатком. "
+                "Файл не изменён — удалите дубликаты вручную."
+            )
+
+        backup_path = auth_keys.with_name(
+            f"{auth_keys.name}.bak_{datetime.now().strftime('%Y%m%d_%H%M%S_%f')}"
+        )
         shutil.copy2(auth_keys, backup_path)
+        del lines[matching_indexes[0]]
+        try:
+            atomic_write(auth_keys, "".join(lines))
+        except Exception:
+            try:
+                shutil.copy2(backup_path, auth_keys)
+            except Exception:
+                logger.critical("ssh.keys.delete.rollback_failed")
+            raise
 
-        # Считаем ключи до удаления
-        with open(auth_keys) as f:
-            lines_before = f.readlines()
-        count_before = len(
-            [line for line in lines_before if line.strip() and not line.startswith("#")]
+        remaining = sum(
+            1
+            for line in lines
+            if line.strip() and not line.lstrip().startswith("#")
         )
-
-        # Удаляем строку с указанным комментарием
-        result = subprocess.run(
-            ["grep", "-v", f" {comment}$", auth_keys],
-            capture_output=True,
-            text=True,
-            timeout=10,
+        previous = sum(
+            1
+            for line in original.splitlines()
+            if line.strip() and not line.lstrip().startswith("#")
         )
-        if result.returncode not in (0, 1):
-            return False, f"❌ Ошибка поиска ключа: {result.stderr}"
-
-        if result.returncode == 1 and result.stdout.strip():
-            return False, f"❌ Ошибка удаления ключа '{comment}'"
-
-        # Записываем обновлённый файл
-        # Записываем обновлённый файл атомарно
-        atomic_write(auth_keys, result.stdout)
-
-        # Считаем ключи после удаления
-        with open(auth_keys) as f:
-            lines_after = f.readlines()
-        count_after = len(
-            [line for line in lines_after if line.strip() and not line.startswith("#")]
-        )
-
-        if count_before == count_after:
-            shutil.copy2(backup_path, auth_keys)
-            return False, f"⚠️ Ключ '{comment}' не найден в authorized_keys"
-
         return (
             True,
-            f"✅ Ключ `{comment}` удалён\n"
-            f"📦 Бэкап: `{backup_path}`\n"
-            f"📊 Ключей было: {count_before}, стало: {count_after}",
+            f"Ключ {fingerprint} удалён\n"
+            f"Бэкап: {backup_path}\n"
+            f"Записей было: {previous}, стало: {remaining}",
         )
-    except Exception as e:
-        return False, f"❌ Ошибка: {e}"
+    except Exception as exc:
+        logger.exception("ssh.keys.delete.failed | fingerprint=%s", fingerprint)
+        return False, f"Ошибка: {exc}"
 
 
 def get_ssh_history(limit=10):

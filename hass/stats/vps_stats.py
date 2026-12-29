@@ -40,6 +40,7 @@ USAGE_JSON = paths.USAGE_JSON
 RCLONE_STATUS_JSON = paths.RCLONE_STATUS_JSON
 STATS_JSON = paths.STATS_JSON
 XRAY_ACCESS_LOG = paths.XRAY_ACCESS_LOG
+AWG_CONF = paths.AWG_CONF
 
 
 def run(args):
@@ -118,7 +119,7 @@ def get_services_status():
 
     # AWG can be installed with a config but without a loaded systemd instance.
     if not awg_units:
-        awg_conf = Path("/etc/amnezia/amneziawg/awg0.conf")
+        awg_conf = AWG_CONF
 
         if awg_conf.is_file():
             status["awg-quick@awg0.service"] = {"status": 0, "uptime": None}
