@@ -3,9 +3,8 @@
 Проверяет callback'и управления: рестарты, логи, очистка, бэкапы, статистика
 """
 
-from unittest.mock import Mock, patch
-
 import pytest
+from unittest.mock import Mock, patch
 
 from handlers.admin.management import (
     handle_management_part1_callback,
