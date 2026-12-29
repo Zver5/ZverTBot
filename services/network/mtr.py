@@ -57,7 +57,6 @@ async def run_mtr(target: str) -> str:
 
 IP_RE = re.compile(r"(\d+\.\d+\.\d+\.\d+)")
 LOSS_RE = re.compile(r"(\d+\.?\d*)%")
-FLOAT_RE = re.compile(r"(\d+\.\d+)")
 
 
 def parse_mtr(output: str):
