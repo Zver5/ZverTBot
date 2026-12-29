@@ -71,11 +71,6 @@ def test_cancel_wizard_does_not_interrupt_an_active_apply(monkeypatch):
     draft = {"applying": True, "chain_id": "chain-123"}
     cancel_state = Mock()
     monkeypatch.setattr(wizard, "is_admin", lambda chat_id: True)
-    monkeypatch.setattr(
-        wizard,
-        "begin_cascade_operation",
-        recovery_journal.begin_cascade_operation,
-    )
     monkeypatch.setattr(wizard, "CASCADE_WIZARD_DRAFTS", {cid: draft})
     monkeypatch.setattr(wizard, "cancel_cascade_wizard_state", cancel_state)
 
@@ -1324,6 +1319,11 @@ def test_confirm_keeps_durable_intent_when_journal_completion_fails(
         raise OSError("journal unlink failed")
 
     monkeypatch.setattr(wizard, "is_admin", lambda chat_id: True)
+    monkeypatch.setattr(
+        wizard,
+        "begin_cascade_operation",
+        recovery_journal.begin_cascade_operation,
+    )
     monkeypatch.setattr(wizard, "CASCADE_WIZARD_DRAFTS", {cid: draft})
     monkeypatch.setattr(
         wizard,
@@ -1386,6 +1386,11 @@ def test_confirm_stays_locked_when_recovery_journal_promotion_fails(
     call.message.message_id = 1236
 
     monkeypatch.setattr(wizard, "is_admin", lambda chat_id: True)
+    monkeypatch.setattr(
+        wizard,
+        "begin_cascade_operation",
+        recovery_journal.begin_cascade_operation,
+    )
     monkeypatch.setattr(wizard, "CASCADE_WIZARD_DRAFTS", {cid: draft})
     monkeypatch.setattr(
         wizard,
