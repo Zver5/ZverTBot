@@ -118,7 +118,7 @@ class TestHandleListsDeleteCallback:
 
     def test_confirm_del_vless(self, mock_bot, mock_call):
         with (
-            patch("handlers.admin.clients.submit_background_task", return_value=Mock()) as mock_thread,
+            patch("handlers.admin.clients.submit_background_task", return_value=Mock()) as mock_task,
             patch("handlers.admin.clients.get_users_list", return_value=[]),
             patch(
                 "handlers.admin.clients.build_protocol_list_keyboard",
@@ -134,7 +134,7 @@ class TestHandleListsDeleteCallback:
 
     def test_confirm_del_awg(self, mock_bot, mock_call):
         with (
-            patch("handlers.admin.clients.submit_background_task", return_value=Mock()) as mock_thread,
+            patch("handlers.admin.clients.submit_background_task", return_value=Mock()) as mock_task,
             patch("handlers.admin.clients.get_users_list", return_value=[]),
             patch(
                 "handlers.admin.clients.build_protocol_list_keyboard",
@@ -149,7 +149,7 @@ class TestHandleListsDeleteCallback:
             mock_task.assert_called_once()
 
     def test_client_stats(self, mock_bot, mock_call):
-        with patch("handlers.admin.clients.submit_background_task", return_value=Mock()) as mock_thread:
+        with patch("handlers.admin.management.submit_background_task", return_value=Mock()) as mock_task:
             result = handle_management_part4_callback(
                 mock_bot, 111222, mock_call, "stats_vless_user1"
             )
@@ -649,12 +649,7 @@ def test_conf_callback_unknown_protocol(mock_bot, mock_call):
 
 
 def test_confirm_delete_handles_service_error(mock_bot, mock_call):
-    def make_thread(*args, **kwargs):
-        thread = Mock()
-        thread.start.side_effect = kwargs["target"]
-        return thread
-
-    with (
+        with (
         patch(
             "handlers.admin.clients.delete_client_service",
             side_effect=RuntimeError("delete failed"),
@@ -681,12 +676,7 @@ def test_confirm_delete_handles_service_error(mock_bot, mock_call):
 
 
 def test_confirm_delete_success(mock_bot, mock_call):
-    def make_thread(*args, **kwargs):
-        thread = Mock()
-        thread.start.side_effect = kwargs["target"]
-        return thread
-
-    with (
+        with (
         patch(
             "handlers.admin.clients.delete_client_service",
         ),
@@ -961,13 +951,6 @@ class TestHysteriaCredentialRotation:
     def test_confirm_rotation_success(self, mock_bot, mock_call):
         from unittest.mock import patch
 
-        def run_thread(target, daemon):
-            class FakeThread:
-                def start(self):
-                    target()
-
-            return FakeThread()
-
         with (
             patch(
                 "handlers.admin.clients.hysteria_rotate_credentials",
@@ -1007,13 +990,6 @@ class TestHysteriaCredentialRotation:
     def test_confirm_rotation_failure_does_not_send_link(self, mock_bot, mock_call):
         from unittest.mock import patch
 
-        def run_thread(target, daemon):
-            class FakeThread:
-                def start(self):
-                    target()
-
-            return FakeThread()
-
         with (
             patch(
                 "handlers.admin.clients.hysteria_rotate_credentials",
@@ -1041,13 +1017,6 @@ class TestHysteriaCredentialRotation:
 
     def test_link_generation_failure_shows_generic_error(self, mock_bot, mock_call):
         from unittest.mock import patch
-
-        def run_thread(target, daemon):
-            class FakeThread:
-                def start(self):
-                    target()
-
-            return FakeThread()
 
         with (
             patch(
