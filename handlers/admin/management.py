@@ -925,7 +925,17 @@ def run_manual_backup(bot, cid, message_id):
                 reply_markup=kb,
             )
 
-    threading.Thread(target=_do_backup, daemon=True).start()
+    if _submit_management_task(
+        f"management:backup:{cid}",
+        "management.backup",
+        _do_backup,
+    ) is None:
+        safe_edit_message(
+            bot,
+            "⚠️ Очередь фоновых задач занята. Повторите создание бэкапа позже.",
+            cid,
+            message_id,
+        )
 
 
 @handle_errors("Ошибка в handle_management_part4_callback")

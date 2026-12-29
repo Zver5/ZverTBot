@@ -16,6 +16,12 @@ from handlers.admin.management import (
 )
 
 
+
+def _run_background_task_inline(key, task_name, target, *args, **kwargs):
+    target(*args, **kwargs)
+    return Mock()
+
+
 @pytest.fixture
 def mock_bot():
     """Фикстура: мок бота"""
@@ -898,18 +904,15 @@ def test_run_manual_backup_success(monkeypatch):
 
     calls = []
 
-    class FakeThread:
-        def __init__(self, target, daemon):
-            self.target = target
-
-        def start(self):
-            self.target()
-
     class Result:
         returncode = 0
         stderr = ""
 
-    monkeypatch.setattr(management.threading, "Thread", FakeThread)
+    monkeypatch.setattr(
+        management,
+        "submit_background_task",
+        _run_background_task_inline,
+    )
     monkeypatch.setattr(
         management,
         "_run_backup_with_progress",
@@ -1017,18 +1020,15 @@ def test_run_manual_backup_rclone_missing(monkeypatch):
     calls = []
     actions = []
 
-    class FakeThread:
-        def __init__(self, target, daemon):
-            self.target = target
-
-        def start(self):
-            self.target()
-
     class Result:
         returncode = 127
         stderr = "rclone: command not found"
 
-    monkeypatch.setattr(management.threading, "Thread", FakeThread)
+    monkeypatch.setattr(
+        management,
+        "submit_background_task",
+        _run_background_task_inline,
+    )
     monkeypatch.setattr(
         management,
         "_run_backup_with_progress",
@@ -1079,18 +1079,15 @@ def test_run_manual_backup_cloud_token_missing(monkeypatch):
     calls = []
     actions = []
 
-    class FakeThread:
-        def __init__(self, target, daemon):
-            self.target = target
-
-        def start(self):
-            self.target()
-
     class Result:
         returncode = 2
         stderr = "cloud token missing"
 
-    monkeypatch.setattr(management.threading, "Thread", FakeThread)
+    monkeypatch.setattr(
+        management,
+        "submit_background_task",
+        _run_background_task_inline,
+    )
     monkeypatch.setattr(
         management,
         "_run_backup_with_progress",
@@ -1139,13 +1136,6 @@ def test_run_manual_backup_local_only_status_overrides_returncode(monkeypatch):
     calls = []
     actions = []
 
-    class FakeThread:
-        def __init__(self, target, daemon):
-            self.target = target
-
-        def start(self):
-            self.target()
-
     class Result:
         returncode = 1
         stderr = "upload failed"
@@ -1157,7 +1147,11 @@ def test_run_manual_backup_local_only_status_overrides_returncode(monkeypatch):
         def __exit__(self, *args):
             pass
 
-    monkeypatch.setattr(management.threading, "Thread", FakeThread)
+    monkeypatch.setattr(
+        management,
+        "submit_background_task",
+        _run_background_task_inline,
+    )
     monkeypatch.setattr(
         management,
         "_run_backup_with_progress",
@@ -1209,17 +1203,14 @@ def test_run_manual_backup_timeout(monkeypatch):
 
     calls = []
 
-    class FakeThread:
-        def __init__(self, target, daemon):
-            self.target = target
-
-        def start(self):
-            self.target()
-
     def fail(*args, **kwargs):
         raise subprocess.TimeoutExpired("bash", 300)
 
-    monkeypatch.setattr(management.threading, "Thread", FakeThread)
+    monkeypatch.setattr(
+        management,
+        "submit_background_task",
+        _run_background_task_inline,
+    )
     monkeypatch.setattr(management, "_run_backup_with_progress", fail)
     monkeypatch.setattr(
         management,
@@ -1237,13 +1228,6 @@ def test_run_manual_backup_warning_unknown_error(monkeypatch):
 
     calls = []
 
-    class FakeThread:
-        def __init__(self, target, daemon):
-            self.target = target
-
-        def start(self):
-            self.target()
-
     class Result:
         returncode = 1
         stderr = "unknown error"
@@ -1255,7 +1239,11 @@ def test_run_manual_backup_warning_unknown_error(monkeypatch):
         def __exit__(self, *args):
             pass
 
-    monkeypatch.setattr(management.threading, "Thread", FakeThread)
+    monkeypatch.setattr(
+        management,
+        "submit_background_task",
+        _run_background_task_inline,
+    )
     monkeypatch.setattr(
         management,
         "_run_backup_with_progress",
@@ -1298,18 +1286,15 @@ def test_run_manual_backup_status_read_error_after_failed_backup(monkeypatch):
 
     calls = []
 
-    class FakeThread:
-        def __init__(self, target, daemon):
-            self.target = target
-
-        def start(self):
-            self.target()
-
     class Result:
         returncode = 1
         stderr = "failed backup"
 
-    monkeypatch.setattr(management.threading, "Thread", FakeThread)
+    monkeypatch.setattr(
+        management,
+        "submit_background_task",
+        _run_background_task_inline,
+    )
     monkeypatch.setattr(
         management,
         "_run_backup_with_progress",
@@ -1340,17 +1325,14 @@ def test_run_manual_backup_outer_error(monkeypatch):
 
     calls = []
 
-    class FakeThread:
-        def __init__(self, target, daemon):
-            self.target = target
-
-        def start(self):
-            self.target()
-
     def fail(*args, **kwargs):
         raise RuntimeError("boom")
 
-    monkeypatch.setattr(management.threading, "Thread", FakeThread)
+    monkeypatch.setattr(
+        management,
+        "submit_background_task",
+        _run_background_task_inline,
+    )
     monkeypatch.setattr(management, "_run_backup_with_progress", fail)
     monkeypatch.setattr(
         management,
@@ -1369,13 +1351,6 @@ def test_run_manual_backup_success_status_read_error(monkeypatch):
 
     calls = []
 
-    class FakeThread:
-        def __init__(self, target, daemon):
-            self.target = target
-
-        def start(self):
-            self.target()
-
     class Result:
         returncode = 0
         stderr = ""
@@ -1383,7 +1358,11 @@ def test_run_manual_backup_success_status_read_error(monkeypatch):
     def fail_open(*args, **kwargs):
         raise OSError("status read failed")
 
-    monkeypatch.setattr(management.threading, "Thread", FakeThread)
+    monkeypatch.setattr(
+        management,
+        "submit_background_task",
+        _run_background_task_inline,
+    )
     monkeypatch.setattr(
         management,
         "_run_backup_with_progress",
