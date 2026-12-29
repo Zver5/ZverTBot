@@ -665,3 +665,16 @@ def test_delete_ssh_key_backup_failure_keeps_authorized_keys_unchanged(tmp_path)
     assert ok is False
     assert "backup failed" in text
     assert auth.read_text() == original
+
+
+
+def test_fingerprint_parser_ignores_key_like_text_inside_command_option():
+    option_line = 'command="echo ssh-ed25519 AAAA" ssh-ed25519 BBBB actual-key\n'
+    actual_line = "ssh-ed25519 BBBB actual-key"
+    misleading_line = "ssh-ed25519 AAAA not-the-key"
+    assert ssh_keys._fingerprint_authorized_key_line(option_line) == (
+        ssh_keys._fingerprint_authorized_key_line(actual_line)
+    )
+    assert ssh_keys._fingerprint_authorized_key_line(option_line) != (
+        ssh_keys._fingerprint_authorized_key_line(misleading_line)
+    )

@@ -8,6 +8,7 @@ import base64
 import hashlib
 import os
 import re
+import shlex
 import shutil
 import subprocess
 from datetime import datetime
@@ -113,22 +114,26 @@ def get_ssh_keys_list():
         return f"❌ Ошибка: {e}"
 
 
+_SSH_KEY_TYPE_RE = re.compile(r"(?:ssh-|ecdsa-|sk-)[A-Za-z0-9@._+-]+")
+
+
 def _fingerprint_authorized_key_line(line: str) -> str | None:
     """Return the OpenSSH SHA256 fingerprint for one authorized_keys entry."""
-    match = re.search(
-        r"(?:^|\s)((?:ssh-|ecdsa-|sk-)[A-Za-z0-9@._+-]+)\s+"
-        r"([A-Za-z0-9+/]+={0,2})(?:\s|$)",
-        line,
-    )
-    if not match:
-        return None
     try:
-        key_blob = base64.b64decode(match.group(2), validate=True)
-    except (ValueError, base64.binascii.Error):
+        parts = shlex.split(line, comments=False)
+    except ValueError:
         return None
-    digest = base64.b64encode(hashlib.sha256(key_blob).digest()).decode("ascii")
-    return f"SHA256:{digest.rstrip('=')}"
 
+    for index, key_type in enumerate(parts[:-1]):
+        if not _SSH_KEY_TYPE_RE.fullmatch(key_type):
+            continue
+        try:
+            key_blob = base64.b64decode(parts[index + 1], validate=True)
+        except (ValueError, base64.binascii.Error):
+            continue
+        digest = base64.b64encode(hashlib.sha256(key_blob).digest()).decode("ascii")
+        return f"SHA256:{digest.rstrip('=')}"
+    return None
 
 @client_operation_lock
 def delete_ssh_key(fingerprint: str):
