@@ -1,5 +1,8 @@
 import importlib.util
+import json
 from pathlib import Path
+
+import pytest
 
 SPEC = importlib.util.spec_from_file_location(
     "update_from_release",
@@ -326,3 +329,70 @@ def test_deploy_archive_defers_when_backup_is_running(tmp_path, monkeypatch):
     assert ["systemctl", "start", "zvertbot-backup.timer"] in commands
     assert not any(command[0] == "rsync" for command in commands)
     assert (live_root / "requirements.lock").read_text() == "old lock\n"
+
+
+
+def test_release_manifest_rejects_unsafe_and_duplicate_paths(tmp_path):
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(
+        json.dumps({"schema_version": 1, "files": ["safe.py", "../outside.py"]}),
+        encoding="utf-8",
+    )
+    with pytest.raises(RuntimeError, match="Запрещённый путь"):
+        UPDATER.load_release_manifest(manifest)
+
+    manifest.write_text(
+        json.dumps({"schema_version": 1, "files": ["safe.py", "safe.py"]}),
+        encoding="utf-8",
+    )
+    with pytest.raises(RuntimeError, match="повторяющиеся"):
+        UPDATER.load_release_manifest(manifest)
+
+
+def test_release_manifest_protects_runtime_and_secret_paths(tmp_path):
+    manifest = tmp_path / "manifest.json"
+    for unsafe in (".env", ".venv/bin/python", "hass/stats/runtime.json"):
+        manifest.write_text(
+            json.dumps({"schema_version": 1, "files": [unsafe]}),
+            encoding="utf-8",
+        )
+        with pytest.raises(RuntimeError):
+            UPDATER.load_release_manifest(manifest)
+
+
+def test_prune_obsolete_files_removes_only_manifested_regular_files(tmp_path):
+    obsolete = tmp_path / "old_module.py"
+    local = tmp_path / "local-state.json"
+    obsolete.write_text("old release code", encoding="utf-8")
+    local.write_text("runtime state", encoding="utf-8")
+
+    UPDATER.prune_obsolete_files(tmp_path, {Path("old_module.py")})
+
+    assert not obsolete.exists()
+    assert local.read_text(encoding="utf-8") == "runtime state"
+
+
+def test_snapshot_includes_obsolete_files_for_rollback(tmp_path):
+    source = tmp_path / "release"
+    root = tmp_path / "live"
+    backup = tmp_path / "rollback"
+    source.mkdir()
+    root.mkdir()
+    (source / "new.py").write_text("new", encoding="utf-8")
+    (root / "old.py").write_text("old", encoding="utf-8")
+
+    saved, created = UPDATER.snapshot_deployment_files(
+        source,
+        root,
+        backup,
+        {Path("old.py")},
+    )
+
+    assert Path("old.py") in saved
+    assert created == [Path("new.py")]
+    UPDATER.prune_obsolete_files(root, {Path("old.py")})
+    errors = UPDATER.restore_deployment_files(root, saved, created)
+
+    assert errors == []
+    assert (root / "old.py").read_text(encoding="utf-8") == "old"
+    assert not (root / "new.py").exists()

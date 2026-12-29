@@ -145,6 +145,38 @@ fi
 
 echo "Verified .env.example in deploy package."
 
+# Record the exact files owned by this release. The updater uses the previous
+# manifest to remove only obsolete application files, never local runtime data.
+"$BASE_DIR/.venv/bin/python" - "$BUILD_DIR/$APP_NAME" <<'PY_RELEASE_MANIFEST'
+import json
+import sys
+from pathlib import Path
+
+root = Path(sys.argv[1])
+manifest = root / ".zvertbot-release-manifest.json"
+files = sorted(
+    path.relative_to(root).as_posix()
+    for path in root.rglob("*")
+    if path.is_file() and path != manifest
+)
+manifest.write_text(
+    json.dumps(
+        {"schema_version": 1, "files": files},
+        ensure_ascii=False,
+        indent=2,
+    ) + "\n",
+    encoding="utf-8",
+)
+PY_RELEASE_MANIFEST
+
+if [ ! -s "$BUILD_DIR/$APP_NAME/.zvertbot-release-manifest.json" ]; then
+    echo "ERROR: Release ownership manifest is missing or empty." >&2
+    exit 1
+fi
+
+echo "Generated release ownership manifest."
+
+
 cd "$BUILD_DIR"
 
 ARCHIVE="$OUTPUT_DIR/${APP_NAME}-deploy-${VERSION}.tar.gz"

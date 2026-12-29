@@ -55,6 +55,7 @@ from services.xray.config_manager import (
 from services.xray.link_generator import xray_get_link_for_port
 from ui.keyboards import client_card_kb
 from ui.messages import build_client_card
+from utils.background_tasks import submit_background_task
 from utils.error_handler import handle_errors
 from utils.helpers import escape_md, safe_delete
 from utils.logger import logger
@@ -150,11 +151,20 @@ def handle_lists_delete_callback(bot, cid, call, data):
                 parse_mode="Markdown",
             )
 
-            thread = threading.Thread(
-                target=delete_client,
-                daemon=True,
+            future = submit_background_task(
+                f"clients:delete:{proto}:{username}",
+                "clients.delete",
+                delete_client,
             )
-            thread.start()
+            if future is None:
+                with _DELETE_IN_PROGRESS_LOCK:
+                    _DELETE_IN_PROGRESS.discard(operation_key)
+                bot.edit_message_text(
+                    "⚠️ Очередь фоновых задач занята. Повторите удаление позже.",
+                    cid,
+                    call.message.message_id,
+                )
+                return CallbackResponse("Фоновые задачи заняты.")
         except Exception:
             with _DELETE_IN_PROGRESS_LOCK:
                 _DELETE_IN_PROGRESS.discard(operation_key)
@@ -290,10 +300,17 @@ def handle_hysteria_rotate_callback(bot, cid, call, data):
                     call.message.message_id,
                 )
 
-        threading.Thread(
-            target=rotate_client,
-            daemon=True,
-        ).start()
+        future = submit_background_task(
+            f"clients:hysteria-rotate:{username}",
+            "clients.hysteria_rotate",
+            rotate_client,
+        )
+        if future is None:
+            bot.edit_message_text(
+                "⚠️ Очередь фоновых задач занята. Повторите ротацию позже.",
+                cid,
+                call.message.message_id,
+            )
 
         return callback_response
 

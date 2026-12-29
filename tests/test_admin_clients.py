@@ -823,14 +823,14 @@ def test_handle_lists_delete_callback_confirm_success(monkeypatch):
     )
     monkeypatch.setattr(clients, "log_action", lambda *args: None)
 
-    class ImmediateThread:
-        def __init__(self, target, daemon=True):
-            self.target = target
-
-        def start(self):
-            self.target()
-
-    monkeypatch.setattr(clients.threading, "Thread", ImmediateThread)
+    monkeypatch.setattr(
+        clients,
+        "submit_background_task",
+        lambda key, task_name, target, *args, **kwargs: (
+            target(*args, **kwargs),
+            object(),
+        )[1],
+    )
 
     result = clients.handle_lists_delete_callback(
         bot, 123, call, "confirm_del:vless:alice"
@@ -857,14 +857,9 @@ def test_duplicate_delete_callback_is_ignored_while_in_progress(monkeypatch):
     call = type("Call", (), {})()
     call.message = type("Message", (), {"message_id": 456})()
 
-    class HeldThread:
-        def __init__(self, target, daemon=True):
-            self.target = target
-            self.started = False
-            threads.append(self)
-
-        def start(self):
-            self.started = True
+    def hold_task(key, task_name, target, *args, **kwargs):
+        threads.append(target)
+        return object()
 
     monkeypatch.setattr(clients, "delete_client_service", service)
     monkeypatch.setattr(clients, "get_users_list", lambda proto: [])
@@ -872,7 +867,7 @@ def test_duplicate_delete_callback_is_ignored_while_in_progress(monkeypatch):
         clients, "build_protocol_list_keyboard", lambda proto, users: "KB"
     )
     monkeypatch.setattr(clients, "log_action", lambda *args: None)
-    monkeypatch.setattr(clients.threading, "Thread", HeldThread)
+    monkeypatch.setattr(clients, "submit_background_task", hold_task)
 
     first = clients.handle_lists_delete_callback(
         bot, 123, call, "confirm_del:vless:alice"
@@ -884,10 +879,10 @@ def test_duplicate_delete_callback_is_ignored_while_in_progress(monkeypatch):
     assert first.text == "⏳ Удаляю..."
     assert second.text == "⏳ Удаление этого клиента уже выполняется."
     assert len(threads) == 1
-    assert threads[0].started is True
+    assert callable(threads[0])
     service.assert_not_called()
 
-    threads[0].target()
+    threads[0]()
 
     service.assert_called_once_with("alice", "vless")
     assert ("vless", "alice") not in clients._DELETE_IN_PROGRESS
@@ -917,14 +912,14 @@ def test_handle_lists_delete_callback_confirm_error(monkeypatch):
         lambda username, proto: (_ for _ in ()).throw(RuntimeError("delete failed")),
     )
 
-    class ImmediateThread:
-        def __init__(self, target, daemon=True):
-            self.target = target
-
-        def start(self):
-            self.target()
-
-    monkeypatch.setattr(clients.threading, "Thread", ImmediateThread)
+    monkeypatch.setattr(
+        clients,
+        "submit_background_task",
+        lambda key, task_name, target, *args, **kwargs: (
+            target(*args, **kwargs),
+            object(),
+        )[1],
+    )
 
     result = clients.handle_lists_delete_callback(
         bot, 123, call, "confirm_del:awg:alice"

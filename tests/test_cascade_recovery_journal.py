@@ -214,3 +214,83 @@ def test_recovery_journal_rejects_wrong_field_types(
 
     with pytest.raises(RuntimeError):
         recovery_journal.load_pending_cascade_recovery()
+
+
+
+def test_begin_operation_write_failure_leaves_no_intent(tmp_path, monkeypatch):
+    path = tmp_path / "vpn_cascade_recovery.json"
+    monkeypatch.setattr(recovery_journal, "JOURNAL_PATH", path)
+
+    def fail_atomic_write(*args, **kwargs):
+        raise OSError("atomic replace failed")
+
+    monkeypatch.setattr(recovery_journal, "atomic_write", fail_atomic_write)
+
+    with pytest.raises(OSError, match="atomic replace failed"):
+        recovery_journal.begin_cascade_operation(
+            "chain-123",
+            "Preparing Entry -> Exit",
+        )
+
+    assert not path.exists()
+    assert recovery_journal.load_pending_cascade_recovery() is None
+
+
+def test_complete_operation_keeps_intent_when_unlink_fails(
+    tmp_path, monkeypatch
+):
+    path = tmp_path / "vpn_cascade_recovery.json"
+    monkeypatch.setattr(recovery_journal, "JOURNAL_PATH", path)
+    intent = recovery_journal.begin_cascade_operation(
+        "chain-123",
+        "Preparing Entry -> Exit",
+    )
+    original_unlink = recovery_journal.Path.unlink
+
+    def fail_journal_unlink(self, *args, **kwargs):
+        if self == path:
+            raise OSError("journal unlink failed")
+        return original_unlink(self, *args, **kwargs)
+
+    monkeypatch.setattr(
+        recovery_journal.Path,
+        "unlink",
+        fail_journal_unlink,
+    )
+
+    with pytest.raises(OSError, match="journal unlink failed"):
+        recovery_journal.complete_cascade_operation(
+            intent["operation_id"],
+            "chain-123",
+        )
+
+    assert path.exists()
+    assert recovery_journal.load_pending_cascade_recovery() == intent
+
+
+def test_failed_recovery_promotion_preserves_original_intent(
+    tmp_path, monkeypatch
+):
+    path = tmp_path / "vpn_cascade_recovery.json"
+    monkeypatch.setattr(recovery_journal, "JOURNAL_PATH", path)
+    intent = recovery_journal.begin_cascade_operation(
+        "chain-123",
+        "Preparing Entry -> Exit",
+    )
+
+    def fail_atomic_write(*args, **kwargs):
+        raise OSError("journal disk full")
+
+    monkeypatch.setattr(recovery_journal, "atomic_write", fail_atomic_write)
+
+    with pytest.raises(OSError, match="journal disk full"):
+        recovery_journal.record_cascade_recovery_required(
+            "chain-123",
+            "rollback_failed",
+            "Xray rollback failed",
+            operation_id=intent["operation_id"],
+        )
+
+    pending = recovery_journal.load_pending_cascade_recovery()
+    assert pending == intent
+    assert pending["status"] == "in_progress"

@@ -458,3 +458,34 @@ def test_different_xray_operation_cannot_bypass_cascade_intent(
 
     assert json.loads(path.read_text(encoding="utf-8")) == original
     assert state["restarts"] == 0
+
+
+
+def test_partial_config_write_failure_restores_backup_and_service(
+    transaction_env, monkeypatch
+):
+    path, original, state = transaction_env
+    candidate = _config()
+    candidate["outbounds"].append({"tag": "proxy", "protocol": "freedom"})
+
+    def partial_write_then_fail(config):
+        path.write_text(json.dumps(config), encoding="utf-8")
+        raise OSError("disk full after partial write")
+
+    monkeypatch.setattr(
+        config_transaction.config_manager,
+        "save_xray_config",
+        partial_write_then_fail,
+    )
+
+    with pytest.raises(
+        RuntimeError,
+        match="исходная конфигурация восстановлена",
+    ) as exc_info:
+        config_transaction.apply_xray_config(candidate)
+
+    assert isinstance(exc_info.value.__cause__, OSError)
+    assert "disk full after partial write" in str(exc_info.value.__cause__)
+    assert json.loads(path.read_text(encoding="utf-8")) == original
+    assert state["restarts"] == 1
+    assert state["service"] == "active"

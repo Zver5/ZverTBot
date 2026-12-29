@@ -16,6 +16,11 @@ from handlers.admin.management import (
 )
 
 
+def _run_background_task_inline(key, task_name, target, *args, **kwargs):
+    target(*args, **kwargs)
+    return Mock()
+
+
 @pytest.fixture
 def mock_bot():
     """Фикстура: мок бота"""
@@ -75,6 +80,10 @@ class TestHandleManagementPart1Callback:
                 return_value=["xray", "awg"],
             ),
             patch("handlers.admin.management._run_service_restart") as mock_restart,
+            patch(
+                "handlers.admin.management.submit_background_task",
+                side_effect=_run_background_task_inline,
+            ),
         ):
             result = handle_management_part1_callback(
                 mock_bot, 111222, mock_call, "restart_xray"
@@ -91,7 +100,13 @@ class TestHandleManagementPart1Callback:
 
     def test_restart_awg_returns_true(self, mock_bot, mock_call):
         """Тест: data='restart_awg' возвращает True"""
-        with patch("handlers.admin.management._run_service_restart") as mock_restart:
+        with (
+            patch("handlers.admin.management._run_service_restart") as mock_restart,
+            patch(
+                "handlers.admin.management.submit_background_task",
+                side_effect=_run_background_task_inline,
+            ),
+        ):
             result = handle_management_part1_callback(
                 mock_bot, 111222, mock_call, "restart_awg"
             )
@@ -106,7 +121,13 @@ class TestHandleManagementPart1Callback:
             )
 
     def test_restart_stats_http_returns_true(self, mock_bot, mock_call):
-        with patch("handlers.admin.management._run_service_restart") as mock_restart:
+        with (
+            patch("handlers.admin.management._run_service_restart") as mock_restart,
+            patch(
+                "handlers.admin.management.submit_background_task",
+                side_effect=_run_background_task_inline,
+            ),
+        ):
             result = handle_management_part1_callback(
                 mock_bot, 111222, mock_call, "restart_stats_http"
             )
@@ -121,7 +142,13 @@ class TestHandleManagementPart1Callback:
         )
 
     def test_restart_vps_monitor_returns_true(self, mock_bot, mock_call):
-        with patch("handlers.admin.management._run_service_restart") as mock_restart:
+        with (
+            patch("handlers.admin.management._run_service_restart") as mock_restart,
+            patch(
+                "handlers.admin.management.submit_background_task",
+                side_effect=_run_background_task_inline,
+            ),
+        ):
             result = handle_management_part1_callback(
                 mock_bot, 111222, mock_call, "restart_vps_monitor"
             )
@@ -898,18 +925,15 @@ def test_run_manual_backup_success(monkeypatch):
 
     calls = []
 
-    class FakeThread:
-        def __init__(self, target, daemon):
-            self.target = target
-
-        def start(self):
-            self.target()
-
     class Result:
         returncode = 0
         stderr = ""
 
-    monkeypatch.setattr(management.threading, "Thread", FakeThread)
+    monkeypatch.setattr(
+        management,
+        "submit_background_task",
+        _run_background_task_inline,
+    )
     monkeypatch.setattr(
         management,
         "_run_backup_with_progress",
@@ -1017,18 +1041,15 @@ def test_run_manual_backup_rclone_missing(monkeypatch):
     calls = []
     actions = []
 
-    class FakeThread:
-        def __init__(self, target, daemon):
-            self.target = target
-
-        def start(self):
-            self.target()
-
     class Result:
         returncode = 127
         stderr = "rclone: command not found"
 
-    monkeypatch.setattr(management.threading, "Thread", FakeThread)
+    monkeypatch.setattr(
+        management,
+        "submit_background_task",
+        _run_background_task_inline,
+    )
     monkeypatch.setattr(
         management,
         "_run_backup_with_progress",
@@ -1079,18 +1100,15 @@ def test_run_manual_backup_cloud_token_missing(monkeypatch):
     calls = []
     actions = []
 
-    class FakeThread:
-        def __init__(self, target, daemon):
-            self.target = target
-
-        def start(self):
-            self.target()
-
     class Result:
         returncode = 2
         stderr = "cloud token missing"
 
-    monkeypatch.setattr(management.threading, "Thread", FakeThread)
+    monkeypatch.setattr(
+        management,
+        "submit_background_task",
+        _run_background_task_inline,
+    )
     monkeypatch.setattr(
         management,
         "_run_backup_with_progress",
@@ -1139,13 +1157,6 @@ def test_run_manual_backup_local_only_status_overrides_returncode(monkeypatch):
     calls = []
     actions = []
 
-    class FakeThread:
-        def __init__(self, target, daemon):
-            self.target = target
-
-        def start(self):
-            self.target()
-
     class Result:
         returncode = 1
         stderr = "upload failed"
@@ -1157,7 +1168,11 @@ def test_run_manual_backup_local_only_status_overrides_returncode(monkeypatch):
         def __exit__(self, *args):
             pass
 
-    monkeypatch.setattr(management.threading, "Thread", FakeThread)
+    monkeypatch.setattr(
+        management,
+        "submit_background_task",
+        _run_background_task_inline,
+    )
     monkeypatch.setattr(
         management,
         "_run_backup_with_progress",
@@ -1209,17 +1224,14 @@ def test_run_manual_backup_timeout(monkeypatch):
 
     calls = []
 
-    class FakeThread:
-        def __init__(self, target, daemon):
-            self.target = target
-
-        def start(self):
-            self.target()
-
     def fail(*args, **kwargs):
         raise subprocess.TimeoutExpired("bash", 300)
 
-    monkeypatch.setattr(management.threading, "Thread", FakeThread)
+    monkeypatch.setattr(
+        management,
+        "submit_background_task",
+        _run_background_task_inline,
+    )
     monkeypatch.setattr(management, "_run_backup_with_progress", fail)
     monkeypatch.setattr(
         management,
@@ -1237,13 +1249,6 @@ def test_run_manual_backup_warning_unknown_error(monkeypatch):
 
     calls = []
 
-    class FakeThread:
-        def __init__(self, target, daemon):
-            self.target = target
-
-        def start(self):
-            self.target()
-
     class Result:
         returncode = 1
         stderr = "unknown error"
@@ -1255,7 +1260,11 @@ def test_run_manual_backup_warning_unknown_error(monkeypatch):
         def __exit__(self, *args):
             pass
 
-    monkeypatch.setattr(management.threading, "Thread", FakeThread)
+    monkeypatch.setattr(
+        management,
+        "submit_background_task",
+        _run_background_task_inline,
+    )
     monkeypatch.setattr(
         management,
         "_run_backup_with_progress",
@@ -1298,18 +1307,15 @@ def test_run_manual_backup_status_read_error_after_failed_backup(monkeypatch):
 
     calls = []
 
-    class FakeThread:
-        def __init__(self, target, daemon):
-            self.target = target
-
-        def start(self):
-            self.target()
-
     class Result:
         returncode = 1
         stderr = "failed backup"
 
-    monkeypatch.setattr(management.threading, "Thread", FakeThread)
+    monkeypatch.setattr(
+        management,
+        "submit_background_task",
+        _run_background_task_inline,
+    )
     monkeypatch.setattr(
         management,
         "_run_backup_with_progress",
@@ -1340,17 +1346,14 @@ def test_run_manual_backup_outer_error(monkeypatch):
 
     calls = []
 
-    class FakeThread:
-        def __init__(self, target, daemon):
-            self.target = target
-
-        def start(self):
-            self.target()
-
     def fail(*args, **kwargs):
         raise RuntimeError("boom")
 
-    monkeypatch.setattr(management.threading, "Thread", FakeThread)
+    monkeypatch.setattr(
+        management,
+        "submit_background_task",
+        _run_background_task_inline,
+    )
     monkeypatch.setattr(management, "_run_backup_with_progress", fail)
     monkeypatch.setattr(
         management,
@@ -1369,13 +1372,6 @@ def test_run_manual_backup_success_status_read_error(monkeypatch):
 
     calls = []
 
-    class FakeThread:
-        def __init__(self, target, daemon):
-            self.target = target
-
-        def start(self):
-            self.target()
-
     class Result:
         returncode = 0
         stderr = ""
@@ -1383,7 +1379,11 @@ def test_run_manual_backup_success_status_read_error(monkeypatch):
     def fail_open(*args, **kwargs):
         raise OSError("status read failed")
 
-    monkeypatch.setattr(management.threading, "Thread", FakeThread)
+    monkeypatch.setattr(
+        management,
+        "submit_background_task",
+        _run_background_task_inline,
+    )
     monkeypatch.setattr(
         management,
         "_run_backup_with_progress",
@@ -1640,3 +1640,45 @@ def test_weekly_report_escapes_client_names_as_html(client_name):
     assert len(report.splitlines()) > 1
     assert "&lt;tag&gt;&amp;" in report if "<" in client_name else True
     assert "parse_mode" not in report
+
+
+
+def test_render_speedtest_uses_bounded_background_manager(monkeypatch):
+    from handlers.admin import management
+
+    submitted = []
+    monkeypatch.setattr(management, "safe_edit_message", Mock())
+    monkeypatch.setattr(
+        management,
+        "submit_background_task",
+        lambda key, task_name, target, *args: (
+            submitted.append((key, task_name, target, args)) or Mock()
+        ),
+    )
+
+    assert management.render_speedtest(Mock(), 123, 456) is True
+
+    assert submitted == [
+        (
+            "management:speedtest:123",
+            "management.speedtest",
+            management._run_speedtest,
+            (123, 456),
+        )
+    ]
+
+
+def test_render_speedtest_reports_full_background_queue(monkeypatch):
+    from handlers.admin import management
+
+    edit = Mock()
+    monkeypatch.setattr(management, "safe_edit_message", edit)
+    monkeypatch.setattr(
+        management,
+        "submit_background_task",
+        lambda *args: None,
+    )
+
+    management.render_speedtest(Mock(), 123, 456)
+
+    assert "Фоновые задачи заняты" in edit.call_args.args[1]

@@ -5,6 +5,7 @@ services/backup.py
 """
 
 import json
+import stat
 import subprocess
 from datetime import datetime
 
@@ -98,45 +99,55 @@ def get_backup_remote_size() -> str:
         return "N/A"
 
 
+def _format_local_backup_size(size_bytes: int) -> str:
+    """Format local archive sizes without depending on ls locale/output."""
+    for unit, factor in (("G", 1024**3), ("M", 1024**2), ("K", 1024)):
+        if size_bytes >= factor:
+            value = size_bytes / factor
+            if value.is_integer():
+                return f"{value:.0f}{unit}"
+            return f"{value:.1f}{unit}"
+    return f"{size_bytes}B"
+
+
 def get_backup_history_text():
-    """Формирует текст с историей бэкапов"""
+    """Формирует текст с историей бэкапов."""
     try:
-        # Локальные бэкапы
-        result = subprocess.run(
-            ["ls", "-lh", str(CONFIG_BACKUPS_DIR)],
-            capture_output=True,
-            text=True,
-        )
         local_files = []
+        try:
+            entries = CONFIG_BACKUPS_DIR.iterdir()
+            for path in entries:
+                if not path.name.startswith("vps-backup") or path.is_symlink():
+                    continue
+                try:
+                    info = path.stat()
+                except OSError:
+                    continue
+                if not stat.S_ISREG(info.st_mode):
+                    continue
+                local_files.append(
+                    (
+                        info.st_mtime_ns,
+                        _format_local_backup_size(info.st_size),
+                        path.name,
+                    )
+                )
+        except FileNotFoundError:
+            pass
 
-        for line in result.stdout.splitlines():
-            if "vps-backup" not in line:
-                continue
-
-            prefix, separator, name = line.partition(" vps-backup")
-            if not separator:
-                continue
-
-            fields = prefix.split()
-            if len(fields) < 5:
-                continue
-
-            size = fields[4]
-            local_files.append((size, "vps-backup" + name))
+        local_files.sort(key=lambda item: item[0])
 
         text = "💾 *История бэкапов*\n"
         text += f"📁 *Локальные ({len(local_files)} шт.):*\n"
-        for size, name in local_files[-5:]:
+        for _, size, name in local_files[-5:]:
             text += f"• `{name}` ({size})\n"
 
-        # Размер резервных копий на настроенном remote
         remote_size = get_backup_remote_size()
         text += f"\n☁️ *В облаке:* `{remote_size}`\n"
 
-        # Статус последнего
         try:
-            with open(RCLONE_STATUS_JSON) as f:
-                status = json.load(f)
+            with open(RCLONE_STATUS_JSON) as file:
+                status = json.load(file)
             last_time = format_msk_time(status.get("last_backup", ""))
             status_ru = STATUS_MAP.get(
                 status.get("status", ""),
@@ -146,17 +157,17 @@ def get_backup_history_text():
             text += f"📅 `{last_time}`\n"
             text += f"📏 `{format_backup_size(status)}`\n"
             text += f"✅ Статус: `{status_ru}`"
-        except Exception as e:
+        except Exception as error:
             logger.error(
                 "backup.history.status_read_failed | error=%s",
-                e,
+                error,
             )
             text += "\n⚠️ Статус недоступен"
 
         return text
-    except Exception as e:
+    except Exception as error:
         logger.error(
             "backup.history.failed | error=%s",
-            e,
+            error,
         )
-        return f"❌ Ошибка: {e}"
+        return f"❌ Ошибка: {error}"

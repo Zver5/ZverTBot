@@ -4,7 +4,7 @@
 Проверяет MTR и очистку ожидаемого ввода при навигации назад.
 """
 
-from unittest.mock import Mock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
 
@@ -360,25 +360,20 @@ class TestProcessMtrInput:
 
 
 class TestRunMtr:
-    """Тесты выполнения MTR в worker-потоке."""
+    """Тесты выполнения MTR через bounded background task manager."""
 
-    @patch("handlers.features.network.threading.Thread")
-    def test_mtr_not_installed_shows_error(
-        self,
-        mock_thread,
-        mock_bot,
-    ):
+    @patch("handlers.features.network.submit_background_task")
+    def test_mtr_not_installed_shows_error(self, mock_submit, mock_bot):
         from handlers.features.network import _run_mtr
 
         worker = None
 
-        def capture_worker(*args, **kwargs):
+        def capture_task(key, task_name, target, *args, **kwargs):
             nonlocal worker
-            worker = kwargs["target"]
-            thread = Mock()
-            return thread
+            worker = target
+            return Mock()
 
-        mock_thread.side_effect = capture_worker
+        mock_submit.side_effect = capture_task
 
         with patch(
             "handlers.features.network.shutil.which",
@@ -389,27 +384,26 @@ class TestRunMtr:
 
         mock_bot.edit_message_text.assert_called_once()
         text = mock_bot.edit_message_text.call_args.args[0]
-
         assert "MTR не установлен" in text
+        mock_submit.assert_called_once_with(
+            "network:mtr:111222",
+            "network.mtr",
+            worker,
+        )
 
-    @patch("handlers.features.network.threading.Thread")
-    def test_mtr_success_shows_result(
-        self,
-        mock_thread,
-        mock_bot,
-    ):
+    @patch("handlers.features.network.submit_background_task")
+    def test_mtr_success_shows_result(self, mock_submit, mock_bot):
         from handlers.features.network import _run_mtr
 
         worker = None
 
-        def capture_worker(*args, **kwargs):
+        def capture_task(key, task_name, target, *args, **kwargs):
             nonlocal worker
-            worker = kwargs["target"]
+            worker = target
             return Mock()
 
-        mock_thread.side_effect = capture_worker
-
-        mock_loop = Mock()
+        mock_submit.side_effect = capture_task
+        diagnose = AsyncMock(return_value="<b>MTR OK</b>")
 
         with (
             patch(
@@ -417,24 +411,14 @@ class TestRunMtr:
                 return_value="/usr/bin/mtr",
             ),
             patch(
-                "handlers.features.network.asyncio.new_event_loop",
-                return_value=mock_loop,
-            ),
-            patch(
-                "handlers.features.network.asyncio.set_event_loop",
-            ),
-            patch(
                 "handlers.features.network.diagnose",
-                new_callable=Mock,
-                return_value="<b>MTR OK</b>",
+                diagnose,
             ),
         ):
-            mock_loop.run_until_complete.return_value = "<b>MTR OK</b>"
-
             _run_mtr(mock_bot, 111222, 67890, "8.8.8.8")
             worker()
 
-        mock_loop.close.assert_called_once()
+        diagnose.assert_awaited_once_with("8.8.8.8")
         mock_bot.edit_message_text.assert_called_once_with(
             "<b>MTR OK</b>",
             111222,
@@ -443,22 +427,18 @@ class TestRunMtr:
             reply_markup=mock_bot.edit_message_text.call_args.kwargs["reply_markup"],
         )
 
-    @patch("handlers.features.network.threading.Thread")
-    def test_mtr_exception_shows_error(
-        self,
-        mock_thread,
-        mock_bot,
-    ):
+    @patch("handlers.features.network.submit_background_task")
+    def test_mtr_exception_shows_error(self, mock_submit, mock_bot):
         from handlers.features.network import _run_mtr
 
         worker = None
 
-        def capture_worker(*args, **kwargs):
+        def capture_task(key, task_name, target, *args, **kwargs):
             nonlocal worker
-            worker = kwargs["target"]
+            worker = target
             return Mock()
 
-        mock_thread.side_effect = capture_worker
+        mock_submit.side_effect = capture_task
 
         with patch(
             "handlers.features.network.shutil.which",
@@ -469,5 +449,17 @@ class TestRunMtr:
 
         mock_bot.edit_message_text.assert_called_once()
         text = mock_bot.edit_message_text.call_args.args[0]
-
         assert text == "❌ Ошибка MTR: boom"
+
+    @patch("handlers.features.network.submit_background_task", return_value=None)
+    def test_mtr_reports_when_background_capacity_is_exhausted(
+        self, mock_submit, mock_bot
+    ):
+        from handlers.features.network import _run_mtr
+
+        _run_mtr(mock_bot, 111222, 67890, "8.8.8.8")
+
+        mock_submit.assert_called_once()
+        assert "очередь фоновых задач заполнена" in (
+            mock_bot.edit_message_text.call_args.args[0]
+        )

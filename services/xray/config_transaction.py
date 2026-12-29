@@ -133,14 +133,17 @@ def apply_xray_config(
         if exists:
             backup = create_config_backup(path)
 
+        if old_state == "active" or service_policy == "restart":
+            service_action = "restart"
+        elif service_policy == "start-if-inactive":
+            service_action = "start"
+
         write_attempted = True
         config_manager.save_xray_config(candidate)
 
-        if old_state == "active" or service_policy == "restart":
-            service_action = "restart"
+        if service_action == "restart":
             restart_service("xray")
-        elif service_policy == "start-if-inactive":
-            service_action = "start"
+        elif service_action == "start":
             run_systemctl("start", "xray", timeout=15, check=True)
 
         if service_action:

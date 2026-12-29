@@ -2,6 +2,8 @@
 Unit-тесты для модуля utils/error_handler.py
 """
 
+from types import SimpleNamespace
+
 import pytest
 from telebot.apihelper import ApiTelegramException
 
@@ -116,3 +118,31 @@ class TestHandleErrors:
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])
+
+
+
+def test_error_context_never_exposes_telegram_identifiers_or_callback_payload():
+    from utils.error_handler import _get_error_context
+
+    callback = SimpleNamespace(
+        id="callback-secret-id",
+        data="client:password=do-not-log",
+        from_user=SimpleNamespace(id=123456789, username="private-user"),
+        message=SimpleNamespace(message_id=9876),
+    )
+
+    context = _get_error_context((None, 123456789, callback), {})
+
+    assert "chat_context=true" in context
+    assert "callback=true" in context
+    assert "callback_data_present=true" in context
+    assert "actor_present=true" in context
+    assert "message_present=true" in context
+    for secret in (
+        "callback-secret-id",
+        "client:password=do-not-log",
+        "123456789",
+        "private-user",
+        "9876",
+    ):
+        assert secret not in context

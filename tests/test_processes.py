@@ -88,6 +88,10 @@ def test_kill_process_not_found(mock_pidfd_open):
     assert "не найден" in msg
 
 
+@patch(
+    "services.processes.get_process_cgroup",
+    return_value=("/user.slice/session-1.scope",),
+)
 @patch("services.processes.Path.read_bytes", return_value=b"worker\x00--flag")
 @patch("services.processes.Path.read_text", return_value="worker\n")
 @patch("services.processes.select.poll")
@@ -95,7 +99,13 @@ def test_kill_process_not_found(mock_pidfd_open):
 @patch("services.processes.os.close")
 @patch("services.processes.os.pidfd_open", return_value=123)
 def test_kill_process_sigterm_success(
-    mock_pidfd_open, mock_close, mock_send, mock_poll, mock_comm, mock_cmdline
+    mock_pidfd_open,
+    mock_close,
+    mock_send,
+    mock_poll,
+    mock_comm,
+    mock_cmdline,
+    mock_cgroup,
 ):
     mock_poll.return_value.poll.return_value = [(123, 1)]
 
@@ -107,6 +117,10 @@ def test_kill_process_sigterm_success(
     mock_close.assert_called_once_with(123)
 
 
+@patch(
+    "services.processes.get_process_cgroup",
+    return_value=("/user.slice/session-1.scope",),
+)
 @patch("services.processes.Path.read_bytes", return_value=b"worker\x00")
 @patch("services.processes.Path.read_text", return_value="worker\n")
 @patch("services.processes.select.poll")
@@ -114,7 +128,13 @@ def test_kill_process_sigterm_success(
 @patch("services.processes.os.close")
 @patch("services.processes.os.pidfd_open", return_value=123)
 def test_kill_process_sigkill(
-    mock_pidfd_open, mock_close, mock_send, mock_poll, mock_comm, mock_cmdline
+    mock_pidfd_open,
+    mock_close,
+    mock_send,
+    mock_poll,
+    mock_comm,
+    mock_cmdline,
+    mock_cgroup,
 ):
     mock_poll.return_value.poll.side_effect = [[], [(123, 1)]]
 
@@ -150,7 +170,11 @@ def test_kill_process_rejects_current_process(mock_pidfd_open, mock_getpid):
 @patch("services.processes.os.close")
 @patch("services.processes.os.pidfd_open", return_value=123)
 def test_kill_process_rejects_protected_service(
-    mock_pidfd_open, mock_close, mock_send, mock_comm, mock_cmdline
+    mock_pidfd_open,
+    mock_close,
+    mock_send,
+    mock_comm,
+    mock_cmdline,
 ):
     ok, msg = kill_process_by_pid("123")
     assert ok is False
@@ -159,6 +183,10 @@ def test_kill_process_rejects_protected_service(
     mock_close.assert_called_once_with(123)
 
 
+@patch(
+    "services.processes.get_process_cgroup",
+    return_value=("/user.slice/session-1.scope",),
+)
 @patch("services.processes.Path.read_bytes", return_value=b"worker\x00")
 @patch("services.processes.Path.read_text", return_value="worker\n")
 @patch(
@@ -168,7 +196,12 @@ def test_kill_process_rejects_protected_service(
 @patch("services.processes.os.close")
 @patch("services.processes.os.pidfd_open", return_value=123)
 def test_kill_process_signal_error_is_reported(
-    mock_pidfd_open, mock_close, mock_send, mock_comm, mock_cmdline
+    mock_pidfd_open,
+    mock_close,
+    mock_send,
+    mock_comm,
+    mock_cmdline,
+    mock_cgroup,
 ):
     ok, msg = kill_process_by_pid("123")
     assert ok is False
@@ -349,3 +382,107 @@ def test_kill_process_rejects_reused_pid(
     mock_pidfd_open.assert_called_once_with(123, 0)
     mock_close.assert_called_once_with(123)
     send_signal.assert_not_called()
+
+
+
+def test_get_process_cgroup_reads_unified_cgroup_paths(monkeypatch):
+    from services import processes
+
+    monkeypatch.setattr(
+        processes.Path,
+        "read_text",
+        lambda self, encoding=None: (
+            "0::/system.slice/docker.service\n"
+            "1:name=systemd:/system.slice/worker.service\n"
+        ),
+    )
+
+    assert processes.get_process_cgroup("123") == (
+        "/system.slice/docker.service",
+        "/system.slice/worker.service",
+    )
+
+
+@patch("services.processes.Path.read_bytes", return_value=b"postgres\x00")
+@patch("services.processes.Path.read_text", return_value="postgres\n")
+@patch(
+    "services.processes.get_process_cgroup",
+    return_value=("/system.slice/postgresql@15-main.service",),
+)
+@patch("services.processes.signal.pidfd_send_signal")
+@patch("services.processes.os.close")
+@patch("services.processes.os.pidfd_open", return_value=123)
+def test_kill_process_rejects_protected_systemd_service_cgroup(
+    mock_pidfd_open,
+    mock_close,
+    mock_send,
+    mock_cgroup,
+    mock_comm,
+    mock_cmdline,
+):
+    ok, message = kill_process_by_pid("123")
+
+    assert ok is False
+    assert "postgresql@15-main.service" in message
+    mock_send.assert_not_called()
+    mock_close.assert_called_once_with(123)
+
+
+@patch("services.processes.Path.read_bytes", return_value=b"worker\x00")
+@patch("services.processes.Path.read_text", return_value="worker\n")
+@patch(
+    "services.processes.get_process_cgroup",
+    return_value=("/system.slice/docker-0123456789.scope",),
+)
+@patch("services.processes.signal.pidfd_send_signal")
+@patch("services.processes.os.close")
+@patch("services.processes.os.pidfd_open", return_value=123)
+def test_kill_process_rejects_container_scope(
+    mock_pidfd_open,
+    mock_close,
+    mock_send,
+    mock_cgroup,
+    mock_comm,
+    mock_cmdline,
+):
+    ok, message = kill_process_by_pid("123")
+
+    assert ok is False
+    assert "docker-0123456789.scope" in message
+    mock_send.assert_not_called()
+    mock_close.assert_called_once_with(123)
+
+
+
+def test_get_process_cgroup_rejects_empty_or_malformed_data(monkeypatch):
+    from services import processes
+
+    monkeypatch.setattr(
+        processes.Path,
+        "read_text",
+        lambda self, encoding=None: "not-a-cgroup-record\n",
+    )
+
+    assert processes.get_process_cgroup("123") is None
+
+
+@patch("services.processes.get_process_cgroup", return_value=None)
+@patch("services.processes.Path.read_bytes", return_value=b"worker\x00")
+@patch("services.processes.Path.read_text", return_value="worker\n")
+@patch("services.processes.signal.pidfd_send_signal")
+@patch("services.processes.os.close")
+@patch("services.processes.os.pidfd_open", return_value=123)
+def test_kill_process_fails_closed_when_cgroup_is_unavailable(
+    mock_pidfd_open,
+    mock_close,
+    mock_send,
+    mock_comm,
+    mock_cmdline,
+    mock_cgroup,
+):
+    ok, message = kill_process_by_pid("123")
+
+    assert ok is False
+    assert "принадлежность процесса" in message
+    mock_send.assert_not_called()
+    mock_close.assert_called_once_with(123)

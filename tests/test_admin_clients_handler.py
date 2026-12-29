@@ -52,6 +52,12 @@ def mock_call():
     return call
 
 
+
+def _run_background_task_inline(key, task_name, target, *args, **kwargs):
+    target(*args, **kwargs)
+    return Mock()
+
+
 class TestClientsMarkdownEscaping:
     def test_delete_confirmation_preserves_username(self, mock_bot, mock_call):
         handle_lists_delete_callback(
@@ -65,7 +71,10 @@ class TestClientsMarkdownEscaping:
         assert "`user_test`" in text
 
     def test_delete_progress_preserves_username(self, mock_bot, mock_call):
-        with patch("handlers.admin.clients.threading.Thread"):
+        with patch(
+            "handlers.admin.clients.submit_background_task",
+            return_value=Mock(),
+        ):
             handle_lists_delete_callback(
                 mock_bot,
                 111222,
@@ -112,7 +121,10 @@ class TestHandleListsDeleteCallback:
 
     def test_confirm_del_vless(self, mock_bot, mock_call):
         with (
-            patch("handlers.admin.clients.threading.Thread") as mock_thread,
+            patch(
+                "handlers.admin.clients.submit_background_task",
+                return_value=Mock(),
+            ) as mock_task,
             patch("handlers.admin.clients.get_users_list", return_value=[]),
             patch(
                 "handlers.admin.clients.build_protocol_list_keyboard",
@@ -124,11 +136,14 @@ class TestHandleListsDeleteCallback:
             )
             assert result.text == "⏳ Удаляю..."
             mock_bot.answer_callback_query.assert_not_called()
-            mock_thread.assert_called_once()
+            mock_task.assert_called_once()
 
     def test_confirm_del_awg(self, mock_bot, mock_call):
         with (
-            patch("handlers.admin.clients.threading.Thread") as mock_thread,
+            patch(
+                "handlers.admin.clients.submit_background_task",
+                return_value=Mock(),
+            ) as mock_task,
             patch("handlers.admin.clients.get_users_list", return_value=[]),
             patch(
                 "handlers.admin.clients.build_protocol_list_keyboard",
@@ -140,16 +155,19 @@ class TestHandleListsDeleteCallback:
             )
             assert result.text == "⏳ Удаляю..."
             mock_bot.answer_callback_query.assert_not_called()
-            mock_thread.assert_called_once()
+            mock_task.assert_called_once()
 
     def test_client_stats(self, mock_bot, mock_call):
-        with patch("handlers.admin.clients.threading.Thread") as mock_thread:
+        with patch(
+            "handlers.admin.management.submit_background_task",
+            return_value=Mock(),
+        ) as mock_task:
             result = handle_management_part4_callback(
                 mock_bot, 111222, mock_call, "stats_vless_user1"
             )
             assert result.text is None
             assert result.show_alert is False
-            mock_thread.assert_called_once()
+            mock_task.assert_called_once()
 
     def test_conf_vless_with_link(self, mock_bot, mock_call):
         with patch(
@@ -643,19 +661,14 @@ def test_conf_callback_unknown_protocol(mock_bot, mock_call):
 
 
 def test_confirm_delete_handles_service_error(mock_bot, mock_call):
-    def make_thread(*args, **kwargs):
-        thread = Mock()
-        thread.start.side_effect = kwargs["target"]
-        return thread
-
     with (
         patch(
             "handlers.admin.clients.delete_client_service",
             side_effect=RuntimeError("delete failed"),
         ),
         patch(
-            "handlers.admin.clients.threading.Thread",
-            side_effect=make_thread,
+            "handlers.admin.clients.submit_background_task",
+            side_effect=_run_background_task_inline,
         ),
     ):
         result = handle_lists_delete_callback(
@@ -675,11 +688,6 @@ def test_confirm_delete_handles_service_error(mock_bot, mock_call):
 
 
 def test_confirm_delete_success(mock_bot, mock_call):
-    def make_thread(*args, **kwargs):
-        thread = Mock()
-        thread.start.side_effect = kwargs["target"]
-        return thread
-
     with (
         patch(
             "handlers.admin.clients.delete_client_service",
@@ -696,8 +704,8 @@ def test_confirm_delete_success(mock_bot, mock_call):
             "handlers.admin.clients.log_action",
         ),
         patch(
-            "handlers.admin.clients.threading.Thread",
-            side_effect=make_thread,
+            "handlers.admin.clients.submit_background_task",
+            side_effect=_run_background_task_inline,
         ),
     ):
         result = handle_lists_delete_callback(
@@ -955,13 +963,6 @@ class TestHysteriaCredentialRotation:
     def test_confirm_rotation_success(self, mock_bot, mock_call):
         from unittest.mock import patch
 
-        def run_thread(target, daemon):
-            class FakeThread:
-                def start(self):
-                    target()
-
-            return FakeThread()
-
         with (
             patch(
                 "handlers.admin.clients.hysteria_rotate_credentials",
@@ -975,8 +976,8 @@ class TestHysteriaCredentialRotation:
                 "handlers.admin.clients.send_qr_or_conf",
             ) as send_qr,
             patch(
-                "handlers.admin.clients.threading.Thread",
-                side_effect=run_thread,
+                "handlers.admin.clients.submit_background_task",
+                side_effect=_run_background_task_inline,
             ),
             patch("handlers.admin.clients.log_action") as log_action,
         ):
@@ -1001,13 +1002,6 @@ class TestHysteriaCredentialRotation:
     def test_confirm_rotation_failure_does_not_send_link(self, mock_bot, mock_call):
         from unittest.mock import patch
 
-        def run_thread(target, daemon):
-            class FakeThread:
-                def start(self):
-                    target()
-
-            return FakeThread()
-
         with (
             patch(
                 "handlers.admin.clients.hysteria_rotate_credentials",
@@ -1015,8 +1009,8 @@ class TestHysteriaCredentialRotation:
             ),
             patch("handlers.admin.clients.hysteria_get_link") as get_link,
             patch(
-                "handlers.admin.clients.threading.Thread",
-                side_effect=run_thread,
+                "handlers.admin.clients.submit_background_task",
+                side_effect=_run_background_task_inline,
             ),
             patch("handlers.admin.clients.log_action"),
         ):
@@ -1036,13 +1030,6 @@ class TestHysteriaCredentialRotation:
     def test_link_generation_failure_shows_generic_error(self, mock_bot, mock_call):
         from unittest.mock import patch
 
-        def run_thread(target, daemon):
-            class FakeThread:
-                def start(self):
-                    target()
-
-            return FakeThread()
-
         with (
             patch(
                 "handlers.admin.clients.hysteria_rotate_credentials",
@@ -1053,8 +1040,8 @@ class TestHysteriaCredentialRotation:
                 side_effect=RuntimeError("private secret must not leak"),
             ),
             patch(
-                "handlers.admin.clients.threading.Thread",
-                side_effect=run_thread,
+                "handlers.admin.clients.submit_background_task",
+                side_effect=_run_background_task_inline,
             ),
             patch("handlers.admin.clients.log_action"),
         ):
