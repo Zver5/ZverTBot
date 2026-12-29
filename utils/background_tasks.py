@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from concurrent.futures import CancelledError, Future, ThreadPoolExecutor
-from threading import BoundedSemaphore, Lock
+from threading import BoundedSemaphore, RLock
 from typing import Any, Callable
 
 from utils.logger import logger
@@ -20,7 +20,7 @@ class BackgroundTaskManager:
             thread_name_prefix="zvertbot-bg",
         )
         self._capacity = BoundedSemaphore(max_workers + max_pending)
-        self._lock = Lock()
+        self._lock = RLock()
         self._tasks: dict[str, Future] = {}
         self._closed = False
 

@@ -1,4 +1,5 @@
 import threading
+from unittest.mock import Mock
 
 import pytest
 
@@ -33,7 +34,11 @@ def test_manager_deduplicates_and_bounds_running_and_pending_tasks():
     manager.shutdown(wait=True)
 
 
-def test_manager_logs_task_exception_and_releases_capacity(caplog):
+def test_manager_logs_task_exception_and_releases_capacity(monkeypatch):
+    from utils import background_tasks
+
+    logger_exception = Mock()
+    monkeypatch.setattr(background_tasks.logger, "exception", logger_exception)
     manager = BackgroundTaskManager(max_workers=1, max_pending=0)
 
     def fail():
@@ -47,7 +52,8 @@ def test_manager_logs_task_exception_and_releases_capacity(caplog):
     replacement = manager.submit("replacement", "test.replacement", lambda: 42)
     assert replacement is not None
     assert replacement.result(timeout=3) == 42
-    assert "background_task.failed" in caplog.text
+    logger_exception.assert_called_once()
+    assert "background_task.failed" in logger_exception.call_args.args[0]
     manager.shutdown(wait=True)
 
 
