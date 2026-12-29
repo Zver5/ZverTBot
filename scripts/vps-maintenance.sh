@@ -8,6 +8,12 @@ LOG_FILE="${ZVERTBOT_MAINTENANCE_LOG:-/var/log/zvertbot-maintenance.log}"
 LOCK_FILE="${ZVERTBOT_MAINTENANCE_LOCK:-/run/lock/zvertbot-maintenance.lock}"
 MODE="${1:-verify}"
 
+# systemd runs as root while the checkout may belong to a deploy user.
+# Scope Git ownership trust to this exact repository and this script only.
+git_safe() {
+    git -c "safe.directory=$INSTALL_DIR" "$@"
+}
+
 usage() {
     echo "Usage: $0 {verify|status}" >&2
     exit 2
@@ -57,19 +63,19 @@ finish() {
 trap finish EXIT
 
 echo "===== Git state ====="
-git --no-pager status --short --branch
-if [[ "$(git branch --show-current)" != "main" ]]; then
+git_safe --no-pager status --short --branch
+if [[ "$(git_safe branch --show-current)" != "main" ]]; then
     echo "ERROR: deployment is not on main."
     exit 1
 fi
-if [[ -n "$(git status --porcelain)" ]]; then
+if [[ -n "$(git_safe status --porcelain)" ]]; then
     echo "ERROR: working tree is not clean; refusing to run release verification."
     exit 1
 fi
 
-git -c pager.branch=false fetch --quiet origin main --tags
-LOCAL_SHA="$(git rev-parse HEAD)"
-REMOTE_SHA="$(git rev-parse origin/main)"
+git_safe -c pager.branch=false fetch --quiet origin main --tags
+LOCAL_SHA="$(git_safe rev-parse HEAD)"
+REMOTE_SHA="$(git_safe rev-parse origin/main)"
 echo "Local:  $LOCAL_SHA"
 echo "Origin: $REMOTE_SHA"
 if [[ "$LOCAL_SHA" != "$REMOTE_SHA" ]]; then
