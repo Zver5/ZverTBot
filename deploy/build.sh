@@ -164,7 +164,7 @@ manifest.write_text(
         {"schema_version": 1, "files": files},
         ensure_ascii=False,
         indent=2,
-    ) + "\\n",
+    ) + "\n",
     encoding="utf-8",
 )
 PY_RELEASE_MANIFEST
