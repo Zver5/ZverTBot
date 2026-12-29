@@ -36,5 +36,4 @@ def test_backup_inventory_is_copied_with_project_relative_paths():
 
 
 def test_backup_archive_dereferences_symlinks_for_windows_compatibility():
-    archive_command = SCRIPT.split('if ! tar \\\\n', 1)[1].split('then', 1)[0]
-    assert '--dereference' in archive_command
+    assert "if ! tar \\\n--dereference \\\n" in SCRIPT
