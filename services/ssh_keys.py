@@ -135,7 +135,6 @@ def _fingerprint_authorized_key_line(line: str) -> str | None:
         return f"SHA256:{digest.rstrip('=')}"
     return None
 
-
 @client_operation_lock
 def delete_ssh_key(fingerprint: str):
     """Delete exactly one authorized_keys entry selected by its SHA256 fingerprint."""

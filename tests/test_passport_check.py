@@ -3,6 +3,7 @@
 Проверяют все основные callback-ветки и обработку ошибок.
 """
 
+from pathlib import Path
 from unittest.mock import Mock, patch
 
 import pytest
@@ -441,3 +442,12 @@ def test_report_path_rejects_traversal_and_unexpected_names(tmp_path):
         assert resolve_report_path("passport_111222_123.txt") == str(
             tmp_path / "passport_111222_123.txt"
         )
+
+
+
+def test_passport_script_uses_configured_authorized_keys_path():
+    root = Path(__file__).resolve().parents[1]
+    script = (root / "scripts" / "check_passport.py").read_text(encoding="utf-8")
+    assert "SSH_AUTHORIZED_KEYS" in script
+    assert "auth_keys = SSH_AUTHORIZED_KEYS" in script
+    assert 'Path.home() / ".ssh" / "authorized_keys"' not in script
