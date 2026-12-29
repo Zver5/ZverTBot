@@ -507,6 +507,14 @@ def install_systemd_unit_templates(
                 if optional and not destination.exists():
                     continue
 
+                if destination.is_symlink():
+                    raise RuntimeError(
+                        f"Нельзя безопасно заменить символическую ссылку systemd unit: {destination}"
+                    )
+                if destination.exists() and not destination.is_file():
+                    raise RuntimeError(
+                        f"Путь systemd unit занят не-файлом: {destination}"
+                    )
                 previous = destination.read_bytes() if destination.is_file() else None
                 rendered = template.read_text(encoding="utf-8").replace(
                     "{{INSTALL_DIR}}",
