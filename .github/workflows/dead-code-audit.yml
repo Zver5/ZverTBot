@@ -50,7 +50,7 @@ jobs:
             status=$?
           fi
           # Vulture uses exit code 3 for findings; only 1 (input) and 2 (CLI) are errors.
-          if [ "$status" -gt 2 ]; then
+          if [ "$status" -eq 1 ] || [ "$status" -eq 2 ]; then
             cat vulture-report.txt
             exit "$status"
           fi
