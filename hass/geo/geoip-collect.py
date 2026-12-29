@@ -26,7 +26,6 @@ from __future__ import annotations
 import ipaddress
 import json
 import logging
-import re
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -148,10 +147,6 @@ def get_awg_peers() -> dict[str, str]:
 # Xray
 # ------------------------------------------------------------------
 
-
-XRAY_LOG_PATTERN = re.compile(
-    r"from\s+(\[[0-9a-fA-F:]+\]|[0-9.]+):\d+\s+accepted.*?email:\s+(\S+)"
-)
 
 
 def get_xray_clients_from_log() -> dict[str, str]:
