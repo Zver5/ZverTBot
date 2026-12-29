@@ -47,7 +47,10 @@ def test_backup_script_uses_configured_vpn_and_ssh_paths():
     script = BACKUP_SCRIPT.read_text(encoding="utf-8")
     assert 'XRAY_CONFIG="${XRAY_CONF:-/usr/local/etc/xray/config.json}"' in script
     assert 'AWG_CONFIG="${AWG_CONF:-/etc/amnezia/amneziawg/awg0.conf}"' in script
-    assert 'NAIVEPROXY_CONFIG="${NAIVEPROXY_CONF:-/etc/naiveproxy/config.json}"' in script
+    assert (
+        'NAIVEPROXY_CONFIG="${NAIVEPROXY_CONF:-/etc/naiveproxy/config.json}"'
+        in script
+    )
     assert 'SSH_HOME="${SSH_HOME:-/root}"' in script
     assert "cp -a --parents /etc/naiveproxy" in script
     assert 'SSH_DIR="${SSH_HOME%/}/.ssh"' in script

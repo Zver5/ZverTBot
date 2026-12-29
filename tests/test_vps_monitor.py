@@ -1261,7 +1261,10 @@ def test_normalize_http_url_rejects_control_characters():
         _normalize_http_url("http://example.com/\nheader: value")
 
 
-def test_external_monitor_invalid_url_is_reported_without_request(monkeypatch, tmp_path):
+def test_external_monitor_invalid_url_is_reported_without_request(
+    monkeypatch,
+    tmp_path,
+):
     monitor = ExternalHttpMonitor(
         key="invalid",
         name="Invalid",

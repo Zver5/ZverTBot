@@ -8,7 +8,6 @@ DATA COLLECTORS: xray-traffic-collect, geoip-collect
 
 import configparser
 import json
-import logging
 import socket
 import subprocess
 import time
@@ -44,10 +43,8 @@ from services.hysteria.runtime import is_hysteria_installed
 from services.naiveproxy.config_manager import load_naive_config
 from services.naiveproxy.runtime import is_naiveproxy_installed
 from services.xray.config_manager import load_xray_config
+from utils.logger import logger
 from utils.service_control import run_systemctl
-
-
-logger = logging.getLogger(__name__)
 
 
 class MonitorCategory(StrEnum):

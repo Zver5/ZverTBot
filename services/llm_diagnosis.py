@@ -6,6 +6,7 @@ services/llm_diagnosis.py
 маскируются. Для анализа используются последние записи логов.
 """
 
+import ipaddress
 import logging
 import re
 from urllib.parse import urlparse
