@@ -396,3 +396,126 @@ def test_snapshot_includes_obsolete_files_for_rollback(tmp_path):
     assert errors == []
     assert (root / "old.py").read_text(encoding="utf-8") == "old"
     assert not (root / "new.py").exists()
+
+
+
+def test_systemd_templates_are_rendered_and_only_installed_optional_units_updated(
+    tmp_path, monkeypatch
+):
+    source = tmp_path / "release"
+    core = source / "deploy/botinstaller/systemd/core"
+    optional = source / "deploy/botinstaller/systemd/optional"
+    systemd = tmp_path / "etc/systemd/system"
+    core.mkdir(parents=True)
+    optional.mkdir(parents=True)
+    systemd.mkdir(parents=True)
+    monkeypatch.setattr(UPDATER, "ROOT", Path("/opt/ZverTBot"))
+
+    (core / "zvertbot.service").write_text(
+        "WorkingDirectory={{INSTALL_DIR}}\n"
+        "ExecStart={{INSTALL_DIR}}/.venv/bin/python main.py\n",
+        encoding="utf-8",
+    )
+    (optional / "zvertbot-backup.service").write_text(
+        "WorkingDirectory={{INSTALL_DIR}}\n"
+        "ExecStart=/bin/bash {{INSTALL_DIR}}/scripts/backup-to-yandex.sh\n",
+        encoding="utf-8",
+    )
+    (optional / "zvertbot-backup.timer").write_text(
+        "[Timer]\nOnCalendar=*-*-* 00/8:00:00\n",
+        encoding="utf-8",
+    )
+    (optional / "xray-traffic.service").write_text(
+        "WorkingDirectory={{INSTALL_DIR}}\n",
+        encoding="utf-8",
+    )
+    (optional / "masked.service").write_text(
+        "WorkingDirectory={{INSTALL_DIR}}\n",
+        encoding="utf-8",
+    )
+
+    (systemd / "masked.service").symlink_to("/dev/null")
+    (systemd / "zvertbot-backup.service").write_text("old unit\n", encoding="utf-8")
+    (systemd / "zvertbot-backup.timer").write_text("old timer\n", encoding="utf-8")
+
+    backups = UPDATER.install_systemd_unit_templates(source, systemd)
+
+    assert (systemd / "zvertbot.service").read_text(encoding="utf-8") == (
+        "WorkingDirectory=/opt/ZverTBot\n"
+        "ExecStart=/opt/ZverTBot/.venv/bin/python main.py\n"
+    )
+    assert (systemd / "zvertbot-backup.service").read_text(encoding="utf-8") == (
+        "WorkingDirectory=/opt/ZverTBot\n"
+        "ExecStart=/bin/bash /opt/ZverTBot/scripts/backup-to-yandex.sh\n"
+    )
+    assert (systemd / "zvertbot-backup.timer").read_text(encoding="utf-8") == (
+        "[Timer]\nOnCalendar=*-*-* 00/8:00:00\n"
+    )
+    assert not (systemd / "xray-traffic.service").exists()
+    assert (systemd / "masked.service").is_symlink()
+    assert backups[systemd / "zvertbot-backup.service"] == b"old unit\n"
+    assert backups[systemd / "zvertbot-backup.timer"] == b"old timer\n"
+
+    errors = UPDATER.restore_systemd_unit_templates(backups)
+    assert errors == []
+    assert (
+        (systemd / "zvertbot-backup.service").read_text(encoding="utf-8")
+        == "old unit\n"
+    )
+    assert (
+        (systemd / "zvertbot-backup.timer").read_text(encoding="utf-8")
+        == "old timer\n"
+    )
+    assert not (systemd / "zvertbot.service").exists()
+
+
+def test_systemd_template_with_unresolved_placeholder_is_rejected_and_rolled_back(
+    tmp_path, monkeypatch
+):
+    source = tmp_path / "release"
+    optional = source / "deploy/botinstaller/systemd/optional"
+    optional.mkdir(parents=True)
+    systemd = tmp_path / "etc/systemd/system"
+    systemd.mkdir(parents=True)
+    monkeypatch.setattr(UPDATER, "ROOT", Path("/opt/ZverTBot"))
+
+    (optional / "a-existing.service").write_text(
+        "WorkingDirectory={{INSTALL_DIR}}\n", encoding="utf-8"
+    )
+    (optional / "zvertbot-backup.service").write_text(
+        "WorkingDirectory={{UNKNOWN}}\n", encoding="utf-8"
+    )
+    existing = systemd / "a-existing.service"
+    existing.write_text("previous valid unit\n", encoding="utf-8")
+    destination = systemd / "zvertbot-backup.service"
+    destination.write_text("previous backup unit\n", encoding="utf-8")
+
+    with pytest.raises(RuntimeError, match="Неразрешённый шаблонный параметр"):
+        UPDATER.install_systemd_unit_templates(source, systemd)
+
+    assert existing.read_text(encoding="utf-8") == "previous valid unit\n"
+    assert destination.read_text(encoding="utf-8") == "previous backup unit\n"
+
+
+def test_ci_disables_shared_pip_cache_for_pull_request_dependencies():
+    root = Path(__file__).parents[1]
+    workflow = (root / ".github" / "workflows" / "ci.yml").read_text(
+        encoding="utf-8"
+    )
+    assert "cache: pip" not in workflow
+    assert 'PIP_NO_CACHE_DIR: "1"' in workflow
+    assert "persist-credentials: false" in workflow
+    assert "github.event_name != 'workflow_dispatch'" in workflow
+    assert "github.ref == 'refs/heads/main'" in workflow
+    assert "github.event.pull_request.head.sha || github.sha" in workflow
+
+
+def test_privileged_dependency_lock_workflow_does_not_persist_checkout_token():
+    root = Path(__file__).parents[1]
+    workflow = (
+        root / ".github" / "workflows" / "dependency-lock-commit.yml"
+    ).read_text(encoding="utf-8")
+    assert "persist-credentials: false" in workflow
+    assert "persist-credentials: true" not in workflow
+    assert workflow.index("pip-compile") < workflow.index("GH_TOKEN:")
+    assert 'PIP_NO_CACHE_DIR: "1"' in workflow
