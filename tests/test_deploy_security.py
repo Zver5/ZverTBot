@@ -190,7 +190,9 @@ def test_builder_excludes_untracked_secret_files(tmp_path):
         ".env.local": "BOT_TOKEN=not-a-real-token",
         "nested/.env.production": "API_KEY=not-a-real-key",
         ".ssh/authorized_keys": "ssh-ed25519 AAAA test",
+        ".ssh/config": "Host internal\\n    IdentityFile ~/.ssh/id_ecdsa",
         ".ssh/id_ed25519": "not-a-real-private-key",
+        ".ssh/id_ecdsa": "not-a-real-private-key",
         "config/private.pem": "not-a-real-private-key",
         "config/server.key": "not-a-real-private-key",
         "config/bot.token": "not-a-real-token",
@@ -227,13 +229,15 @@ def test_builder_excludes_untracked_secret_files(tmp_path):
     leaked = [
         name
         for name in names
-        if any(
+        if ".ssh" in Path(name).parts
+        or any(
             marker in Path(name).name
             for marker in (
                 ".env.local",
                 ".env.production",
                 "authorized_keys",
                 "id_ed25519",
+                "id_ecdsa",
                 "private.pem",
                 "server.key",
                 "bot.token",

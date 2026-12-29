@@ -91,6 +91,7 @@ rsync -a \
 --exclude=".git" \
 --exclude=".venv" \
 --exclude=".env*" \
+--exclude=".ssh" \
 --exclude="authorized_keys" \
 --exclude="id_rsa*" \
 --exclude="id_ed25519*" \
@@ -100,6 +101,8 @@ rsync -a \
 --exclude="*.p12" \
 --exclude="*.pfx" \
 --exclude="*.keystore" \
+--exclude="*.jks" \
+--exclude="*.p8" \
 --exclude="requirements-dev.txt" \
 --exclude="requirements-dev.lock" \
 --exclude="__pycache__" \
