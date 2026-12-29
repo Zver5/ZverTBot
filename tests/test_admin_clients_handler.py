@@ -140,7 +140,10 @@ class TestHandleListsDeleteCallback:
 
     def test_confirm_del_awg(self, mock_bot, mock_call):
         with (
-            patch("handlers.admin.clients.submit_background_task", return_value=Mock()) as mock_task,
+            patch(
+                "handlers.admin.clients.submit_background_task",
+                return_value=Mock(),
+            ) as mock_task,
             patch("handlers.admin.clients.get_users_list", return_value=[]),
             patch(
                 "handlers.admin.clients.build_protocol_list_keyboard",
