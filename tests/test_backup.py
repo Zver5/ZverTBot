@@ -130,7 +130,10 @@ def test_backup_history_displays_only_the_five_most_recent(monkeypatch, tmp_path
 def test_get_backup_remote_size_gigabytes(mock_run):
     from services.backup import get_backup_remote_size
 
-    mock_run.return_value = Mock(returncode=0, stdout='{"bytes": 2147483648, "count": 3}')
+    mock_run.return_value = Mock(
+        returncode=0,
+        stdout='{"bytes": 2147483648, "count": 3}',
+    )
     assert get_backup_remote_size() == "2.00 GB (3 шт.)"
 
 

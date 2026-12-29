@@ -288,7 +288,10 @@ def kill_process_by_pid(pid, expected_start_time=None):
             if cgroup_paths is None:
                 return (
                     False,
-                    "❌ Не удалось определить принадлежность процесса к системной службе",
+                    (
+                        "❌ Не удалось определить принадлежность процесса "
+                        "к системной службе"
+                    ),
                 )
             protected_component = _protected_cgroup_component(cgroup_paths)
             if protected_component is not None:
