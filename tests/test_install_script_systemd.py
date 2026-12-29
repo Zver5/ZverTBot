@@ -363,3 +363,5 @@ def test_hysteria_cert_renew_unit_passes_dynamic_project_paths():
     ).read_text(encoding="utf-8")
     assert "Environment=ZVERTBOT_PROJECT_ROOT={{INSTALL_DIR}}" in unit
     assert "Environment=ZVERTBOT_PYTHON={{INSTALL_DIR}}/.venv/bin/python" in unit
+    assert "{{INSTALL_DIR}}/scripts/hysteria-cert-deploy.sh" in unit
+    assert "/opt/ZverTBot/scripts/hysteria-cert-deploy.sh" not in unit
