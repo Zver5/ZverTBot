@@ -136,7 +136,6 @@ NAV_CALLBACK_CONSTANTS = {
     "FAIL2BAN_MENU_CALLBACK": "fail2ban_menu",
     "FAIL2BAN_LOGS_CALLBACK": "fail2ban_logs",
     "FAIL2BAN_UNBAN_CALLBACK": "fail2ban_unban",
-    "CLIENT_BACK_CALLBACK": "client:back",
     "CLIENT_CONF_CALLBACK_PREFIX": "client:conf:",
     "CLIENT_CONF_RU_CALLBACK_PREFIX": "client:conf_ru:",
     "NAV_ADMIN_TICKETS_CALLBACK": "nav:admin_tickets",
