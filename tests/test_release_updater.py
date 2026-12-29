@@ -412,46 +412,46 @@ def test_systemd_templates_are_rendered_and_only_installed_optional_units_update
     monkeypatch.setattr(UPDATER, "ROOT", Path("/opt/ZverTBot"))
 
     (core / "zvertbot.service").write_text(
-        "WorkingDirectory={{INSTALL_DIR}}\\nExecStart={{INSTALL_DIR}}/.venv/bin/python main.py\\n",
+        "WorkingDirectory={{INSTALL_DIR}}\nExecStart={{INSTALL_DIR}}/.venv/bin/python main.py\n",
         encoding="utf-8",
     )
     (optional / "zvertbot-backup.service").write_text(
-        "WorkingDirectory={{INSTALL_DIR}}\\nExecStart=/bin/bash {{INSTALL_DIR}}/scripts/backup-to-yandex.sh\\n",
+        "WorkingDirectory={{INSTALL_DIR}}\nExecStart=/bin/bash {{INSTALL_DIR}}/scripts/backup-to-yandex.sh\n",
         encoding="utf-8",
     )
     (optional / "zvertbot-backup.timer").write_text(
-        "[Timer]\\nOnCalendar=*-*-* 00/8:00:00\\n",
+        "[Timer]\nOnCalendar=*-*-* 00/8:00:00\n",
         encoding="utf-8",
     )
     (optional / "xray-traffic.service").write_text(
-        "WorkingDirectory={{INSTALL_DIR}}\\n",
+        "WorkingDirectory={{INSTALL_DIR}}\n",
         encoding="utf-8",
     )
 
-    (systemd / "zvertbot-backup.service").write_text("old unit\\n", encoding="utf-8")
-    (systemd / "zvertbot-backup.timer").write_text("old timer\\n", encoding="utf-8")
+    (systemd / "zvertbot-backup.service").write_text("old unit\n", encoding="utf-8")
+    (systemd / "zvertbot-backup.timer").write_text("old timer\n", encoding="utf-8")
 
     backups = UPDATER.install_systemd_unit_templates(source, systemd)
 
     assert (systemd / "zvertbot.service").read_text(encoding="utf-8") == (
-        "WorkingDirectory=/opt/ZverTBot\\n"
-        "ExecStart=/opt/ZverTBot/.venv/bin/python main.py\\n"
+        "WorkingDirectory=/opt/ZverTBot\n"
+        "ExecStart=/opt/ZverTBot/.venv/bin/python main.py\n"
     )
     assert (systemd / "zvertbot-backup.service").read_text(encoding="utf-8") == (
-        "WorkingDirectory=/opt/ZverTBot\\n"
-        "ExecStart=/bin/bash /opt/ZverTBot/scripts/backup-to-yandex.sh\\n"
+        "WorkingDirectory=/opt/ZverTBot\n"
+        "ExecStart=/bin/bash /opt/ZverTBot/scripts/backup-to-yandex.sh\n"
     )
     assert (systemd / "zvertbot-backup.timer").read_text(encoding="utf-8") == (
-        "[Timer]\\nOnCalendar=*-*-* 00/8:00:00\\n"
+        "[Timer]\nOnCalendar=*-*-* 00/8:00:00\n"
     )
     assert not (systemd / "xray-traffic.service").exists()
-    assert backups[systemd / "zvertbot-backup.service"] == b"old unit\\n"
-    assert backups[systemd / "zvertbot-backup.timer"] == b"old timer\\n"
+    assert backups[systemd / "zvertbot-backup.service"] == b"old unit\n"
+    assert backups[systemd / "zvertbot-backup.timer"] == b"old timer\n"
 
     errors = UPDATER.restore_systemd_unit_templates(backups)
     assert errors == []
-    assert (systemd / "zvertbot-backup.service").read_text(encoding="utf-8") == "old unit\\n"
-    assert (systemd / "zvertbot-backup.timer").read_text(encoding="utf-8") == "old timer\\n"
+    assert (systemd / "zvertbot-backup.service").read_text(encoding="utf-8") == "old unit\n"
+    assert (systemd / "zvertbot-backup.timer").read_text(encoding="utf-8") == "old timer\n"
     assert not (systemd / "zvertbot.service").exists()
 
 
@@ -466,15 +466,15 @@ def test_systemd_template_with_unresolved_placeholder_is_rejected_and_rolled_bac
     monkeypatch.setattr(UPDATER, "ROOT", Path("/opt/ZverTBot"))
 
     (optional / "zvertbot-backup.service").write_text(
-        "WorkingDirectory={{UNKNOWN}}\\n", encoding="utf-8"
+        "WorkingDirectory={{UNKNOWN}}\n", encoding="utf-8"
     )
     destination = systemd / "zvertbot-backup.service"
-    destination.write_text("previous valid unit\\n", encoding="utf-8")
+    destination.write_text("previous valid unit\n", encoding="utf-8")
 
     with pytest.raises(RuntimeError, match="Неразрешённый шаблонный параметр"):
         UPDATER.install_systemd_unit_templates(source, systemd)
 
-    assert destination.read_text(encoding="utf-8") == "previous valid unit\\n"
+    assert destination.read_text(encoding="utf-8") == "previous valid unit\n"
 
 
 
