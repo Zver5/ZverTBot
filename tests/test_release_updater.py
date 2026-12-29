@@ -559,16 +559,16 @@ def test_updater_renders_backup_units_when_timer_exists_but_service_is_missing(
     monkeypatch.setattr(UPDATER, "ROOT", tmp_path / "srv" / "zvertbot")
 
     (optional / "zvertbot-backup.service").write_text(
-        "WorkingDirectory={{INSTALL_DIR}}\\n"
-        "ExecStart=/bin/bash {{INSTALL_DIR}}/scripts/backup-to-yandex.sh\\n",
+        "WorkingDirectory={{INSTALL_DIR}}\n"
+        "ExecStart=/bin/bash {{INSTALL_DIR}}/scripts/backup-to-yandex.sh\n",
         encoding="utf-8",
     )
     (optional / "zvertbot-backup.timer").write_text(
-        "[Timer]\\nOnCalendar=*-*-* 00/8:00:00\\n",
+        "[Timer]\nOnCalendar=*-*-* 00/8:00:00\n",
         encoding="utf-8",
     )
     (systemd / "zvertbot-backup.timer").write_text(
-        "[Timer]\\nOnCalendar=*-*-* 00/8:00:00\\n",
+        "[Timer]\nOnCalendar=*-*-* 00/8:00:00\n",
         encoding="utf-8",
     )
 
