@@ -119,21 +119,24 @@ _SSH_KEY_TYPE_RE = re.compile(r"(?:ssh-|ecdsa-|sk-)[A-Za-z0-9@._+-]+")
 
 def _fingerprint_authorized_key_line(line: str) -> str | None:
     """Return the OpenSSH SHA256 fingerprint for one authorized_keys entry."""
-    try:
-        parts = shlex.split(line, comments=False)
-    except ValueError:
-        return None
+    lexer = shlex.shlex(line, posix=True)
+    lexer.whitespace_split = True
+    lexer.commenters = ""
 
-    for index, key_type in enumerate(parts[:-1]):
-        if not _SSH_KEY_TYPE_RE.fullmatch(key_type):
-            continue
-        try:
-            key_blob = base64.b64decode(parts[index + 1], validate=True)
-        except (ValueError, base64.binascii.Error):
-            continue
-        digest = base64.b64encode(hashlib.sha256(key_blob).digest()).decode("ascii")
-        return f"SHA256:{digest.rstrip('=')}"
+    try:
+        for key_type in lexer:
+            if not _SSH_KEY_TYPE_RE.fullmatch(key_type):
+                continue
+            key_data = next(lexer)
+            key_blob = base64.b64decode(key_data, validate=True)
+            digest = base64.b64encode(hashlib.sha256(key_blob).digest()).decode(
+                "ascii"
+            )
+            return f"SHA256:{digest.rstrip('=')}"
+    except (ValueError, StopIteration, base64.binascii.Error):
+        return None
     return None
+
 
 @client_operation_lock
 def delete_ssh_key(fingerprint: str):

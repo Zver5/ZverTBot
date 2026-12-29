@@ -700,3 +700,12 @@ def test_delete_ssh_key_restores_backup_when_atomic_write_fails(tmp_path):
     assert ok is False
     assert "directory fsync failed" in text
     assert auth.read_text() == original
+
+
+
+def test_fingerprint_parser_ignores_unbalanced_quotes_in_trailing_comment():
+    line = 'ssh-ed25519 BBBB key comment with an unmatched " quote'
+    expected = ssh_keys._fingerprint_authorized_key_line(
+        "ssh-ed25519 BBBB ordinary-comment"
+    )
+    assert ssh_keys._fingerprint_authorized_key_line(line) == expected
