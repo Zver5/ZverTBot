@@ -13,9 +13,9 @@ import sys
 import tarfile
 import tempfile
 import time
+from pathlib import Path, PurePosixPath
 import urllib.parse
 import urllib.request
-from pathlib import Path, PurePosixPath
 
 def resolve_install_dir(script_path: Path) -> Path:
     """Resolve installation root from the updater deployment path."""
