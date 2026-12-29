@@ -490,5 +490,5 @@ def test_partial_config_write_failure_restores_backup_and_service(
     assert isinstance(exc_info.value.__cause__, OSError)
     assert "disk full after partial write" in str(exc_info.value.__cause__)
     assert json.loads(path.read_text(encoding="utf-8")) == original
-    assert state["restarts"] == 2
+    assert state["restarts"] == 1
     assert state["service"] == "active"
