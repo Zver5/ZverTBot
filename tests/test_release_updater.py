@@ -188,6 +188,7 @@ def test_deploy_archive_accepts_matching_version(tmp_path, monkeypatch):
     )
     monkeypatch.setattr(UPDATER, "ROOT", live_root)
     monkeypatch.setattr(UPDATER, "get_active_systemd_units", lambda units: [])
+    monkeypatch.setattr(UPDATER, "get_enabled_systemd_units", lambda units: [])
 
     commands = []
     monkeypatch.setattr(
@@ -259,6 +260,7 @@ def test_deploy_archive_restores_previous_files_after_partial_rsync_failure(
     (live_root / "requirements.lock").write_bytes(old_lock)
     monkeypatch.setattr(UPDATER, "ROOT", live_root)
     monkeypatch.setattr(UPDATER, "get_active_systemd_units", lambda units: [])
+    monkeypatch.setattr(UPDATER, "get_enabled_systemd_units", lambda units: [])
 
     commands = []
 
@@ -317,6 +319,7 @@ def test_deploy_archive_defers_when_backup_is_running(tmp_path, monkeypatch):
         return []
 
     monkeypatch.setattr(UPDATER, "get_active_systemd_units", active_units)
+    monkeypatch.setattr(UPDATER, "get_enabled_systemd_units", lambda units: [])
     commands = []
     monkeypatch.setattr(
         UPDATER.subprocess,
@@ -525,3 +528,54 @@ def test_privileged_dependency_lock_workflow_does_not_persist_checkout_token():
     assert "persist-credentials: true" not in workflow
     assert workflow.index("pip-compile") < workflow.index("GH_TOKEN:")
     assert 'PIP_NO_CACHE_DIR: "1"' in workflow
+
+
+def test_enabled_systemd_units_includes_failed_but_enabled_timer(monkeypatch):
+    results = {
+        "zvertbot-backup.timer": 0,
+        "geoip-collect.timer": 1,
+    }
+
+    def fake_run(command, **kwargs):
+        class Result:
+            returncode = results[command[-1]]
+
+        return Result()
+
+    monkeypatch.setattr(UPDATER.subprocess, "run", fake_run)
+
+    assert UPDATER.get_enabled_systemd_units(
+        ("zvertbot-backup.timer", "geoip-collect.timer")
+    ) == ["zvertbot-backup.timer"]
+
+
+def test_updater_renders_backup_units_when_timer_exists_but_service_is_missing(
+    tmp_path, monkeypatch
+):
+    source = tmp_path / "release"
+    optional = source / "deploy/botinstaller/systemd/optional"
+    optional.mkdir(parents=True)
+    systemd = tmp_path / "etc/systemd/system"
+    systemd.mkdir(parents=True)
+    monkeypatch.setattr(UPDATER, "ROOT", tmp_path / "srv" / "zvertbot")
+
+    (optional / "zvertbot-backup.service").write_text(
+        "WorkingDirectory={{INSTALL_DIR}}\n"
+        "ExecStart=/bin/bash {{INSTALL_DIR}}/scripts/backup-to-yandex.sh\n",
+        encoding="utf-8",
+    )
+    (optional / "zvertbot-backup.timer").write_text(
+        "[Timer]\nOnCalendar=*-*-* 00/8:00:00\n",
+        encoding="utf-8",
+    )
+    (systemd / "zvertbot-backup.timer").write_text(
+        "[Timer]\nOnCalendar=*-*-* 00/8:00:00\n",
+        encoding="utf-8",
+    )
+
+    UPDATER.install_systemd_unit_templates(source, systemd)
+
+    service = (systemd / "zvertbot-backup.service").read_text(encoding="utf-8")
+    assert f"WorkingDirectory={UPDATER.ROOT}" in service
+    assert "{{INSTALL_DIR}}" not in service
+    assert "/bin/bash" in service
