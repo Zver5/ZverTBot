@@ -127,6 +127,83 @@ PROTECTED_PROCESS_NAMES = {
 }
 
 
+PROTECTED_SYSTEMD_UNITS = {
+    "apache2.service",
+    "containerd.service",
+    "cron.service",
+    "crond.service",
+    "dbus.service",
+    "docker.service",
+    "fail2ban.service",
+    "firewalld.service",
+    "libvirtd.service",
+    "lxc.service",
+    "mariadb.service",
+    "memcached.service",
+    "mongod.service",
+    "mysql.service",
+    "networkmanager.service",
+    "nginx.service",
+    "podman.service",
+    "postgresql.service",
+    "rabbitmq-server.service",
+    "redis-server.service",
+    "redis.service",
+    "ssh.service",
+    "sshd.service",
+    "systemd-resolved.service",
+    "ufw.service",
+    "unattended-upgrades.service",
+}
+PROTECTED_CGROUP_MARKERS = (
+    "docker-",
+    "libpod-",
+    "crio-",
+    "kubepods",
+    "lxc.payload",
+    "machine-qemu",
+)
+
+
+def get_process_cgroup(pid):
+    """Return all cgroup paths for a PID, or None when they cannot be read."""
+    if not validate_pid(pid):
+        return None
+    try:
+        lines = Path(f"/proc/{int(pid)}/cgroup").read_text(
+            encoding="utf-8"
+        ).splitlines()
+    except OSError:
+        return None
+
+    paths = []
+    for line in lines:
+        fields = line.split(":", 2)
+        if len(fields) == 3 and fields[2]:
+            paths.append(fields[2])
+    return tuple(paths)
+
+
+def _protected_cgroup_component(cgroup_paths):
+    """Identify protected systemd services and container cgroups."""
+    for cgroup_path in cgroup_paths:
+        for component in cgroup_path.split("/"):
+            if not component:
+                continue
+            normalized = component.casefold()
+            if normalized in PROTECTED_SYSTEMD_UNITS:
+                return component
+            if normalized.endswith(".service"):
+                unit_base = normalized.split("@", 1)[0] + ".service"
+                if unit_base in PROTECTED_SYSTEMD_UNITS:
+                    return component
+            if normalized in {"docker", "kubepods", "libpod", "machine.slice"}:
+                return component
+            if normalized.startswith(PROTECTED_CGROUP_MARKERS):
+                return component
+    return None
+
+
 def get_process_start_time(pid):
     """Return Linux /proc starttime (field 22) to detect PID reuse."""
     if not validate_pid(pid):
@@ -206,6 +283,21 @@ def kill_process_by_pid(pid, expected_start_time=None):
             )
             if process_name.casefold() in PROTECTED_PROCESS_NAMES:
                 return False, f"❌ Защищённый системный процесс: {process_name}"
+
+            cgroup_paths = get_process_cgroup(process_id)
+            if cgroup_paths is None:
+                return (
+                    False,
+                    "❌ Не удалось определить принадлежность процесса к системной службе",
+                )
+            protected_component = _protected_cgroup_component(cgroup_paths)
+            if protected_component is not None:
+                return (
+                    False,
+                    "❌ Защищённая системная служба или контейнер: "
+                    f"{protected_component}",
+                )
+
             if (
                 "/opt/ZverTBot/" in command_line
                 or "zvertbot" in command_line.casefold()

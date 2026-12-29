@@ -18,46 +18,23 @@ EXPECTED_TELEGRAM_ERRORS = {
 
 
 def _get_error_context(args, kwargs):
-    """Собирает диагностический контекст вызова."""
-
+    """Return structural context without logging Telegram user data or payloads."""
     context = []
 
-    cid = None
-    if len(args) >= 2:
-        cid = args[1]
-    if cid is None:
-        cid = kwargs.get("cid")
-
+    cid = args[1] if len(args) >= 2 else kwargs.get("cid")
     if cid is not None:
-        context.append(f"chat_id={cid}")
+        context.append("chat_context=true")
 
     call = args[2] if len(args) >= 3 else kwargs.get("call")
-
     if call is not None:
-        callback_id = getattr(call, "id", None)
-        if callback_id:
-            context.append(f"callback_id={callback_id}")
-
-        callback_data = getattr(call, "data", None)
-        if callback_data is not None:
-            context.append(f"callback_data={callback_data!r}")
-
-        from_user = getattr(call, "from_user", None)
-        if from_user is not None:
-            user_id = getattr(from_user, "id", None)
-            username = getattr(from_user, "username", None)
-
-            if user_id is not None:
-                context.append(f"user_id={user_id}")
-
-            if username:
-                context.append(f"username=@{username}")
-
-        message = getattr(call, "message", None)
-        if message is not None:
-            message_id = getattr(message, "message_id", None)
-            if message_id is not None:
-                context.append(f"message_id={message_id}")
+        if getattr(call, "id", None):
+            context.append("callback=true")
+        if getattr(call, "data", None) is not None:
+            context.append("callback_data_present=true")
+        if getattr(call, "from_user", None) is not None:
+            context.append("actor_present=true")
+        if getattr(call, "message", None) is not None:
+            context.append("message_present=true")
 
     return " ".join(context)
 

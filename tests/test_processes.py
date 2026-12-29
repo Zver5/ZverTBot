@@ -349,3 +349,72 @@ def test_kill_process_rejects_reused_pid(
     mock_pidfd_open.assert_called_once_with(123, 0)
     mock_close.assert_called_once_with(123)
     send_signal.assert_not_called()
+
+
+
+def test_get_process_cgroup_reads_unified_cgroup_paths(monkeypatch):
+    from services import processes
+
+    monkeypatch.setattr(
+        processes.Path,
+        "read_text",
+        lambda self, encoding=None: (
+            "0::/system.slice/docker.service\\n"
+            "1:name=systemd:/system.slice/worker.service\\n"
+        ),
+    )
+
+    assert processes.get_process_cgroup("123") == (
+        "/system.slice/docker.service",
+        "/system.slice/worker.service",
+    )
+
+
+@patch("services.processes.Path.read_bytes", return_value=b"postgres\\x00")
+@patch("services.processes.Path.read_text", return_value="postgres\\n")
+@patch(
+    "services.processes.get_process_cgroup",
+    return_value=("/system.slice/postgresql@15-main.service",),
+)
+@patch("services.processes.signal.pidfd_send_signal")
+@patch("services.processes.os.close")
+@patch("services.processes.os.pidfd_open", return_value=123)
+def test_kill_process_rejects_protected_systemd_service_cgroup(
+    mock_pidfd_open,
+    mock_close,
+    mock_send,
+    mock_cgroup,
+    mock_comm,
+    mock_cmdline,
+):
+    ok, message = kill_process_by_pid("123")
+
+    assert ok is False
+    assert "postgresql@15-main.service" in message
+    mock_send.assert_not_called()
+    mock_close.assert_called_once_with(123)
+
+
+@patch("services.processes.Path.read_bytes", return_value=b"worker\\x00")
+@patch("services.processes.Path.read_text", return_value="worker\\n")
+@patch(
+    "services.processes.get_process_cgroup",
+    return_value=("/system.slice/docker-0123456789.scope",),
+)
+@patch("services.processes.signal.pidfd_send_signal")
+@patch("services.processes.os.close")
+@patch("services.processes.os.pidfd_open", return_value=123)
+def test_kill_process_rejects_container_scope(
+    mock_pidfd_open,
+    mock_close,
+    mock_send,
+    mock_cgroup,
+    mock_comm,
+    mock_cmdline,
+):
+    ok, message = kill_process_by_pid("123")
+
+    assert ok is False
+    assert "docker-0123456789.scope" in message
+    mock_send.assert_not_called()
+    mock_close.assert_called_once_with(123)
