@@ -359,8 +359,8 @@ def test_get_process_cgroup_reads_unified_cgroup_paths(monkeypatch):
         processes.Path,
         "read_text",
         lambda self, encoding=None: (
-            "0::/system.slice/docker.service\\n"
-            "1:name=systemd:/system.slice/worker.service\\n"
+            "0::/system.slice/docker.service\n"
+            "1:name=systemd:/system.slice/worker.service\n"
         ),
     )
 
@@ -370,8 +370,8 @@ def test_get_process_cgroup_reads_unified_cgroup_paths(monkeypatch):
     )
 
 
-@patch("services.processes.Path.read_bytes", return_value=b"postgres\\x00")
-@patch("services.processes.Path.read_text", return_value="postgres\\n")
+@patch("services.processes.Path.read_bytes", return_value=b"postgres\x00")
+@patch("services.processes.Path.read_text", return_value="postgres\n")
 @patch(
     "services.processes.get_process_cgroup",
     return_value=("/system.slice/postgresql@15-main.service",),
@@ -395,8 +395,8 @@ def test_kill_process_rejects_protected_systemd_service_cgroup(
     mock_close.assert_called_once_with(123)
 
 
-@patch("services.processes.Path.read_bytes", return_value=b"worker\\x00")
-@patch("services.processes.Path.read_text", return_value="worker\\n")
+@patch("services.processes.Path.read_bytes", return_value=b"worker\x00")
+@patch("services.processes.Path.read_text", return_value="worker\n")
 @patch(
     "services.processes.get_process_cgroup",
     return_value=("/system.slice/docker-0123456789.scope",),

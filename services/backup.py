@@ -104,7 +104,9 @@ def _format_local_backup_size(size_bytes: int) -> str:
     for unit, factor in (("G", 1024**3), ("M", 1024**2), ("K", 1024)):
         if size_bytes >= factor:
             value = size_bytes / factor
-            return f"{value:.0f}{unit}" if value.is_integer() else f"{value:.1f}{unit}"
+            if value.is_integer():
+                return f"{value:.0f}{unit}"
+            return f"{value:.1f}{unit}"
     return f"{size_bytes}B"
 
 
@@ -135,13 +137,13 @@ def get_backup_history_text():
 
         local_files.sort(key=lambda item: item[0])
 
-        text = "💾 *История бэкапов*\\n"
-        text += f"📁 *Локальные ({len(local_files)} шт.):*\\n"
+        text = "💾 *История бэкапов*\n"
+        text += f"📁 *Локальные ({len(local_files)} шт.):*\n"
         for _, size, name in local_files[-5:]:
-            text += f"• `{name}` ({size})\\n"
+            text += f"• `{name}` ({size})\n"
 
         remote_size = get_backup_remote_size()
-        text += f"\\n☁️ *В облаке:* `{remote_size}`\\n"
+        text += f"\n☁️ *В облаке:* `{remote_size}`\n"
 
         try:
             with open(RCLONE_STATUS_JSON) as file:
@@ -151,16 +153,16 @@ def get_backup_history_text():
                 status.get("status", ""),
                 status.get("status", "N/A"),
             )
-            text += "\\n📊 *Последний бэкап:*\\n"
-            text += f"📅 `{last_time}`\\n"
-            text += f"📏 `{format_backup_size(status)}`\\n"
+            text += "\n📊 *Последний бэкап:*\n"
+            text += f"📅 `{last_time}`\n"
+            text += f"📏 `{format_backup_size(status)}`\n"
             text += f"✅ Статус: `{status_ru}`"
         except Exception as error:
             logger.error(
                 "backup.history.status_read_failed | error=%s",
                 error,
             )
-            text += "\\n⚠️ Статус недоступен"
+            text += "\n⚠️ Статус недоступен"
 
         return text
     except Exception as error:

@@ -2,8 +2,9 @@
 Unit-тесты для модуля utils/error_handler.py
 """
 
-import pytest
 from types import SimpleNamespace
+
+import pytest
 from telebot.apihelper import ApiTelegramException
 
 from utils.error_handler import handle_errors
