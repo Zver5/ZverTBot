@@ -189,7 +189,6 @@ def test_deploy_archive_accepts_matching_version(tmp_path, monkeypatch):
     monkeypatch.setattr(UPDATER, "ROOT", live_root)
     monkeypatch.setattr(UPDATER, "get_active_systemd_units", lambda units: [])
     monkeypatch.setattr(UPDATER, "get_enabled_systemd_units", lambda units: [])
-    monkeypatch.setattr(UPDATER, "get_enabled_systemd_units", lambda units: [])
 
     commands = []
     monkeypatch.setattr(
@@ -529,7 +528,6 @@ def test_privileged_dependency_lock_workflow_does_not_persist_checkout_token():
     assert "persist-credentials: true" not in workflow
     assert workflow.index("pip-compile") < workflow.index("GH_TOKEN:")
     assert 'PIP_NO_CACHE_DIR: "1"' in workflow
-
 
 
 def test_enabled_systemd_units_includes_failed_but_enabled_timer(monkeypatch):
