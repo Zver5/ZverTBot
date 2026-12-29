@@ -254,27 +254,6 @@ def discover_docker_subnets():
     )
 
 
-def discover_docker_ports():
-    """Возвращает опубликованные TCP-порты Docker-контейнеров."""
-    output = run(["docker", "ps", "--format", "{{.Names}}\\t{{.Ports}}"])
-
-    items = []
-
-    for line in output.splitlines():
-        if "\t" not in line:
-            continue
-
-        name, ports = line.split("\t", 1)
-
-        for match in re.finditer(
-            r"(?:0\.0\.0\.0|127\.0\.0\.1|\[::\]|:::):(?P<port>\d+)->",
-            ports,
-        ):
-            items.append((name, int(match.group("port"))))
-
-    return list(dict.fromkeys(items))
-
-
 def load_xray_passport_config():
     """Читает порты и Reality SNI непосредственно из XRAY_CONF."""
     result = {
