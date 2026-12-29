@@ -37,10 +37,6 @@ touch "$LOG_FILE"
 chmod 600 "$LOG_FILE"
 exec >>"$LOG_FILE" 2>&1
 
-if ! flock -n "$LOCK_FILE" true; then
-    echo "Another ZverTBot maintenance run is already active."
-    exit 1
-fi
 exec 9>"$LOCK_FILE"
 if ! flock -n 9; then
     echo "Another ZverTBot maintenance run is already active."
