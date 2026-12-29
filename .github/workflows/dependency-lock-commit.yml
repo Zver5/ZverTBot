@@ -38,10 +38,10 @@ jobs:
           PIP_NO_CACHE_DIR: "1"
         run: |
           set -euo pipefail
-          pip-compile --resolver=backtracking --generate-hashes --pip-args="--no-cache-dir" \
+          pip-compile --resolver=backtracking --generate-hashes \
             --constraint requirements-constraints.txt \
             --output-file=requirements.lock requirements.txt
-          pip-compile --resolver=backtracking --generate-hashes --pip-args="--no-cache-dir" \
+          pip-compile --resolver=backtracking --generate-hashes \
             --constraint requirements-constraints.txt \
             --output-file=requirements-dev.lock requirements-dev.txt
           python -m pip install --no-cache-dir --dry-run --require-hashes -r requirements.lock
