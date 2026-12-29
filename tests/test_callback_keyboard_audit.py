@@ -136,7 +136,6 @@ NAV_CALLBACK_CONSTANTS = {
     "FAIL2BAN_MENU_CALLBACK": "fail2ban_menu",
     "FAIL2BAN_LOGS_CALLBACK": "fail2ban_logs",
     "FAIL2BAN_UNBAN_CALLBACK": "fail2ban_unban",
-    "CLIENT_BACK_CALLBACK": "client:back",
     "CLIENT_CONF_CALLBACK_PREFIX": "client:conf:",
     "CLIENT_CONF_RU_CALLBACK_PREFIX": "client:conf_ru:",
     "NAV_ADMIN_TICKETS_CALLBACK": "nav:admin_tickets",
@@ -257,62 +256,6 @@ def _expand_callback_candidates(node: ast.AST) -> list[ast.AST]:
         )
 
     return [node]
-
-
-def _build_parameter_values(tree):
-    """
-    Находит простые вызовы функций с позиционными аргументами-строками.
-
-    Пример:
-
-        def _refresh_keyboard(callback_data):
-            ...
-
-        _refresh_keyboard("ssh_list")
-
-    Возвращает карту:
-        {
-            ("_refresh_keyboard", "callback_data"): {"ssh_list", "ssh_status"}
-        }
-
-    Поддерживаются только однозначные статические строковые аргументы.
-    Это намеренно ограниченный анализ: неизвестные значения не считаются
-    валидными автоматически.
-    """
-    result = {}
-
-    functions = {}
-
-    for node in ast.walk(tree):
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            functions[node.name] = node
-
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.Call):
-            continue
-
-        if not isinstance(node.func, ast.Name):
-            continue
-
-        function = functions.get(node.func.id)
-        if function is None:
-            continue
-
-        positional_params = [arg.arg for arg in function.args.args]
-
-        for index, argument in enumerate(node.args):
-            if index >= len(positional_params):
-                break
-
-            if not (
-                isinstance(argument, ast.Constant) and isinstance(argument.value, str)
-            ):
-                continue
-
-            key = (function.name, positional_params[index])
-            result.setdefault(key, set()).add(argument.value)
-
-    return result
 
 
 def _parameter_callback_values(tree):
