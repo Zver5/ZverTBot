@@ -2,7 +2,6 @@
 
 import re
 from copy import deepcopy
-from pathlib import Path
 
 from services.cascade.config_builder import build_cascade_outbound
 from services.cascade.connection_status import (
@@ -12,7 +11,6 @@ from services.cascade.connection_status import (
 )
 from services.xray import config_manager
 from services.xray.client_routing import discover_vless_clients
-from services.xray.config_backup import create_config_backup
 from services.xray.config_transaction import apply_xray_config
 from services.xray.dependencies import (
     build_outbound_removal_candidate,
@@ -65,10 +63,6 @@ def build_cascade_candidate(
     candidate["outbounds"].append(outbound)
 
     return candidate, tag
-
-
-def _create_backup(path: Path) -> Path:
-    return create_config_backup(path)
 
 
 def _is_managed_cascade_outbound(outbound: dict, expected_tag: str) -> bool:
