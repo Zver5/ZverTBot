@@ -18,6 +18,11 @@ import urllib.request
 from pathlib import Path, PurePosixPath
 
 ROOT = Path("/opt/ZverTBot")
+SYSTEMD_DIR = Path("/etc/systemd/system")
+SYSTEMD_TEMPLATE_DIRS = (
+    Path("deploy/botinstaller/systemd/core"),
+    Path("deploy/botinstaller/systemd/optional"),
+)
 ENV_FILE = ROOT / ".env"
 API = "https://api.github.com/repos/Zver5/ZverTBot/releases/tags/v{}"
 TIMEOUT = 60
@@ -449,6 +454,77 @@ def get_active_systemd_units(units: tuple[str, ...]) -> list[str]:
     return active
 
 
+
+def _write_systemd_unit(path: Path, content: bytes) -> None:
+    """Atomically write a root-owned systemd unit with standard permissions."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="wb",
+            dir=path.parent,
+            prefix=f".{path.name}.",
+            delete=False,
+        ) as output:
+            temporary = Path(output.name)
+            output.write(content)
+        temporary.chmod(0o644)
+        temporary.replace(path)
+    finally:
+        if temporary is not None and temporary.exists():
+            temporary.unlink()
+
+
+def restore_systemd_unit_templates(backups: dict[Path, bytes | None]) -> list[str]:
+    """Restore systemd units after a failed deployment."""
+    errors = []
+    for destination, previous in backups.items():
+        try:
+            if previous is None:
+                destination.unlink(missing_ok=True)
+            else:
+                _write_systemd_unit(destination, previous)
+        except OSError as error:
+            errors.append(f"restore {destination}: {error}")
+    return errors
+
+
+def install_systemd_unit_templates(
+    source_root: Path,
+    systemd_dir: Path = SYSTEMD_DIR,
+) -> dict[Path, bytes | None]:
+    """Render bundled unit templates into systemd without touching absent optional units."""
+    backups: dict[Path, bytes | None] = {}
+    try:
+        for relative_dir in SYSTEMD_TEMPLATE_DIRS:
+            template_dir = source_root / relative_dir
+            if not template_dir.is_dir():
+                continue
+
+            optional = relative_dir.name == "optional"
+            for template in sorted((*template_dir.glob("*.service"), *template_dir.glob("*.timer"))):
+                destination = systemd_dir / template.name
+                if optional and not destination.exists():
+                    continue
+
+                previous = destination.read_bytes() if destination.is_file() else None
+                rendered = template.read_text(encoding="utf-8").replace(
+                    "{{INSTALL_DIR}}",
+                    str(ROOT),
+                )
+                if "{{" in rendered or "}}" in rendered:
+                    raise RuntimeError(
+                        f"Неразрешённый шаблонный параметр в systemd unit: {template.name}"
+                    )
+
+                backups[destination] = previous
+                _write_systemd_unit(destination, rendered.encode("utf-8"))
+    except Exception:
+        restore_systemd_unit_templates(backups)
+        raise
+
+    return backups
+
 def deploy_archive(archive, workdir, progress, version):
     progress.install(10, "Проверка архива релиза")
 
@@ -509,6 +585,7 @@ def deploy_archive(archive, workdir, progress, version):
         obsolete_files,
     )
     old_lock_backup = saved_files.get(Path("requirements.lock"))
+    systemd_backups: dict[Path, bytes | None] = {}
 
     services = UPDATE_CORE_SERVICES
 
@@ -555,6 +632,7 @@ def deploy_archive(archive, workdir, progress, version):
             check=True,
             timeout=300,
         )
+        systemd_backups = install_systemd_unit_templates(source, SYSTEMD_DIR)
         if obsolete_files:
             prune_obsolete_files(ROOT, obsolete_files)
         progress.install(65, "Файлы ZverTBot обновлены")
@@ -623,6 +701,17 @@ def deploy_archive(archive, workdir, progress, version):
         rollback_errors.extend(
             restore_deployment_files(ROOT, saved_files, created_files)
         )
+        rollback_errors.extend(restore_systemd_unit_templates(systemd_backups))
+
+        if systemd_backups:
+            try:
+                subprocess.run(
+                    ["systemctl", "daemon-reload"],
+                    check=True,
+                    timeout=60,
+                )
+            except Exception as error:
+                rollback_errors.append(f"systemd daemon-reload after unit rollback: {error}")
 
         if old_lock_backup is not None:
             try:
