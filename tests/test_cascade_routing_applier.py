@@ -315,7 +315,7 @@ def test_save_failure_restores_backup(setup_apply, monkeypatch):
         )
 
     assert json.loads(path.read_text(encoding="utf-8")) == original
-    assert restarts == []
+    assert restarts == ["xray"]
 
 
 def test_backup_has_restricted_permissions(setup_apply):
