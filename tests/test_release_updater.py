@@ -486,6 +486,9 @@ def test_ci_disables_shared_pip_cache_for_pull_request_dependencies():
     assert 'PIP_NO_CACHE_DIR: "1"' in workflow
     assert '--pip-args="--no-cache-dir"' in workflow
     assert "persist-credentials: false" in workflow
+    assert "github.event_name != 'workflow_dispatch'" in workflow
+    assert "github.ref == 'refs/heads/main'" in workflow
+    assert "github.event.pull_request.head.sha || github.sha" in workflow
 
 
 def test_privileged_dependency_lock_workflow_does_not_persist_checkout_token():
