@@ -35,7 +35,7 @@
 - `hass/geo/geoip-collect.py:152` — `XRAY_LOG_PATTERN`: текущая реализация получает IP через `services.xray.access_log.get_last_client_ips`.
 - `services/cascade/applier.py:70` — `_create_backup` и импорт `create_config_backup`: wrapper не имеет найденных вызовов.
 - `services/naiveproxy/config_manager.py:22` — `_safe_absolute_path`: валидатор не вызывается; текущая проверка путей реализована прямыми ограничениями в `validate_naive_config`.
-- `handlers/admin/cascade.py:1390` — `_cascade_rule_details`: 48-строчная функция не имеет найденных вызовов; перед удалением проверить соседний UI-код и историю.
+- `handlers/admin/cascade.py:1390` — `_cascade_rule_details`: удалена в PR для ветки `fix/dead-code-unused-cascade-rule-details`; определение было единственным найденным упоминанием, динамических callback/registration ссылок нет.
 - `services/vpn_server_setup.py:250` — `_save_awg_candidate`: определение не имеет найденных вызовов; проверить историю и тестовое покрытие перед удалением.
 
 ### Требуют решения по интерфейсу или жизненному циклу
