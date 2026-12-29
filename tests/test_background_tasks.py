@@ -37,7 +37,8 @@ def test_manager_deduplicates_and_bounds_running_and_pending_tasks():
 def test_manager_logs_task_exception_and_releases_capacity(monkeypatch):
     from utils import background_tasks
 
-    logger_exception = Mock()
+    logged = threading.Event()
+    logger_exception = Mock(side_effect=lambda *args, **kwargs: logged.set())
     monkeypatch.setattr(background_tasks.logger, "exception", logger_exception)
     manager = BackgroundTaskManager(max_workers=1, max_pending=0)
 
@@ -48,6 +49,7 @@ def test_manager_logs_task_exception_and_releases_capacity(monkeypatch):
     assert failed is not None
     with pytest.raises(RuntimeError, match="expected task failure"):
         failed.result(timeout=3)
+    assert logged.wait(timeout=2)
 
     replacement = manager.submit("replacement", "test.replacement", lambda: 42)
     assert replacement is not None
