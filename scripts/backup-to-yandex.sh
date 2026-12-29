@@ -645,37 +645,9 @@ if ! grep -Fxq "${BACKUP_REMOTE}:" "${RCLONE_REMOTES_FILE}"; then
     exit 2
 fi
 
-# Проверяем доступность конфигурации rclone отдельно от наличия OAuth-токена.
-if RCLONE_CONFIG_OUTPUT="$(rclone config show "${BACKUP_REMOTE}" 2>/dev/null)"; then
-    :
-else
-    RCLONE_CONFIG_RC=$?
-    log_error "backup.remote.config_read_failed | remote=${BACKUP_REMOTE}"
-    write_failed_status "${RCLONE_CONFIG_RC}" "Unable to read rclone remote configuration"
-    exit "${RCLONE_CONFIG_RC}"
-fi
-
-# Cloud backups contain .env, SSH keys and VPN secrets: require an
-# rclone crypt backend with encrypted filenames and directory names.
-if printf '%s\n' "${RCLONE_CONFIG_OUTPUT}" | PYTHONPATH="${INSTALL_DIR}" python3 -c '
-import sys
-
-from utils.backup_remote import validate_rclone_crypt_config
-
-try:
-    validate_rclone_crypt_config(sys.stdin.read(), sys.argv[1])
-except ValueError as error:
-    print(f"backup.remote.encryption_required | reason={error}", file=sys.stderr)
-    sys.exit(1)
-' "${BACKUP_REMOTE}"; then
-    log_info "backup.remote.encryption_verified | remote=${BACKUP_REMOTE}"
-else
-    log_error "backup.remote.crypt_required | remote=${BACKUP_REMOTE}"
-    if ! write_local_only_status "${BACKUP_REMOTE}" "Cloud backup disabled: BACKUP_REMOTE must be a properly configured rclone crypt remote"; then
-        log_error "backup.status.write_failed"
-    fi
-    exit 2
-fi
+# The selected rclone remote may be a regular provider remote (for example,
+# Yandex Disk). Upload is intentionally unencrypted; access control is managed
+# by the cloud account and its sharing settings.
 
 # ============================================================
 # UPLOAD BACKUP
