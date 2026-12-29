@@ -246,7 +246,3 @@ def protocol_config_exists(protocol: str) -> bool:
     path = paths.get(protocol)
     return bool(path and (path.exists() or path.is_symlink()))
 
-
-def has_missing_vpn_config() -> bool:
-    """Нужно ли показывать кнопку настройки VPN."""
-    return bool(get_missing_config_protocols())
