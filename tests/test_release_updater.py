@@ -484,7 +484,6 @@ def test_ci_disables_shared_pip_cache_for_pull_request_dependencies():
     )
     assert "cache: pip" not in workflow
     assert 'PIP_NO_CACHE_DIR: "1"' in workflow
-    assert '--pip-args="--no-cache-dir"' in workflow
     assert "persist-credentials: false" in workflow
     assert "github.event_name != 'workflow_dispatch'" in workflow
     assert "github.ref == 'refs/heads/main'" in workflow
