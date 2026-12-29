@@ -194,7 +194,8 @@ def test_builder_excludes_untracked_secret_files(tmp_path):
         names = archive.getnames()
 
     leaked = [
-        name for name in names
+        name
+        for name in names
         if any(
             marker in Path(name).name
             for marker in (

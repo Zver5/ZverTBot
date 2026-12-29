@@ -5,4 +5,6 @@ After=network-online.target
 
 [Service]
 Type=oneshot
-ExecStart=/opt/zvertbot-certbot/bin/certbot renew --quiet --deploy-hook {{INSTALL_DIR}}/scripts/hysteria-cert-deploy.sh
+Environment=ZVERTBOT_PROJECT_ROOT={{INSTALL_DIR}}
+Environment=ZVERTBOT_PYTHON={{INSTALL_DIR}}/.venv/bin/python
+ExecStart=/opt/zvertbot-certbot/bin/certbot renew --quiet --deploy-hook /opt/ZverTBot/scripts/hysteria-cert-deploy.sh

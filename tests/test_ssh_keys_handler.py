@@ -132,7 +132,13 @@ class TestHandleSSHCallback:
         """Тест: data='ssh_delete_confirm_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA' возвращает True"""
         with patch(
             "handlers.features.ssh_keys.SSH_KEY_MAP",
-            {"SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA": {"name": "HA_Tunnel", "emoji": "🔑", "desc": "Туннель"}},
+            {
+                "SHA256:" + "A" * 43: {
+                    "name": "HA_Tunnel",
+                    "emoji": "🔑",
+                    "desc": "Туннель",
+                }
+            },
         ):
             result = handle_ssh_callback(
                 mock_bot, 111222, mock_call, "ssh_delete_confirm_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"

@@ -486,3 +486,33 @@ def test_kill_process_fails_closed_when_cgroup_is_unavailable(
     assert "принадлежность процесса" in message
     mock_send.assert_not_called()
     mock_close.assert_called_once_with(123)
+
+
+
+@patch(
+    "services.processes.get_process_cgroup",
+    return_value=("/user.slice/session-1.scope",),
+)
+@patch("services.processes.Path.read_bytes")
+@patch("services.processes.Path.read_text", return_value="python\n")
+@patch("services.processes.select.poll")
+@patch("services.processes.signal.pidfd_send_signal")
+@patch("services.processes.os.close")
+@patch("services.processes.os.pidfd_open", return_value=123)
+def test_kill_process_rejects_process_from_configured_project_root(
+    mock_pidfd_open,
+    mock_close,
+    mock_send,
+    mock_poll,
+    mock_comm,
+    mock_cmdline,
+    mock_cgroup,
+):
+    from config.paths import PROJECT_ROOT
+
+    mock_cmdline.return_value = f"{PROJECT_ROOT}/.venv/bin/python".encode()
+    ok, msg = kill_process_by_pid("123")
+    assert ok is False
+    assert "самого ZverTBot" in msg
+    mock_send.assert_not_called()
+    mock_close.assert_called_once_with(123)

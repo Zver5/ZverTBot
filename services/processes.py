@@ -10,6 +10,7 @@ import signal
 import subprocess
 from pathlib import Path
 
+from config.paths import PROJECT_ROOT
 from utils.logger import logger
 from utils.validators import validate_pid
 
@@ -302,7 +303,7 @@ def kill_process_by_pid(pid, expected_start_time=None):
                 )
 
             if (
-                "/opt/ZverTBot/" in command_line
+                str(PROJECT_ROOT) in command_line
                 or "zvertbot" in command_line.casefold()
             ):
                 return False, "❌ Нельзя завершать процессы самого ZverTBot"

@@ -145,7 +145,8 @@ def delete_ssh_key(fingerprint: str):
         original = auth_keys.read_text(encoding="utf-8")
         lines = original.splitlines(keepends=True)
         matching_indexes = [
-            index for index, line in enumerate(lines)
+            index
+            for index, line in enumerate(lines)
             if _fingerprint_authorized_key_line(line) == fingerprint
         ]
         if not matching_indexes:
@@ -164,11 +165,13 @@ def delete_ssh_key(fingerprint: str):
         atomic_write(auth_keys, "".join(lines))
 
         remaining = sum(
-            1 for line in lines
+            1
+            for line in lines
             if line.strip() and not line.lstrip().startswith("#")
         )
         previous = sum(
-            1 for line in original.splitlines()
+            1
+            for line in original.splitlines()
             if line.strip() and not line.lstrip().startswith("#")
         )
         return (
@@ -180,6 +183,7 @@ def delete_ssh_key(fingerprint: str):
     except Exception as exc:
         logger.exception("ssh.keys.delete.failed | fingerprint=%s", fingerprint)
         return False, f"Ошибка: {exc}"
+
 
 def get_ssh_history(limit=10):
     """Показывает последние SSH-входы в компактном виде."""

@@ -352,7 +352,7 @@ def test_core_zvertbot_services_use_private_umask():
 
 
 
-def test_hysteria_cert_renew_unit_uses_install_dir_template():
+def test_hysteria_cert_renew_unit_passes_dynamic_project_paths():
     unit = (
         ROOT
         / "deploy"
@@ -361,5 +361,5 @@ def test_hysteria_cert_renew_unit_uses_install_dir_template():
         / "optional"
         / "zvertbot-hysteria-cert-renew.service"
     ).read_text(encoding="utf-8")
-    assert "{{INSTALL_DIR}}/scripts/hysteria-cert-deploy.sh" in unit
-    assert "/opt/ZverTBot/scripts/hysteria-cert-deploy.sh" not in unit
+    assert "Environment=ZVERTBOT_PROJECT_ROOT={{INSTALL_DIR}}" in unit
+    assert "Environment=ZVERTBOT_PYTHON={{INSTALL_DIR}}/.venv/bin/python" in unit
