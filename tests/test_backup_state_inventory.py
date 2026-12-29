@@ -2,7 +2,8 @@
 
 from pathlib import Path
 
-SCRIPT = (Path(__file__).resolve().parents[1] / "scripts" / "backup-to-yandex.sh").read_text(
+SCRIPT_PATH = Path(__file__).resolve().parents[1] / "scripts" / "backup-to-yandex.sh"
+SCRIPT = SCRIPT_PATH.read_text(
     encoding="utf-8"
 )
 
