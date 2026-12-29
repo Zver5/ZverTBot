@@ -205,14 +205,6 @@ def get_vpn_config_status() -> dict[str, VpnConfigStatus]:
     }
 
 
-def get_missing_config_protocols() -> list[str]:
-    """Возвращает установленные протоколы без рабочего конфига."""
-    return [
-        protocol
-        for protocol, status in get_vpn_config_status().items()
-        if status.installed and not status.working
-    ]
-
 
 def get_initial_setup_protocols() -> list[str]:
     """Возвращает установленные протоколы, для которых конфиг ещё не создавался."""
@@ -254,7 +246,3 @@ def protocol_config_exists(protocol: str) -> bool:
     path = paths.get(protocol)
     return bool(path and (path.exists() or path.is_symlink()))
 
-
-def has_missing_vpn_config() -> bool:
-    """Нужно ли показывать кнопку настройки VPN."""
-    return bool(get_missing_config_protocols())
