@@ -7,8 +7,8 @@ def test_backup_archive_dereferences_symlinks_for_windows_compatibility(tmp_path
     script = Path(__file__).resolve().parents[1] / "scripts" / "backup-to-yandex.sh"
     script_content = script.read_text(encoding="utf-8")
 
-    archive_start = script_content.index("if ! tar")
-    archive_end = script_content.index("then\\n", archive_start)
+    archive_start = script_content.index("if ! tar \\")
+    archive_end = script_content.index('-C "${TEMP_DIR}" .; then', archive_start)
     archive_command = script_content[archive_start:archive_end]
     assert "--dereference" in archive_command
 
