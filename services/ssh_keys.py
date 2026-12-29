@@ -167,7 +167,18 @@ def delete_ssh_key(fingerprint: str):
         )
         shutil.copy2(auth_keys, backup_path)
         del lines[matching_indexes[0]]
-        atomic_write(auth_keys, "".join(lines))
+        try:
+            atomic_write(auth_keys, "".join(lines))
+        except Exception:
+            try:
+                shutil.copy2(backup_path, auth_keys)
+            except Exception:
+                logger.critical(
+                    "ssh.keys.delete.rollback_failed | backup=%s",
+                    backup_path,
+                    exc_info=True,
+                )
+            raise
 
         remaining = sum(
             1

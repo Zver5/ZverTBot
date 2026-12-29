@@ -678,3 +678,25 @@ def test_fingerprint_parser_ignores_key_like_text_inside_command_option():
     assert ssh_keys._fingerprint_authorized_key_line(option_line) != (
         ssh_keys._fingerprint_authorized_key_line(misleading_line)
     )
+
+
+
+def test_delete_ssh_key_restores_backup_when_atomic_write_fails(tmp_path):
+    auth = tmp_path / "authorized_keys"
+    original = "ssh-ed25519 AAAA KEY_ONE\nssh-ed25519 BBBB KEY_TWO\n"
+    auth.write_text(original)
+    fingerprint = ssh_keys._fingerprint_authorized_key_line(original.splitlines()[0])
+
+    def fail_after_replacement(path, content):
+        Path(path).write_text(content, encoding="utf-8")
+        raise OSError("directory fsync failed")
+
+    with (
+        patch.object(ssh_keys, "SSH_AUTHORIZED_KEYS", auth),
+        patch.object(ssh_keys, "atomic_write", side_effect=fail_after_replacement),
+    ):
+        ok, text = ssh_keys.delete_ssh_key(fingerprint)
+
+    assert ok is False
+    assert "directory fsync failed" in text
+    assert auth.read_text() == original
