@@ -1345,7 +1345,7 @@ def test_confirm_keeps_durable_intent_when_journal_completion_fails(
     assert pending["chain_id"] == "journal-complete-chain"
     assert pending["status"] == "in_progress"
     message = edit_mock.call_args.args[3]
-    assert "журнал незавершённой операции не удалось закрыть" in message
+    assert "scripts/resolve_cascade_recovery.py" in message
 
 
 def test_confirm_stays_locked_when_recovery_journal_promotion_fails(

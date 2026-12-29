@@ -131,10 +131,7 @@ def test_backup_failure_leaves_existing_config_unchanged(
     monkeypatch.setattr(config_transaction, "create_config_backup", fail_backup)
 
     with pytest.raises(RuntimeError, match="конфигурация не изменялась") as exc_info:
-        config_transaction.apply_xray_config(
-            candidate,
-            service_policy="restart",
-        )
+        config_transaction.apply_xray_config(candidate)
 
     assert isinstance(exc_info.value.__cause__, OSError)
     assert "backup failed" in str(exc_info.value.__cause__)
