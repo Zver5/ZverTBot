@@ -493,7 +493,7 @@ def install_systemd_unit_templates(
     source_root: Path,
     systemd_dir: Path = SYSTEMD_DIR,
 ) -> dict[Path, bytes | None]:
-    """Render bundled unit templates into systemd without touching absent optional units."""
+    """Render bundled units without touching absent optional units."""
     backups: dict[Path, bytes | None] = {}
     try:
         for relative_dir in SYSTEMD_TEMPLATE_DIRS:
@@ -502,14 +502,16 @@ def install_systemd_unit_templates(
                 continue
 
             optional = relative_dir.name == "optional"
-            for template in sorted((*template_dir.glob("*.service"), *template_dir.glob("*.timer"))):
+            templates = (*template_dir.glob("*.service"), *template_dir.glob("*.timer"))
+            for template in sorted(templates):
                 destination = systemd_dir / template.name
                 if optional and not destination.exists():
                     continue
 
                 if destination.is_symlink():
                     raise RuntimeError(
-                        f"Нельзя безопасно заменить символическую ссылку systemd unit: {destination}"
+                        "Нельзя безопасно заменить символическую ссылку "
+                        f"systemd unit: {destination}"
                     )
                 if destination.exists() and not destination.is_file():
                     raise RuntimeError(
@@ -522,7 +524,8 @@ def install_systemd_unit_templates(
                 )
                 if "{{" in rendered or "}}" in rendered:
                     raise RuntimeError(
-                        f"Неразрешённый шаблонный параметр в systemd unit: {template.name}"
+                        "Неразрешённый шаблонный параметр в systemd unit: "
+                        f"{template.name}"
                     )
 
                 backups[destination] = previous
@@ -719,7 +722,9 @@ def deploy_archive(archive, workdir, progress, version):
                     timeout=60,
                 )
             except Exception as error:
-                rollback_errors.append(f"systemd daemon-reload after unit rollback: {error}")
+                rollback_errors.append(
+                    f"systemd daemon-reload after unit rollback: {error}"
+                )
 
         if old_lock_backup is not None:
             try:
