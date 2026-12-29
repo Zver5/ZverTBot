@@ -314,6 +314,14 @@ if [ -d "${INSTALL_DIR}" ]; then
         data/tickets.json
         data/vps_monitor_notifications.json
         data/vps_monitor_state.json
+        data/vps_monitor_incidents.json
+        data/vpn_cascade_registry.json
+        data/vpn_cascade_credentials.json
+        data/vpn_cascade_connection_status.json
+        data/vpn_cascade_recovery.json
+        data/client_delete_journal.json
+        data/xray_routing_rules.json
+        data/naiveproxy_traffic_state.json
         data/ru_geo.conf
         hass/geo/geoip.json
         hass/traffic/usage.json
