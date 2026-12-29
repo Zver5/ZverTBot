@@ -44,6 +44,13 @@ if ! flock -n 9; then
 fi
 
 cd "$INSTALL_DIR"
+
+# systemd runs this script as root while the checkout may belong to the deploy user.
+# Scope Git safe.directory to this invocation; do not modify global Git configuration.
+git() {
+    command git -c "safe.directory=$INSTALL_DIR" "$@"
+}
+
 STARTED_AT="$(date --iso-8601=seconds)"
 echo
 echo "===== ZverTBot maintenance started: $STARTED_AT ====="
