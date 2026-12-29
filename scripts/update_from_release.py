@@ -505,7 +505,9 @@ def install_systemd_unit_templates(
             templates = (*template_dir.glob("*.service"), *template_dir.glob("*.timer"))
             for template in sorted(templates):
                 destination = systemd_dir / template.name
-                if optional and not destination.exists():
+                if optional and (
+                    not destination.exists() or destination.is_symlink()
+                ):
                     continue
 
                 if destination.is_symlink():
