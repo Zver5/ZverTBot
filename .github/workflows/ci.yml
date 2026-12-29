@@ -392,10 +392,10 @@ jobs:
             cp requirements-dev.lock "$RUNNER_TEMP/requirements-dev.lock.expected"
           fi
 
-          pip-compile --resolver=backtracking --generate-hashes --pip-args="--no-cache-dir" \
+          pip-compile --resolver=backtracking --generate-hashes \
             --constraint requirements-constraints.txt \
             --output-file=requirements.lock requirements.txt
-          pip-compile --resolver=backtracking --generate-hashes --pip-args="--no-cache-dir" \
+          pip-compile --resolver=backtracking --generate-hashes \
             --constraint requirements-constraints.txt \
             --output-file=requirements-dev.lock requirements-dev.txt
 
