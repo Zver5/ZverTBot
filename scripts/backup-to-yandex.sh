@@ -599,6 +599,7 @@ log_info "backup.archive.create_started | file=${BACKUP_NAME}"
 
 
 if ! tar \
+--dereference \
 --exclude="__pycache__" \
 --exclude="*.pyc" \
 --exclude="*.backup" \
