@@ -460,6 +460,20 @@ def get_active_systemd_units(units: tuple[str, ...]) -> list[str]:
     return active
 
 
+def get_enabled_systemd_units(units: tuple[str, ...]) -> list[str]:
+    """Return enabled timers, including timers currently in failed state."""
+    enabled = []
+    for unit in units:
+        result = subprocess.run(
+            ["systemctl", "is-enabled", "--quiet", unit],
+            check=False,
+            timeout=15,
+        )
+        if result.returncode == 0:
+            enabled.append(unit)
+    return enabled
+
+
 
 def _write_systemd_unit(path: Path, content: bytes) -> None:
     """Atomically write a root-owned systemd unit with standard permissions."""
@@ -511,8 +525,15 @@ def install_systemd_unit_templates(
             templates = (*template_dir.glob("*.service"), *template_dir.glob("*.timer"))
             for template in sorted(templates):
                 destination = systemd_dir / template.name
+                # A configured backup timer must always receive its matching
+                # service template, even if the service unit was deleted.
+                backup_pair_required = (
+                    template.name in {"zvertbot-backup.service", "zvertbot-backup.timer"}
+                    and (systemd_dir / "zvertbot-backup.timer").exists()
+                )
                 if optional and (
-                    not destination.exists() or destination.is_symlink()
+                    (not destination.exists() and not backup_pair_required)
+                    or destination.is_symlink()
                 ):
                     continue
 
@@ -612,6 +633,8 @@ def deploy_archive(archive, workdir, progress, version):
     # source files. If a one-shot task is already running (especially backup),
     # defer the update instead of interrupting it.
     active_timers = get_active_systemd_units(UPDATE_TIMER_UNITS)
+    enabled_timers = get_enabled_systemd_units(UPDATE_TIMER_UNITS)
+    timers_to_restore = list(dict.fromkeys((*active_timers, *enabled_timers)))
     stopped_timers = []
     try:
         for timer in active_timers:
@@ -698,7 +721,12 @@ def deploy_archive(archive, workdir, progress, version):
                 timeout=30,
             )
 
-        for timer in active_timers:
+        for timer in timers_to_restore:
+            subprocess.run(
+                ["systemctl", "reset-failed", timer],
+                check=False,
+                timeout=60,
+            )
             subprocess.run(
                 ["systemctl", "start", timer],
                 check=True,
@@ -779,8 +807,13 @@ def deploy_archive(archive, workdir, progress, version):
             except Exception as error:
                 rollback_errors.append(f"restart {service}: {error}")
 
-        for timer in active_timers:
+        for timer in timers_to_restore:
             try:
+                subprocess.run(
+                    ["systemctl", "reset-failed", timer],
+                    check=False,
+                    timeout=60,
+                )
                 subprocess.run(
                     ["systemctl", "start", timer],
                     check=True,
