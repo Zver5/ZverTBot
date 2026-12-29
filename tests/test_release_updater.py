@@ -189,6 +189,7 @@ def test_deploy_archive_accepts_matching_version(tmp_path, monkeypatch):
     monkeypatch.setattr(UPDATER, "ROOT", live_root)
     monkeypatch.setattr(UPDATER, "get_active_systemd_units", lambda units: [])
     monkeypatch.setattr(UPDATER, "get_enabled_systemd_units", lambda units: [])
+    monkeypatch.setattr(UPDATER, "get_enabled_systemd_units", lambda units: [])
 
     commands = []
     monkeypatch.setattr(
@@ -260,6 +261,7 @@ def test_deploy_archive_restores_previous_files_after_partial_rsync_failure(
     (live_root / "requirements.lock").write_bytes(old_lock)
     monkeypatch.setattr(UPDATER, "ROOT", live_root)
     monkeypatch.setattr(UPDATER, "get_active_systemd_units", lambda units: [])
+    monkeypatch.setattr(UPDATER, "get_enabled_systemd_units", lambda units: [])
 
     commands = []
 
@@ -318,6 +320,7 @@ def test_deploy_archive_defers_when_backup_is_running(tmp_path, monkeypatch):
         return []
 
     monkeypatch.setattr(UPDATER, "get_active_systemd_units", active_units)
+    monkeypatch.setattr(UPDATER, "get_enabled_systemd_units", lambda units: [])
     commands = []
     monkeypatch.setattr(
         UPDATER.subprocess,
