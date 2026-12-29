@@ -477,7 +477,6 @@ def test_systemd_template_with_unresolved_placeholder_is_rejected_and_rolled_bac
     assert destination.read_text(encoding="utf-8") == "previous valid unit\n"
 
 
-
 def test_ci_disables_shared_pip_cache_for_pull_request_dependencies():
     root = Path(__file__).parents[1]
     workflow = (root / ".github" / "workflows" / "ci.yml").read_text(
@@ -497,4 +496,4 @@ def test_privileged_dependency_lock_workflow_does_not_persist_checkout_token():
     assert "persist-credentials: false" in workflow
     assert "persist-credentials: true" not in workflow
     assert workflow.index("pip-compile") < workflow.index("GH_TOKEN:")
-    assert "PIP_NO_CACHE_DIR: \"1\"" in workflow
+    assert 'PIP_NO_CACHE_DIR: "1"' in workflow
