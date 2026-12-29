@@ -175,7 +175,6 @@ def test_kill_process_rejects_protected_service(
     mock_send,
     mock_comm,
     mock_cmdline,
-    mock_cgroup,
 ):
     ok, msg = kill_process_by_pid("123")
     assert ok is False
@@ -197,7 +196,12 @@ def test_kill_process_rejects_protected_service(
 @patch("services.processes.os.close")
 @patch("services.processes.os.pidfd_open", return_value=123)
 def test_kill_process_signal_error_is_reported(
-    mock_pidfd_open, mock_close, mock_send, mock_comm, mock_cmdline
+    mock_pidfd_open,
+    mock_close,
+    mock_send,
+    mock_comm,
+    mock_cmdline,
+    mock_cgroup,
 ):
     ok, msg = kill_process_by_pid("123")
     assert ok is False
