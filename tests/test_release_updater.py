@@ -412,11 +412,13 @@ def test_systemd_templates_are_rendered_and_only_installed_optional_units_update
     monkeypatch.setattr(UPDATER, "ROOT", Path("/opt/ZverTBot"))
 
     (core / "zvertbot.service").write_text(
-        "WorkingDirectory={{INSTALL_DIR}}\nExecStart={{INSTALL_DIR}}/.venv/bin/python main.py\n",
+        "WorkingDirectory={{INSTALL_DIR}}\n"
+        "ExecStart={{INSTALL_DIR}}/.venv/bin/python main.py\n",
         encoding="utf-8",
     )
     (optional / "zvertbot-backup.service").write_text(
-        "WorkingDirectory={{INSTALL_DIR}}\nExecStart=/bin/bash {{INSTALL_DIR}}/scripts/backup-to-yandex.sh\n",
+        "WorkingDirectory={{INSTALL_DIR}}\n"
+        "ExecStart=/bin/bash {{INSTALL_DIR}}/scripts/backup-to-yandex.sh\n",
         encoding="utf-8",
     )
     (optional / "zvertbot-backup.timer").write_text(
@@ -450,8 +452,14 @@ def test_systemd_templates_are_rendered_and_only_installed_optional_units_update
 
     errors = UPDATER.restore_systemd_unit_templates(backups)
     assert errors == []
-    assert (systemd / "zvertbot-backup.service").read_text(encoding="utf-8") == "old unit\n"
-    assert (systemd / "zvertbot-backup.timer").read_text(encoding="utf-8") == "old timer\n"
+    assert (
+        (systemd / "zvertbot-backup.service").read_text(encoding="utf-8")
+        == "old unit\n"
+    )
+    assert (
+        (systemd / "zvertbot-backup.timer").read_text(encoding="utf-8")
+        == "old timer\n"
+    )
     assert not (systemd / "zvertbot.service").exists()
 
 
