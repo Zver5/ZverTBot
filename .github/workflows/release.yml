@@ -161,6 +161,9 @@ jobs:
             --config /tmp/naiveproxy.Caddyfile \
             --adapter caddyfile
           sudo /usr/local/bin/caddy-naive list-modules | grep -Fx "http.handlers.forward_proxy"
+        env:
+          BOT_TOKEN: "000000000:CI_TEST_TOKEN_NOT_VALID"
+          ADMIN_CHAT: "123456789"
 
   release:
     name: Publish GitHub Release
