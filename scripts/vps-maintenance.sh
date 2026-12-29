@@ -46,6 +46,7 @@ fi
 cd "$INSTALL_DIR"
 
 # Include project and root-local tool locations; systemd has a smaller PATH than an interactive shell.
+export HOME="${HOME:-/root}"
 export PATH="$INSTALL_DIR/.venv/bin:$HOME/.local/bin:$PATH"
 
 # systemd runs this script as root while the checkout may belong to the deploy user.
