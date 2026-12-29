@@ -287,6 +287,7 @@ def load_release_manifest(path: Path) -> set[Path] | None:
         relative = PurePosixPath(raw_path)
         if (
             relative.is_absolute()
+            or not relative.parts
             or any(part in {"", ".", ".."} for part in relative.parts)
             or any(part in protected_parts for part in relative.parts)
             or relative.parts[:2] == ("deploy", "output")
