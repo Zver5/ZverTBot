@@ -235,7 +235,7 @@ def test_external_monitor_without_scheme_uses_http(monkeypatch, tmp_path):
         def __enter__(self):
             return self
 
-        def __exit__(self, exc_type, exc, tb):
+        def __exit__(self, _exc_type, exc, _tb):
             return False
 
     monitor = ExternalHttpMonitor(
@@ -271,7 +271,7 @@ def test_external_monitor_http_200_is_healthy(monkeypatch, tmp_path):
         def __enter__(self):
             return self
 
-        def __exit__(self, exc_type, exc, tb):
+        def __exit__(self, _exc_type, exc, _tb):
             return False
 
     monitor = ExternalHttpMonitor(
@@ -318,7 +318,7 @@ def test_external_monitor_http_500_is_down(monkeypatch, tmp_path):
         def __enter__(self):
             return self
 
-        def __exit__(self, exc_type, exc, tb):
+        def __exit__(self, _exc_type, exc, _tb):
             return False
 
     monitor = ExternalHttpMonitor(
@@ -1179,7 +1179,7 @@ def test_backup_cloud_missing_status_waits_for_first_backup(monkeypatch, tmp_pat
 @patch("services.vps_monitor.check_long_running_service")
 @patch("services.vps_monitor.is_hysteria_installed", return_value=True)
 def test_hysteria_monitor_warns_before_certificate_expiry(
-    mock_installed,
+    _mock_installed,
     mock_service,
     mock_systemctl,
     _mock_config,

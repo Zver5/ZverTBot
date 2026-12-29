@@ -351,7 +351,7 @@ def test_xray_get_link_for_port_missing_clients(monkeypatch):
         ]
     }
     monkeypatch.setattr(lg, "load_xray_config", lambda: cfg)
-    monkeypatch.setattr(lg, "_get_reality_public_key", lambda pk: "pub")
+    monkeypatch.setattr(lg, "_get_reality_public_key", lambda _pk: "pub")
 
     assert lg.xray_get_link_for_port("user1", 443) == ""
 
@@ -374,7 +374,7 @@ def test_xray_get_link_for_port_missing_sni(monkeypatch):
         ]
     }
     monkeypatch.setattr(lg, "load_xray_config", lambda: cfg)
-    monkeypatch.setattr(lg, "_get_reality_public_key", lambda pk: "pub")
+    monkeypatch.setattr(lg, "_get_reality_public_key", lambda _pk: "pub")
 
     assert lg.xray_get_link_for_port("user1", 443) == ""
 
@@ -403,7 +403,7 @@ def test_xray_get_link_for_port_missing_user_in_inbound(monkeypatch):
         ]
     }
     monkeypatch.setattr(lg, "load_xray_config", lambda: cfg)
-    monkeypatch.setattr(lg, "_get_reality_public_key", lambda pk: "pub")
+    monkeypatch.setattr(lg, "_get_reality_public_key", lambda _pk: "pub")
 
     assert lg.xray_get_link_for_port("user1", 443) == ""
 
