@@ -584,11 +584,6 @@ def test_confirm_journals_intent_before_writes_and_completes_after_commit(
         )
     )
     monkeypatch.setattr(wizard, "is_admin", lambda chat_id: True)
-    monkeypatch.setattr(
-        wizard,
-        "begin_cascade_operation",
-        recovery_journal.begin_cascade_operation,
-    )
     monkeypatch.setattr(wizard, "CASCADE_WIZARD_DRAFTS", {cid: draft})
     monkeypatch.setattr(
         wizard, "check_cascade_connection",
