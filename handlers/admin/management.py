@@ -57,6 +57,7 @@ from ui.keyboards import (
     system_service_xray_kb,
 )
 from ui.screens import ACTION_HISTORY, CLEANUP, SPEEDTEST
+from utils.background_tasks import submit_background_task
 from utils.error_handler import handle_errors
 from utils.helpers import fmt_traffic, safe_delete, safe_edit_message
 from utils.logger import logger
@@ -402,6 +403,17 @@ def _run_cleanup(cid, message_id):
         )
 
 
+def _submit_management_task(key, task_name, target, *args):
+    """Submit one deduplicated management task to the bounded worker pool."""
+    future = submit_background_task(key, task_name, target, *args)
+    if future is None:
+        logger.warning(
+            "management.background_task.rejected | task=%s",
+            task_name,
+        )
+    return future
+
+
 def render_speedtest(bot_instance, cid, message_id):
     """Renderer экрана Speedtest."""
     safe_edit_message(
@@ -410,11 +422,19 @@ def render_speedtest(bot_instance, cid, message_id):
         cid,
         message_id,
     )
-    threading.Thread(
-        target=_run_speedtest,
-        args=(cid, message_id),
-        daemon=True,
-    ).start()
+    if _submit_management_task(
+        f"management:speedtest:{cid}",
+        "management.speedtest",
+        _run_speedtest,
+        cid,
+        message_id,
+    ) is None:
+        safe_edit_message(
+            bot_instance,
+            "⚠️ Фоновые задачи заняты. Повторите запуск немного позже.",
+            cid,
+            message_id,
+        )
     return True
 
 
@@ -444,11 +464,19 @@ def render_cleanup(bot_instance, cid, message_id):
 
 def render_action_history(bot_instance, cid, message_id):
     """Renderer экрана истории действий."""
-    threading.Thread(
-        target=_run_show_history,
-        args=(cid, message_id),
-        daemon=True,
-    ).start()
+    if _submit_management_task(
+        f"management:history:{cid}",
+        "management.history",
+        _run_show_history,
+        cid,
+        message_id,
+    ) is None:
+        safe_edit_message(
+            bot_instance,
+            "⚠️ Фоновые задачи заняты. Повторите попытку немного позже.",
+            cid,
+            message_id,
+        )
     return True
 
 
@@ -494,11 +522,22 @@ def handle_management_part1_callback(bot, cid, call, data):
                 restart_service_detached("zvertbot")
                 sys.exit(0)
             else:
-                threading.Thread(
-                    target=_run_service_restart,
-                    args=(srv, name, cid, call.message.message_id),
-                    daemon=True,
-                ).start()
+                if _submit_management_task(
+                    f"management:restart:{srv}",
+                    "management.service_restart",
+                    _run_service_restart,
+                    srv,
+                    name,
+                    cid,
+                    call.message.message_id,
+                ) is None:
+                    safe_edit_message(
+                        bot,
+                        "⚠️ Очередь фоновых задач занята. Повторите позже.",
+                        cid,
+                        call.message.message_id,
+                    )
+                    return CallbackResponse("Фоновые задачи заняты.")
             return response
 
     if data.startswith("log_"):
@@ -542,9 +581,20 @@ def handle_management_part3_callback(bot, cid, call, data):
         safe_edit_message(
             bot, "🧹 Выполняется очистка... ⏳", cid, call.message.message_id
         )
-        threading.Thread(
-            target=_run_cleanup, args=(cid, call.message.message_id), daemon=True
-        ).start()
+        if _submit_management_task(
+            f"management:cleanup:{cid}",
+            "management.cleanup",
+            _run_cleanup,
+            cid,
+            call.message.message_id,
+        ) is None:
+            safe_edit_message(
+                bot,
+                "⚠️ Очередь фоновых задач занята. Повторите позже.",
+                cid,
+                call.message.message_id,
+            )
+            return CallbackResponse("Фоновые задачи заняты.")
         return CallbackResponse("Запускаю очистку...")
 
     if data == "show_history":
@@ -882,15 +932,35 @@ def run_manual_backup(bot, cid, message_id):
 def handle_management_part4_callback(bot, cid, call, data):
     """Обрабатывает управление часть 4: weekly_report, status, stats_"""
     if data == "weekly_report":
-        threading.Thread(
-            target=_run_weekly_report, args=(cid, call.message.message_id), daemon=True
-        ).start()
+        if _submit_management_task(
+            f"management:weekly-report:{cid}",
+            "management.weekly_report",
+            _run_weekly_report,
+            cid,
+            call.message.message_id,
+        ) is None:
+            safe_edit_message(
+                bot,
+                "⚠️ Очередь фоновых задач занята. Повторите позже.",
+                cid,
+                call.message.message_id,
+            )
         return CallbackResponse()
 
     if data == "bot_stats":
-        threading.Thread(
-            target=_run_bot_stats, args=(cid, call.message.message_id), daemon=True
-        ).start()
+        if _submit_management_task(
+            f"management:bot-stats:{cid}",
+            "management.bot_stats",
+            _run_bot_stats,
+            cid,
+            call.message.message_id,
+        ) is None:
+            safe_edit_message(
+                bot,
+                "⚠️ Очередь фоновых задач занята. Повторите позже.",
+                cid,
+                call.message.message_id,
+            )
         return CallbackResponse()
 
     if data == "create_backup":
@@ -912,9 +982,19 @@ def handle_management_part4_callback(bot, cid, call, data):
 
     if data == "status":
         # Запускаем в потоке
-        threading.Thread(
-            target=_run_status, args=(cid, call.message.message_id), daemon=True
-        ).start()
+        if _submit_management_task(
+            f"management:status:{cid}",
+            "management.status",
+            _run_status,
+            cid,
+            call.message.message_id,
+        ) is None:
+            safe_edit_message(
+                bot,
+                "⚠️ Очередь фоновых задач занята. Повторите позже.",
+                cid,
+                call.message.message_id,
+            )
         return CallbackResponse()
 
     if data.startswith(STATS_PREFIX):
@@ -922,11 +1002,21 @@ def handle_management_part4_callback(bot, cid, call, data):
         if len(parts) == 3:
             proto, username = parts[1], parts[2]
             # Запускаем в потоке
-            threading.Thread(
-                target=_run_client_stats,
-                args=(cid, call.message.message_id, proto, username),
-                daemon=True,
-            ).start()
+            if _submit_management_task(
+                f"management:client-stats:{cid}:{proto}:{username}",
+                "management.client_stats",
+                _run_client_stats,
+                cid,
+                call.message.message_id,
+                proto,
+                username,
+            ) is None:
+                safe_edit_message(
+                    bot,
+                    "⚠️ Очередь фоновых задач занята. Повторите позже.",
+                    cid,
+                    call.message.message_id,
+                )
             return CallbackResponse()
 
     return False

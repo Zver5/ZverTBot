@@ -1640,3 +1640,45 @@ def test_weekly_report_escapes_client_names_as_html(client_name):
     assert len(report.splitlines()) > 1
     assert "&lt;tag&gt;&amp;" in report if "<" in client_name else True
     assert "parse_mode" not in report
+
+
+
+def test_render_speedtest_uses_bounded_background_manager(monkeypatch):
+    from handlers.admin import management
+
+    submitted = []
+    monkeypatch.setattr(management, "safe_edit_message", Mock())
+    monkeypatch.setattr(
+        management,
+        "submit_background_task",
+        lambda key, task_name, target, *args: (
+            submitted.append((key, task_name, target, args)) or Mock()
+        ),
+    )
+
+    assert management.render_speedtest(Mock(), 123, 456) is True
+
+    assert submitted == [
+        (
+            "management:speedtest:123",
+            "management.speedtest",
+            management._run_speedtest,
+            (123, 456),
+        )
+    ]
+
+
+def test_render_speedtest_reports_full_background_queue(monkeypatch):
+    from handlers.admin import management
+
+    edit = Mock()
+    monkeypatch.setattr(management, "safe_edit_message", edit)
+    monkeypatch.setattr(
+        management,
+        "submit_background_task",
+        lambda *args: None,
+    )
+
+    management.render_speedtest(Mock(), 123, 456)
+
+    assert "Фоновые задачи заняты" in edit.call_args.args[1]
