@@ -18,20 +18,6 @@ def load_vps_stats():
         atomic.atomic_write = original_atomic_write
 
 
-def _open_map(files):
-    original_open = open
-
-    def fake_open(path, *args, **kwargs):
-        path = Path(path)
-        if path in files:
-            from io import StringIO
-
-            return StringIO(files[path])
-        return original_open(path, *args, **kwargs)
-
-    return fake_open
-
-
 def test_get_services_status_detects_active_services():
     module = load_vps_stats()
 
