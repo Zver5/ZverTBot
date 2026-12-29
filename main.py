@@ -11,6 +11,7 @@ from services.cascade.connection_monitor import (
 )
 from services.client_delete_journal import recover_pending_client_delete
 from services.update_checker import start_update_checker, stop_update_checker
+from utils.background_tasks import shutdown_background_tasks
 from utils.logger import logger
 
 # Finish a confirmed deletion before handlers, collectors, or monitors start.
@@ -56,4 +57,7 @@ finally:
     try:
         stop_connection_monitor()
     finally:
-        stop_update_checker()
+        try:
+            stop_update_checker()
+        finally:
+            shutdown_background_tasks(wait=False)
