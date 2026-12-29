@@ -1387,56 +1387,6 @@ def handle_cascade_route_callback(bot, cid, call, data):
     return CallbackResponse(result["message"])
 
 
-def _cascade_rule_details(chain_id):
-    try:
-        config = config_manager.load_xray_config()
-    except Exception:
-        return "⚠️ Не удалось прочитать правила использования каскада."
-    tag = f"zvertbot-cascade-{chain_id}"
-    routing = config.get("routing", {})
-    rules = routing.get("rules", []) if isinstance(routing, dict) else []
-    if not isinstance(rules, list):
-        return "⚠️ Не удалось определить правила использования каскада."
-    matching = [
-        rule
-        for rule in rules
-        if isinstance(rule, dict) and rule.get("outboundTag") == tag
-    ]
-    if not matching:
-        return "⚪ Пока ни один клиент не использует этот каскад."
-    lines = []
-    for rule in matching:
-        inbound = rule.get("inboundTag")
-        users = rule.get("user")
-        inbound_text = (
-            ", ".join(map(str, inbound)) if isinstance(inbound, list) else "любой вход"
-        )
-        users_text = (
-            ", ".join(map(str, users)) if isinstance(users, list) else "все клиенты"
-        )
-        condition_labels = {
-            "domain": "домены",
-            "ip": "IP",
-            "port": "порты",
-            "network": "сеть",
-            "protocol": "протоколы",
-            "source": "источники",
-            "sourcePort": "исходные порты",
-        }
-        conditions = [
-            f"{label}: {rule[key]}"
-            for key, label in condition_labels.items()
-            if key in rule
-        ]
-        extra = "; ".join(conditions) if conditions else "без дополнительных условий"
-        lines.append(
-            f"Трафик с входа <code>{html.escape(inbound_text)}</code>, "
-            f"клиенты <code>{html.escape(users_text)}</code>; "
-            f"{html.escape(extra)}."
-        )
-    return "\n".join(lines)
-
-
 def show_cascade_chain(bot, cid, call, data):
     return _render_cascade_chain(bot, cid, call, data, manage_clients=False)
 
