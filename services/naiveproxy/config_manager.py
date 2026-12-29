@@ -19,10 +19,6 @@ def _valid_port(value: object) -> bool:
     return type(value) is int and 1 <= value <= 65535
 
 
-def _safe_absolute_path(value: object) -> bool:
-    if not isinstance(value, str) or not re.fullmatch(r"/[A-Za-z0-9_./-]+", value):
-        return False
-    return ".." not in Path(value).parts
 
 
 def validate_naive_config(config: dict) -> tuple[bool, list[str]]:
