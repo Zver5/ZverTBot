@@ -40,12 +40,15 @@ jobs:
         shell: bash
         run: |
           set -uo pipefail
-          vulture \
+          if vulture \
             main.py config core data handlers hass scripts services ui utils tests \
             --min-confidence 60 \
             --sort-by-size \
-            > vulture-report.txt 2>&1
-          status=$?
+            > vulture-report.txt 2>&1; then
+            status=0
+          else
+            status=$?
+          fi
           if [ "$status" -gt 1 ]; then
             cat vulture-report.txt
             exit "$status"
