@@ -247,17 +247,6 @@ def _build_xray_config(
     }
 
 
-def _save_awg_candidate(content: str) -> None:
-    """Проверяет и атомарно сохраняет AWG candidate."""
-    ready, problems = get_awg_readiness(content)
-    if not ready:
-        raise ValueError("AWG config не прошёл проверку: " + "; ".join(problems))
-
-    from services.awg.config_manager import save_awg_config
-
-    save_awg_config(content)
-
-
 def _generate_awg_private_key() -> str:
     """Генерирует приватный ключ AmneziaWG."""
     value = _run_command("awg", "genkey").strip()
