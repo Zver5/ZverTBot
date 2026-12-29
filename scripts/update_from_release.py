@@ -528,7 +528,8 @@ def install_systemd_unit_templates(
                 # A configured backup timer must always receive its matching
                 # service template, even if the service unit was deleted.
                 backup_pair_required = (
-                    template.name in {"zvertbot-backup.service", "zvertbot-backup.timer"}
+                    template.name
+                    in {"zvertbot-backup.service", "zvertbot-backup.timer"}
                     and (systemd_dir / "zvertbot-backup.timer").exists()
                 )
                 if optional and (
