@@ -176,11 +176,7 @@ def delete_ssh_key(fingerprint: str):
             try:
                 shutil.copy2(backup_path, auth_keys)
             except Exception:
-                logger.critical(
-                    "ssh.keys.delete.rollback_failed | backup=%s",
-                    backup_path,
-                    exc_info=True,
-                )
+                logger.critical("ssh.keys.delete.rollback_failed")
             raise
 
         remaining = sum(
