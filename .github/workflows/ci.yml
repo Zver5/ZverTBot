@@ -26,10 +26,10 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
       - name: Setup Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.12"
           cache: pip
@@ -41,7 +41,7 @@ jobs:
             requirements-dev.lock
 
       - name: Download generated dependency locks
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: zvertbot-dependency-locks
           path: .
@@ -56,6 +56,9 @@ jobs:
 
       - name: Check code style with Ruff
         run: ruff check .
+
+      - name: Verify GitHub Actions are pinned to commit SHAs
+        run: python scripts/check_action_pins.py
 
       - name: Check shell scripts with ShellCheck
         run: |
@@ -126,7 +129,7 @@ jobs:
 
       - name: Run full test suite with coverage report
         run: |
-          pytest -q \
+          pytest -q --cov-fail-under=80 \
             --cov=core \
             --cov=data \
             --cov=handlers \
@@ -150,7 +153,7 @@ jobs:
 
       - name: Upload coverage report
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: zvertbot-coverage-report
           path: coverage.xml
@@ -165,21 +168,21 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
       - name: Download generated dependency locks
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: zvertbot-dependency-locks
           path: .
 
       - name: Set up Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.12"
 
-      - name: Install pip-audit
-        run: python -m pip install --upgrade pip-audit
+      - name: Install pinned pip-audit
+        run: python -m pip install "pip-audit==2.10.1"
 
       - name: Audit production and development dependency locks
         run: |
@@ -194,10 +197,10 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
       - name: Setup Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.12"
 
@@ -243,10 +246,10 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
       - name: Setup Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.12"
           cache: pip
@@ -255,7 +258,7 @@ jobs:
             requirements.lock
 
       - name: Download generated dependency locks
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: zvertbot-dependency-locks
           path: .
@@ -346,7 +349,7 @@ jobs:
           fi
           echo "Generated deployment package checksums."
       - name: Upload verified deployment package
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: zvertbot-deploy-package
           path: |
@@ -363,12 +366,12 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ github.head_ref || github.ref_name }}
 
       - name: Setup Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.12"
 
@@ -413,7 +416,7 @@ jobs:
           python -m pip install --dry-run --require-hashes -r requirements-dev.lock
 
       - name: Upload generated lock files
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: zvertbot-dependency-locks
           path: |
