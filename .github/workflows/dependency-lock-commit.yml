@@ -41,7 +41,7 @@ jobs:
           pip-compile --resolver=backtracking --generate-hashes --pip-args="--no-cache-dir" \
             --constraint requirements-constraints.txt \
             --output-file=requirements.lock requirements.txt
-          pip-compile --resolver=backtracking --generate-hashes \
+          pip-compile --resolver=backtracking --generate-hashes --pip-args="--no-cache-dir" \
             --constraint requirements-constraints.txt \
             --output-file=requirements-dev.lock requirements-dev.txt
           python -m pip install --no-cache-dir --dry-run --require-hashes -r requirements.lock
