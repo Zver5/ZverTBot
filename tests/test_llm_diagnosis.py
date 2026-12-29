@@ -1143,3 +1143,21 @@ def test_sanitize_logs_anonymizes_ipv6_addresses_consistently():
 def test_sanitize_logs_does_not_mask_non_ip_colon_values():
     text = "duration=12:30 status=ok"
     assert llm_diagnosis.sanitize_logs(text) == text
+
+
+
+def test_sanitize_logs_masks_quoted_and_json_secret_assignments():
+    text = (
+        'PASSWORD="multi word password" '
+        '"api_key":"json-secret-value" '
+        "client_secret: 'yaml secret value' "
+        "BOT_TOKEN=123456:telegram-secret"
+    )
+    result = llm_diagnosis.sanitize_logs(text)
+    assert "multi word password" not in result
+    assert "json-secret-value" not in result
+    assert "yaml secret value" not in result
+    assert "123456:telegram-secret" not in result
+    assert 'PASSWORD="***"' in result
+    assert '"api_key":"***"' in result
+    assert "client_secret: '***'" in result

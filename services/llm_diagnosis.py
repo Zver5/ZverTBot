@@ -77,12 +77,34 @@ SERVER_SECTION_BUDGETS = {
 }
 
 
+_SECRET_ASSIGNMENT_PATTERN = re.compile(
+    r"""(?ix)
+    (?P<prefix>
+        ["']?
+        \b[A-Z0-9_-]*(?:TOKEN|API[_-]?KEY|APIKEY|SECRET|PASSWORD|
+        PASSWD|PRIVATE[_ -]?KEY|UUID|CREDENTIALS?)\b
+        ["']?
+        \s*[:=]\s*
+    )
+    (?P<value>
+        "(?:\\.|[^"\\])*"
+        | '(?:\\.|[^'\\])*'
+        | [^\s,}\]]+
+    )
+    """
+)
+
+
+def _redact_secret_assignment(match: re.Match[str]) -> str:
+    """Mask a secret value while preserving JSON/YAML-style quotes."""
+    prefix = match.group("prefix")
+    value = match.group("value")
+    if len(value) >= 2 and value[0] in {"'", '"'} and value[-1] == value[0]:
+        return f"{prefix}{value[0]}***{value[-1]}"
+    return f"{prefix}***"
+
+
 _SECRET_PATTERNS = (
-    re.compile(
-        r"(?i)\b([A-Z0-9_-]*(?:TOKEN|API[_-]?KEY|APIKEY|SECRET|PASSWORD|"
-        r"PASSWD|PRIVATE[_ -]?KEY|UUID|CREDENTIALS?))"
-        r"\b(\s*[:=]\s*)([^\s,'\"]+)"
-    ),
     re.compile(
         r"(?i)\b(telegram[_-]?(?:user|chat)[_-]?id|user[_-]?id|chat[_-]?id)"
         r"\b(\s*[:=]\s*)(-?\d+)"
@@ -130,6 +152,11 @@ def is_secure_llm_api_url(url: str) -> bool:
 def sanitize_logs(logs: str) -> str:
     """Mask credentials and personal identifiers before external LLM upload."""
     sanitized = logs
+
+    sanitized = _SECRET_ASSIGNMENT_PATTERN.sub(
+        _redact_secret_assignment,
+        sanitized,
+    )
 
     for pattern in _SECRET_PATTERNS:
         sanitized = pattern.sub(
