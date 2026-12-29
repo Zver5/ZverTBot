@@ -33,3 +33,7 @@ def test_backup_includes_all_durable_runtime_state_files():
 def test_backup_inventory_is_copied_with_project_relative_paths():
     assert 'for RELATIVE_FILE in "${ZVERTBOT_BACKUP_FILES[@]}"; do' in SCRIPT
     assert 'cp -p --parents "${SOURCE_FILE}" "${TEMP_DIR}/"' in SCRIPT
+
+
+def test_backup_archive_dereferences_symlinks_for_windows_compatibility():
+    assert "if ! tar \\\n--dereference \\\n" in SCRIPT
