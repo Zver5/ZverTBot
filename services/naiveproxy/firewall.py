@@ -203,16 +203,3 @@ def prepare_naiveproxy_port(
                 f"{original_error}; firewall rollback failed: {rollback_error}"
             ) from original_error
         raise
-
-
-def remove_naiveproxy_port(port: int, rules_path: Path | None = None) -> None:
-    _valid_port(port)
-    path = rules_path or IPTABLES_RULES
-    current = _load_persistent_rules(path)
-    if _active_rule_exists(port):
-        _delete_active_rule(port)
-    updated = "\n".join(
-        line for line in current.splitlines() if line.strip() != _rule_line(port)
-    ) + "\n"
-    if updated != current:
-        atomic_write(path, updated)
