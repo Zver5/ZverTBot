@@ -4,15 +4,16 @@ import logging
 import re
 import subprocess
 
+from config.paths import PROJECT_ROOT
 from handlers.admin.navigation import _safe_edit
 from services.update_checker import get_update_info, parse_version
 from ui.keyboards import update_confirm_kb, update_menu_kb
 
 logger = logging.getLogger(__name__)
 
-ROOT = "/opt/ZverTBot"
-UPDATER = f"{ROOT}/scripts/update_from_release.py"
-PYTHON = f"{ROOT}/.venv/bin/python"
+ROOT = PROJECT_ROOT
+UPDATER = str(ROOT / "scripts" / "update_from_release.py")
+PYTHON = str(ROOT / ".venv" / "bin" / "python")
 UPDATE_UNIT = "zvertbot-update"
 
 
@@ -163,7 +164,7 @@ def handle_update_confirm_callback(bot, cid, call, data):
         "--collect",
         "--property=Type=oneshot",
         "--property=User=root",
-        "--property=WorkingDirectory=" + ROOT,
+        "--property=WorkingDirectory=" + str(ROOT),
         PYTHON,
         UPDATER,
         "--version",

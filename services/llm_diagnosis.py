@@ -105,6 +105,9 @@ _IPV4_PATTERN = re.compile(
     r"\b(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}"
     r"(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\b"
 )
+_IPV6_CANDIDATE_PATTERN = re.compile(
+    r"(?<![0-9A-Za-z])([0-9A-Fa-f:.]+(?:%[A-Za-z0-9_.-]+)?)(?![0-9A-Za-z])"
+)
 
 
 def is_secure_llm_api_url(url: str) -> bool:
@@ -135,13 +138,24 @@ def sanitize_logs(logs: str) -> str:
 
     ip_map = {}
 
-    def mask_ip(match):
-        address = match.group(0)
+    def mask_ip(address: str) -> str:
         if address not in ip_map:
             ip_map[address] = f"[IP_{len(ip_map) + 1}]"
         return ip_map[address]
 
-    return _IPV4_PATTERN.sub(mask_ip, sanitized)
+    def mask_ipv6(match):
+        candidate = match.group(1)
+        address = candidate.split("%", 1)[0]
+        try:
+            parsed = ipaddress.ip_address(address)
+        except ValueError:
+            return candidate
+        if not isinstance(parsed, ipaddress.IPv6Address):
+            return candidate
+        return mask_ip(candidate)
+
+    sanitized = _IPV6_CANDIDATE_PATTERN.sub(mask_ipv6, sanitized)
+    return _IPV4_PATTERN.sub(lambda match: mask_ip(match.group(0)), sanitized)
 
 
 def extract_relevant_log_lines(logs: str) -> str:

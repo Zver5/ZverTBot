@@ -8,6 +8,7 @@ DATA COLLECTORS: xray-traffic-collect, geoip-collect
 
 import configparser
 import json
+import logging
 import socket
 import subprocess
 import time
@@ -15,6 +16,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from enum import StrEnum
 from urllib.error import URLError
+from urllib.parse import urlsplit
 from urllib.request import urlopen
 
 from config import HA_MONITOR_URL, QNAP_MONITOR_URL, SERVER_IP
@@ -43,6 +45,9 @@ from services.naiveproxy.config_manager import load_naive_config
 from services.naiveproxy.runtime import is_naiveproxy_installed
 from services.xray.config_manager import load_xray_config
 from utils.service_control import run_systemctl
+
+
+logger = logging.getLogger(__name__)
 
 
 class MonitorCategory(StrEnum):
@@ -140,15 +145,36 @@ def _tcp_check(host: str, port: int, timeout: float = 3.0) -> bool:
 
 
 def _normalize_http_url(url: str) -> str:
-    """Normalize external monitor URL by adding HTTP scheme when omitted."""
+    """Normalize and validate a monitor URL; only HTTP(S) endpoints are allowed."""
+    if not isinstance(url, str):
+        raise ValueError("monitor URL must be a string")
     url = url.strip()
     if not url:
-        return url
+        return ""
+    if any(ord(char) < 33 or ord(char) == 127 for char in url):
+        raise ValueError("monitor URL contains whitespace or control characters")
 
-    if "://" not in url:
-        return f"http://{url}"
+    candidate = url if "://" in url else f"http://{url}"
+    try:
+        parsed = urlsplit(candidate)
+        hostname = parsed.hostname
+        port = parsed.port
+    except ValueError as exc:
+        raise ValueError(f"invalid monitor URL: {exc}") from exc
 
-    return url
+    if parsed.scheme.lower() not in {"http", "https"}:
+        raise ValueError("monitor URL scheme must be http or https")
+    if (
+        not parsed.netloc
+        or not hostname
+        or any(char.isspace() for char in hostname)
+    ):
+        raise ValueError("monitor URL must include a valid hostname")
+    if parsed.username is not None or parsed.password is not None:
+        raise ValueError("monitor URL must not contain embedded credentials")
+    if port is not None and not 1 <= port <= 65535:
+        raise ValueError("monitor URL port is out of range")
+    return candidate
 
 
 def _http_check(
@@ -161,7 +187,7 @@ def _http_check(
             if 200 <= status < 400:
                 return True, f"HTTP {status}"
             return False, f"HTTP {status}"
-    except (OSError, URLError) as exc:
+    except (OSError, URLError, ValueError) as exc:
         return False, str(exc)
 
 
@@ -215,7 +241,7 @@ def _external_http_check(
 
             return False, f"HTTP {status}", latency_ms
 
-    except (OSError, URLError) as exc:
+    except (OSError, URLError, ValueError) as exc:
         return False, str(exc), None
 
 
@@ -225,30 +251,36 @@ def _write_external_monitor_cache(
     details: str,
     latency_ms: float | None,
 ) -> None:
-    EXTERNAL_MONITOR_CACHE_FILE.parent.mkdir(parents=True, exist_ok=True)
-
     try:
-        cache = json.loads(EXTERNAL_MONITOR_CACHE_FILE.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        cache = {}
+        EXTERNAL_MONITOR_CACHE_FILE.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            cache = json.loads(EXTERNAL_MONITOR_CACHE_FILE.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            cache = {}
 
-    if not isinstance(cache, dict):
-        cache = {}
+        if not isinstance(cache, dict):
+            cache = {}
 
-    cache[monitor.key] = {
-        "name": monitor.name,
-        "icon": monitor.icon,
-        "url": monitor.url,
-        "healthy": healthy,
-        "details": details,
-        "latency_ms": latency_ms,
-        "checked_at": datetime.now(timezone.utc).isoformat(),
-    }
+        cache[monitor.key] = {
+            "name": monitor.name,
+            "icon": monitor.icon,
+            "url": monitor.url,
+            "healthy": healthy,
+            "details": details,
+            "latency_ms": latency_ms,
+            "checked_at": datetime.now(timezone.utc).isoformat(),
+        }
 
-    EXTERNAL_MONITOR_CACHE_FILE.write_text(
-        json.dumps(cache, ensure_ascii=False, indent=2) + "\n",
-        encoding="utf-8",
-    )
+        EXTERNAL_MONITOR_CACHE_FILE.write_text(
+            json.dumps(cache, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
+    except OSError:
+        logger.warning(
+            "monitor.external.cache_write_failed | monitor=%s",
+            monitor.key,
+            exc_info=True,
+        )
 
 
 def check_external_monitor(
@@ -277,7 +309,25 @@ def check_external_monitor(
 
 
 def check_external_monitors() -> list[MonitorResult]:
-    return [check_external_monitor(monitor) for monitor in EXTERNAL_HTTP_MONITORS]
+    results = []
+    for monitor in EXTERNAL_HTTP_MONITORS:
+        try:
+            results.append(check_external_monitor(monitor))
+        except Exception as exc:
+            logger.exception(
+                "monitor.external.unexpected_failure | monitor=%s",
+                monitor.key,
+            )
+            results.append(
+                MonitorResult(
+                    name=monitor.key,
+                    category=MonitorCategory.OPTIONAL,
+                    healthy=False,
+                    details=f"monitor check failed: {exc}",
+                    failure=MonitorFailure.HTTP_FAILED,
+                )
+            )
+    return results
 
 
 def check_long_running_service(

@@ -104,7 +104,7 @@ class TestHandleSSHCallback:
     def test_ssh_delete_returns_true(self, mock_bot, mock_call):
         """Тест: data='ssh_delete' возвращает True"""
         mock_result = Mock()
-        mock_result.stdout = "256 SHA256:abc123 HA_Tunnel (ED25519)"
+        mock_result.stdout = "256 SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA123 HA_Tunnel (ED25519)"
         with (
             patch(
                 "handlers.features.ssh_keys.subprocess.run", return_value=mock_result
@@ -117,7 +117,7 @@ class TestHandleSSHCallback:
     def test_ssh_delete_calls_ssh_keygen(self, mock_bot, mock_call):
         """Тест: ssh_delete вызывает subprocess.run с ssh-keygen"""
         mock_result = Mock()
-        mock_result.stdout = "256 SHA256:abc123 HA_Tunnel (ED25519)"
+        mock_result.stdout = "256 SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA123 HA_Tunnel (ED25519)"
         with (
             patch(
                 "handlers.features.ssh_keys.subprocess.run", return_value=mock_result
@@ -129,13 +129,13 @@ class TestHandleSSHCallback:
             assert "ssh-keygen" in str(mock_run.call_args)
 
     def test_ssh_delete_confirm_returns_true(self, mock_bot, mock_call):
-        """Тест: data='ssh_delete_confirm_HA_Tunnel' возвращает True"""
+        """Тест: data='ssh_delete_confirm_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA' возвращает True"""
         with patch(
             "handlers.features.ssh_keys.SSH_KEY_MAP",
-            {"SHA256:abc": {"name": "HA_Tunnel", "emoji": "🔑", "desc": "Туннель"}},
+            {"SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA": {"name": "HA_Tunnel", "emoji": "🔑", "desc": "Туннель"}},
         ):
             result = handle_ssh_callback(
-                mock_bot, 111222, mock_call, "ssh_delete_confirm_HA_Tunnel"
+                mock_bot, 111222, mock_call, "ssh_delete_confirm_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
             )
             assert result.show_alert is False
 
@@ -143,21 +143,21 @@ class TestHandleSSHCallback:
         """Тест: ssh_delete_confirm_ вызывает edit_message_text"""
         with patch(
             "handlers.features.ssh_keys.SSH_KEY_MAP",
-            {"SHA256:abc": {"name": "HA_Tunnel", "emoji": "🔑", "desc": "Туннель"}},
+            {"SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA": {"name": "HA_Tunnel", "emoji": "🔑", "desc": "Туннель"}},
         ):
             handle_ssh_callback(
-                mock_bot, 111222, mock_call, "ssh_delete_confirm_HA_Tunnel"
+                mock_bot, 111222, mock_call, "ssh_delete_confirm_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
             )
             mock_bot.edit_message_text.assert_called_once()
 
     def test_ssh_delete_final_returns_true(self, mock_bot, mock_call):
-        """Тест: data='ssh_delete_final_HA_Tunnel' возвращает True"""
+        """Тест: data='ssh_delete_final_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA' возвращает True"""
         with patch(
             "handlers.features.ssh_keys.delete_ssh_key",
             return_value=(True, "✅ Ключ удалён"),
         ):
             result = handle_ssh_callback(
-                mock_bot, 111222, mock_call, "ssh_delete_final_HA_Tunnel"
+                mock_bot, 111222, mock_call, "ssh_delete_final_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
             )
             assert result.text == "Удаляю ключ..."
             assert result.show_alert is False
@@ -169,9 +169,9 @@ class TestHandleSSHCallback:
             return_value=(True, "✅ Ключ удалён"),
         ) as mock_delete:
             handle_ssh_callback(
-                mock_bot, 111222, mock_call, "ssh_delete_final_HA_Tunnel"
+                mock_bot, 111222, mock_call, "ssh_delete_final_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
             )
-            mock_delete.assert_called_once_with("HA_Tunnel")
+            mock_delete.assert_called_once_with("SHA256:" + "A" * 43)
 
     def test_ssh_delete_final_logs_action(self, mock_bot, mock_call):
         """Тест: ssh_delete_final_ вызывает log_action при успехе"""
@@ -183,7 +183,7 @@ class TestHandleSSHCallback:
             patch("handlers.features.ssh_keys.log_action") as mock_log,
         ):
             handle_ssh_callback(
-                mock_bot, 111222, mock_call, "ssh_delete_final_HA_Tunnel"
+                mock_bot, 111222, mock_call, "ssh_delete_final_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
             )
             mock_log.assert_called_once()
 
@@ -197,7 +197,7 @@ class TestHandleSSHCallback:
             patch("handlers.features.ssh_keys.log_action") as mock_log,
         ):
             handle_ssh_callback(
-                mock_bot, 111222, mock_call, "ssh_delete_final_HA_Tunnel"
+                mock_bot, 111222, mock_call, "ssh_delete_final_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
             )
             mock_log.assert_not_called()
 
@@ -395,3 +395,15 @@ def test_ssh_delete_no_keys_edits_message(mock_bot, mock_call):
     assert mock_edit.call_args.args[0] is mock_bot
     assert mock_edit.call_args.args[1] == "🔑 SSH-ключи для удаления не найдены."
     assert mock_edit.call_args.args[2:] == (111222, 67890)
+
+
+
+def test_ssh_fingerprint_callback_payloads_fit_telegram_limit():
+    from core.callback_prefixes import (
+        SSH_DELETE_CONFIRM_PREFIX,
+        SSH_DELETE_FINAL_PREFIX,
+    )
+
+    suffix = "A" * 43
+    assert len(f"{SSH_DELETE_CONFIRM_PREFIX}{suffix}".encode("utf-8")) <= 64
+    assert len(f"{SSH_DELETE_FINAL_PREFIX}{suffix}".encode("utf-8")) <= 64

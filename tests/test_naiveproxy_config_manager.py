@@ -103,3 +103,12 @@ def test_link_generator_quotes_password_and_returns_empty_for_missing_user(
         + "@203.0.113.10:8443?padding=true#NaiveProxy"
     )
     assert naiveproxy_get_link("missing") == ""
+
+
+
+def test_naiveproxy_paths_are_shared_with_central_configuration():
+    from config import paths
+
+    assert cm.NAIVEPROXY_CONF is paths.NAIVEPROXY_CONF
+    assert cm.HYSTERIA_CERT is paths.HYSTERIA_CERT
+    assert cm.HYSTERIA_KEY is paths.HYSTERIA_KEY

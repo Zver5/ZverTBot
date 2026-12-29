@@ -1238,3 +1238,64 @@ def test_check_naiveproxy_checks_service_and_tcp_listener(monkeypatch, tmp_path)
     assert result.healthy is True
     assert "TCP 8443 reachable" in result.details
     assert "1 users" in result.details
+
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "file:///etc/passwd",
+        "ftp://example.com/status",
+        "http://user:password@example.com/status",
+        "http://example.com:99999/status",
+        "http:///missing-host",
+    ],
+)
+def test_normalize_http_url_rejects_unsafe_or_invalid_urls(url):
+    with pytest.raises(ValueError):
+        _normalize_http_url(url)
+
+
+def test_normalize_http_url_rejects_control_characters():
+    with pytest.raises(ValueError):
+        _normalize_http_url("http://example.com/\nheader: value")
+
+
+def test_external_monitor_invalid_url_is_reported_without_request(monkeypatch, tmp_path):
+    monitor = ExternalHttpMonitor(
+        key="invalid",
+        name="Invalid",
+        icon="⚠️",
+        url="file:///etc/passwd",
+    )
+    monkeypatch.setattr(
+        "services.vps_monitor.EXTERNAL_MONITOR_CACHE_FILE",
+        tmp_path / "monitor.json",
+    )
+    with patch("services.vps_monitor.urlopen") as mock_urlopen:
+        result = check_external_monitor(monitor)
+    assert result.healthy is False
+    assert result.failure == MonitorFailure.HTTP_FAILED
+    assert "scheme must be http or https" in result.details
+    mock_urlopen.assert_not_called()
+
+
+def test_external_monitor_batch_survives_unexpected_check_failure(monkeypatch):
+    monitors = (
+        ExternalHttpMonitor("broken", "Broken", "⚠️", "http://example.com"),
+        ExternalHttpMonitor("healthy", "Healthy", "✅", "http://example.org"),
+    )
+    monkeypatch.setattr("services.vps_monitor.EXTERNAL_HTTP_MONITORS", monitors)
+    with patch(
+        "services.vps_monitor.check_external_monitor",
+        side_effect=[RuntimeError("unexpected"), MonitorResult(
+            name="healthy",
+            category=MonitorCategory.OPTIONAL,
+            healthy=True,
+        )],
+    ):
+        results = check_external_monitors()
+    assert len(results) == 2
+    assert results[0].healthy is False
+    assert "unexpected" in results[0].details
+    assert results[1].healthy is True
