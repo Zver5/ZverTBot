@@ -205,14 +205,6 @@ def get_vpn_config_status() -> dict[str, VpnConfigStatus]:
     }
 
 
-def get_missing_config_protocols() -> list[str]:
-    """Возвращает установленные протоколы без рабочего конфига."""
-    return [
-        protocol
-        for protocol, status in get_vpn_config_status().items()
-        if status.installed and not status.working
-    ]
-
 
 def get_initial_setup_protocols() -> list[str]:
     """Возвращает установленные протоколы, для которых конфиг ещё не создавался."""
