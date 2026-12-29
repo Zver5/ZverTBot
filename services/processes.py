@@ -173,7 +173,7 @@ def get_process_cgroup(pid):
         lines = Path(f"/proc/{int(pid)}/cgroup").read_text(
             encoding="utf-8"
         ).splitlines()
-    except OSError:
+    except (OSError, UnicodeDecodeError):
         return None
 
     paths = []
@@ -181,7 +181,7 @@ def get_process_cgroup(pid):
         fields = line.split(":", 2)
         if len(fields) == 3 and fields[2]:
             paths.append(fields[2])
-    return tuple(paths)
+    return tuple(paths) if paths else None
 
 
 def _protected_cgroup_component(cgroup_paths):
