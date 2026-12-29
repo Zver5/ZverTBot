@@ -6,7 +6,6 @@ handlers/features/network.py
 
 import asyncio
 import shutil
-import threading
 
 from telebot import types
 
@@ -19,6 +18,7 @@ from core.callback_response import CallbackResponse
 from core.navigation import NAV_BACK_CALLBACK, navigation
 from services.network.mtr import diagnose
 from ui.screens import NET_MTR
+from utils.background_tasks import submit_background_task
 from utils.error_handler import handle_errors
 from utils.logger import logger
 
@@ -137,10 +137,7 @@ def _run_mtr(bot, cid, message_id, target):
                 )
                 return
 
-            loop = asyncio.new_event_loop()
-            asyncio.set_event_loop(loop)
-            result = loop.run_until_complete(diagnose(target))
-            loop.close()
+            result = asyncio.run(diagnose(target))
 
             kb = types.InlineKeyboardMarkup(row_width=1)
             kb.add(
@@ -162,4 +159,14 @@ def _run_mtr(bot, cid, message_id, target):
                 f"❌ Ошибка MTR: {str(e)[:200]}", cid, message_id, reply_markup=kb
             )
 
-    threading.Thread(target=_worker, daemon=True).start()
+    future = submit_background_task(
+        f"network:mtr:{cid}",
+        "network.mtr",
+        _worker,
+    )
+    if future is None:
+        bot.edit_message_text(
+            "⚠️ Проверка MTR уже выполняется или очередь фоновых задач заполнена.",
+            cid,
+            message_id,
+        )
