@@ -1276,3 +1276,135 @@ def test_valid_wizard_input_refreshes_draft_ttl(monkeypatch):
     finally:
         drafts.pop(cid, None)
         wizard.INPUT_REQUEST_MSGS.pop(cid, None)
+
+
+
+def test_confirm_keeps_durable_intent_when_journal_completion_fails(
+    tmp_path, monkeypatch
+):
+    from services.cascade import recovery_journal
+
+    cid = 9908
+    path = tmp_path / "vpn_cascade_recovery.json"
+    monkeypatch.setattr(recovery_journal, "JOURNAL_PATH", path)
+    draft = {
+        "stage": "preview",
+        "chain_id": "journal-complete-chain",
+        "entry_node": {
+            "id": "journal-entry",
+            "name": "Entry",
+            "host": "entry.example.net",
+        },
+        "exit_node": {
+            "id": "journal-exit",
+            "name": "Exit",
+            "host": "exit.example.net",
+        },
+        "new_entry": True,
+        "new_exit": True,
+        "connection": {"address": "exit.example.net"},
+        "selected_clients": {"alice"},
+    }
+    apply_mock = Mock(return_value={"backup": "/tmp/cascade-backup.json"})
+    edit_mock = Mock()
+    call = Mock()
+    call.message.message_id = 1235
+
+    def fail_complete(*args, **kwargs):
+        raise OSError("journal unlink failed")
+
+    monkeypatch.setattr(wizard, "is_admin", lambda chat_id: True)
+    monkeypatch.setattr(wizard, "CASCADE_WIZARD_DRAFTS", {cid: draft})
+    monkeypatch.setattr(
+        wizard,
+        "check_cascade_connection",
+        lambda *args: {"success": True, "message": "OK"},
+    )
+    monkeypatch.setattr(wizard, "load_registry", lambda: {"nodes": {}, "chains": {}})
+    monkeypatch.setattr(wizard, "create_node", lambda node: None)
+    monkeypatch.setattr(wizard, "create_chain", lambda chain: None)
+    monkeypatch.setattr(wizard, "apply_cascade_setup", apply_mock)
+    monkeypatch.setattr(wizard, "save_connection_check", lambda *args: None)
+    monkeypatch.setattr(wizard, "complete_cascade_operation", fail_complete)
+    monkeypatch.setattr(wizard, "_edit", edit_mock)
+
+    response = wizard.handle_wizard_confirm(
+        Mock(), cid, call, "cascade:wizard:confirm"
+    )
+
+    assert response.text == "Каскад настроен и включён"
+    apply_mock.assert_called_once()
+    assert cid not in wizard.CASCADE_WIZARD_DRAFTS
+    pending = wizard.load_pending_cascade_recovery()
+    assert pending is not None
+    assert pending["chain_id"] == "journal-complete-chain"
+    assert pending["status"] == "in_progress"
+    message = edit_mock.call_args.args[3]
+    assert "журнал незавершённой операции не удалось закрыть" in message
+
+
+def test_confirm_stays_locked_when_recovery_journal_promotion_fails(
+    tmp_path, monkeypatch
+):
+    from services.cascade import recovery_journal
+
+    cid = 9909
+    path = tmp_path / "vpn_cascade_recovery.json"
+    monkeypatch.setattr(recovery_journal, "JOURNAL_PATH", path)
+    draft = {
+        "stage": "preview",
+        "chain_id": "journal-promotion-chain",
+        "entry_node": {
+            "id": "promotion-entry",
+            "name": "Entry",
+            "host": "entry.example.net",
+        },
+        "exit_node": {
+            "id": "promotion-exit",
+            "name": "Exit",
+            "host": "exit.example.net",
+        },
+        "new_entry": True,
+        "new_exit": True,
+        "connection": {"address": "exit.example.net"},
+        "selected_clients": {"alice"},
+    }
+    apply_mock = Mock(side_effect=RuntimeError("ОШИБКИ ОТКАТА: config restore failed"))
+    record_mock = Mock(side_effect=OSError("journal disk full"))
+    edit_mock = Mock()
+    call = Mock()
+    call.message.message_id = 1236
+
+    monkeypatch.setattr(wizard, "is_admin", lambda chat_id: True)
+    monkeypatch.setattr(wizard, "CASCADE_WIZARD_DRAFTS", {cid: draft})
+    monkeypatch.setattr(
+        wizard,
+        "check_cascade_connection",
+        lambda *args: {"success": True, "message": "OK"},
+    )
+    monkeypatch.setattr(wizard, "load_registry", lambda: {"nodes": {}, "chains": {}})
+    monkeypatch.setattr(wizard, "create_node", lambda node: None)
+    monkeypatch.setattr(wizard, "create_chain", lambda chain: None)
+    monkeypatch.setattr(wizard, "apply_cascade_setup", apply_mock)
+    monkeypatch.setattr(wizard, "record_cascade_recovery_required", record_mock)
+    monkeypatch.setattr(wizard, "_edit", edit_mock)
+
+    response = wizard.handle_wizard_confirm(
+        Mock(), cid, call, "cascade:wizard:confirm"
+    )
+
+    assert response.show_alert is True
+    assert draft["applying"] is False
+    assert draft["rollback_failed"] is True
+    assert draft["recovery_journal_failed"] is True
+    pending = wizard.load_pending_cascade_recovery()
+    assert pending is not None
+    assert pending["status"] == "in_progress"
+    message = edit_mock.call_args.args[3]
+    assert "не удалось записать журнал блокировки" in message
+
+    retry = wizard.handle_wizard_confirm(
+        Mock(), cid, call, "cascade:wizard:confirm"
+    )
+    assert retry.show_alert is True
+    apply_mock.assert_called_once()
