@@ -80,6 +80,10 @@ class TestHandleManagementPart1Callback:
                 return_value=["xray", "awg"],
             ),
             patch("handlers.admin.management._run_service_restart") as mock_restart,
+            patch(
+                "handlers.admin.management.submit_background_task",
+                side_effect=_run_background_task_inline,
+            ),
         ):
             result = handle_management_part1_callback(
                 mock_bot, 111222, mock_call, "restart_xray"
@@ -96,7 +100,13 @@ class TestHandleManagementPart1Callback:
 
     def test_restart_awg_returns_true(self, mock_bot, mock_call):
         """Тест: data='restart_awg' возвращает True"""
-        with patch("handlers.admin.management._run_service_restart") as mock_restart:
+        with (
+            patch("handlers.admin.management._run_service_restart") as mock_restart,
+            patch(
+                "handlers.admin.management.submit_background_task",
+                side_effect=_run_background_task_inline,
+            ),
+        ):
             result = handle_management_part1_callback(
                 mock_bot, 111222, mock_call, "restart_awg"
             )
@@ -111,7 +121,13 @@ class TestHandleManagementPart1Callback:
             )
 
     def test_restart_stats_http_returns_true(self, mock_bot, mock_call):
-        with patch("handlers.admin.management._run_service_restart") as mock_restart:
+        with (
+            patch("handlers.admin.management._run_service_restart") as mock_restart,
+            patch(
+                "handlers.admin.management.submit_background_task",
+                side_effect=_run_background_task_inline,
+            ),
+        ):
             result = handle_management_part1_callback(
                 mock_bot, 111222, mock_call, "restart_stats_http"
             )
@@ -126,7 +142,13 @@ class TestHandleManagementPart1Callback:
         )
 
     def test_restart_vps_monitor_returns_true(self, mock_bot, mock_call):
-        with patch("handlers.admin.management._run_service_restart") as mock_restart:
+        with (
+            patch("handlers.admin.management._run_service_restart") as mock_restart,
+            patch(
+                "handlers.admin.management.submit_background_task",
+                side_effect=_run_background_task_inline,
+            ),
+        ):
             result = handle_management_part1_callback(
                 mock_bot, 111222, mock_call, "restart_vps_monitor"
             )
