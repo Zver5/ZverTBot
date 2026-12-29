@@ -15,12 +15,13 @@ import tempfile
 import time
 import urllib.parse
 import urllib.request
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 ROOT = Path("/opt/ZverTBot")
 ENV_FILE = ROOT / ".env"
 API = "https://api.github.com/repos/Zver5/ZverTBot/releases/tags/v{}"
 TIMEOUT = 60
+RELEASE_MANIFEST_NAME = ".zvertbot-release-manifest.json"
 UPDATE_TIMER_UNITS = (
     "geoip-collect.timer",
     "vps-stats.timer",
@@ -250,8 +251,94 @@ def download(url, destination, progress=None, name="файл"):
             progress.download(name, done, total, started)
 
 
-def snapshot_deployment_files(source: Path, root: Path, backup_dir: Path):
-    """Snapshot only files that the release package is about to replace."""
+def load_release_manifest(path: Path) -> set[Path] | None:
+    """Load the previous package's ownership manifest, if one exists."""
+    if path.is_symlink():
+        raise RuntimeError(f"Манифест релиза не может быть символической ссылкой: {path}")
+    if not path.is_file():
+        return None
+
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
+        raise RuntimeError(f"Не удалось прочитать манифест релиза: {path}") from error
+
+    if (
+        not isinstance(payload, dict)
+        or set(payload) != {"schema_version", "files"}
+        or payload.get("schema_version") != 1
+        or not isinstance(payload.get("files"), list)
+    ):
+        raise RuntimeError("Некорректный формат манифеста релиза")
+
+    protected_parts = {
+        ".env",
+        ".git",
+        ".venv",
+        "__pycache__",
+        ".pytest_cache",
+        ".ruff_cache",
+        "logs",
+    }
+    files = set()
+    for raw_path in payload["files"]:
+        if not isinstance(raw_path, str) or not raw_path or "\\" in raw_path:
+            raise RuntimeError("Некорректный путь в манифесте релиза")
+        relative = PurePosixPath(raw_path)
+        if (
+            relative.is_absolute()
+            or any(part in {"", ".", ".."} for part in relative.parts)
+            or any(part in protected_parts for part in relative.parts)
+            or relative.parts[:2] == ("deploy", "output")
+            or (
+                relative.suffix == ".json"
+                and relative.parts[:2] in {
+                    ("hass", "stats"),
+                    ("hass", "traffic"),
+                    ("hass", "geo"),
+                    ("hass", "backup"),
+                }
+            )
+        ):
+            raise RuntimeError(f"Запрещённый путь в манифесте релиза: {raw_path}")
+        files.add(Path(*relative.parts))
+
+    if len(files) != len(payload["files"]):
+        raise RuntimeError("Манифест релиза содержит повторяющиеся пути")
+    return files
+
+
+def prune_obsolete_files(root: Path, obsolete_files: set[Path]) -> None:
+    """Remove only regular files owned by the previous verified release."""
+    for relative_path in sorted(obsolete_files, key=lambda item: item.as_posix()):
+        destination = root / relative_path
+        for parent in destination.parents:
+            if parent == root:
+                break
+            if parent.is_symlink():
+                raise RuntimeError(
+                    f"Символическая ссылка в каталоге установки: {parent}"
+                )
+        if destination.is_symlink():
+            raise RuntimeError(
+                f"Нельзя удалить символическую ссылку при обновлении: {destination}"
+            )
+        if not destination.exists():
+            continue
+        if not destination.is_file():
+            raise RuntimeError(
+                f"Устаревший путь установки занят не-файлом: {destination}"
+            )
+        destination.unlink()
+
+
+def snapshot_deployment_files(
+    source: Path,
+    root: Path,
+    backup_dir: Path,
+    obsolete_files: set[Path] | None = None,
+):
+    """Snapshot files to replace and obsolete release-owned files to remove."""
     backup_dir.mkdir(parents=True, exist_ok=True)
     saved_files = {}
     created_files = []
@@ -290,6 +377,30 @@ def snapshot_deployment_files(source: Path, root: Path, backup_dir: Path):
             saved_files[relative_path] = backup_file
         else:
             created_files.append(relative_path)
+
+    for relative_path in obsolete_files or set():
+        destination = root / relative_path
+        for parent in destination.parents:
+            if parent == root:
+                break
+            if parent.is_symlink():
+                raise RuntimeError(
+                    f"Символическая ссылка в каталоге установки: {parent}"
+                )
+        if destination.is_symlink():
+            raise RuntimeError(
+                f"Нельзя безопасно удалить символическую ссылку: {destination}"
+            )
+        if destination.exists():
+            if not destination.is_file():
+                raise RuntimeError(
+                    f"Устаревший путь установки занят не-файлом: {destination}"
+                )
+            if relative_path not in saved_files:
+                backup_file = backup_dir / relative_path
+                backup_file.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(destination, backup_file)
+                saved_files[relative_path] = backup_file
 
     return saved_files, created_files
 
@@ -379,11 +490,20 @@ def deploy_archive(archive, workdir, progress, version):
 
     progress.install(30, "Архив проверен, версия совпадает")
 
+    new_manifest = load_release_manifest(source / RELEASE_MANIFEST_NAME)
+    old_manifest = load_release_manifest(ROOT / RELEASE_MANIFEST_NAME)
+    obsolete_files = (
+        old_manifest - new_manifest
+        if old_manifest is not None and new_manifest is not None
+        else set()
+    )
+
     backup_dir = workdir / "rollback"
     saved_files, created_files = snapshot_deployment_files(
         source,
         ROOT,
         backup_dir,
+        obsolete_files,
     )
     old_lock_backup = saved_files.get(Path("requirements.lock"))
 
@@ -432,6 +552,8 @@ def deploy_archive(archive, workdir, progress, version):
             check=True,
             timeout=300,
         )
+        if obsolete_files:
+            prune_obsolete_files(ROOT, obsolete_files)
         progress.install(65, "Файлы ZverTBot обновлены")
 
         requirements = ROOT / "requirements.lock"
