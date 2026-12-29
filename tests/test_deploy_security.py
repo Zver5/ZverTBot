@@ -141,13 +141,44 @@ def test_builder_excludes_untracked_secret_files(tmp_path):
         ignored = {
             ".git",
             ".venv",
+            ".ssh",
             "__pycache__",
             ".pytest_cache",
             ".ruff_cache",
             "htmlcov",
+            "logs",
+            "backup",
+            "backups",
             "output",
         }
-        return {name for name in names if name in ignored or name.endswith(".pyc")}
+        relative_dir = Path(directory).relative_to(source_root)
+        result = set()
+        for name in names:
+            if name in ignored or name.endswith(".pyc"):
+                result.add(name)
+                continue
+            if name == ".env" or (
+                name.startswith(".env.")
+                and name != ".env.example"
+            ):
+                result.add(name)
+                continue
+            if name == "authorized_keys" or name.startswith(
+                ("id_rsa", "id_ed25519")
+            ):
+                result.add(name)
+                continue
+            if name.endswith(
+                (".pem", ".key", ".token", ".p12", ".pfx", ".keystore", ".log")
+            ):
+                result.add(name)
+                continue
+            if name.endswith(".json") and (
+                relative_dir == Path("data")
+                or relative_dir.parts[:1] == ("hass",)
+            ):
+                result.add(name)
+        return result
 
     shutil.copytree(source_root, copied_root, ignore=ignore)
 
