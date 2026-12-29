@@ -429,7 +429,12 @@ def test_systemd_templates_are_rendered_and_only_installed_optional_units_update
         "WorkingDirectory={{INSTALL_DIR}}\n",
         encoding="utf-8",
     )
+    (optional / "masked.service").write_text(
+        "WorkingDirectory={{INSTALL_DIR}}\n",
+        encoding="utf-8",
+    )
 
+    (systemd / "masked.service").symlink_to("/dev/null")
     (systemd / "zvertbot-backup.service").write_text("old unit\n", encoding="utf-8")
     (systemd / "zvertbot-backup.timer").write_text("old timer\n", encoding="utf-8")
 
@@ -447,6 +452,7 @@ def test_systemd_templates_are_rendered_and_only_installed_optional_units_update
         "[Timer]\nOnCalendar=*-*-* 00/8:00:00\n"
     )
     assert not (systemd / "xray-traffic.service").exists()
+    assert (systemd / "masked.service").is_symlink()
     assert backups[systemd / "zvertbot-backup.service"] == b"old unit\n"
     assert backups[systemd / "zvertbot-backup.timer"] == b"old timer\n"
 
@@ -473,16 +479,22 @@ def test_systemd_template_with_unresolved_placeholder_is_rejected_and_rolled_bac
     systemd.mkdir(parents=True)
     monkeypatch.setattr(UPDATER, "ROOT", Path("/opt/ZverTBot"))
 
+    (optional / "a-existing.service").write_text(
+        "WorkingDirectory={{INSTALL_DIR}}\n", encoding="utf-8"
+    )
     (optional / "zvertbot-backup.service").write_text(
         "WorkingDirectory={{UNKNOWN}}\n", encoding="utf-8"
     )
+    existing = systemd / "a-existing.service"
+    existing.write_text("previous valid unit\n", encoding="utf-8")
     destination = systemd / "zvertbot-backup.service"
-    destination.write_text("previous valid unit\n", encoding="utf-8")
+    destination.write_text("previous backup unit\n", encoding="utf-8")
 
     with pytest.raises(RuntimeError, match="Неразрешённый шаблонный параметр"):
         UPDATER.install_systemd_unit_templates(source, systemd)
 
-    assert destination.read_text(encoding="utf-8") == "previous valid unit\n"
+    assert existing.read_text(encoding="utf-8") == "previous valid unit\n"
+    assert destination.read_text(encoding="utf-8") == "previous backup unit\n"
 
 
 def test_ci_disables_shared_pip_cache_for_pull_request_dependencies():
