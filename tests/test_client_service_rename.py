@@ -148,6 +148,9 @@ def test_recovery_reapplies_hysteria_when_new_name_is_already_persisted(
             "old_name": "alice",
             "new_name": "bob",
             "protocols": ["hysteria"],
+            "usage_present": False,
+            "bindings_present": False,
+            "bindings_target_present": False,
         }
     )
 
@@ -181,7 +184,14 @@ def test_recovery_restarts_xray_when_new_config_was_saved_before_crash(
     monkeypatch.setattr(client_service, "load_client_bindings", lambda: {})
 
     client_service._recover_client_rename(
-        {"old_name": "alice", "new_name": "bob", "protocols": ["vless"]}
+        {
+            "old_name": "alice",
+            "new_name": "bob",
+            "protocols": ["vless"],
+            "usage_present": False,
+            "bindings_present": False,
+            "bindings_target_present": False,
+        }
     )
 
     assert restarts == ["xray"]
@@ -224,6 +234,9 @@ def test_recovery_updates_awg_config_after_registry_was_already_renamed(
             "new_name": "bob",
             "protocols": ["awg"],
             "awg_public_key": "PUB_A",
+            "usage_present": False,
+            "bindings_present": False,
+            "bindings_target_present": False,
         }
     )
 
