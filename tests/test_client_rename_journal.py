@@ -50,7 +50,7 @@ def test_load_rejects_symlink_journal(monkeypatch, tmp_path):
     path.symlink_to(target)
     monkeypatch.setattr(journal, "JOURNAL_PATH", path)
 
-    with pytest.raises(RuntimeError, match="символьной ссылкой"):
+    with pytest.raises(RuntimeError, match="не может быть ссылкой"):
         journal.load_pending_client_rename()
 
 
