@@ -8,6 +8,18 @@ import pytest
 
 import services.client_service as cs
 
+
+@pytest.fixture(autouse=True)
+def isolate_client_rename_journal(tmp_path, monkeypatch):
+    from services import client_rename_journal
+
+    monkeypatch.setattr(
+        client_rename_journal,
+        "JOURNAL_PATH",
+        tmp_path / "client_rename_journal.json",
+    )
+
+
 # ==========================================================
 # get_users_list
 # ==========================================================
