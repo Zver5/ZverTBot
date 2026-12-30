@@ -4,6 +4,7 @@ from core import callback_router
 from handlers.admin.vpn_config import _format_summary, _parameter_text
 from handlers.client import menu as client_menu
 from services import client_service
+from handlers import client_delivery
 from ui import keyboards, messages
 
 
@@ -63,12 +64,12 @@ def test_delete_client_removes_naiveproxy_user_and_commits_metadata(monkeypatch)
 def test_naiveproxy_config_only_sends_connection_uri(monkeypatch):
     bot = Mock()
     monkeypatch.setattr(
-        client_service,
+        client_delivery,
         "naiveproxy_get_link",
         lambda username: "https://alice:secret@203.0.113.10:8443",
     )
 
-    client_service.send_qr_or_conf(
+    client_delivery.send_qr_or_conf(
         bot,
         123,
         "alice",
