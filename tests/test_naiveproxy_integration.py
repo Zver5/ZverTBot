@@ -129,8 +129,7 @@ def test_naiveproxy_server_config_wizard_is_automatic():
 
 def test_naiveproxy_client_card_uses_real_line_breaks(monkeypatch):
     monkeypatch.setattr(
-        messages,
-        "load_naive_config",
+        "services.client_queries.load_naive_config",
         lambda: {"host": "203.0.113.10", "port": 8443},
     )
     card = messages.build_client_card("alice", "naiveproxy")
