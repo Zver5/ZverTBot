@@ -521,6 +521,7 @@ def test_restore_username_bypasses_cross_protocol_uniqueness(monkeypatch):
     ) is True
 
     assert applied[0][0]["users"] == {"alice": "secret", "other": "other-secret"}
+    assert applied[0][2]["start_if_inactive"] is True
 
 
 def test_restore_username_is_idempotent_when_original_name_is_present(monkeypatch):
@@ -537,6 +538,8 @@ def test_restore_username_is_idempotent_when_original_name_is_present(monkeypatc
         "bob", "alice", service_was_active=False
     ) is True
     assert applied[0][0]["users"] == {"alice": "secret"}
+    assert applied[0][2]["start_if_inactive"] is False
+
 
 def test_restore_naiveproxy_service_state_matches_pre_operation_state(monkeypatch):
     state = {"active": True}
