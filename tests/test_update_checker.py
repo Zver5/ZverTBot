@@ -213,3 +213,120 @@ def test_main_stops_update_checker_from_shutdown_finally():
         and node.func.id == "stop_update_checker"
         for node in ast.walk(ast.Module(body=polling_try.finalbody, type_ignores=[]))
     )
+
+def test_check_for_updates_calls_injected_callback_after_persisting_state(
+    monkeypatch, tmp_path
+):
+    state_file = prepare_checker(monkeypatch, tmp_path)
+    mock_release(
+        monkeypatch,
+        {
+            "tag_name": "v1.5.10",
+            "html_url": "https://example.com/v1.5.10",
+            "draft": False,
+            "prerelease": False,
+        },
+    )
+    observed = []
+
+    def on_state_changed(state):
+        observed.append((state, json.loads(state_file.read_text(encoding="utf-8"))))
+
+    result = update_checker.check_for_updates(on_state_changed=on_state_changed)
+
+    assert observed == [(result, result)]
+
+
+def test_update_callback_failure_does_not_discard_saved_release_state(
+    monkeypatch, tmp_path
+):
+    state_file = prepare_checker(monkeypatch, tmp_path)
+    mock_release(
+        monkeypatch,
+        {
+            "tag_name": "v1.5.10",
+            "html_url": "https://example.com/v1.5.10",
+            "draft": False,
+            "prerelease": False,
+        },
+    )
+
+    def broken_callback(_state):
+        raise RuntimeError("UI is unavailable")
+
+    result = update_checker.check_for_updates(on_state_changed=broken_callback)
+
+    assert result["available_version"] == "1.5.10"
+    assert json.loads(state_file.read_text(encoding="utf-8")) == result
+
+
+def test_start_update_checker_injects_callback_into_worker(monkeypatch):
+    callback = lambda _state: None
+    created = {}
+
+    class FakeThread:
+        def __init__(self, **kwargs):
+            created.update(kwargs)
+
+        def start(self):
+            created["started"] = True
+
+        def is_alive(self):
+            return True
+
+    monkeypatch.setattr(update_checker.threading, "Thread", FakeThread)
+    monkeypatch.setattr(update_checker, "_thread", None)
+    update_checker._stop_event.clear()
+
+    update_checker.start_update_checker(on_state_changed=callback)
+
+    assert created["target"] is update_checker._checker_loop
+    assert created["args"] == (callback,)
+    assert created["started"] is True
+    update_checker._stop_event.set()
+
+
+def test_update_checker_has_no_telegram_or_handler_dependency():
+    import ast
+    from pathlib import Path
+
+    tree = ast.parse(
+        Path("services/update_checker.py").read_text(encoding="utf-8")
+    )
+    imported_modules = {
+        node.module
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ImportFrom)
+    }
+    imported_modules.update(
+        alias.name
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Import)
+        for alias in node.names
+    )
+
+    assert "core.bot" not in imported_modules
+    assert "handlers.admin.navigation" not in imported_modules
+    assert not any(module and module.startswith("handlers.") for module in imported_modules)
+
+
+def test_main_wires_update_checker_callback_from_composition_root():
+    import ast
+    from pathlib import Path
+
+    tree = ast.parse(Path("main.py").read_text(encoding="utf-8"))
+    start_call = next(
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id == "start_update_checker"
+    )
+
+    callback = next(
+        keyword.value
+        for keyword in start_call.keywords
+        if keyword.arg == "on_state_changed"
+    )
+    assert isinstance(callback, ast.Name)
+    assert callback.id == "_refresh_update_menu"
