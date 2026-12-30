@@ -228,3 +228,56 @@ def test_recovery_updates_awg_config_after_registry_was_already_renamed(
     )
 
     assert ensured == [("PUB_A", "alice", "bob")]
+
+def test_recovery_updates_only_metadata_stores_recorded_as_present(monkeypatch):
+    usage = {"clients": {"alice": {"total": 123}}}
+    bindings = {"100": ["alice"], "200": ["bob"]}
+    saved_bindings = []
+
+    def rename_usage(old_name, new_name):
+        usage["clients"][new_name] = usage["clients"].pop(old_name)
+        return True
+
+    monkeypatch.setattr(client_service, "load_usage_strict", lambda: usage)
+    monkeypatch.setattr(client_service, "rename_client_in_usage", rename_usage)
+    monkeypatch.setattr(client_service, "load_client_bindings", lambda: bindings)
+    monkeypatch.setattr(
+        client_service,
+        "save_client_bindings",
+        lambda current: saved_bindings.append(current.copy()),
+    )
+
+    client_service._recover_client_rename(
+        {
+            "old_name": "alice",
+            "new_name": "bob",
+            "protocols": [],
+            "usage_present": True,
+            "bindings_present": True,
+            "bindings_target_present": True,
+        }
+    )
+
+    assert usage == {"clients": {"bob": {"total": 123}}}
+    assert saved_bindings == [{"100": ["bob"], "200": ["bob"]}]
+
+
+def test_recovery_fails_if_expected_usage_source_is_missing(monkeypatch):
+    monkeypatch.setattr(
+        client_service,
+        "load_usage_strict",
+        lambda: {"clients": {}},
+    )
+    monkeypatch.setattr(client_service, "load_client_bindings", lambda: {})
+
+    with pytest.raises(RuntimeError, match="usage.json"):
+        client_service._recover_client_rename(
+            {
+                "old_name": "alice",
+                "new_name": "bob",
+                "protocols": [],
+                "usage_present": True,
+                "bindings_present": False,
+                "bindings_target_present": False,
+            }
+        )
