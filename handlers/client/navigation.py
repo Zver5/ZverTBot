@@ -29,9 +29,10 @@ from ui.screens import CLIENT_ACCOUNT, CLIENT_HELP, CLIENT_HOME
 from utils.error_handler import handle_errors
 from utils.helpers import safe_send_message
 from utils.logger import logger
+from utils.ttl_dict import TTLDict
 
 # Runtime-данные текущего account screen. Это НЕ navigation history и НЕ screen ID.
-_CLIENT_ACCOUNT_USERS = {}
+_CLIENT_ACCOUNT_USERS = TTLDict(ttl=1800)
 
 
 def _render_client_account(bot, cid, message_id):
