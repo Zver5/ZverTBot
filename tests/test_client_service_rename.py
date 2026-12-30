@@ -95,6 +95,14 @@ def test_rename_writes_durable_intent_before_first_store_mutation(
 
     monkeypatch.setattr(journal, "JOURNAL_PATH", tmp_path / "rename.json")
     monkeypatch.setattr(
+        client_service, "prepare_client_rename", journal.prepare_client_rename
+    )
+    monkeypatch.setattr(
+        client_service,
+        "clear_pending_client_rename",
+        journal.clear_pending_client_rename,
+    )
+    monkeypatch.setattr(
         client_service,
         "get_users_list",
         lambda protocol: ["alice"] if protocol == "hysteria" else [],
