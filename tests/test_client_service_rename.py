@@ -105,6 +105,7 @@ def test_rename_moves_naiveproxy_traffic_state(monkeypatch):
         "load_usage_strict",
         lambda: {"clients": {}},
     )
+    monkeypatch.setattr(client_service, "rename_client_in_usage", lambda *_args: False)
     monkeypatch.setattr(
         client_service,
         "load_naiveproxy_traffic_state",
