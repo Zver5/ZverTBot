@@ -309,7 +309,9 @@ def test_update_checker_has_no_telegram_or_handler_dependency():
 
     assert "core.bot" not in imported_modules
     assert "handlers.admin.navigation" not in imported_modules
-    assert not any(module and module.startswith("handlers.") for module in imported_modules)
+    assert not any(
+        module and module.startswith("handlers.") for module in imported_modules
+    )
 
 
 def test_main_wires_update_checker_callback_from_composition_root():
