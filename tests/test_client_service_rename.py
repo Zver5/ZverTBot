@@ -77,3 +77,55 @@ def test_failed_hysteria_rename_is_reported_without_unpacking_error():
     assert errors
     assert any("Hysteria" in error for error in errors)
     rename.assert_called_once_with("alice", "bob")
+
+def test_recovery_reapplies_hysteria_when_new_name_is_already_persisted(
+    monkeypatch,
+):
+    from services.hysteria import client_manager, config_manager
+
+    config = {"auth": {"userpass": {"bob": "password"}}}
+    applied = []
+    monkeypatch.setattr(config_manager, "load_hysteria_config", lambda: config)
+    monkeypatch.setattr(config_manager, "get_hysteria_users", lambda _config: {"bob": "password"})
+    monkeypatch.setattr(client_manager, "_apply", lambda current, previous: applied.append((current, previous)))
+    monkeypatch.setattr(client_service, "load_usage_strict", lambda: {"clients": {}})
+    monkeypatch.setattr(client_service, "load_client_bindings", lambda: {})
+
+    client_service._recover_client_rename(
+        {
+            "old_name": "alice",
+            "new_name": "bob",
+            "protocols": ["hysteria"],
+        }
+    )
+
+    assert applied == [(config, config)]
+
+
+def test_recovery_updates_awg_config_after_registry_was_already_renamed(
+    monkeypatch,
+):
+    from services.awg import config_manager
+
+    registry = {"bob": {"pubkey": "PUB_A"}}
+    ensured = []
+    monkeypatch.setattr(client_service, "load_awg_registry", lambda: registry)
+    monkeypatch.setattr(client_service, "save_awg_registry", lambda _value: None)
+    monkeypatch.setattr(
+        config_manager,
+        "ensure_peer_name_in_config",
+        lambda key, old, new: ensured.append((key, old, new)) or True,
+    )
+    monkeypatch.setattr(client_service, "load_usage_strict", lambda: {"clients": {}})
+    monkeypatch.setattr(client_service, "load_client_bindings", lambda: {})
+
+    client_service._recover_client_rename(
+        {
+            "old_name": "alice",
+            "new_name": "bob",
+            "protocols": ["awg"],
+            "awg_public_key": "PUB_A",
+        }
+    )
+
+    assert ensured == [("PUB_A", "alice", "bob")]
