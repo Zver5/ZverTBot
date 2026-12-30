@@ -58,7 +58,11 @@ async def clear_admin_actor_cache() -> None:
         _admin_actor_cache.clear()
 
 
-async def is_admin_actor(chat_id: int | str, user_id: int | str | None, bot: Bot) -> bool:
+async def is_admin_actor(
+    chat_id: int | str,
+    user_id: int | str | None,
+    bot: Bot,
+) -> bool:
     """Check chat allowlist and the actor's current Telegram administrator role.
 
     Private chats are accepted when the actor and chat IDs match. Group
