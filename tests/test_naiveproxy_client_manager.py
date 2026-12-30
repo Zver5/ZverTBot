@@ -152,6 +152,7 @@ def test_rename_user_preserves_password(monkeypatch):
         "carol": "secret" * 4,
         "bob": "other-secret" * 3,
     }
+    assert applied[0][2]["start_if_inactive"] is False
 
 
 def test_delete_user_refuses_to_remove_last_account(monkeypatch):
