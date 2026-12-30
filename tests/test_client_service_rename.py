@@ -137,6 +137,45 @@ def test_rename_moves_naiveproxy_traffic_state(monkeypatch):
     }
 
 
+def test_rename_rejects_ambiguous_naiveproxy_traffic_target(monkeypatch):
+    from unittest.mock import Mock
+
+    monkeypatch.setattr(client_service, "get_users_list", lambda _protocol: [])
+    monkeypatch.setattr(client_service, "load_awg_registry", lambda: {})
+    monkeypatch.setattr(client_service, "load_xray_config", lambda: {"inbounds": []})
+    monkeypatch.setattr(client_service, "get_all_vless_clients", lambda _config: [])
+    monkeypatch.setattr(client_service, "load_client_bindings", lambda: {})
+    monkeypatch.setattr(
+        client_service,
+        "load_usage_strict",
+        lambda: {"clients": {}},
+    )
+    monkeypatch.setattr(
+        client_service,
+        "load_naiveproxy_traffic_state",
+        lambda: {
+            "files": {},
+            "clients": {
+                "alice": {"uplink": 100, "downlink": 200},
+                "bob": {"uplink": 10, "downlink": 20},
+            },
+        },
+    )
+    prepare = Mock()
+    monkeypatch.setattr(client_service, "prepare_client_rename", prepare)
+    for name in (
+        "is_username_unique_vless",
+        "is_username_unique_awg",
+        "is_username_unique_hysteria",
+    ):
+        monkeypatch.setattr(f"utils.validators.{name}", lambda _name: True)
+
+    errors = client_service.rename_client("alice", "bob")
+
+    assert errors and "NaiveProxy traffic" in errors[0]
+    prepare.assert_not_called()
+
+
 def test_rename_writes_durable_intent_before_first_store_mutation(
     monkeypatch, tmp_path
 ):
