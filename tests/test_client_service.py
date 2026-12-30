@@ -6,8 +6,21 @@ from unittest.mock import Mock, mock_open, patch
 
 import pytest
 
+
 import services.client_service as cs
 from handlers import client_delivery as delivery
+
+
+@pytest.fixture(autouse=True)
+def _isolate_durable_rename_journal(monkeypatch):
+    monkeypatch.setattr(
+        cs,
+        "prepare_client_rename",
+        lambda *_args, **_kwargs: {"operation_id": "test-operation"},
+    )
+    monkeypatch.setattr(cs, "clear_pending_client_rename", lambda *_args: None)
+    monkeypatch.setattr(cs, "recover_pending_client_rename", lambda: False)
+    monkeypatch.setattr(cs, "get_service_state", lambda _service: "active")
 
 # ==========================================================
 # get_users_list
