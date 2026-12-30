@@ -109,6 +109,7 @@ def safe_send_message(
             from core.state import replace_message_id as update_state_message_id
 
             update_state_message_id(
+                chat_id,
                 replace_message_id,
                 msg.message_id,
             )
@@ -257,7 +258,7 @@ def safe_edit_message(bot, text, cid, message_id, **kwargs):
 
                 from core.state import replace_message_id
 
-                replace_message_id(message_id, new_message_id)
+                replace_message_id(cid, message_id, new_message_id)
                 return True
             except Exception as fallback_error:
                 try:

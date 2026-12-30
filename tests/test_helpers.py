@@ -630,7 +630,7 @@ def test_safe_send_message_replaces_state_message_id():
         )
 
     assert result is True
-    mock_replace.assert_called_once_with(333444, 555666)
+    mock_replace.assert_called_once_with(111222, 333444, 555666)
 
 
 def test_safe_edit_message_message_not_found_without_replacement_id_returns_false():
