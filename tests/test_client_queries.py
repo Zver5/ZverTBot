@@ -7,7 +7,6 @@ import pytest
 import services.client_queries as client_queries
 
 
-
 def test_ui_renderers_and_core_authorization_respect_layer_boundaries():
     from core import callback_access
     from ui import client_menu, messages
