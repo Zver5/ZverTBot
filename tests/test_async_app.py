@@ -45,6 +45,8 @@ def test_start_polling_uses_registered_update_types_and_closes_session():
             bot,
             allowed_updates=["message"],
             close_bot_session=True,
+            tasks_concurrency_limit=16,
+            tasks_shutdown_timeout=30,
         )
 
     asyncio.run(scenario())
