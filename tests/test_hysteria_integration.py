@@ -2,6 +2,7 @@ from unittest.mock import Mock
 
 from core import callback_router
 from services import client_service
+from handlers import client_delivery
 from ui import keyboards
 
 
@@ -63,14 +64,14 @@ def test_delete_client_removes_hysteria_user_and_commits_metadata(monkeypatch):
 def test_hysteria_config_only_sends_connection_uri(monkeypatch):
     bot = Mock()
     monkeypatch.setattr(
-        client_service,
+        client_delivery,
         "hysteria_get_link",
         lambda username: (
             f"hysteria2://{username}:secret@203.0.113.10:26882/?sni=203.0.113.10"
         ),
     )
 
-    client_service.send_qr_or_conf(
+    client_delivery.send_qr_or_conf(
         bot,
         123,
         "alice",
