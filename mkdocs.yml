@@ -61,5 +61,5 @@ nav:
   - Архитектура: ARCHITECTURE.md
   - Эксплуатация и диагностика: OPERATIONS.md
   - Развёртывание и перенос VPS: DEPLOY.md
-  - Резервное копирование: backup.md
+  - Резервное копирование: BACKUP.md
   - Home Assistant: HASS.md
