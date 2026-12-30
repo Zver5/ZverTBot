@@ -18,7 +18,11 @@ from data.traffic import (
     save_usage_strict,
 )
 from services.awg.client_manager import awg_del_user
-from services.awg.config_manager import rename_peer_in_config
+from services.awg.config_manager import (
+    load_awg_config,
+    parse_awg_peers,
+    rename_peer_in_config,
+)
 from services.client_delete_journal import (
     clear_pending_delete,
     prepare_delete,
@@ -279,6 +283,26 @@ def rename_client(old_name, new_name):
         public_key = peer.get("pubkey") if isinstance(peer, dict) else None
         if not isinstance(public_key, str) or not public_key:
             return ["❌ В AWG registry отсутствует корректный PublicKey"]
+        if new_name in original_awg and new_name != old_name:
+            return [f"❌ Имя {new_name} уже присутствует в AWG registry"]
+        try:
+            configured_peers = parse_awg_peers(load_awg_config())
+        except Exception as awg_config_error:
+            return [f"❌ Не удалось проверить awg0.conf: {awg_config_error}"]
+        key_matches = [
+            configured for configured in configured_peers
+            if configured.public_key == public_key
+        ]
+        name_matches = [
+            configured for configured in configured_peers
+            if configured.name == old_name
+        ]
+        if (
+            len(key_matches) != 1
+            or key_matches[0].name != old_name
+            or len(name_matches) != 1
+        ):
+            return ["❌ AWG registry и awg0.conf не согласованы для этого клиента"]
         targets["awg_public_key"] = public_key
 
     try:
