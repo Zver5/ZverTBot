@@ -4,8 +4,6 @@ The supervisor owns only application-level coroutine tasks. It does not wrap
 blocking functions; those must be moved to async APIs or bounded executors.
 """
 
-from __future__ import annotations
-
 import asyncio
 from collections.abc import Callable, Coroutine
 from logging import Logger
