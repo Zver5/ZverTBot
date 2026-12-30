@@ -1,9 +1,49 @@
+import ast
+from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
 
 from services import client_queries
 
+
+
+def test_ui_renderers_and_core_authorization_respect_layer_boundaries():
+    from core import callback_access
+    from ui import client_menu, messages
+
+    for module in (client_menu, messages):
+        tree = ast.parse(Path(module.__file__).read_text(encoding="utf-8"))
+        imports = []
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                imports.extend(alias.name for alias in node.names)
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                imports.append(node.module)
+
+        assert "data.storage" not in imports
+        assert not any(
+            name.startswith(
+                (
+                    "services.awg.config_manager",
+                    "services.hysteria.config_manager",
+                    "services.naiveproxy.config_manager",
+                    "services.xray.config_manager",
+                    "services.xray.link_generator",
+                )
+            )
+            for name in imports
+        )
+
+    core_tree = ast.parse(
+        Path(callback_access.__file__).read_text(encoding="utf-8")
+    )
+    core_imports = [
+        node.module
+        for node in ast.walk(core_tree)
+        if isinstance(node, ast.ImportFrom) and node.module
+    ]
+    assert not any(name.startswith("ui.") for name in core_imports)
 
 def test_client_menu_snapshot_reads_each_source_once(monkeypatch):
     calls = []
