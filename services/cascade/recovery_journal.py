@@ -101,16 +101,11 @@ def _validate_record(record: object) -> dict:
 def _write_record(record: dict) -> None:
     path = Path(JOURNAL_PATH)
     path.parent.mkdir(parents=True, exist_ok=True)
-    atomic_write(path, json.dumps(record, indent=2, ensure_ascii=False))
-    fd = os.open(
+    atomic_write(
         path,
-        os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0),
+        json.dumps(record, indent=2, ensure_ascii=False),
+        mode=0o600,
     )
-    try:
-        os.fchmod(fd, 0o600)
-        os.fsync(fd)
-    finally:
-        os.close(fd)
 
 
 def load_pending_cascade_recovery() -> dict | None:
