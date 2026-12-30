@@ -469,7 +469,7 @@ def _recover_protocol(record: dict) -> None:
     raise RuntimeError(f"Неизвестный протокол восстановления: {protocol}")
 
 
-@client_operation_lock(allow_pending_delete=True)
+@client_operation_lock(allow_pending_delete=True, allow_pending_rename=True)
 def recover_pending_client_delete() -> bool:
     """Finish an administrator-confirmed deletion before the bot starts."""
     from services.client_rename_journal import has_pending_client_rename
