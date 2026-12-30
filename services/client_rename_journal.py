@@ -180,7 +180,9 @@ def load_pending_client_rename() -> dict | None:
             fd = -1
             record = json.load(file)
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise RuntimeError(f"Не удалось прочитать журнал переименования: {path}") from exc
+        raise RuntimeError(
+            f"Не удалось прочитать журнал переименования: {path}"
+        ) from exc
     finally:
         if fd >= 0:
             os.close(fd)
@@ -278,7 +280,10 @@ def _restore_hysteria(record: dict) -> None:
     if not record["targets"]["hysteria"]:
         return
     from services.hysteria.client_manager import hysteria_rename_user
-    from services.hysteria.config_manager import get_hysteria_users, load_hysteria_config
+    from services.hysteria.config_manager import (
+        get_hysteria_users,
+        load_hysteria_config,
+    )
 
     old_name, new_name = record["old_name"], record["new_name"]
     users = get_hysteria_users(load_hysteria_config())
