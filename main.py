@@ -4,6 +4,7 @@ from core.bot import bot
 from core.callback_checker import check_callbacks
 from core.callback_router import register_callback_router
 from core.handler_loader import load_handler_modules
+from handlers.admin.navigation import refresh_admin_main_menu_keyboards
 from handlers.navigation_registry import register_navigation_screens
 from services.cascade.connection_monitor import (
     start_connection_monitor,
@@ -13,6 +14,11 @@ from services.client_delete_journal import recover_pending_client_delete
 from services.update_checker import start_update_checker, stop_update_checker
 from utils.background_tasks import shutdown_background_tasks
 from utils.logger import logger
+
+
+def _refresh_update_menu(_state):
+    """Bridge update-check state changes to the admin Telegram UI."""
+    refresh_admin_main_menu_keyboards(bot)
 
 # Finish a confirmed deletion before handlers, collectors, or monitors start.
 recover_pending_client_delete()
@@ -35,7 +41,7 @@ register_navigation_screens()
 # ==========================================================
 
 register_callback_router(bot)
-start_update_checker()
+start_update_checker(on_state_changed=_refresh_update_menu)
 start_connection_monitor()
 
 # ==========================================================
