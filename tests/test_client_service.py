@@ -609,7 +609,7 @@ def test_rename_client_awg_config_returns_false_rolls_back_registry():
     Если AWG registry уже изменён, но awg0.conf не удалось переименовать,
     операция должна завершиться ошибкой и registry должен быть восстановлен.
     """
-    registry = {"old": {"public_key": "key"}}
+    registry = {"old": {"pubkey": "key"}}
 
     with (
         patch("services.client_service.get_all_vless_clients", return_value=[]),
@@ -638,7 +638,7 @@ def test_rename_client_awg_config_rolls_back_after_bindings_failure():
     Если AWG registry и awg0.conf уже изменены, а следующий этап падает,
     оба изменения должны быть откатаны.
     """
-    registry = {"old": {"public_key": "key"}}
+    registry = {"old": {"pubkey": "key"}}
 
     with (
         patch("services.client_service.get_all_vless_clients", return_value=[]),
@@ -681,7 +681,7 @@ def test_rename_client_awg_rollback_config_failure_is_reported():
     Если основной AWG rename прошёл, но rollback awg0.conf не удался,
     ошибка rollback должна попасть в результат.
     """
-    registry = {"old": {"public_key": "key"}}
+    registry = {"old": {"pubkey": "key"}}
 
     with (
         patch("services.client_service.get_all_vless_clients", return_value=[]),
