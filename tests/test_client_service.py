@@ -7,6 +7,7 @@ from unittest.mock import Mock, mock_open, patch
 import pytest
 
 import services.client_service as cs
+from handlers import client_delivery as delivery
 
 # ==========================================================
 # get_users_list
@@ -87,10 +88,6 @@ def test_rename_client_success(monkeypatch, tmp_path):
     monkeypatch.setattr(cs, "save_client_bindings", lambda bindings: None)
 
     # Мокаем subprocess.run чтобы не вызывать реальный systemctl
-    monkeypatch.setattr(
-        cs.subprocess, "run", lambda *args, **kwargs: Mock(returncode=0)
-    )
-
     # Пользовательские AWG-конфиги физически на сервере не хранятся.
     errors = cs.rename_client("old_name", "new_name")
 
@@ -106,10 +103,6 @@ def test_rename_client_not_in_usage(monkeypatch, tmp_path):
     monkeypatch.setattr(cs, "save_awg_registry", lambda reg: None)
     monkeypatch.setattr(cs, "load_client_bindings", dict)
     monkeypatch.setattr(cs, "save_client_bindings", lambda bindings: None)
-    monkeypatch.setattr(
-        cs.subprocess, "run", lambda *args, **kwargs: Mock(returncode=0)
-    )
-
     errors = cs.rename_client("old_name", "new_name")
 
     assert "Клиент не найден ни в одном хранилище" in errors
@@ -123,10 +116,6 @@ def test_rename_client_updates_bindings(monkeypatch, tmp_path):
     monkeypatch.setattr(cs, "load_awg_registry", dict)
     monkeypatch.setattr(cs, "save_awg_registry", lambda reg: None)
     monkeypatch.setattr(cs, "rename_peer_in_config", lambda old, new: None)
-    monkeypatch.setattr(
-        cs.subprocess, "run", lambda *args, **kwargs: Mock(returncode=0)
-    )
-
     test_bindings = {"123456": ["old_name", "other_user"]}
     saved_bindings = {}
     monkeypatch.setattr(cs, "load_client_bindings", lambda: test_bindings)
@@ -185,7 +174,7 @@ def test_show_history_action_edits_existing_screen(monkeypatch):
 
     mock_bot = Mock()
 
-    cs.show_history_action(mock_bot, 123, mid=456)
+    delivery.show_history_action(mock_bot, 123, mid=456)
 
     mock_bot.edit_message_text.assert_called_once()
     mock_bot.send_message.assert_not_called()
@@ -203,7 +192,7 @@ def test_show_history_action_empty(monkeypatch):
     monkeypatch.setattr(cs, "load_history", lambda: [])
 
     mock_bot = Mock()
-    cs.show_history_action(mock_bot, 123)
+    delivery.show_history_action(mock_bot, 123)
 
     mock_bot.send_message.assert_called_once()
     call_args = mock_bot.send_message.call_args
@@ -234,7 +223,7 @@ def test_show_history_action_with_entries(monkeypatch):
     monkeypatch.setattr(cs, "load_history", lambda: history)
 
     mock_bot = Mock()
-    cs.show_history_action(mock_bot, 123)
+    delivery.show_history_action(mock_bot, 123)
 
     mock_bot.send_message.assert_called_once()
     call_args = mock_bot.send_message.call_args
@@ -290,12 +279,12 @@ def test_send_qr_or_conf_vless_success():
     bot = Mock()
 
     with (
-        patch("services.client_service.xray_get_link", return_value="vless://test"),
-        patch("services.client_service.subprocess.run"),
-        patch("services.client_service.open", mock_open(read_data=b"qr")),
-        patch("services.client_service.os.path.exists", return_value=False),
+        patch("handlers.client_delivery.xray_get_link", return_value="vless://test"),
+        patch("handlers.client_delivery.subprocess.run"),
+        patch("handlers.client_delivery.open", mock_open(read_data=b"qr")),
+        patch("handlers.client_delivery.os.path.exists", return_value=False),
     ):
-        cs.send_qr_or_conf(bot, 100, "client1", "vless")
+        delivery.send_qr_or_conf(bot, 100, "client1", "vless")
 
         bot.send_photo.assert_called_once()
 
@@ -313,15 +302,15 @@ def test_send_qr_or_conf_hysteria_sends_qr_before_link(monkeypatch):
     monkeypatch.setattr(cs, "SERVER_IP", "1.2.3.4")
 
     with (
-        patch("services.client_service.hysteria_get_link", return_value=link),
+        patch("handlers.client_delivery.hysteria_get_link", return_value=link),
         patch(
-            "services.client_service.tempfile.NamedTemporaryFile", return_value=qr_file
+            "handlers.client_delivery.tempfile.NamedTemporaryFile", return_value=qr_file
         ),
-        patch("services.client_service.subprocess.run"),
-        patch("services.client_service.open", mock_open(read_data=b"qr")),
-        patch("services.client_service.os.path.exists", return_value=False),
+        patch("handlers.client_delivery.subprocess.run"),
+        patch("handlers.client_delivery.open", mock_open(read_data=b"qr")),
+        patch("handlers.client_delivery.os.path.exists", return_value=False),
     ):
-        cs.send_qr_or_conf(bot, 100, "user", "hysteria")
+        delivery.send_qr_or_conf(bot, 100, "user", "hysteria")
 
     assert [item[0] for item in bot.method_calls] == [
         "send_photo",
@@ -341,23 +330,23 @@ def test_send_qr_or_conf_hysteria_sends_qr_before_link(monkeypatch):
 def test_send_qr_or_conf_vless_no_link():
     bot = Mock()
 
-    with patch("services.client_service.xray_get_link", return_value=None):
+    with patch("handlers.client_delivery.xray_get_link", return_value=None):
         import pytest
 
         with pytest.raises(ValueError, match="Link not found"):
-            cs.send_qr_or_conf(bot, 100, "client1", "vless")
+            delivery.send_qr_or_conf(bot, 100, "client1", "vless")
 
 
 def test_send_qr_or_conf_vless_escapes_username_in_markdown():
     bot = Mock()
 
     with (
-        patch("services.client_service.xray_get_link", return_value="vless://test"),
-        patch("services.client_service.subprocess.run"),
-        patch("services.client_service.open", mock_open(read_data=b"qr")),
-        patch("services.client_service.os.path.exists", return_value=False),
+        patch("handlers.client_delivery.xray_get_link", return_value="vless://test"),
+        patch("handlers.client_delivery.subprocess.run"),
+        patch("handlers.client_delivery.open", mock_open(read_data=b"qr")),
+        patch("handlers.client_delivery.os.path.exists", return_value=False),
     ):
-        cs.send_qr_or_conf(bot, 100, "user_test", "vless")
+        delivery.send_qr_or_conf(bot, 100, "user_test", "vless")
 
     caption = bot.send_photo.call_args.kwargs["caption"]
     assert "*VLESS QR:* `user_test`" in caption
@@ -366,11 +355,11 @@ def test_send_qr_or_conf_vless_escapes_username_in_markdown():
 def test_send_qr_or_conf_awg_no_config():
     bot = Mock()
 
-    with patch("services.client_service.awg_get_config", return_value=None):
+    with patch("handlers.client_delivery.awg_get_config", return_value=None):
         import pytest
 
         with pytest.raises(ValueError, match="Config not found"):
-            cs.send_qr_or_conf(bot, 100, "client1", "awg")
+            delivery.send_qr_or_conf(bot, 100, "client1", "awg")
 
 
 def test_show_history_action_html_escapes_dynamic_fields(monkeypatch):
@@ -387,7 +376,7 @@ def test_show_history_action_html_escapes_dynamic_fields(monkeypatch):
     monkeypatch.setattr(cs, "load_history", lambda: history)
     bot = Mock()
 
-    cs.show_history_action(bot, 123)
+    delivery.show_history_action(bot, 123)
 
     args, kwargs = bot.send_message.call_args
     text = args[1]
@@ -407,7 +396,7 @@ def test_show_history_action_missing_file(monkeypatch):
 
     monkeypatch.setattr(cs, "load_history", lambda: [])
 
-    cs.show_history_action(bot, 100)
+    delivery.show_history_action(bot, 100)
 
     bot.send_message.assert_called_once()
     assert "История пуста" in bot.send_message.call_args.args[1]
@@ -420,11 +409,11 @@ def test_show_history_action_bad_json():
     bot = Mock()
 
     with (
-        patch("services.client_service.Path.exists", return_value=True),
+        patch("handlers.client_delivery.Path.exists", return_value=True),
         patch("builtins.open", mock_open(read_data="broken json")),
         patch("json.load", side_effect=Exception("json error")),
     ):
-        cs.show_history_action(bot, 100)
+        delivery.show_history_action(bot, 100)
 
     bot.send_message.assert_called_once()
 
@@ -437,8 +426,8 @@ def test_show_history_action_send_error():
 
     bot.send_message.side_effect = [Exception("telegram fail"), None]
 
-    with patch("services.client_service.Path.exists", return_value=False):
-        cs.show_history_action(bot, 100)
+    with patch("handlers.client_delivery.Path.exists", return_value=False):
+        delivery.show_history_action(bot, 100)
 
     assert bot.send_message.call_count == 2
 
@@ -447,9 +436,9 @@ def test_send_qr_or_conf_vless_multiple_links():
     bot = Mock()
 
     with (
-        patch("services.client_service.xray_get_link", return_value="link1\nlink2"),
+        patch("handlers.client_delivery.xray_get_link", return_value="link1\nlink2"),
         patch(
-            "services.client_service.load_xray_config",
+            "handlers.client_delivery.load_xray_config",
             return_value={
                 "inbounds": [
                     {"protocol": "vless", "port": 443},
@@ -458,7 +447,7 @@ def test_send_qr_or_conf_vless_multiple_links():
             },
         ),
     ):
-        cs.send_qr_or_conf(bot, 100, "client1", "vless")
+        delivery.send_qr_or_conf(bot, 100, "client1", "vless")
 
     bot.send_message.assert_called_once()
 
@@ -476,16 +465,16 @@ def test_send_qr_or_conf_awg_escapes_username_in_markdown(monkeypatch):
     monkeypatch.setattr(cs, "get_awg_listen_port", lambda: "58352")
 
     with (
-        patch("services.client_service.awg_get_config", return_value="awg-config"),
+        patch("handlers.client_delivery.awg_get_config", return_value="awg-config"),
         patch(
-            "services.client_service.load_awg_registry",
+            "handlers.client_delivery.load_awg_registry",
             return_value={"user_test": {"ip": "10.66.66.10"}},
         ),
-        patch("services.client_service.subprocess.run"),
-        patch("services.client_service.open", side_effect=_fake_qr_open),
-        patch("services.client_service.os.path.exists", return_value=False),
+        patch("handlers.client_delivery.subprocess.run"),
+        patch("handlers.client_delivery.open", side_effect=_fake_qr_open),
+        patch("handlers.client_delivery.os.path.exists", return_value=False),
     ):
-        cs.send_qr_or_conf(bot, 100, "user_test", "awg")
+        delivery.send_qr_or_conf(bot, 100, "user_test", "awg")
 
     caption = bot.send_photo.call_args.kwargs["caption"]
     assert "*AWG QR + Конфиг:* `user_test`" in caption
@@ -497,16 +486,16 @@ def test_send_qr_or_conf_awg_success():
     monkeypatch.setattr(cs, "get_awg_listen_port", lambda: "58352")
 
     with (
-        patch("services.client_service.awg_get_config", return_value="awg-config"),
+        patch("handlers.client_delivery.awg_get_config", return_value="awg-config"),
         patch(
-            "services.client_service.load_awg_registry",
+            "handlers.client_delivery.load_awg_registry",
             return_value={"client1": {"ip": "10.66.66.10"}},
         ),
-        patch("services.client_service.subprocess.run"),
-        patch("services.client_service.open", side_effect=_fake_qr_open),
-        patch("services.client_service.os.path.exists", return_value=False),
+        patch("handlers.client_delivery.subprocess.run"),
+        patch("handlers.client_delivery.open", side_effect=_fake_qr_open),
+        patch("handlers.client_delivery.os.path.exists", return_value=False),
     ):
-        cs.send_qr_or_conf(bot, 100, "client1", "awg")
+        delivery.send_qr_or_conf(bot, 100, "client1", "awg")
 
     bot.send_photo.assert_called_once()
     bot.send_document.assert_called_once()
@@ -520,13 +509,13 @@ def test_send_qr_or_conf_send_vless_links():
             f.write(b"qr")
 
     with (
-        patch("services.client_service.xray_get_link", return_value="vless://test"),
+        patch("handlers.client_delivery.xray_get_link", return_value="vless://test"),
         patch(
-            "services.client_service.subprocess.run",
+            "handlers.client_delivery.subprocess.run",
             side_effect=fake_qrencode,
         ),
     ):
-        cs.send_qr_or_conf(bot, 100, "client1", "vless")
+        delivery.send_qr_or_conf(bot, 100, "client1", "vless")
 
     # Отправляется только QR-код.
     bot.send_photo.assert_called_once()
@@ -1158,11 +1147,11 @@ def test_delete_client_unknown_proto():
 
 def test_send_qr_or_conf_vless_config_only_empty():
     bot = Mock()
-    with patch("services.client_service.xray_get_link", return_value="\n  \n"):
+    with patch("handlers.client_delivery.xray_get_link", return_value="\n  \n"):
         import pytest
 
         with pytest.raises(ValueError, match="VLESS links not found"):
-            cs.send_qr_or_conf(bot, 100, "client1", "vless", config_only=True)
+            delivery.send_qr_or_conf(bot, 100, "client1", "vless", config_only=True)
 
 
 def test_send_qr_or_conf_vless_config_only_urlsplit_exception(monkeypatch):
@@ -1173,8 +1162,8 @@ def test_send_qr_or_conf_vless_config_only_urlsplit_exception(monkeypatch):
 
     monkeypatch.setattr(cs, "urlsplit", fake_urlsplit)
 
-    with patch("services.client_service.xray_get_link", return_value="bad_link"):
-        cs.send_qr_or_conf(bot, 100, "client1", "vless", config_only=True)
+    with patch("handlers.client_delivery.xray_get_link", return_value="bad_link"):
+        delivery.send_qr_or_conf(bot, 100, "client1", "vless", config_only=True)
 
     call_args = bot.send_message.call_args
     assert "🔗 VLESS" in call_args[0][1]
@@ -1188,11 +1177,11 @@ def test_send_qr_or_conf_awg_oserror(monkeypatch):
     monkeypatch.setattr(
         cs, "load_awg_registry", lambda: {"client1": {"ip": "10.66.66.10"}}
     )
-    monkeypatch.setattr(cs.subprocess, "run", lambda *a, **kw: None)
-    monkeypatch.setattr(cs.os.path, "exists", lambda p: False)
+    monkeypatch.setattr(delivery.subprocess, "run", lambda *a, **kw: None)
+    monkeypatch.setattr(delivery.os.path, "exists", lambda p: False)
 
     with patch("builtins.open", side_effect=_fake_qr_open):
-        cs.send_qr_or_conf(bot, 100, "client1", "awg")
+        delivery.send_qr_or_conf(bot, 100, "client1", "awg")
 
     bot.send_photo.assert_called_once()
     bot.send_document.assert_called_once()
@@ -1205,7 +1194,7 @@ def test_send_qr_or_conf_unknown_proto():
     import pytest
 
     with pytest.raises(ValueError, match="Unknown protocol"):
-        cs.send_qr_or_conf(bot, 100, "client1", "unknown")
+        delivery.send_qr_or_conf(bot, 100, "client1", "unknown")
 
 
 def test_show_history_action_send_exception(monkeypatch):
@@ -1215,7 +1204,7 @@ def test_show_history_action_send_exception(monkeypatch):
 
     # Должно перехватить внешнее исключение, попытаться отправить ошибку,
     # перехватить внутреннее исключение и залогировать его, не упав.
-    cs.show_history_action(bot, 123)
+    delivery.show_history_action(bot, 123)
 
 
 def test_show_history_action_all_action_types(monkeypatch):
@@ -1258,7 +1247,7 @@ def test_show_history_action_all_action_types(monkeypatch):
     ]
     monkeypatch.setattr(cs, "load_history", lambda: history)
     bot = Mock()
-    cs.show_history_action(bot, 123)
+    delivery.show_history_action(bot, 123)
     text = bot.send_message.call_args[0][1]
     assert "ПЕРЕИМЕНОВАН" in text
     assert "СОЗДАН БЭКАП" in text
@@ -1286,7 +1275,7 @@ def test_show_history_action_remaining_action_types(monkeypatch):
     ]
     monkeypatch.setattr(cs, "load_history", lambda: history)
     bot = Mock()
-    cs.show_history_action(bot, 123)
+    delivery.show_history_action(bot, 123)
     text = bot.send_message.call_args[0][1]
     assert "ПРИВЯЗАН" in text
     assert "ОТВЯЗАН" in text
@@ -1335,7 +1324,7 @@ def test_send_qr_or_conf_vless_config_only_ports(monkeypatch):
     )
     monkeypatch.setattr(cs, "xray_get_link", lambda u: links)
 
-    cs.send_qr_or_conf(bot, 100, "client1", "vless", config_only=True)
+    delivery.send_qr_or_conf(bot, 100, "client1", "vless", config_only=True)
 
     text = bot.send_message.call_args[0][1]
     assert "VLESS 443" in text
@@ -1351,11 +1340,11 @@ def test_send_qr_or_conf_awg_listen_port_success(monkeypatch):
     monkeypatch.setattr(
         cs, "load_awg_registry", lambda: {"client1": {"ip": "10.66.66.10"}}
     )
-    monkeypatch.setattr(cs.subprocess, "run", lambda *a, **kw: None)
-    monkeypatch.setattr(cs.os.path, "exists", lambda p: False)
+    monkeypatch.setattr(delivery.subprocess, "run", lambda *a, **kw: None)
+    monkeypatch.setattr(delivery.os.path, "exists", lambda p: False)
 
     with patch("builtins.open", side_effect=_fake_qr_open):
-        cs.send_qr_or_conf(bot, 100, "client1", "awg")
+        delivery.send_qr_or_conf(bot, 100, "client1", "awg")
 
     call_args = bot.send_photo.call_args
     assert "12345" in call_args[1]["caption"]
@@ -1366,7 +1355,7 @@ def test_show_history_action_send_exception_with_mid(monkeypatch):
     bot = Mock()
     bot.edit_message_text.side_effect = Exception("send fail")
 
-    cs.show_history_action(bot, 123, mid=456)
+    delivery.show_history_action(bot, 123, mid=456)
 
     bot.edit_message_text.assert_called()
 
@@ -1384,7 +1373,7 @@ def test_send_qr_or_conf_vless_qr_third_port(monkeypatch):
     monkeypatch.setattr(cs, "load_xray_config", lambda: cfg)
     monkeypatch.setattr(cs, "get_vless_inbounds", lambda c: c["inbounds"])
 
-    cs.send_qr_or_conf(bot, 100, "client1", "vless")
+    delivery.send_qr_or_conf(bot, 100, "client1", "vless")
 
     reply_markup = bot.send_message.call_args[1]["reply_markup"]
     button_texts = [btn.text for row in reply_markup.keyboard for btn in row]
@@ -1399,12 +1388,12 @@ def test_send_qr_or_conf_awg_document_not_found(monkeypatch):
     monkeypatch.setattr(
         cs, "load_awg_registry", lambda: {"client1": {"ip": "10.66.66.10"}}
     )
-    monkeypatch.setattr(cs.subprocess, "run", lambda *a, **kw: None)
+    monkeypatch.setattr(delivery.subprocess, "run", lambda *a, **kw: None)
 
     import pytest
 
     with pytest.raises(ValueError, match="AWG config not found"):
-        cs.send_qr_or_conf(bot, 100, "client1", "awg")
+        delivery.send_qr_or_conf(bot, 100, "client1", "awg")
 
 
 def test_rename_client_rolls_back_previous_changes_on_failure(monkeypatch):
@@ -1552,8 +1541,8 @@ def test_show_history_action_logs_history_failure(monkeypatch):
     monkeypatch.setattr(cs, "load_history", Mock(side_effect=error))
     bot = Mock()
 
-    with patch("services.client_service.logger.exception") as mock_exception:
-        cs.show_history_action(bot, 123)
+    with patch("handlers.client_delivery.logger.exception") as mock_exception:
+        delivery.show_history_action(bot, 123)
 
     mock_exception.assert_called_once()
     args = mock_exception.call_args.args
@@ -1569,8 +1558,8 @@ def test_show_history_action_logs_send_failure(monkeypatch):
     bot = Mock()
     bot.send_message.side_effect = send_error
 
-    with patch("services.client_service.logger.exception") as mock_exception:
-        cs.show_history_action(bot, 123)
+    with patch("handlers.client_delivery.logger.exception") as mock_exception:
+        delivery.show_history_action(bot, 123)
 
     assert mock_exception.call_count == 2
 
@@ -1624,7 +1613,7 @@ def test_send_qr_or_conf_vless_config_caption_escapes_username(monkeypatch):
         lambda username: "vless://test@1.2.3.4:443",
     )
 
-    cs.send_qr_or_conf(bot, 100, "Zver_2", "vless", config_only=True)
+    delivery.send_qr_or_conf(bot, 100, "Zver_2", "vless", config_only=True)
 
     args, kwargs = bot.send_message.call_args
     assert "Конфигурация для Zver\\_2" in args[1]
@@ -1640,15 +1629,15 @@ def test_send_qr_or_conf_naiveproxy_caption_uses_real_line_breaks(monkeypatch):
     monkeypatch.setattr(cs, "SERVER_IP", "1.2.3.4")
 
     with (
-        patch("services.client_service.naiveproxy_get_link", return_value=link),
+        patch("handlers.client_delivery.naiveproxy_get_link", return_value=link),
         patch(
-            "services.client_service.tempfile.NamedTemporaryFile", return_value=qr_file
+            "handlers.client_delivery.tempfile.NamedTemporaryFile", return_value=qr_file
         ),
-        patch("services.client_service.subprocess.run"),
-        patch("services.client_service.open", mock_open(read_data=b"qr")),
-        patch("services.client_service.os.path.exists", return_value=False),
+        patch("handlers.client_delivery.subprocess.run"),
+        patch("handlers.client_delivery.open", mock_open(read_data=b"qr")),
+        patch("handlers.client_delivery.os.path.exists", return_value=False),
     ):
-        cs.send_qr_or_conf(bot, 100, "user", "naiveproxy")
+        delivery.send_qr_or_conf(bot, 100, "user", "naiveproxy")
 
     caption = bot.send_photo.call_args.kwargs["caption"]
     assert "NaiveProxy QR:* `user`\n" in caption
