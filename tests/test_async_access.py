@@ -124,3 +124,30 @@ def test_follower_timeout_fails_closed(monkeypatch):
         assert bot.calls == 1
 
     asyncio.run(scenario())
+
+
+def test_cache_clear_invalidates_an_inflight_positive_result():
+    async def scenario():
+        access.ADMIN_CHATS[:] = ["-600"]
+        await access.clear_admin_actor_cache()
+        started = asyncio.Event()
+        release = asyncio.Event()
+
+        class DelayedBot(FakeBot):
+            async def get_chat_member(self, chat_id, user_id):
+                self.calls += 1
+                started.set()
+                await release.wait()
+                return SimpleNamespace(status="administrator")
+
+        bot = DelayedBot()
+        check = asyncio.create_task(access.is_admin_actor(-600, 101, bot))
+        await started.wait()
+        await access.clear_admin_actor_cache()
+        release.set()
+
+        assert await check is False
+        assert await access.is_admin_actor(-600, 101, bot) is True
+        assert bot.calls == 2
+
+    asyncio.run(scenario())
