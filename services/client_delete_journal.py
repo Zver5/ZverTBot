@@ -108,16 +108,8 @@ def _write_record(record: dict) -> None:
     atomic_write(
         path,
         json.dumps(record, indent=2, ensure_ascii=False),
+        mode=0o600,
     )
-    fd = os.open(
-        path,
-        os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0),
-    )
-    try:
-        os.fchmod(fd, 0o600)
-        os.fsync(fd)
-    finally:
-        os.close(fd)
 
 
 def load_pending_delete() -> dict | None:
