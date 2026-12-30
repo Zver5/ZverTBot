@@ -171,7 +171,7 @@ def test_rename_rejects_ambiguous_naiveproxy_traffic_target(monkeypatch):
     ):
         monkeypatch.setattr(f"utils.validators.{name}", lambda _name: True)
 
-    errors = client_service.rename_client("alice", "bob")
+    errors = client_service.rename_client("alice", "BOB")
 
     assert errors and "NaiveProxy traffic" in errors[0]
     prepare.assert_not_called()
