@@ -14,6 +14,7 @@ def _targets(**overrides):
         "awg": False,
         "hysteria": False,
         "naiveproxy": False,
+        "naiveproxy_traffic": False,
         "bindings_before": {},
         "service_states": {},
     }
