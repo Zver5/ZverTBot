@@ -56,10 +56,10 @@ def client_operation_lock(
     allow_pending_delete=False,
     allow_pending_rename=False,
 ):
-    """Run under the shared lock and block work while delete or rename recovery is pending.
+    """Serialize client operations while either recovery journal is pending.
 
-    The lock is reentrant within one thread. Recovery itself opts into
-    allow_pending_delete so it can resolve the journal while holding the lock.
+    The lock is reentrant within one thread. Each recovery routine opts into
+    its own allow_pending_* flag while still checking the other journal.
     """
 
     def decorate(target):
