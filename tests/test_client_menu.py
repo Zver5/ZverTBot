@@ -9,102 +9,98 @@ import pytest
 from ui.client_menu import get_client_account_screen, get_client_menu
 
 
+from services.client_queries import ClientMenuSnapshot
+
+
+def _snapshot(
+    client_names=(),
+    vless_users=(),
+    awg_users=(),
+    hysteria_users=(),
+    naiveproxy_users=(),
+    protocol=None,
+):
+    return ClientMenuSnapshot(
+        client_names=tuple(client_names),
+        vless_users=tuple(vless_users),
+        awg_users=tuple(awg_users),
+        hysteria_users=tuple(hysteria_users),
+        naiveproxy_users=tuple(naiveproxy_users),
+        single_client_protocol=protocol,
+    )
+
+
 def test_client_menu_empty_accounts():
     with (
-        patch("ui.client_menu.load_client_bindings", return_value={}),
-        patch("ui.client_menu.get_users_list", return_value=[]),
+        patch("ui.client_menu.get_client_menu_snapshot", return_value=_snapshot()),
         patch("ui.client_menu.client_accounts_kb", return_value="KB") as kb,
     ):
         result = get_client_menu(100)
 
-        assert result[0] == "KB"
-        assert result[1] == "👋 Привет! Выберите аккаунт:"
-        assert result[2] is False
-
-        kb.assert_called_once()
+    assert result == ("KB", "👋 Привет! Выберите аккаунт:", False)
+    kb.assert_called_once_with([], [], [], [], [])
 
 
 def test_client_menu_single_vless_account():
-
     with (
-        patch("ui.client_menu.load_client_bindings", return_value={"100": ["user1"]}),
         patch(
-            "ui.client_menu.get_users_list",
-            side_effect=lambda proto: ["user1"] if proto == "vless" else [],
+            "ui.client_menu.get_client_menu_snapshot",
+            return_value=_snapshot(["user1"], vless_users=["user1"], protocol="vless"),
         ),
-        patch("ui.client_menu.get_client_protocol", return_value="vless"),
-        patch("ui.client_menu.get_client_protocol", return_value="vless"),
         patch("ui.client_menu.client_account_kb", return_value="ACCOUNT_KB") as kb,
     ):
         result = get_client_menu(100)
 
-        assert result[0] == "ACCOUNT_KB"
-        assert "user1" in result[1]
-        assert result[2] is True
-
-        kb.assert_called_once_with("user1", "vless")
+    assert result[0] == "ACCOUNT_KB"
+    assert "user1" in result[1]
+    assert result[2] is True
+    kb.assert_called_once_with("user1", "vless")
 
 
 def test_client_menu_single_awg_account():
-
     with (
         patch(
-            "ui.client_menu.load_client_bindings", return_value={"100": ["user_awg"]}
+            "ui.client_menu.get_client_menu_snapshot",
+            return_value=_snapshot(["user_awg"], awg_users=["user_awg"], protocol="awg"),
         ),
-        patch(
-            "ui.client_menu.get_users_list",
-            side_effect=lambda proto: ["user_awg"] if proto == "awg" else [],
-        ),
-        patch("ui.client_menu.get_client_protocol", return_value="awg"),
         patch("ui.client_menu.client_account_kb", return_value="ACCOUNT_KB") as kb,
     ):
         result = get_client_menu(100)
 
-        assert result[0] == "ACCOUNT_KB"
-        assert result[2] is True
-
-        kb.assert_called_once_with("user_awg", "awg")
+    assert result[0] == "ACCOUNT_KB"
+    assert result[2] is True
+    kb.assert_called_once_with("user_awg", "awg")
 
 
 def test_client_menu_multiple_accounts():
-
+    snapshot = _snapshot(
+        ["user1", "user2"],
+        vless_users=["user1"],
+        awg_users=["user2"],
+    )
     with (
-        patch(
-            "ui.client_menu.load_client_bindings",
-            return_value={"100": ["user1", "user2"]},
-        ),
-        patch(
-            "ui.client_menu.get_users_list",
-            side_effect=lambda proto: ["user1", "user2"],
-        ),
+        patch("ui.client_menu.get_client_menu_snapshot", return_value=snapshot),
         patch("ui.client_menu.client_accounts_kb", return_value="MULTI_KB") as kb,
     ):
         result = get_client_menu(100)
 
-        assert result[0] == "MULTI_KB"
-        assert result[1] == "👋 Привет! Выберите аккаунт:"
-        assert result[2] is False
-
-        kb.assert_called_once()
+    assert result == ("MULTI_KB", "👋 Привет! Выберите аккаунт:", False)
+    kb.assert_called_once_with(["user1", "user2"], ["user1"], ["user2"], [], [])
 
 
 def test_client_menu_single_account_string_format():
-
     with (
-        patch("ui.client_menu.load_client_bindings", return_value={"100": "user1"}),
         patch(
-            "ui.client_menu.get_users_list",
-            side_effect=lambda proto: ["user1"] if proto == "vless" else [],
+            "ui.client_menu.get_client_menu_snapshot",
+            return_value=_snapshot(["user1"], protocol="vless"),
         ),
-        patch("ui.client_menu.get_client_protocol", return_value="vless"),
         patch("ui.client_menu.client_account_kb", return_value="ACCOUNT_KB") as kb,
     ):
         result = get_client_menu(100)
 
-        assert result[0] == "ACCOUNT_KB"
-        assert result[2] is True
-
-        kb.assert_called_once_with("user1", "vless")
+    assert result[0] == "ACCOUNT_KB"
+    assert result[2] is True
+    kb.assert_called_once_with("user1", "vless")
 
 
 def test_client_account_screen_unknown_protocol():
