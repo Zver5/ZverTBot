@@ -46,6 +46,7 @@ from services.naiveproxy.client_manager import (
 from services.naiveproxy.config_manager import load_naive_config
 from services.naiveproxy.traffic import (
     load_naiveproxy_traffic_state,
+    rename_naiveproxy_traffic_user,
     save_naiveproxy_traffic_state,
 )
 from services.xray.config_manager import (
@@ -170,6 +171,7 @@ def rename_client(old_name, new_name):
     import copy
 
     usage_changed = False
+    naiveproxy_traffic_changed = False
     xray_changed = False
     awg_changed = False
     awg_config_changed = False
@@ -191,6 +193,36 @@ def rename_client(old_name, new_name):
     original_awg = None
     original_bindings = None
     original_usage = None
+    original_naiveproxy_traffic = None
+
+    if old_name in naiveproxy_users:
+        try:
+            from config.paths import NAIVEPROXY_ACCESS_LOG
+            from services.naiveproxy.traffic import (
+                NAIVEPROXY_TRAFFIC_STATE,
+                collect_access_log_traffic,
+            )
+
+            # Consume already-written access-log events before changing the
+            # identity key, so accumulated bytes are carried into the new name.
+            collect_access_log_traffic(
+                NAIVEPROXY_ACCESS_LOG,
+                NAIVEPROXY_TRAFFIC_STATE,
+            )
+        except Exception as e:
+            errors.append(f"NaiveProxy traffic: {e}")
+
+    try:
+        original_naiveproxy_traffic = copy.deepcopy(load_naiveproxy_traffic_state())
+        traffic_clients = original_naiveproxy_traffic.get("clients", {})
+        if not isinstance(traffic_clients, dict):
+            raise ValueError("Некорректный раздел clients в NaiveProxy traffic")
+        if old_name in traffic_clients and new_name in traffic_clients:
+            raise ValueError(
+                "В NaiveProxy traffic одновременно присутствуют старое и новое имя"
+            )
+    except Exception as e:
+        errors.append(f"NaiveProxy traffic: {e}")
 
     try:
         original_awg = copy.deepcopy(load_awg_registry())
@@ -266,6 +298,10 @@ def rename_client(old_name, new_name):
         "awg": old_name in original_awg,
         "hysteria": old_name in hysteria_users,
         "naiveproxy": old_name in naiveproxy_users,
+        "naiveproxy_traffic": (
+            isinstance(original_naiveproxy_traffic, dict)
+            and old_name in original_naiveproxy_traffic.get("clients", {})
+        ),
         "bindings_before": bindings_before,
         "service_states": {},
     }
@@ -389,6 +425,15 @@ def rename_client(old_name, new_name):
                 errors.append(f"NaiveProxy: {e}")
                 raise
 
+        # NaiveProxy access-log counters are a separate durable store from usage.
+        if targets["naiveproxy_traffic"]:
+            if not rename_naiveproxy_traffic_user(old_name, new_name):
+                raise RuntimeError(
+                    "Не удалось перенести накопленный трафик NaiveProxy"
+                )
+            naiveproxy_traffic_changed = True
+            success = True
+
         # bindings
         try:
             bindings = copy.deepcopy(original_bindings)
@@ -441,6 +486,13 @@ def rename_client(old_name, new_name):
                     )
             except Exception as rollback_error:
                 errors.append(f"rollback NaiveProxy: {rollback_error}")
+
+        if naiveproxy_traffic_changed:
+            try:
+                if not rename_naiveproxy_traffic_user(new_name, old_name):
+                    raise RuntimeError("Не удалось вернуть трафик NaiveProxy")
+            except Exception as rollback_error:
+                errors.append(f"rollback NaiveProxy traffic: {rollback_error}")
 
         if xray_changed:
             try:
