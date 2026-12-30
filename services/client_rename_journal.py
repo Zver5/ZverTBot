@@ -75,6 +75,7 @@ def _validate_record(record: object) -> dict:
         "awg",
         "hysteria",
         "naiveproxy",
+        "naiveproxy_traffic",
         "bindings_before",
         "service_states",
     }
