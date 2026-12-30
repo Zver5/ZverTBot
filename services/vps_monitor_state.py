@@ -171,7 +171,7 @@ def update_state(
 def prepare_results(
     results: list[MonitorResult],
     path: Path = DEFAULT_STATE_FILE,
-) -> tuple[list[StateUpdate], dict[str, MonitorState]]:
+) -> tuple[list[StateUpdate], MonitorStateMap]:
     """Process results without persisting state."""
     states = load_states(path)
     updates = [update_state(result, states) for result in results if not result.skipped]
