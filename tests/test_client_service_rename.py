@@ -207,7 +207,14 @@ def test_recovery_fails_closed_when_usage_contains_both_names(monkeypatch):
 
     with pytest.raises(RuntimeError, match="usage.json"):
         client_service._recover_client_rename(
-            {"old_name": "alice", "new_name": "bob", "protocols": []}
+            {
+                "old_name": "alice",
+                "new_name": "bob",
+                "protocols": [],
+                "usage_present": True,
+                "bindings_present": False,
+                "bindings_target_present": False,
+            }
         )
 
 
