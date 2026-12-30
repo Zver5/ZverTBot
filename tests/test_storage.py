@@ -157,7 +157,7 @@ def test_write_json_unlocked_delegates_to_shared_atomic_writer(
     calls = []
 
     def fake_atomic_write(path, content, *, mode=None):
-        calls.append((Path(path), content, mode))
+        calls.append((path, content, mode))
 
     monkeypatch.setattr(storage, "atomic_write", fake_atomic_write)
 
