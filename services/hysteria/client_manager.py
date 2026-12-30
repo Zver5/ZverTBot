@@ -234,6 +234,49 @@ def hysteria_delete_user(
 
 
 @client_operation_lock
+def restore_hysteria_user_name(
+    current_name: str,
+    original_name: str,
+    *,
+    service_was_active: bool,
+) -> bool:
+    """Restore a journaled username and reapply config even if already renamed back."""
+    if not _valid_username(current_name) or not _valid_username(original_name):
+        raise ValueError("Некорректное имя клиента для восстановления")
+    config = load_hysteria_config()
+    previous = deepcopy(config)
+    users = get_hysteria_users(config)
+
+    if current_name.casefold() == original_name.casefold():
+        if current_name in users and original_name not in users:
+            actual = current_name
+        elif original_name in users and current_name not in users:
+            actual = None
+        else:
+            raise RuntimeError("Неоднозначное состояние пользователя Hysteria 2")
+    else:
+        current_matches = [
+            name for name in users if name.casefold() == current_name.casefold()
+        ]
+        original_matches = [
+            name for name in users if name.casefold() == original_name.casefold()
+        ]
+        if current_matches == [current_name] and not original_matches:
+            actual = current_name
+        elif original_matches == [original_name] and not current_matches:
+            actual = None
+        else:
+            raise RuntimeError("Неоднозначное состояние пользователя Hysteria 2")
+
+    if actual is not None:
+        password = config["auth"]["userpass"].pop(actual)
+        config["auth"]["userpass"][original_name] = password
+
+    _apply(config, previous, start_if_inactive=service_was_active)
+    return True
+
+
+@client_operation_lock
 def hysteria_rename_user(old_name: str, new_name: str) -> bool:
     if not _valid_username(new_name):
         raise ValueError("Имя клиента: только латиница, цифры, _ и -")
