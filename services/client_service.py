@@ -217,9 +217,15 @@ def rename_client(old_name, new_name):
         traffic_clients = original_naiveproxy_traffic.get("clients", {})
         if not isinstance(traffic_clients, dict):
             raise ValueError("Некорректный раздел clients в NaiveProxy traffic")
-        if old_name in traffic_clients and new_name in traffic_clients:
+        if old_name in traffic_clients and any(
+            isinstance(name, str)
+            and name != old_name
+            and name.casefold() == new_name.casefold()
+            for name in traffic_clients
+        ):
             raise ValueError(
-                "В NaiveProxy traffic одновременно присутствуют старое и новое имя"
+                "В NaiveProxy traffic уже есть запись с новым именем "
+                "(без учёта регистра)"
             )
     except Exception as e:
         errors.append(f"NaiveProxy traffic: {e}")
