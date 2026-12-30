@@ -171,7 +171,7 @@ class TestHandleListsDeleteCallback:
 
     def test_conf_vless_with_link(self, mock_bot, mock_call):
         with patch(
-            "services.client_service.xray_get_link",
+            "handlers.client_delivery.xray_get_link",
             return_value="vless://test@server:443",
         ):
             result = handle_qr_config_callback(
@@ -186,7 +186,7 @@ class TestHandleListsDeleteCallback:
     def test_conf_vless_no_link(self, mock_bot, mock_call):
         with (
             patch(
-                "services.client_service.xray_get_link",
+                "handlers.client_delivery.xray_get_link",
                 return_value=None,
             ),
             pytest.raises(ValueError, match="Link not found"),
@@ -196,24 +196,24 @@ class TestHandleListsDeleteCallback:
     def test_conf_awg(self, mock_bot, mock_call):
         with (
             patch(
-                "services.client_service.awg_get_config",
+                "handlers.client_delivery.awg_get_config",
                 return_value="AWG TEST CONFIG",
             ),
             patch(
-                "services.client_service.load_awg_registry",
+                "handlers.client_delivery.load_awg_registry",
                 return_value={"user1": {"ip": "10.66.66.10"}},
             ),
             patch(
-                "services.client_service.subprocess.run",
+                "handlers.client_delivery.subprocess.run",
                 side_effect=lambda *args, **kwargs: Path(
                     args[0][args[0].index("-o") + 1]
                 ).write_bytes(b"fake qr"),
             ),
             patch(
-                "services.client_service.os.path.exists",
+                "handlers.client_delivery.os.path.exists",
                 side_effect=lambda path: Path(path).exists(),
             ),
-            patch("services.client_service.os.remove"),
+            patch("handlers.client_delivery.os.remove"),
         ):
             result = handle_qr_config_callback(
                 mock_bot, 111222, mock_call, "conf:awg:user1"
@@ -369,7 +369,7 @@ class TestVlessLinkParsing:
     def test_conf_vless_with_port_443(self, mock_bot, mock_call):
         fake_link = "vless://none:123@server.com:443?type=tcp#test"
         with (
-            patch("services.client_service.xray_get_link", return_value=fake_link),
+            patch("handlers.client_delivery.xray_get_link", return_value=fake_link),
         ):
             result = handle_qr_config_callback(
                 mock_bot, 111222, mock_call, "conf:vless:user1"
@@ -383,7 +383,7 @@ class TestVlessLinkParsing:
     def test_conf_vless_with_port_2096(self, mock_bot, mock_call):
         fake_link = "vless://none:123@server.com:2096?type=tcp#test"
         with (
-            patch("services.client_service.xray_get_link", return_value=fake_link),
+            patch("handlers.client_delivery.xray_get_link", return_value=fake_link),
         ):
             result = handle_qr_config_callback(
                 mock_bot, 111222, mock_call, "conf:vless:user1"
@@ -397,7 +397,7 @@ class TestVlessLinkParsing:
     def test_conf_vless_with_unknown_port(self, mock_bot, mock_call):
         fake_link = "vless://uuid@server.com:8443?type=tcp#test"
         with (
-            patch("services.client_service.xray_get_link", return_value=fake_link),
+            patch("handlers.client_delivery.xray_get_link", return_value=fake_link),
         ):
             result = handle_qr_config_callback(
                 mock_bot, 111222, mock_call, "conf:vless:user1"
@@ -412,7 +412,7 @@ class TestVlessLinkParsing:
     def test_conf_vless_with_invalid_base64(self, mock_bot, mock_call):
         fake_link = "vless://uuid@server.com:443?type=tcp#test"
         with (
-            patch("services.client_service.xray_get_link", return_value=fake_link),
+            patch("handlers.client_delivery.xray_get_link", return_value=fake_link),
         ):
             result = handle_qr_config_callback(
                 mock_bot, 111222, mock_call, "conf:vless:user1"
