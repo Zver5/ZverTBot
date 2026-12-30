@@ -1,8 +1,8 @@
 from unittest.mock import Mock
 
 from core import callback_router
-from services import client_service
 from handlers import client_delivery
+from services import client_service
 from ui import keyboards
 
 
