@@ -25,6 +25,7 @@ _CacheKey = tuple[int, str, str]
 _admin_actor_cache: OrderedDict[_CacheKey, float] = OrderedDict()
 _admin_actor_inflight: dict[_CacheKey, asyncio.Future[bool]] = {}
 _admin_actor_cache_lock = asyncio.Lock()
+_admin_actor_cache_generation = 0
 
 
 def _is_allowlisted_chat(chat_id: Any) -> bool:
@@ -50,8 +51,10 @@ def _store_group_admin(key: _CacheKey) -> None:
 
 
 async def clear_admin_actor_cache() -> None:
-    """Clear cached positive decisions after an explicit role change."""
+    """Invalidate cached and in-flight positive decisions after a role change."""
+    global _admin_actor_cache_generation
     async with _admin_actor_cache_lock:
+        _admin_actor_cache_generation += 1
         _admin_actor_cache.clear()
 
 
@@ -71,6 +74,7 @@ async def is_admin_actor(chat_id: int | str, user_id: int | str | None, bot: Bot
     loop = asyncio.get_running_loop()
 
     async with _admin_actor_cache_lock:
+        generation = _admin_actor_cache_generation
         if _cached_group_admin(key, time.monotonic()):
             return True
 
@@ -100,7 +104,6 @@ async def is_admin_actor(chat_id: int | str, user_id: int | str | None, bot: Bot
             "administrator",
             "creator",
         }
-        return is_group_admin
     except asyncio.CancelledError:
         raise
     except Exception:
@@ -113,9 +116,13 @@ async def is_admin_actor(chat_id: int | str, user_id: int | str | None, bot: Bot
         return False
     finally:
         async with _admin_actor_cache_lock:
+            if generation != _admin_actor_cache_generation:
+                is_group_admin = False
             if is_group_admin:
                 _store_group_admin(key)
             if _admin_actor_inflight.get(key) is future:
                 _admin_actor_inflight.pop(key, None)
             if not future.done():
                 future.set_result(is_group_admin)
+
+    return is_group_admin
