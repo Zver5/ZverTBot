@@ -251,13 +251,18 @@ def rename_client(old_name, new_name):
 
     usage_target = old_name in usage_clients
     usage_new_exists = usage_target and new_name in usage_clients
+    try:
+        xray_target = (
+            original_xray is not None
+            and old_name in get_all_vless_clients(original_xray)
+        )
+    except Exception as xray_inspection_error:
+        return [f"❌ Xray: {xray_inspection_error}"]
+
     targets = {
         "usage": usage_target,
         "usage_new_exists": usage_new_exists,
-        "xray": (
-            original_xray is not None
-            and old_name in get_all_vless_clients(original_xray)
-        ),
+        "xray": xray_target,
         "awg": old_name in original_awg,
         "hysteria": old_name in hysteria_users,
         "naiveproxy": old_name in naiveproxy_users,
