@@ -43,6 +43,11 @@ from services.client_delete_journal import (
     recover_pending_client_delete,
     set_delete_phase,
 )
+from services.client_rename_journal import (
+    clear_pending_rename,
+    commit_rename,
+    prepare_rename,
+)
 from services.hysteria.client_manager import (
     hysteria_delete_user,
     hysteria_rename_user,
@@ -220,6 +225,24 @@ def rename_client(old_name, new_name):
     except Exception as e:
         errors.append(f"bindings: {e}")
 
+    # Record exactly which protocol stores contain the source identity.
+    # The durable intent must exist before the first write.
+    rename_protocols = []
+    awg_public_key = None
+    if original_xray is not None and old_name in get_all_vless_clients(original_xray):
+        rename_protocols.append("vless")
+    if old_name in original_awg:
+        peer = original_awg[old_name]
+        if not isinstance(peer, dict) or not isinstance(peer.get("pubkey"), str):
+            errors.append("AWG: невозможно безопасно определить PublicKey клиента")
+        else:
+            awg_public_key = peer["pubkey"]
+            rename_protocols.append("awg")
+    if old_name in hysteria_users:
+        rename_protocols.append("hysteria")
+    if old_name in naiveproxy_users:
+        rename_protocols.append("naiveproxy")
+
     # Если не удалось получить состояние критических хранилищ,
     # ничего не меняем.
     if errors:
@@ -232,6 +255,16 @@ def rename_client(old_name, new_name):
             len(errors),
         )
         return errors
+
+    try:
+        rename_record = prepare_rename(
+            old_name,
+            new_name,
+            rename_protocols,
+            awg_public_key=awg_public_key,
+        )
+    except Exception as journal_error:
+        return [f"❌ Не удалось подготовить журнал переименования: {journal_error}"]
 
     try:
         # usage.json
@@ -321,7 +354,9 @@ def rename_client(old_name, new_name):
             raise
 
     except Exception:
-        # Rollback в обратном порядке.
+        # Rollback в обратном порядке. If rollback itself fails, keep the
+        # durable intent so startup recovery can finish the rename forward.
+        rollback_errors = []
         if awg_changed:
             try:
                 save_awg_registry(copy.deepcopy(original_awg))
@@ -333,7 +368,7 @@ def rename_client(old_name, new_name):
                             f"{new_name!r} → {old_name!r} в awg0.conf"
                         )
             except Exception as rollback_error:
-                errors.append(f"rollback AWG: {rollback_error}")
+                rollback_errors.append(f"rollback AWG: {rollback_error}")
 
         if hysteria_changed:
             try:
@@ -341,7 +376,7 @@ def rename_client(old_name, new_name):
                 if not renamed:
                     raise RuntimeError("Не удалось восстановить имя клиента Hysteria 2")
             except Exception as rollback_error:
-                errors.append(f"rollback Hysteria 2: {rollback_error}")
+                rollback_errors.append(f"rollback Hysteria 2: {rollback_error}")
 
         if naiveproxy_changed:
             try:
@@ -351,24 +386,33 @@ def rename_client(old_name, new_name):
                         message or "Не удалось откатить NaiveProxy rename"
                     )
             except Exception as rollback_error:
-                errors.append(f"rollback NaiveProxy: {rollback_error}")
+                rollback_errors.append(f"rollback NaiveProxy: {rollback_error}")
 
         if xray_changed:
             try:
                 apply_xray_config(original_xray, expected_config=xray)
             except Exception as rollback_error:
-                errors.append(f"rollback Xray: {rollback_error}")
+                rollback_errors.append(f"rollback Xray: {rollback_error}")
 
         if usage_changed:
             try:
                 rename_client_in_usage(new_name, old_name)
             except Exception as rollback_error:
-                errors.append(f"rollback usage: {rollback_error}")
+                rollback_errors.append(f"rollback usage: {rollback_error}")
 
+        if rollback_errors:
+            errors.extend(f"❌ {error}" for error in rollback_errors)
+        else:
+            commit_rename(rename_record["operation_id"])
+            clear_pending_rename(rename_record["operation_id"])
         success = False
 
-    if not success and not errors:
-        errors.append("Клиент не найден ни в одном хранилище")
+    else:
+        if not success and not errors:
+            errors.append("Клиент не найден ни в одном хранилище")
+        commit_rename(rename_record["operation_id"])
+        clear_pending_rename(rename_record["operation_id"])
+
 
     logger.info(
         "client.rename.completed | old_name=%s | new_name=%s | success=%s | errors=%s",
