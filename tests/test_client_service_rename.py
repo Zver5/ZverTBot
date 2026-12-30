@@ -90,7 +90,11 @@ def test_rename_recovers_when_usage_write_reaches_disk_before_raising(
         lambda _protocol: [],
     )
     monkeypatch.setattr(client_service, "load_awg_registry", lambda: {})
-    monkeypatch.setattr(client_service, "load_xray_config", lambda: {"inbounds": []})
+    monkeypatch.setattr(
+        client_service,
+        "load_xray_config",
+        lambda: {"inbounds": []},
+    )
     monkeypatch.setattr(client_service, "get_all_vless_clients", lambda _config: [])
     monkeypatch.setattr(client_service, "load_client_bindings", lambda: {})
     monkeypatch.setattr(client_service, "load_usage_strict", lambda: usage)
@@ -126,8 +130,16 @@ def test_recovery_reapplies_hysteria_when_new_name_is_already_persisted(
     config = {"auth": {"userpass": {"bob": "password"}}}
     applied = []
     monkeypatch.setattr(config_manager, "load_hysteria_config", lambda: config)
-    monkeypatch.setattr(config_manager, "get_hysteria_users", lambda _config: {"bob": "password"})
-    monkeypatch.setattr(client_manager, "_apply", lambda current, previous: applied.append((current, previous)))
+    monkeypatch.setattr(
+        config_manager,
+        "get_hysteria_users",
+        lambda _config: {"bob": "password"},
+    )
+    monkeypatch.setattr(
+        client_manager,
+        "_apply",
+        lambda current, previous: applied.append((current, previous)),
+    )
     monkeypatch.setattr(client_service, "load_usage_strict", lambda: {"clients": {}})
     monkeypatch.setattr(client_service, "load_client_bindings", lambda: {})
 
@@ -146,14 +158,25 @@ def test_recovery_reapplies_hysteria_when_new_name_is_already_persisted(
 def test_recovery_restarts_xray_when_new_config_was_saved_before_crash(
     monkeypatch,
 ):
-    from services.xray import config_manager
     from utils import service_control
 
     restarts = []
-    monkeypatch.setattr(client_service, "load_xray_config", lambda: {"inbounds": []})
-    monkeypatch.setattr(client_service, "get_all_vless_clients", lambda _config: ["bob"])
+    monkeypatch.setattr(
+        client_service,
+        "load_xray_config",
+        lambda: {"inbounds": []},
+    )
+    monkeypatch.setattr(
+        client_service,
+        "get_all_vless_clients",
+        lambda _config: ["bob"],
+    )
     monkeypatch.setattr(service_control, "get_service_state", lambda _name: "active")
-    monkeypatch.setattr(service_control, "restart_service", lambda name: restarts.append(name))
+    monkeypatch.setattr(
+        service_control,
+        "restart_service",
+        lambda name: restarts.append(name),
+    )
     monkeypatch.setattr(client_service, "load_usage_strict", lambda: {"clients": {}})
     monkeypatch.setattr(client_service, "load_client_bindings", lambda: {})
 
