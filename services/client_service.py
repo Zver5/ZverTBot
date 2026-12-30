@@ -175,8 +175,7 @@ def rename_client(old_name, new_name):
         except Exception as e:
             return [f"❌ Ошибка проверки имени: {e}"]
 
-    # Сначала читаем все состояния, чтобы rollback мог вернуть
-    # исходное состояние каждого хранилища.
+    # Сначала читаем все состояния, чтобы зафиксировать состав операции до записи.
     import copy
 
     hysteria_users = set()
@@ -226,11 +225,18 @@ def rename_client(old_name, new_name):
     # The durable intent must exist before the first write.
     rename_protocols = []
     awg_public_key = None
-    if original_xray is not None and old_name in get_all_vless_clients(original_xray):
-        rename_protocols.append("vless")
+    try:
+        if original_xray is not None and old_name in get_all_vless_clients(original_xray):
+            rename_protocols.append("vless")
+    except Exception as e:
+        errors.append(f"Xray: {e}")
     if original_awg is not None and old_name in original_awg:
         peer = original_awg[old_name]
-        if not isinstance(peer, dict) or not isinstance(peer.get("pubkey"), str):
+        if (
+            not isinstance(peer, dict)
+            or not isinstance(peer.get("pubkey"), str)
+            or not peer["pubkey"]
+        ):
             errors.append("AWG: невозможно безопасно определить PublicKey клиента")
         else:
             awg_public_key = peer["pubkey"]
@@ -468,19 +474,21 @@ def _recover_client_rename(record: dict) -> None:
             raise RuntimeError("В Hysteria 2 не найдено ни старое, ни новое имя")
 
     if "naiveproxy" in protocols:
-        from services.naiveproxy.client_manager import _apply
+        from services.naiveproxy.client_manager import _apply, _valid_username
         from services.naiveproxy.config_manager import load_naive_config
 
         config = load_naive_config()
         users = config.get("users")
         if not isinstance(users, dict):
             raise RuntimeError("Некорректный список пользователей NaiveProxy")
+        if not _valid_username(new_name):
+            raise RuntimeError("Новое имя не соответствует правилам NaiveProxy")
         if old_name in users and new_name in users:
             raise RuntimeError("В NaiveProxy одновременно присутствуют оба имени")
         if old_name in users:
-            renamed, message = naiveproxy_rename_user(old_name, new_name)
-            if not renamed:
-                raise RuntimeError(message or "Не удалось восстановить переименование NaiveProxy")
+            previous = deepcopy(config)
+            config["users"][new_name] = config["users"].pop(old_name)
+            _apply(config, previous)
         elif new_name in users:
             _apply(config, deepcopy(config))
         else:
