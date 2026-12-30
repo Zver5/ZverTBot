@@ -248,8 +248,9 @@ def safe_edit_message(bot, text, cid, message_id, **kwargs):
 
         if description == "bad request: message to edit not found":
             try:
-                replacement = _telegram_call_with_retry(
-                    bot.send_message,
+                # A fallback send is non-idempotent too: a timeout can mean
+                # Telegram accepted it, so never retry this request.
+                replacement = bot.send_message(
                     cid,
                     text,
                     **kwargs,

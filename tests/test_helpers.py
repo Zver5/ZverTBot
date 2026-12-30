@@ -383,9 +383,10 @@ def test_safe_edit_message_message_not_found_replaces_state_message_id():
     replacement = Mock()
     replacement.message_id = 555666
 
+    bot.send_message.return_value = replacement
     with patch(
         "utils.helpers._telegram_call_with_retry",
-        side_effect=[error, replacement],
+        side_effect=error,
     ):
         result = safe_edit_message(
             bot,
@@ -417,9 +418,10 @@ def test_safe_edit_message_message_not_found_updates_nested_admin_state():
     replacement = Mock()
     replacement.message_id = 555666
 
+    bot.send_message.return_value = replacement
     with patch(
         "utils.helpers._telegram_call_with_retry",
-        side_effect=[error, replacement],
+        side_effect=error,
     ):
         result = safe_edit_message(
             bot,
@@ -444,6 +446,8 @@ def test_safe_edit_message_api_error_returns_false():
     error = ApiTelegramException.__new__(ApiTelegramException)
     error.description = "Bad Request: message to edit not found"
 
+    fallback_error = RuntimeError("fallback send failed")
+    bot.send_message.side_effect = fallback_error
     with (
         patch(
             "utils.helpers._telegram_call_with_retry",
@@ -461,7 +465,7 @@ def test_safe_edit_message_api_error_returns_false():
     assert result is False
     mock_error.assert_called_once_with(
         "telegram.message.edit_fallback_failed | error=%s",
-        error,
+        fallback_error,
     )
 
 
@@ -500,6 +504,7 @@ def test_safe_edit_message_logs_api_error():
     error = ApiTelegramException.__new__(ApiTelegramException)
     error.description = "Bad Request: message to edit not found"
 
+    bot.send_message.side_effect = RuntimeError("fallback send failed")
     with (
         patch(
             "utils.helpers._telegram_call_with_retry",
@@ -580,6 +585,7 @@ def test_safe_edit_message_handles_error_when_logging_fails_api_error():
     error = ApiTelegramException.__new__(ApiTelegramException)
     error.description = "Bad Request: message to edit not found"
 
+    bot.send_message.side_effect = RuntimeError("fallback send failed")
     with (
         patch(
             "utils.helpers._telegram_call_with_retry",
@@ -658,9 +664,10 @@ def test_safe_edit_message_message_not_found_without_replacement_id_returns_fals
     error = ApiTelegramException.__new__(ApiTelegramException)
     error.description = "Bad Request: message to edit not found"
 
+    bot.send_message.return_value = object()
     with patch(
         "utils.helpers._telegram_call_with_retry",
-        side_effect=[error, object()],
+        side_effect=error,
     ):
         result = safe_edit_message(
             bot,
@@ -757,3 +764,31 @@ def test_safe_send_message_replaces_old_state_message_id():
     assert result is True
     assert state.LAST_MAIN_MENU_MSGS[111222] == 555666
     state.LAST_MAIN_MENU_MSGS.pop(111222, None)
+
+def test_safe_edit_message_fallback_does_not_retry_after_timeout():
+    from unittest.mock import Mock, patch
+
+    from requests.exceptions import Timeout
+
+    from utils.helpers import safe_edit_message
+
+    bot = Mock()
+    edit_error = ApiTelegramException.__new__(ApiTelegramException)
+    edit_error.description = "Bad Request: message to edit not found"
+    bot.send_message.side_effect = Timeout("response timed out")
+
+    with patch(
+        "utils.helpers._telegram_call_with_retry",
+        side_effect=edit_error,
+    ):
+        assert safe_edit_message(
+            bot,
+            "Новый текст",
+            111222,
+            333444,
+        ) is False
+
+    bot.send_message.assert_called_once_with(
+        111222,
+        "Новый текст",
+    )
