@@ -82,7 +82,15 @@ def _validate_record(record: object) -> dict:
     optional = {"usage_new_value", "awg_public_key"}
     if required - set(targets) or set(targets) - required - optional:
         raise RuntimeError("В журнале переименования неизвестные поля хранилищ")
-    for key in ("usage", "usage_new_exists", "xray", "awg", "hysteria", "naiveproxy"):
+    for key in (
+        "usage",
+        "usage_new_exists",
+        "xray",
+        "awg",
+        "hysteria",
+        "naiveproxy",
+        "naiveproxy_traffic",
+    ):
         if type(targets.get(key)) is not bool:
             raise RuntimeError(f"Некорректный флаг хранилища {key}")
     if targets["usage"] and targets["usage_new_exists"] != (
