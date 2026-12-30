@@ -7,7 +7,6 @@ from unittest.mock import Mock, mock_open, patch
 
 import pytest
 
-
 import services.client_service as cs
 from handlers import client_delivery as delivery
 
