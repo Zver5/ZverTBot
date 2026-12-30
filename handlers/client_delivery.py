@@ -1,6 +1,5 @@
 """Telegram adapters for VPN client delivery and action history."""
 
-import html
 import os
 import subprocess
 import tempfile
