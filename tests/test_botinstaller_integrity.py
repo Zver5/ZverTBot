@@ -182,7 +182,7 @@ def test_installer_rejects_missing_empty_and_symlink_runtime_lock_before_copy(
             'info() { :; }\n'
             'ok() { :; }\n'
             'TMP_DIR=""\n'
-            'trap \'if [ -n "\${TMP_DIR:-}" ] && [ -d "$TMP_DIR" ]; then '
+            'trap \'if [ -n "${TMP_DIR:-}" ] && [ -d "$TMP_DIR" ]; then '
             'rm -rf -- "$TMP_DIR"; fi\' EXIT\n'
             + extract_function
             + "\nextract_archive\n"

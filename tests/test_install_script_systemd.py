@@ -240,11 +240,14 @@ def test_moscow_timezone_is_changed_only_when_requested():
 
 
 def test_moscow_timezone_is_applied_after_system_checks():
-    root_pos = INSTALL.index("\ncheck_root\n", INSTALL.index("main()"))
-    os_pos = INSTALL.index("\ncheck_os\n", root_pos)
-    timezone_pos = INSTALL.index("\nset_moscow_timezone\n", os_pos)
-    network_pos = INSTALL.index("\ncheck_network\n", timezone_pos)
-    assert root_pos < os_pos < timezone_pos < network_pos
+    main_start = INSTALL.index("main() {")
+    main = INSTALL[main_start:]
+    root_pos = main.index("\ncheck_root\n")
+    os_pos = main.index("\ncheck_os\n")
+    network_pos = main.index("\ncheck_network\n")
+    archive_pos = main.index("\nextract_archive\n")
+    timezone_pos = main.index("\nset_moscow_timezone\n")
+    assert root_pos < os_pos < network_pos < archive_pos < timezone_pos
 
 
 def test_installation_summary_displays_system_timezone():
