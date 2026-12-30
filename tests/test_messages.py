@@ -2,8 +2,8 @@
 
 from unittest.mock import patch
 
-from services.client_queries import ClientCardData
-from ui.messages import build_client_card
+import services.client_queries as client_queries
+import ui.messages as messages
 
 
 SERVER_IP = "203.0.113.10"
