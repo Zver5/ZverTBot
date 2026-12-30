@@ -35,6 +35,16 @@ def test_atomic_write_new_file(tmp_path):
     assert mode == 0o600
 
 
+def test_atomic_write_preserves_existing_non_private_mode_by_default(tmp_path):
+    f = tmp_path / "shared.conf"
+    f.write_text("old", encoding="utf-8")
+    os.chmod(f, 0o644)
+
+    atomic_write(f, "new")
+
+    assert stat.S_IMODE(f.stat().st_mode) == 0o644
+
+
 def test_atomic_write_explicit_mode_overrides_existing_permissions(tmp_path):
     f = tmp_path / "private.json"
     f.write_text("old", encoding="utf-8")
