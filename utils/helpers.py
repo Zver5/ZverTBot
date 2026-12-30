@@ -88,18 +88,20 @@ def safe_send_message(
     """Безопасно отправляет сообщение Telegram.
 
     Ошибки отправки не прерывают основной сценарий обработчика.
-    Временные сетевые ошибки повторяются через общий retry-механизм.
+    Отправка не повторяется после сетевой ошибки: при timeout Telegram
+    мог уже принять сообщение, и повторный запрос способен создать дубликат.
 
     Args:
         replace_message_id: Старый message_id, который нужно заменить
-            новым ID отправленного сообщения во всех словарях состояния.
+            новым ID отправленного сообщения в состоянии указанного чата.
 
     Returns:
         True если сообщение отправлено, False если Telegram/API вернул ошибку.
     """
     try:
-        msg = _telegram_call_with_retry(
-            bot.send_message,
+        # Sending is non-idempotent. A timeout does not prove Telegram
+        # rejected the request, so retrying can deliver duplicate messages.
+        msg = bot.send_message(
             chat_id,
             text,
             **kwargs,
@@ -182,8 +184,9 @@ def safe_edit_message_reply_markup(
 def safe_send_document(bot, chat_id: int, document, **kwargs) -> bool:
     """Безопасно отправляет документ Telegram."""
     try:
-        _telegram_call_with_retry(
-            bot.send_document,
+        # Telegram may have accepted the upload even if the response timed
+        # out. Do not retry a non-idempotent document send.
+        bot.send_document(
             chat_id,
             document,
             **kwargs,
