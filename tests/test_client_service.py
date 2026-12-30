@@ -629,8 +629,8 @@ def test_rename_client_awg_config_returns_false_rolls_back_registry():
 
     # Первый save — новое состояние, второй — rollback исходного.
     assert save_registry.call_count == 2
-    assert save_registry.call_args_list[0].args[0] == {"new": {"public_key": "key"}}
-    assert save_registry.call_args_list[1].args[0] == {"old": {"public_key": "key"}}
+    assert save_registry.call_args_list[0].args[0] == {"new": {"pubkey": "key"}}
+    assert save_registry.call_args_list[1].args[0] == {"old": {"pubkey": "key"}}
 
 
 def test_rename_client_awg_config_rolls_back_after_bindings_failure():
@@ -668,8 +668,8 @@ def test_rename_client_awg_config_rolls_back_after_bindings_failure():
 
     # AWG registry: новое состояние + rollback.
     assert save_registry.call_count == 2
-    assert save_registry.call_args_list[0].args[0] == {"new": {"public_key": "key"}}
-    assert save_registry.call_args_list[1].args[0] == {"old": {"public_key": "key"}}
+    assert save_registry.call_args_list[0].args[0] == {"new": {"pubkey": "key"}}
+    assert save_registry.call_args_list[1].args[0] == {"old": {"pubkey": "key"}}
 
     # awg0.conf: rename old -> new + rollback new -> old.
     assert rename_peer.call_args_list[0].args == ("old", "new")
@@ -1626,7 +1626,7 @@ def test_rename_awg_client_without_xray_config(monkeypatch):
     result = cs.rename_client("old", "new")
 
     assert result == []
-    assert saved_registry == [{"new": {"public_key": "test-key"}}]
+    assert saved_registry == [{"new": {"pubkey": "test-key"}}]
 
 
 def test_send_qr_or_conf_vless_config_caption_escapes_username(monkeypatch):
