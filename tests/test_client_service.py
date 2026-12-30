@@ -399,32 +399,28 @@ def test_show_history_action_missing_file(monkeypatch):
     assert "История пуста" in bot.send_message.call_args.args[1]
 
 
-def test_show_history_action_bad_json():
-    """
-    Битый JSON истории
-    """
+def test_show_history_action_bad_json(monkeypatch):
+    """Ошибка чтения повреждённой истории обрабатывается без падения handler."""
+    monkeypatch.setattr(
+        delivery,
+        "load_history",
+        Mock(side_effect=ValueError("broken json")),
+    )
     bot = Mock()
 
-    with (
-        patch("handlers.client_delivery.Path.exists", return_value=True),
-        patch("builtins.open", mock_open(read_data="broken json")),
-        patch("json.load", side_effect=Exception("json error")),
-    ):
-        delivery.show_history_action(bot, 100)
+    delivery.show_history_action(bot, 100)
 
     bot.send_message.assert_called_once()
+    assert "Ошибка" in bot.send_message.call_args.args[1]
 
 
-def test_show_history_action_send_error():
-    """
-    Ошибка отправки сообщения
-    """
+def test_show_history_action_send_error(monkeypatch):
+    """Ошибка Telegram при первом ответе не ломает обработчик."""
+    monkeypatch.setattr(delivery, "load_history", lambda: [])
     bot = Mock()
-
     bot.send_message.side_effect = [Exception("telegram fail"), None]
 
-    with patch("handlers.client_delivery.Path.exists", return_value=False):
-        delivery.show_history_action(bot, 100)
+    delivery.show_history_action(bot, 100)
 
     assert bot.send_message.call_count == 2
 
