@@ -508,6 +508,71 @@ def rename_client(old_name, new_name):
     return errors
 
 
+def _verify_client_rename_restored(record: dict) -> bool:
+    """Verify that every touched store is back at its pre-rename identity."""
+    old_name = record["old_name"]
+    new_name = record["new_name"]
+    protocols = set(record["protocols"])
+
+    if "vless" in protocols:
+        clients = get_all_vless_clients(load_xray_config())
+        if old_name not in clients or new_name in clients:
+            return False
+
+    if "awg" in protocols:
+        registry = load_awg_registry()
+        peer = registry.get(old_name)
+        if (
+            not isinstance(peer, dict)
+            or peer.get("pubkey") != record["awg_public_key"]
+            or new_name in registry
+        ):
+            return False
+        from services.awg.config_manager import get_awg_peers
+
+        configured = [
+            item
+            for item in get_awg_peers()
+            if item.public_key == record["awg_public_key"]
+        ]
+        if len(configured) != 1 or configured[0].name != old_name:
+            return False
+
+    if "hysteria" in protocols:
+        users = set(get_users_list("hysteria"))
+        if old_name not in users or new_name in users:
+            return False
+
+    if "naiveproxy" in protocols:
+        users = set(get_users_list("naiveproxy"))
+        if old_name not in users or new_name in users:
+            return False
+
+    if record["usage_present"]:
+        usage = load_usage_strict()
+        clients = usage.get("clients", {})
+        if not isinstance(clients, dict):
+            return False
+        if old_name not in clients or new_name in clients:
+            return False
+
+    if record["bindings_present"]:
+        bindings = load_client_bindings()
+        if not isinstance(bindings, dict):
+            return False
+        values = [
+            value if isinstance(value, list) else ([value] if value else [])
+            for value in bindings.values()
+        ]
+        if not any(old_name in clients for clients in values):
+            return False
+        target_present = any(new_name in clients for clients in values)
+        if target_present != record["bindings_target_present"]:
+            return False
+
+    return True
+
+
 def _recover_client_rename(record: dict) -> None:
     """Idempotently roll a journaled rename forward across all affected stores."""
     old_name = record["old_name"]
