@@ -20,6 +20,7 @@ REQUIRED_STATE_FILES = (
     # interrupted cross-service operation impossible to reconcile safely.
     "data/vpn_cascade_recovery.json",
     "data/client_delete_journal.json",
+    "data/client_rename_journal.json",
 )
 
 
