@@ -1,6 +1,8 @@
 import os
 import stat
 
+import pytest
+
 from utils.atomic import atomic_write
 
 
