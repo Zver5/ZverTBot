@@ -276,6 +276,30 @@ def naiveproxy_delete_user(
 
 
 @client_operation_lock
+
+@client_operation_lock
+def restore_naiveproxy_user_name(current_name: str, original_name: str) -> bool:
+    """Restore a journaled username without cross-protocol uniqueness checks.
+
+    This is an internal recovery primitive: a partially completed cross-store
+    rename may still have the original name in another protocol.
+    """
+    if not _valid_username(current_name) or not _valid_username(original_name):
+        raise ValueError("Некорректное имя клиента для восстановления")
+    config = load_naive_config()
+    previous = deepcopy(config)
+    users = config.get("users")
+    if not isinstance(users, dict):
+        raise RuntimeError("Некорректный список пользователей NaiveProxy")
+
+    if current_name not in users:
+        return original_name in users
+    if original_name in users:
+        raise RuntimeError("Имя клиента уже существует в NaiveProxy")
+    users[original_name] = users.pop(current_name)
+    _apply(config, previous)
+    return True
+
 def naiveproxy_rename_user(old_name: str, new_name: str) -> tuple[bool, str]:
     if not _valid_username(new_name):
         return False, "Некорректное имя клиента"
