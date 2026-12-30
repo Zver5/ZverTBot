@@ -2,13 +2,13 @@
 
 import json
 import shutil
-import tempfile
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
 from services.vps_monitor import MonitorFailure, MonitorResult, MonitorState
+from utils.atomic import atomic_write
 
 DEFAULT_STATE_FILE = Path("data/vps_monitor_state.json")
 DOWN_CONFIRMATIONS = 3
@@ -107,19 +107,10 @@ def save_states(
         "checks": getattr(states, "checks", {}),
     }
 
-    with tempfile.NamedTemporaryFile(
-        mode="w",
-        encoding="utf-8",
-        dir=path.parent,
-        prefix=f".{path.name}.",
-        suffix=".tmp",
-        delete=False,
-    ) as tmp:
-        tmp_path = Path(tmp.name)
-        json.dump(payload, tmp, ensure_ascii=False, indent=2)
-        tmp.write("\n")
-
-    tmp_path.replace(path)
+    atomic_write(
+        path,
+        json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
+    )
 
 
 def update_state(
