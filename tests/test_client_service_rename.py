@@ -88,3 +88,82 @@ def test_failed_hysteria_rename_is_reported_without_unpacking_error():
     assert errors
     assert any("Hysteria" in error for error in errors)
     rename.assert_called_once_with("alice", "bob")
+
+def test_rename_writes_durable_intent_before_first_store_mutation(
+    monkeypatch, tmp_path
+):
+    from services import client_rename_journal as journal
+
+    monkeypatch.setattr(journal, "JOURNAL_PATH", tmp_path / "rename.json")
+    monkeypatch.setattr(
+        client_service,
+        "get_users_list",
+        lambda protocol: ["alice"] if protocol == "hysteria" else [],
+    )
+    monkeypatch.setattr(
+        client_service,
+        "load_xray_config",
+        lambda: (_ for _ in ()).throw(FileNotFoundError("no Xray config")),
+    )
+    monkeypatch.setattr(client_service, "load_awg_registry", lambda: {})
+    monkeypatch.setattr(client_service, "load_client_bindings", lambda: {})
+    monkeypatch.setattr(
+        client_service,
+        "load_usage_strict",
+        lambda: {"clients": {"alice": {"up": 10, "down": 20}}},
+    )
+    events = []
+
+    def rename_usage(old, new):
+        assert journal.has_pending_client_rename()
+        events.append(("usage", old, new))
+        return True
+
+    def rename_hysteria(old, new):
+        assert journal.has_pending_client_rename()
+        events.append(("hysteria", old, new))
+        return True
+
+    monkeypatch.setattr(client_service, "rename_client_in_usage", rename_usage)
+    monkeypatch.setattr(client_service, "hysteria_rename_user", rename_hysteria)
+
+    assert client_service.rename_client("alice", "bob") == []
+    assert events == [("usage", "alice", "bob"), ("hysteria", "alice", "bob")]
+    assert journal.load_pending_client_rename() is None
+
+
+def test_rename_does_not_mutate_stores_when_intent_cannot_be_persisted(
+    monkeypatch,
+):
+    monkeypatch.setattr(
+        client_service,
+        "get_users_list",
+        lambda protocol: ["alice"] if protocol == "hysteria" else [],
+    )
+    monkeypatch.setattr(
+        client_service,
+        "load_xray_config",
+        lambda: (_ for _ in ()).throw(FileNotFoundError("no Xray config")),
+    )
+    monkeypatch.setattr(client_service, "load_awg_registry", lambda: {})
+    monkeypatch.setattr(client_service, "load_client_bindings", lambda: {})
+    monkeypatch.setattr(
+        client_service,
+        "load_usage_strict",
+        lambda: {"clients": {"alice": {"up": 10, "down": 20}}},
+    )
+    monkeypatch.setattr(
+        client_service,
+        "prepare_client_rename",
+        Mock(side_effect=OSError("disk full")),
+    )
+    usage_rename = Mock()
+    hysteria_rename = Mock()
+    monkeypatch.setattr(client_service, "rename_client_in_usage", usage_rename)
+    monkeypatch.setattr(client_service, "hysteria_rename_user", hysteria_rename)
+
+    errors = client_service.rename_client("alice", "bob")
+
+    assert errors and "журнал" in errors[0].lower()
+    usage_rename.assert_not_called()
+    hysteria_rename.assert_not_called()
