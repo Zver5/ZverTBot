@@ -306,3 +306,32 @@ def test_recovery_clears_journal_after_all_restore_steps(monkeypatch, tmp_path):
     assert journal.recover_pending_client_rename() is True
     assert journal.load_pending_client_rename() is None
     assert not path.exists()
+
+def test_xray_recovery_restarts_active_service_if_config_is_already_restored(
+    monkeypatch,
+):
+    from services.xray import config_manager, config_transaction
+    from utils import service_control
+
+    current = {"inbounds": []}
+    restart = Mock()
+    monkeypatch.setattr(config_manager, "load_xray_config", lambda: current)
+    monkeypatch.setattr(config_manager, "get_all_vless_clients", lambda _cfg: ["alice"])
+    apply = Mock()
+    monkeypatch.setattr(config_transaction, "apply_xray_config", apply)
+    monkeypatch.setattr(service_control, "get_service_state", lambda _service: "active")
+    monkeypatch.setattr(service_control, "restart_service", restart)
+
+    journal._restore_xray(
+        {
+            "old_name": "alice",
+            "new_name": "bob",
+            "targets": {
+                "xray": True,
+                "service_states": {"xray": True},
+            },
+        }
+    )
+
+    apply.assert_not_called()
+    restart.assert_called_once_with("xray")
