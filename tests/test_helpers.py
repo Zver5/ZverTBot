@@ -766,8 +766,9 @@ def test_safe_send_message_replaces_old_state_message_id():
     state.LAST_MAIN_MENU_MSGS.pop(111222, None)
 
 def test_safe_edit_message_fallback_does_not_retry_after_timeout():
-    from requests.exceptions import Timeout
     from unittest.mock import Mock, patch
+
+    from requests.exceptions import Timeout
 
     from utils.helpers import safe_edit_message
 
