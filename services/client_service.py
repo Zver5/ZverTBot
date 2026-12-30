@@ -422,7 +422,9 @@ def _recover_client_rename(record: dict) -> None:
             if state == "active":
                 restart_service("xray")
                 if get_service_state("xray") != "active":
-                    raise RuntimeError("Xray не активен после восстановления переименования")
+                    raise RuntimeError(
+                        "Xray не активен после восстановления переименования"
+                    )
             elif state not in {"inactive", "failed", "dead"}:
                 raise RuntimeError(
                     "Не удалось определить состояние Xray при восстановлении "
@@ -508,9 +510,13 @@ def _recover_client_rename(record: dict) -> None:
         raise RuntimeError("Некорректный формат client_bindings.json")
     updated = False
     for chat_id, value in list(bindings.items()):
-        clients = value if isinstance(value, list) else ([value] if value else [])
+        clients = (
+            value if isinstance(value, list) else ([value] if value else [])
+        )
         if old_name in clients:
-            bindings[chat_id] = [new_name if client == old_name else client for client in clients]
+            bindings[chat_id] = [
+                new_name if client == old_name else client for client in clients
+            ]
             updated = True
     if updated:
         save_client_bindings(bindings)
@@ -556,7 +562,9 @@ def _remove_client_metadata(username: str, proto: str | None = None) -> None:
 
     bindings_changed = False
     for chat_id, value in list(updated_bindings.items()):
-        clients = value if isinstance(value, list) else ([value] if value else [])
+        clients = (
+            value if isinstance(value, list) else ([value] if value else [])
+        )
         filtered = [
             client
             for client in clients
