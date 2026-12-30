@@ -1600,7 +1600,7 @@ def test_show_history_action_logs_send_failure(monkeypatch):
 
 def test_rename_awg_client_without_xray_config(monkeypatch):
     """AWG-клиент можно переименовать без установленного Xray."""
-    registry = {"old": {"public_key": "test-key"}}
+    registry = {"old": {"pubkey": "test-key"}}
     saved_registry = []
 
     def missing_xray():
