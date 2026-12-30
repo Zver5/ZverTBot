@@ -141,7 +141,10 @@ def _validate_record(record: object) -> dict:
 def _write_record(record: dict) -> None:
     path = Path(JOURNAL_PATH)
     path.parent.mkdir(parents=True, exist_ok=True)
-    atomic_write(path, json.dumps(record, indent=2, ensure_ascii=False))
+    content = json.dumps(record, indent=2, ensure_ascii=False)
+    if len(content.encode("utf-8")) > _MAX_JOURNAL_SIZE:
+        raise ValueError("Журнал переименования превышает допустимый размер")
+    atomic_write(path, content)
     fd = os.open(
         path,
         os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0),
