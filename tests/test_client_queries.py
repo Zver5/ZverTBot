@@ -4,7 +4,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from services import client_queries
+import services.client_queries as client_queries
 
 
 
