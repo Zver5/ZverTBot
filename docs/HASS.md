@@ -1,6 +1,6 @@
 # ZverTBot — Home Assistant
 
-**Редакция документа:** 26.12.2026 · VPS Status API
+**Актуальность:** 30.12.2026 · VPS Status API
 
 Интеграция публикует в Home Assistant данные о VPS и работающих на нём сервисах. Она развивается отдельно от основного бота: [репозиторий ZverTBot-ha](https://github.com/Zver5/ZverTBot-ha).
 
@@ -14,7 +14,6 @@
 - состояние VPS и контролируемых системных сервисов;
 - состояние Xray, AmneziaWG, Hysteria 2 и NaiveProxy;
 - VPN-клиентов, подключения и доступную статистику трафика, включая накопительные индивидуальные счётчики NaiveProxy из Caddy access log;
-- NaiveProxy: состояние службы, учётные записи и индивидуальные счётчики трафика из Caddy access log;
 - резервное копирование и Fail2Ban;
 - GeoIP-информацию, если она доступна.
 
@@ -22,26 +21,9 @@
 
 ## Схема работы
 
-```text
-ZverTBot VPS
-    │
-    ▼
-VPS Status (/vps-status.json)
-    │
-    ▼
-SSH или существующий SSH-туннель
-    │
-    ▼
-ZverTBot Home Assistant Integration
-    │
-    ▼
-Coordinator → Sensors / Binary Sensors
-    │
-    ▼
-Home Assistant
-```
+![Схема обмена данными ZverTBot и Home Assistant](images/hass-flow.svg)
 
-VPS Status — единственный интерфейс данных между ZverTBot и интеграцией. В ZverTBot 2.0.0 управление ресурсами и маршрутизацией Xray остаётся внутренней подсистемой бота: интеграция Home Assistant получает только подготовленные эксплуатационные сведения, а не полный Xray config или секреты. Home Assistant не должен читать внутренние JSON-файлы бота напрямую.
+VPS Status — единственный интерфейс данных между ZverTBot и интеграцией. В текущей архитектуре ZverTBot управление ресурсами и маршрутизацией Xray остаётся внутренней подсистемой бота: интеграция Home Assistant получает только подготовленные эксплуатационные сведения, а не полный Xray config или секреты. Home Assistant не должен читать внутренние JSON-файлы бота напрямую.
 
 Локальный endpoint на VPS доступен только на loopback и обычно отвечает по адресу:
 

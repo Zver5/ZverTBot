@@ -2,7 +2,7 @@
 
 > Telegram-платформа для управления VPN-инфраструктурой, обслуживания VPS и мониторинга серверных сервисов.
 
-![Version](https://img.shields.io/badge/version-2.2.3-blue)
+![Version](https://img.shields.io/badge/version-2.2.7-blue)
 ![Python](https://img.shields.io/badge/python-3.12%2B-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 ![Tests](https://img.shields.io/badge/tests-pytest-blue)
@@ -370,7 +370,10 @@ git diff --check
 
 ## Документация
 
+- [Архитектура](docs/ARCHITECTURE.md) — компоненты, границы ответственности и основные потоки данных.
+- [Эксплуатация и диагностика](docs/OPERATIONS.md) — первичные проверки VPS, журналы, backup и восстановление.
 - [Развёртывание и перенос VPS](docs/DEPLOY.md) — сборка deploy-архива, установка, параметры установщика, конфигурация и перенос.
+- [Резервное копирование](docs/BACKUP.md) — состав архивов, удалённое хранилище и проверка копий.
 - [Home Assistant](docs/HASS.md) — интеграция, SSH-доступ, получение данных и диагностика.
 - [CHANGELOG](CHANGELOG.md) — история изменений проекта.
 

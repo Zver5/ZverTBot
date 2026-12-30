@@ -18,6 +18,24 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  documentation-build:
+    name: Build documentation (MkDocs strict)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Setup Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12"
+      - name: Install documentation dependencies
+        run: python -m pip install mkdocs-material==9.7.7
+      - name: Build documentation
+        run: mkdocs build --strict
+
   quality:
     name: Ruff, compile and pytest
     needs: dependency-lock
