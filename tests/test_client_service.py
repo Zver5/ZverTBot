@@ -1377,7 +1377,9 @@ def test_send_qr_or_conf_awg_document_not_found(monkeypatch):
     bot = Mock()
     monkeypatch.setattr(delivery, "get_awg_listen_port", lambda: "N/A")
 
-    monkeypatch.setattr(delivery, "awg_get_config", Mock(side_effect=["awg-config", None]))
+    monkeypatch.setattr(
+        delivery, "awg_get_config", Mock(side_effect=["awg-config", None])
+    )
     monkeypatch.setattr(
         delivery, "load_awg_registry", lambda: {"client1": {"ip": "10.66.66.10"}}
     )
