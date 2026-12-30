@@ -9,14 +9,8 @@ import re
 
 from services.xray.client_routing import (
     build_client_outbound_route_candidate,
-    discover_vless_clients,
     inspect_client_outbound_route,
 )
-
-
-def discover_cascade_clients(config: dict) -> list[dict]:
-    """Backward-compatible name for the shared VLESS client discovery."""
-    return discover_vless_clients(config)
 
 
 def _cascade_tag(chain_id: str) -> str:

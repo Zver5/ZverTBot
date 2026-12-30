@@ -3,7 +3,6 @@ from telebot.apihelper import ApiTelegramException
 from utils.helpers import (
     escape_md,
     fmt_traffic,
-    normalize_client_list,
     safe_send_message,
 )
 
@@ -40,17 +39,6 @@ def test_fmt_traffic_gb():
 
 def test_fmt_traffic_exact_gb_boundary():
     assert fmt_traffic(1073741824) == "1.00 GB"
-
-
-def test_normalize_client_list():
-    assert normalize_client_list("Boiko") == ["Boiko"]
-    assert normalize_client_list(["A", "B"]) == ["A", "B"]
-    assert normalize_client_list(None) == []
-
-
-def test_normalize_client_list_edge():
-    assert normalize_client_list("") == []
-    assert normalize_client_list(0) == []
 
 
 def test_telegram_call_with_retry_retries_timeout():
