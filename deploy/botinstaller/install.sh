@@ -1283,17 +1283,16 @@ create_venv() {
 
     cd "${INSTALL_DIR}"
 
+    if [ ! -f "requirements.lock" ] || [ -L "requirements.lock" ] || [ ! -s "requirements.lock" ]; then
+        fail "Required hash-locked requirements.lock is missing, empty, or not a regular file"
+    fi
+
     if [ ! -d ".venv" ]; then
 
         info "Creating Python virtual environment"
 
         python3 -m venv .venv
 
-    fi
-
-
-    if [ ! -f "requirements.lock" ] || [ -L "requirements.lock" ] || [ ! -s "requirements.lock" ]; then
-        fail "Required hash-locked requirements.lock is missing, empty, or not a regular file"
     fi
 
     .venv/bin/python -m pip install --upgrade "pip==26.3.1" >/dev/null

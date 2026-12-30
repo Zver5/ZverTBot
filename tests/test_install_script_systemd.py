@@ -400,8 +400,9 @@ def test_create_venv_validates_lock_before_any_pip_install():
     create_venv = INSTALL[start:end]
 
     lock_check = create_venv.index('if [ ! -f "requirements.lock" ]')
+    venv_create = create_venv.index("python3 -m venv .venv")
     pip_upgrade = create_venv.index('pip install --upgrade "pip==26.3.1"')
     pip_runtime = create_venv.index('pip install --require-hashes -r requirements.lock')
 
-    assert lock_check < pip_upgrade < pip_runtime
+    assert lock_check < venv_create < pip_upgrade < pip_runtime
     assert "pip install -r requirements.txt" not in create_venv
