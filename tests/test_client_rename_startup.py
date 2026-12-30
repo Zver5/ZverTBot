@@ -5,7 +5,7 @@ from pathlib import Path
 def test_client_operation_recovery_runs_before_handlers_and_background_tasks():
     tree = ast.parse(Path("main.py").read_text(encoding="utf-8"))
     calls = [
-        node.func.id
+        node.value.func.id
         for node in tree.body
         if isinstance(node, ast.Expr)
         and isinstance(node.value, ast.Call)
