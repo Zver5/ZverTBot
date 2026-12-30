@@ -22,24 +22,7 @@
 
 ## Схема работы
 
-```text
-ZverTBot VPS
-    │
-    ▼
-VPS Status (/vps-status.json)
-    │
-    ▼
-SSH или существующий SSH-туннель
-    │
-    ▼
-ZverTBot Home Assistant Integration
-    │
-    ▼
-Coordinator → Sensors / Binary Sensors
-    │
-    ▼
-Home Assistant
-```
+![Схема обмена данными ZverTBot и Home Assistant](images/hass-flow.svg)
 
 VPS Status — единственный интерфейс данных между ZverTBot и интеграцией. В текущей архитектуре ZverTBot управление ресурсами и маршрутизацией Xray остаётся внутренней подсистемой бота: интеграция Home Assistant получает только подготовленные эксплуатационные сведения, а не полный Xray config или секреты. Home Assistant не должен читать внутренние JSON-файлы бота напрямую.
 
