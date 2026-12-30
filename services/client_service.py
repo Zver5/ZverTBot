@@ -54,6 +54,7 @@ from services.xray.config_transaction import apply_xray_config
 from utils.client_operation_lock import client_operation_lock
 from utils.logger import logger
 from utils.perf import profile
+from utils.service_control import get_service_state
 
 
 @profile()
@@ -111,6 +112,15 @@ def get_client_protocol(username: str) -> str | None:
         return protocols[0]
 
     return None
+
+
+def _capture_service_active_state(service: str) -> bool:
+    state = get_service_state(service)
+    if state not in {"active", "inactive", "failed", "dead"}:
+        raise RuntimeError(
+            f"Не удалось определить состояние службы {service}: {state}"
+        )
+    return state == "active"
 
 
 @profile()
@@ -246,7 +256,22 @@ def rename_client(old_name, new_name):
         "hysteria": old_name in hysteria_users,
         "naiveproxy": old_name in naiveproxy_users,
         "bindings_before": bindings_before,
+        "service_states": {},
     }
+    try:
+        if targets["xray"]:
+            targets["service_states"]["xray"] = _capture_service_active_state("xray")
+        if targets["hysteria"]:
+            targets["service_states"]["hysteria"] = _capture_service_active_state(
+                "hysteria-server.service"
+            )
+        if targets["naiveproxy"]:
+            targets["service_states"]["naiveproxy"] = _capture_service_active_state(
+                "naiveproxy.service"
+            )
+    except Exception as state_error:
+        return [f"❌ Не удалось зафиксировать состояние служб: {state_error}"]
+
     if usage_new_exists:
         targets["usage_new_value"] = copy.deepcopy(usage_clients[new_name])
     if targets["awg"]:
