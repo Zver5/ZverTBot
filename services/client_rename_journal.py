@@ -271,12 +271,18 @@ def _restore_bindings(record: dict) -> None:
 def _restore_naiveproxy_traffic(record: dict) -> None:
     if not record["targets"]["naiveproxy_traffic"]:
         return
+    from config.paths import NAIVEPROXY_ACCESS_LOG
     from services.naiveproxy.traffic import (
+        NAIVEPROXY_TRAFFIC_STATE,
+        collect_access_log_traffic,
         load_naiveproxy_traffic_state,
         save_naiveproxy_traffic_state,
     )
 
     old_name, new_name = record["old_name"], record["new_name"]
+    # Caddy may have emitted final records while the protocol config was being
+    # restored. Consume them before reconciling old/new counter keys.
+    collect_access_log_traffic(NAIVEPROXY_ACCESS_LOG, NAIVEPROXY_TRAFFIC_STATE)
     state = load_naiveproxy_traffic_state()
     clients = state.get("clients", {})
     if not isinstance(clients, dict):
@@ -490,8 +496,8 @@ def recover_pending_client_rename() -> bool:
     # idempotent, so an interrupted recovery can safely be retried at startup.
     _restore_bindings(record)
     _restore_usage(record)
-    _restore_naiveproxy_traffic(record)
     _restore_naiveproxy(record)
+    _restore_naiveproxy_traffic(record)
     _restore_hysteria(record)
     _restore_awg(record)
     _restore_xray(record)
