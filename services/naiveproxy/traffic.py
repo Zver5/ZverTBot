@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from config.paths import DATA_DIR
+from config.paths import DATA_DIR, NAIVEPROXY_ACCESS_LOG
 from utils.atomic import atomic_write
 from utils.client_operation_lock import client_operation_lock
 
