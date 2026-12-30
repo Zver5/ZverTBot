@@ -112,7 +112,7 @@ def test_rename_recovers_when_usage_write_reaches_disk_before_raising(
     )
 
     def write_then_raise(old_name, new_name):
-        usage["clients"][new_name] = {"total": 123}
+        usage["clients"][new_name] = usage["clients"].pop(old_name)
         raise OSError("directory fsync failed after replace")
 
     monkeypatch.setattr(client_service, "rename_client_in_usage", write_then_raise)
