@@ -129,6 +129,7 @@ def test_naiveproxy_traffic_recovery_merges_events_after_forward_rename(
         },
     }
     saved = []
+    monkeypatch.setattr(traffic, "collect_access_log_traffic", lambda *_args: None)
     monkeypatch.setattr(traffic, "load_naiveproxy_traffic_state", lambda: state)
     monkeypatch.setattr(
         traffic,
