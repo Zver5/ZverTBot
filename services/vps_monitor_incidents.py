@@ -1,12 +1,12 @@
 """Persistent incident history for VPS monitoring."""
 
 import json
-import tempfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from services.vps_monitor import MonitorState
 from services.vps_monitor_state import StateUpdate
+from utils.atomic import atomic_write
 
 DEFAULT_INCIDENT_FILE = Path("data/vps_monitor_incidents.json")
 MAX_CLOSED_INCIDENTS = 500
@@ -39,18 +39,10 @@ def _load(path: Path) -> dict:
 
 def _save(data: dict, path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(
-        mode="w",
-        encoding="utf-8",
-        dir=path.parent,
-        prefix=f".{path.name}.",
-        suffix=".tmp",
-        delete=False,
-    ) as handle:
-        temporary = Path(handle.name)
-        json.dump(data, handle, ensure_ascii=False, indent=2)
-        handle.write("\n")
-    temporary.replace(path)
+    atomic_write(
+        path,
+        json.dumps(data, ensure_ascii=False, indent=2) + "\n",
+    )
 
 
 def collect_due_reminders(
