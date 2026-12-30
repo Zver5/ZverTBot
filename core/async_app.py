@@ -5,8 +5,6 @@ The legacy runtime remains the production entry point until handler migration
 and the complete regression gate are finished.
 """
 
-from __future__ import annotations
-
 from aiogram import Bot, Dispatcher
 
 
