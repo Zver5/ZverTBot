@@ -41,6 +41,7 @@ def test_collect_server_health_handles_empty_commands(monkeypatch):
 def test_run_returns_stripped_stdout(monkeypatch):
     class Result:
         stdout = "  test output  \n"
+        returncode = 0
 
     def fake_run(cmd, capture_output, text, timeout):
         assert cmd == ["echo", "test"]
@@ -54,13 +55,27 @@ def test_run_returns_stripped_stdout(monkeypatch):
     assert server_health._run(["echo", "test"], timeout=7) == "test output"
 
 
-def test_run_returns_empty_string_on_exception(monkeypatch):
+def test_run_returns_none_on_exception(monkeypatch):
     def fake_run(*args, **kwargs):
         raise RuntimeError("command failed")
 
     monkeypatch.setattr(server_health.subprocess, "run", fake_run)
 
-    assert server_health._run(["false"]) == ""
+    assert server_health._run(["false"]) is None
+
+
+def test_run_returns_none_for_nonzero_exit_status(monkeypatch):
+    class Result:
+        stdout = "partial output"
+        returncode = 1
+
+    monkeypatch.setattr(
+        server_health.subprocess,
+        "run",
+        lambda *args, **kwargs: Result(),
+    )
+
+    assert server_health._run(["false"]) is None
 
 
 def test_collect_server_health_includes_command_results(monkeypatch):
@@ -248,3 +263,22 @@ def test_collect_hysteria_monitoring_facts(monkeypatch):
     assert "MONITORING FACT | hysteria" in result
     assert "status=OK" in result
     assert "Hysteria service active" in result
+
+def test_collect_server_health_distinguishes_command_failure_from_no_events(
+    monkeypatch,
+):
+    monkeypatch.setattr(server_health, "_run", lambda cmd, timeout=5: None)
+    monkeypatch.setattr(
+        server_health.shutil,
+        "which",
+        lambda name: "/usr/sbin/iptables",
+    )
+
+    result = server_health.collect_server_health()
+
+    assert "Uptime: unavailable (command failed)" in result
+    assert "SSH events unavailable (journalctl failed)" in result
+    assert "System error events unavailable (journalctl failed)" in result
+    assert "Firewall data unavailable (iptables failed)" in result
+    assert "No SSH events" not in result
+    assert "No system errors" not in result
