@@ -56,7 +56,7 @@ def client_operation_lock(
     allow_pending_delete=False,
     allow_pending_rename=False,
 ):
-    """Run under the shared lock and block work while deletion recovery is pending.
+    """Run under the shared lock and block work while delete or rename recovery is pending.
 
     The lock is reentrant within one thread. Recovery itself opts into
     allow_pending_delete so it can resolve the journal while holding the lock.
