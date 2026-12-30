@@ -261,7 +261,9 @@ def test_update_callback_failure_does_not_discard_saved_release_state(
 
 
 def test_start_update_checker_injects_callback_into_worker(monkeypatch):
-    callback = lambda _state: None
+    def callback(_state):
+        return None
+
     created = {}
 
     class FakeThread:
