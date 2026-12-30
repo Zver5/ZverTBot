@@ -76,6 +76,7 @@ def _validate_record(record: object) -> dict:
         "hysteria",
         "naiveproxy",
         "bindings_before",
+        "service_states",
     }
     optional = {"usage_new_value", "awg_public_key"}
     if required - set(targets) or set(targets) - required - optional:
@@ -106,6 +107,22 @@ def _validate_record(record: object) -> dict:
         isinstance(chat_id, str) for chat_id in targets["bindings_before"]
     ):
         raise RuntimeError("Некорректный снимок Telegram bindings")
+    service_states = targets["service_states"]
+    expected_services = {
+        name
+        for name, enabled in (
+            ("xray", targets["xray"]),
+            ("hysteria", targets["hysteria"]),
+            ("naiveproxy", targets["naiveproxy"]),
+        )
+        if enabled
+    }
+    if (
+        not isinstance(service_states, dict)
+        or set(service_states) != expected_services
+        or any(type(value) is not bool for value in service_states.values())
+    ):
+        raise RuntimeError("Некорректный снимок состояния VPN-служб")
 
     allowed_fields = {
         "schema_version",
@@ -240,12 +257,18 @@ def _restore_naiveproxy(record: dict) -> None:
         raise RuntimeError("Некорректный список пользователей NaiveProxy")
     old_exists, new_exists = old_name in users, new_name in users
     if old_exists and not new_exists:
-        return
-    if new_exists and not old_exists:
+        pass
+    elif new_exists and not old_exists:
         if not restore_naiveproxy_user_name(new_name, old_name):
             raise RuntimeError("Не удалось восстановить имя клиента NaiveProxy")
-        return
-    raise RuntimeError("Неоднозначное состояние NaiveProxy при откате rename")
+    else:
+        raise RuntimeError("Неоднозначное состояние NaiveProxy при откате rename")
+
+    from services.naiveproxy.client_manager import restore_naiveproxy_service_state
+
+    restore_naiveproxy_service_state(
+        record["targets"]["service_states"]["naiveproxy"]
+    )
 
 
 def _restore_hysteria(record: dict) -> None:
@@ -258,12 +281,18 @@ def _restore_hysteria(record: dict) -> None:
     users = get_hysteria_users(load_hysteria_config())
     old_exists, new_exists = old_name in users, new_name in users
     if old_exists and not new_exists:
-        return
-    if new_exists and not old_exists:
+        pass
+    elif new_exists and not old_exists:
         if not hysteria_rename_user(new_name, old_name):
             raise RuntimeError("Не удалось восстановить имя клиента Hysteria 2")
-        return
-    raise RuntimeError("Неоднозначное состояние Hysteria 2 при откате rename")
+    else:
+        raise RuntimeError("Неоднозначное состояние Hysteria 2 при откате rename")
+
+    from services.hysteria.client_manager import restore_hysteria_service_state
+
+    restore_hysteria_service_state(
+        record["targets"]["service_states"]["hysteria"]
+    )
 
 
 def _restore_awg(record: dict) -> None:
@@ -321,14 +350,33 @@ def _restore_xray(record: dict) -> None:
     names = get_all_vless_clients(current)
     old_exists, new_exists = old_name in names, new_name in names
     if old_exists and not new_exists:
-        return
-    if new_exists and not old_exists:
+        pass
+    elif new_exists and not old_exists:
         candidate = deepcopy(current)
         if not rename_client_in_config(candidate, new_name, old_name):
             raise RuntimeError("Не удалось восстановить имя VLESS-клиента")
-        apply_xray_config(candidate, expected_config=current)
-        return
-    raise RuntimeError("Неоднозначное состояние Xray при откате rename")
+        apply_xray_config(
+            candidate,
+            expected_config=current,
+            service_policy="preserve",
+        )
+    else:
+        raise RuntimeError("Неоднозначное состояние Xray при откате rename")
+
+    from utils.service_control import get_service_state, restart_service, run_systemctl
+
+    was_active = record["targets"]["service_states"]["xray"]
+    state = get_service_state("xray")
+    if was_active and state != "active":
+        restart_service("xray")
+        state = get_service_state("xray")
+    elif not was_active and state == "active":
+        run_systemctl("stop", "xray", timeout=15, check=True)
+        state = get_service_state("xray")
+    if was_active and state != "active":
+        raise RuntimeError("Не удалось восстановить активное состояние Xray")
+    if not was_active and state not in {"inactive", "failed", "dead"}:
+        raise RuntimeError("Не удалось восстановить остановленное состояние Xray")
 
 
 def _restore_usage(record: dict) -> None:
@@ -343,8 +391,13 @@ def _restore_usage(record: dict) -> None:
         raise RuntimeError("Некорректный clients section в usage.json")
     old_exists, new_exists = old_name in clients, new_name in clients
     if old_exists and new_exists:
+        if not record["targets"]["usage_new_exists"]:
+            raise RuntimeError("Неожиданная запись нового имени в usage.json")
         return
     if old_exists and not new_exists:
+        if record["targets"]["usage_new_exists"]:
+            clients[new_name] = record["targets"]["usage_new_value"]
+            save_usage_strict(data)
         return
     if new_exists and not old_exists:
         clients[old_name] = clients.pop(new_name)
