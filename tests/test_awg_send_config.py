@@ -22,7 +22,9 @@ def test_send_awg_qr_success(monkeypatch, tmp_path):
 
     monkeypatch.setattr(delivery, "awg_get_config", lambda username: "AWG TEST CONFIG")
 
-    monkeypatch.setattr(delivery, "load_awg_registry", lambda: {"test": {"ip": "10.66.66.8"}})
+    monkeypatch.setattr(
+        delivery, "load_awg_registry", lambda: {"test": {"ip": "10.66.66.8"}}
+    )
 
     # подменяем qrencode
     def fake_run(*args, **kwargs):
