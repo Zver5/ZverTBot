@@ -77,11 +77,12 @@ def client_operation_lock(func=None, *, allow_pending_delete=False):
                 try:
                     if not allow_pending_delete:
                         from services.client_delete_journal import has_pending_delete
+                        from services.client_rename_journal import has_pending_rename
 
-                        if has_pending_delete():
+                        if has_pending_delete() or has_pending_rename():
                             raise RuntimeError(
                                 "Операции с клиентами временно заблокированы: "
-                                "требуется восстановление незавершённого удаления"
+                                "требуется восстановление незавершённой операции"
                             )
                     return target(*args, **kwargs)
                 finally:
