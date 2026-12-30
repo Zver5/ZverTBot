@@ -225,4 +225,4 @@ def test_recovery_lock_can_run_while_rename_journal_is_pending(
 
     recovery()
 
-    assert called == []
+    assert called == [True]
