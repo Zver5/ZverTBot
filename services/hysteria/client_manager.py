@@ -293,5 +293,5 @@ def hysteria_rename_user(old_name: str, new_name: str) -> bool:
         raise ValueError(f"Клиент {new_name} уже существует")
     password = config["auth"]["userpass"].pop(actual)
     config["auth"]["userpass"][new_name] = password
-    _apply(config, previous)
+    _apply(config, previous, start_if_inactive=False)
     return True
