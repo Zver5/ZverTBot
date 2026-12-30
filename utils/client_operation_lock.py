@@ -50,7 +50,12 @@ def _open_lock_file() -> int:
         raise
 
 
-def client_operation_lock(func=None, *, allow_pending_delete=False):
+def client_operation_lock(
+    func=None,
+    *,
+    allow_pending_delete=False,
+    allow_pending_rename=False,
+):
     """Run under the shared lock and block work while deletion recovery is pending.
 
     The lock is reentrant within one thread. Recovery itself opts into
@@ -82,6 +87,16 @@ def client_operation_lock(func=None, *, allow_pending_delete=False):
                             raise RuntimeError(
                                 "Операции с клиентами временно заблокированы: "
                                 "требуется восстановление незавершённого удаления"
+                            )
+                    if not allow_pending_rename:
+                        from services.client_rename_journal import (
+                            has_pending_client_rename,
+                        )
+
+                        if has_pending_client_rename():
+                            raise RuntimeError(
+                                "Операции с клиентами временно заблокированы: "
+                                "требуется восстановление незавершённого переименования"
                             )
                     return target(*args, **kwargs)
                 finally:
