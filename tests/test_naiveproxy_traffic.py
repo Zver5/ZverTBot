@@ -35,22 +35,34 @@ def test_rename_naiveproxy_traffic_user_preserves_offsets_and_counters(monkeypat
     assert saved == [state]
 
 
-def test_rename_naiveproxy_traffic_user_rejects_target_collision(monkeypatch):
+def test_rename_naiveproxy_traffic_user_merges_events_written_during_reload(
+    monkeypatch,
+):
     from services.naiveproxy import traffic
 
     state = {
-        "files": {},
+        "files": {"123": 789},
         "clients": {
             "alice": {"uplink": 100, "downlink": 250},
             "bob": {"uplink": 5, "downlink": 10},
         },
     }
-    save = lambda _state: (_ for _ in ()).throw(AssertionError("must not save"))
+    saved = []
+    monkeypatch.setattr(traffic, "collect_access_log_traffic", lambda *_args: None)
     monkeypatch.setattr(traffic, "load_naiveproxy_traffic_state", lambda: state)
-    monkeypatch.setattr(traffic, "save_naiveproxy_traffic_state", save)
+    monkeypatch.setattr(
+        traffic,
+        "save_naiveproxy_traffic_state",
+        lambda current: saved.append(current.copy()),
+    )
 
-    with pytest.raises(ValueError, match="уже существует"):
-        traffic.rename_naiveproxy_traffic_user("alice", "bob")
+    assert traffic.rename_naiveproxy_traffic_user("alice", "bob") is True
+
+    assert state == {
+        "files": {"123": 789},
+        "clients": {"bob": {"uplink": 105, "downlink": 260}},
+    }
+    assert saved == [state]
 
 
 def test_collect_access_log_traffic_is_incremental_and_cumulative(tmp_path):
