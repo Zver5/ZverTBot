@@ -53,6 +53,7 @@ def _resolve_protocol(username: str, users_by_protocol: dict[str, tuple[str, ...
     return matches[0] if matches else None
 
 
+@client_operation_lock
 def get_client_menu_snapshot(chat_id: int | str) -> ClientMenuSnapshot:
     """Load bindings and each protocol user list exactly once for menu rendering."""
     client_names = tuple(get_client_bindings(str(chat_id)))
