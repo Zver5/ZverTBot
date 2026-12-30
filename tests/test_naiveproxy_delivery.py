@@ -2,7 +2,7 @@
 
 from unittest.mock import Mock, mock_open, patch
 
-import services.client_service as client_service
+import handlers.client_delivery as client_delivery
 
 
 def test_send_qr_or_conf_naiveproxy_sends_uri_after_qr(monkeypatch):
@@ -10,19 +10,19 @@ def test_send_qr_or_conf_naiveproxy_sends_uri_after_qr(monkeypatch):
     link = "naive+https://alice:secret@203.0.113.10:8443?padding=true#NaiveProxy"
     qr_file = Mock()
     qr_file.name = "/tmp/qr_naiveproxy_test.png"
-    monkeypatch.setattr(client_service, "SERVER_IP", "203.0.113.10")
+    monkeypatch.setattr(client_delivery, "SERVER_IP", "203.0.113.10")
 
     with (
-        patch("services.client_service.naiveproxy_get_link", return_value=link),
+        patch("handlers.client_delivery.naiveproxy_get_link", return_value=link),
         patch(
-            "services.client_service.tempfile.NamedTemporaryFile",
+            "handlers.client_delivery.tempfile.NamedTemporaryFile",
             return_value=qr_file,
         ),
-        patch("services.client_service.subprocess.run"),
-        patch("services.client_service.open", mock_open(read_data=b"qr")),
-        patch("services.client_service.os.path.exists", return_value=False),
+        patch("handlers.client_delivery.subprocess.run"),
+        patch("builtins.open", mock_open(read_data=b"qr")),
+        patch("handlers.client_delivery.os.path.exists", return_value=False),
     ):
-        client_service.send_qr_or_conf(bot, 100, "alice", "naiveproxy")
+        client_delivery.send_qr_or_conf(bot, 100, "alice", "naiveproxy")
 
     assert [call[0] for call in bot.method_calls] == ["send_photo", "send_message"]
     assert "NaiveProxy QR" in bot.send_photo.call_args.kwargs["caption"]

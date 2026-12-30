@@ -10,6 +10,7 @@ from core.bot import bot as telegram_bot
 from core.navigation import navigation
 from data.storage import load_awg_registry
 from handlers.admin.menu_keyboards import build_vpn_config_menu_keyboard
+from handlers.client_delivery import send_qr_or_conf
 from services.awg.client_manager import awg_add_user
 from services.awg.config_manager import (
     get_awg_interface_params,
@@ -17,7 +18,6 @@ from services.awg.config_manager import (
     load_awg_config,
     parse_awg_interface,
 )
-from services.client_service import send_qr_or_conf
 from services.vpn_config_status import (
     get_configurable_protocols,
     protocol_config_exists,

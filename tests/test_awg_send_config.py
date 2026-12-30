@@ -1,4 +1,4 @@
-from services import client_service as cs
+from handlers import client_delivery as delivery
 
 
 class FakeBot:
@@ -20,9 +20,11 @@ class FakeBot:
 def test_send_awg_qr_success(monkeypatch, tmp_path):
     bot = FakeBot()
 
-    monkeypatch.setattr(cs, "awg_get_config", lambda username: "AWG TEST CONFIG")
+    monkeypatch.setattr(delivery, "awg_get_config", lambda username: "AWG TEST CONFIG")
 
-    monkeypatch.setattr(cs, "load_awg_registry", lambda: {"test": {"ip": "10.66.66.8"}})
+    monkeypatch.setattr(
+        delivery, "load_awg_registry", lambda: {"test": {"ip": "10.66.66.8"}}
+    )
 
     # подменяем qrencode
     def fake_run(*args, **kwargs):
@@ -30,11 +32,11 @@ def test_send_awg_qr_success(monkeypatch, tmp_path):
         with open(qr_path, "wb") as qr_file:
             qr_file.write(b"fake qr")
 
-    monkeypatch.setattr(cs.subprocess, "run", fake_run)
+    monkeypatch.setattr(delivery.subprocess, "run", fake_run)
 
-    monkeypatch.setattr(cs.os.path, "exists", lambda p: False)
+    monkeypatch.setattr(delivery.os.path, "exists", lambda p: False)
 
-    cs.send_qr_or_conf(bot, 123, "test", "awg")
+    delivery.send_qr_or_conf(bot, 123, "test", "awg")
 
     assert len(bot.photos) == 1
     assert "AWG QR + Конфиг" in bot.photos[0]["caption"]
@@ -45,13 +47,13 @@ def test_send_awg_qrencode_uses_size_option(monkeypatch):
     calls = []
 
     monkeypatch.setattr(
-        cs,
+        delivery,
         "awg_get_config",
         lambda username: "AWG TEST CONFIG",
     )
 
     monkeypatch.setattr(
-        cs,
+        delivery,
         "load_awg_registry",
         lambda: {
             "test": {
@@ -68,18 +70,18 @@ def test_send_awg_qrencode_uses_size_option(monkeypatch):
             qr_file.write(b"fake qr")
 
     monkeypatch.setattr(
-        cs.subprocess,
+        delivery.subprocess,
         "run",
         fake_run,
     )
 
     monkeypatch.setattr(
-        cs.os.path,
+        delivery.os.path,
         "exists",
         lambda p: False,
     )
 
-    cs.send_qr_or_conf(
+    delivery.send_qr_or_conf(
         bot,
         123,
         "test",
@@ -98,9 +100,9 @@ def test_send_awg_qrencode_uses_size_option(monkeypatch):
 def test_send_awg_config_not_found(monkeypatch):
     bot = FakeBot()
 
-    monkeypatch.setattr(cs, "awg_get_config", lambda username: None)
+    monkeypatch.setattr(delivery, "awg_get_config", lambda username: None)
 
     import pytest
 
     with pytest.raises(ValueError, match="Config not found"):
-        cs.send_qr_or_conf(bot, 123, "unknown", "awg")
+        delivery.send_qr_or_conf(bot, 123, "unknown", "awg")
