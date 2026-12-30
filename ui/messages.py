@@ -1,4 +1,4 @@
-"""Pure Telegram message formatting for client-facing cards."""
+"""Telegram message formatting for client-facing cards."""
 
 from services.client_queries import get_client_card_data
 
