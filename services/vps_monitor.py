@@ -43,6 +43,7 @@ from services.hysteria.runtime import is_hysteria_installed
 from services.naiveproxy.config_manager import load_naive_config
 from services.naiveproxy.runtime import is_naiveproxy_installed
 from services.xray.config_manager import load_xray_config
+from utils.atomic import atomic_write
 from utils.logger import logger
 from utils.service_control import run_systemctl
 
@@ -268,9 +269,9 @@ def _write_external_monitor_cache(
             "checked_at": datetime.now(timezone.utc).isoformat(),
         }
 
-        EXTERNAL_MONITOR_CACHE_FILE.write_text(
+        atomic_write(
+            EXTERNAL_MONITOR_CACHE_FILE,
             json.dumps(cache, ensure_ascii=False, indent=2) + "\n",
-            encoding="utf-8",
         )
     except OSError:
         logger.warning(
