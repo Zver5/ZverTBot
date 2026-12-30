@@ -170,7 +170,7 @@ def test_show_history_action_edits_existing_screen(monkeypatch):
 
     import services.client_service as cs
 
-    monkeypatch.setattr(cs, "load_history", lambda: [])
+    monkeypatch.setattr(delivery, "load_history", lambda: [])
 
     mock_bot = Mock()
 
@@ -189,7 +189,7 @@ def test_show_history_action_empty(monkeypatch):
     """Пустая история — сообщение 'История пуста'."""
     import services.client_service as cs
 
-    monkeypatch.setattr(cs, "load_history", lambda: [])
+    monkeypatch.setattr(delivery, "load_history", lambda: [])
 
     mock_bot = Mock()
     delivery.show_history_action(mock_bot, 123)
@@ -220,7 +220,7 @@ def test_show_history_action_with_entries(monkeypatch):
         },
     ]
 
-    monkeypatch.setattr(cs, "load_history", lambda: history)
+    monkeypatch.setattr(delivery, "load_history", lambda: history)
 
     mock_bot = Mock()
     delivery.show_history_action(mock_bot, 123)
@@ -299,7 +299,7 @@ def test_send_qr_or_conf_hysteria_sends_qr_before_link(monkeypatch):
     qr_file = Mock()
     qr_file.name = "/tmp/qr_hysteria_order_test.png"
 
-    monkeypatch.setattr(cs, "SERVER_IP", "1.2.3.4")
+    monkeypatch.setattr(delivery, "SERVER_IP", "1.2.3.4")
 
     with (
         patch("handlers.client_delivery.hysteria_get_link", return_value=link),
@@ -373,7 +373,7 @@ def test_show_history_action_html_escapes_dynamic_fields(monkeypatch):
             "details": "name_*_[x]_`tag` <broken> & value",
         }
     ]
-    monkeypatch.setattr(cs, "load_history", lambda: history)
+    monkeypatch.setattr(delivery, "load_history", lambda: history)
     bot = Mock()
 
     delivery.show_history_action(bot, 123)
@@ -394,7 +394,7 @@ def test_show_history_action_missing_file(monkeypatch):
     """
     bot = Mock()
 
-    monkeypatch.setattr(cs, "load_history", lambda: [])
+    monkeypatch.setattr(delivery, "load_history", lambda: [])
 
     delivery.show_history_action(bot, 100)
 
@@ -462,7 +462,7 @@ def _fake_qr_open(path, mode="r", *args, **kwargs):
 
 def test_send_qr_or_conf_awg_escapes_username_in_markdown(monkeypatch):
     bot = Mock()
-    monkeypatch.setattr(cs, "get_awg_listen_port", lambda: "58352")
+    monkeypatch.setattr(delivery, "get_awg_listen_port", lambda: "58352")
 
     with (
         patch("handlers.client_delivery.awg_get_config", return_value="awg-config"),
@@ -483,7 +483,7 @@ def test_send_qr_or_conf_awg_escapes_username_in_markdown(monkeypatch):
 def test_send_qr_or_conf_awg_success():
     bot = Mock()
     monkeypatch = __import__("pytest").MonkeyPatch()
-    monkeypatch.setattr(cs, "get_awg_listen_port", lambda: "58352")
+    monkeypatch.setattr(delivery, "get_awg_listen_port", lambda: "58352")
 
     with (
         patch("handlers.client_delivery.awg_get_config", return_value="awg-config"),
@@ -1160,7 +1160,7 @@ def test_send_qr_or_conf_vless_config_only_urlsplit_exception(monkeypatch):
     def fake_urlsplit(*args, **kwargs):
         raise ValueError("bad url")
 
-    monkeypatch.setattr(cs, "urlsplit", fake_urlsplit)
+    monkeypatch.setattr(delivery, "urlsplit", fake_urlsplit)
 
     with patch("handlers.client_delivery.xray_get_link", return_value="bad_link"):
         delivery.send_qr_or_conf(bot, 100, "client1", "vless", config_only=True)
@@ -1171,11 +1171,11 @@ def test_send_qr_or_conf_vless_config_only_urlsplit_exception(monkeypatch):
 
 def test_send_qr_or_conf_awg_oserror(monkeypatch):
     bot = Mock()
-    monkeypatch.setattr(cs, "get_awg_listen_port", lambda: "N/A")
+    monkeypatch.setattr(delivery, "get_awg_listen_port", lambda: "N/A")
 
-    monkeypatch.setattr(cs, "awg_get_config", lambda u: "awg-config")
+    monkeypatch.setattr(delivery, "awg_get_config", lambda u: "awg-config")
     monkeypatch.setattr(
-        cs, "load_awg_registry", lambda: {"client1": {"ip": "10.66.66.10"}}
+        delivery, "load_awg_registry", lambda: {"client1": {"ip": "10.66.66.10"}}
     )
     monkeypatch.setattr(delivery.subprocess, "run", lambda *a, **kw: None)
     monkeypatch.setattr(delivery.os.path, "exists", lambda p: False)
@@ -1198,7 +1198,7 @@ def test_send_qr_or_conf_unknown_proto():
 
 
 def test_show_history_action_send_exception(monkeypatch):
-    monkeypatch.setattr(cs, "load_history", lambda: 1 / 0)
+    monkeypatch.setattr(delivery, "load_history", lambda: 1 / 0)
     bot = Mock()
     bot.send_message.side_effect = Exception("send fail")
 
@@ -1245,7 +1245,7 @@ def test_show_history_action_all_action_types(monkeypatch):
             "details": "",
         },
     ]
-    monkeypatch.setattr(cs, "load_history", lambda: history)
+    monkeypatch.setattr(delivery, "load_history", lambda: history)
     bot = Mock()
     delivery.show_history_action(bot, 123)
     text = bot.send_message.call_args[0][1]
@@ -1273,7 +1273,7 @@ def test_show_history_action_remaining_action_types(monkeypatch):
             "details": "",
         },
     ]
-    monkeypatch.setattr(cs, "load_history", lambda: history)
+    monkeypatch.setattr(delivery, "load_history", lambda: history)
     bot = Mock()
     delivery.show_history_action(bot, 123)
     text = bot.send_message.call_args[0][1]
@@ -1322,7 +1322,7 @@ def test_send_qr_or_conf_vless_config_only_ports(monkeypatch):
     links = (
         "vless://test@1.2.3.4:443\nvless://test@1.2.3.4:2096\nvless://test@1.2.3.4:8443"
     )
-    monkeypatch.setattr(cs, "xray_get_link", lambda u: links)
+    monkeypatch.setattr(delivery, "xray_get_link", lambda u: links)
 
     delivery.send_qr_or_conf(bot, 100, "client1", "vless", config_only=True)
 
@@ -1334,11 +1334,11 @@ def test_send_qr_or_conf_vless_config_only_ports(monkeypatch):
 
 def test_send_qr_or_conf_awg_listen_port_success(monkeypatch):
     bot = Mock()
-    monkeypatch.setattr(cs, "get_awg_listen_port", lambda: "12345")
+    monkeypatch.setattr(delivery, "get_awg_listen_port", lambda: "12345")
 
-    monkeypatch.setattr(cs, "awg_get_config", lambda u: "awg-config")
+    monkeypatch.setattr(delivery, "awg_get_config", lambda u: "awg-config")
     monkeypatch.setattr(
-        cs, "load_awg_registry", lambda: {"client1": {"ip": "10.66.66.10"}}
+        delivery, "load_awg_registry", lambda: {"client1": {"ip": "10.66.66.10"}}
     )
     monkeypatch.setattr(delivery.subprocess, "run", lambda *a, **kw: None)
     monkeypatch.setattr(delivery.os.path, "exists", lambda p: False)
@@ -1351,7 +1351,7 @@ def test_send_qr_or_conf_awg_listen_port_success(monkeypatch):
 
 
 def test_show_history_action_send_exception_with_mid(monkeypatch):
-    monkeypatch.setattr(cs, "load_history", lambda: 1 / 0)
+    monkeypatch.setattr(delivery, "load_history", lambda: 1 / 0)
     bot = Mock()
     bot.edit_message_text.side_effect = Exception("send fail")
 
@@ -1369,9 +1369,9 @@ def test_send_qr_or_conf_vless_qr_third_port(monkeypatch):
             {"protocol": "vless", "port": 8443},
         ]
     }
-    monkeypatch.setattr(cs, "xray_get_link", lambda u: "link1\nlink2\nlink3")
-    monkeypatch.setattr(cs, "load_xray_config", lambda: cfg)
-    monkeypatch.setattr(cs, "get_vless_inbounds", lambda c: c["inbounds"])
+    monkeypatch.setattr(delivery, "xray_get_link", lambda u: "link1\nlink2\nlink3")
+    monkeypatch.setattr(delivery, "load_xray_config", lambda: cfg)
+    monkeypatch.setattr(delivery, "get_vless_inbounds", lambda c: c["inbounds"])
 
     delivery.send_qr_or_conf(bot, 100, "client1", "vless")
 
@@ -1382,11 +1382,11 @@ def test_send_qr_or_conf_vless_qr_third_port(monkeypatch):
 
 def test_send_qr_or_conf_awg_document_not_found(monkeypatch):
     bot = Mock()
-    monkeypatch.setattr(cs, "get_awg_listen_port", lambda: "N/A")
+    monkeypatch.setattr(delivery, "get_awg_listen_port", lambda: "N/A")
 
-    monkeypatch.setattr(cs, "awg_get_config", Mock(side_effect=["awg-config", None]))
+    monkeypatch.setattr(delivery, "awg_get_config", Mock(side_effect=["awg-config", None]))
     monkeypatch.setattr(
-        cs, "load_awg_registry", lambda: {"client1": {"ip": "10.66.66.10"}}
+        delivery, "load_awg_registry", lambda: {"client1": {"ip": "10.66.66.10"}}
     )
     monkeypatch.setattr(delivery.subprocess, "run", lambda *a, **kw: None)
 
@@ -1538,7 +1538,7 @@ def test_rename_client_logs_completed_failure_event(monkeypatch):
 
 def test_show_history_action_logs_history_failure(monkeypatch):
     error = RuntimeError("history failed")
-    monkeypatch.setattr(cs, "load_history", Mock(side_effect=error))
+    monkeypatch.setattr(delivery, "load_history", Mock(side_effect=error))
     bot = Mock()
 
     with patch("handlers.client_delivery.logger.exception") as mock_exception:
@@ -1554,7 +1554,7 @@ def test_show_history_action_logs_send_failure(monkeypatch):
     history_error = RuntimeError("history failed")
     send_error = RuntimeError("send failed")
 
-    monkeypatch.setattr(cs, "load_history", Mock(side_effect=history_error))
+    monkeypatch.setattr(delivery, "load_history", Mock(side_effect=history_error))
     bot = Mock()
     bot.send_message.side_effect = send_error
 
@@ -1608,7 +1608,7 @@ def test_send_qr_or_conf_vless_config_caption_escapes_username(monkeypatch):
     """Имя Zver_2 экранируется ровно один раз в заголовке."""
     bot = Mock()
     monkeypatch.setattr(
-        cs,
+        delivery,
         "xray_get_link",
         lambda username: "vless://test@1.2.3.4:443",
     )
@@ -1626,7 +1626,7 @@ def test_send_qr_or_conf_naiveproxy_caption_uses_real_line_breaks(monkeypatch):
     link = "naive+https://user:password@1.2.3.4:8443?padding=true#NaiveProxy"
     qr_file = Mock()
     qr_file.name = "/tmp/qr_naiveproxy_linebreak_test.png"
-    monkeypatch.setattr(cs, "SERVER_IP", "1.2.3.4")
+    monkeypatch.setattr(delivery, "SERVER_IP", "1.2.3.4")
 
     with (
         patch("handlers.client_delivery.naiveproxy_get_link", return_value=link),
