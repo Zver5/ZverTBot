@@ -48,19 +48,33 @@ def rename_naiveproxy_traffic_user(old_name: str, new_name: str) -> bool:
     if not old_name or not new_name or old_name == new_name:
         raise ValueError("Некорректные имена клиента для переноса трафика")
 
+    # Flush access-log records written before and during the Caddy reload. The
+    # caller holds the shared client-operation lock, so the regular collector
+    # cannot race this key migration.
+    collect_access_log_traffic(NAIVEPROXY_ACCESS_LOG, NAIVEPROXY_TRAFFIC_STATE)
+
     state = load_naiveproxy_traffic_state()
     clients = state.get("clients", {})
     if not isinstance(clients, dict):
         raise ValueError("Некорректный clients в NaiveProxy traffic")
     if old_name not in clients:
         return False
-    if new_name in clients:
-        raise ValueError(
-            "В NaiveProxy traffic уже существует запись нового имени; "
-            "автоматическое объединение счётчиков небезопасно"
-        )
 
-    clients[new_name] = clients.pop(old_name)
+    old_counters = clients.pop(old_name)
+    if not isinstance(old_counters, dict):
+        raise ValueError("Некорректная запись исходного клиента NaiveProxy traffic")
+    new_counters = clients.get(new_name)
+    if new_counters is not None:
+        if not isinstance(new_counters, dict):
+            raise ValueError("Некорректная запись целевого клиента NaiveProxy traffic")
+        new_counters["uplink"] = _counter(new_counters.get("uplink")) + _counter(
+            old_counters.get("uplink")
+        )
+        new_counters["downlink"] = _counter(new_counters.get("downlink")) + _counter(
+            old_counters.get("downlink")
+        )
+    else:
+        clients[new_name] = old_counters
     save_naiveproxy_traffic_state(state)
     return True
 
