@@ -10,12 +10,14 @@ from services.cascade.connection_monitor import (
     stop_connection_monitor,
 )
 from services.client_delete_journal import recover_pending_client_delete
+from services.client_rename_journal import recover_pending_client_rename
 from services.update_checker import start_update_checker, stop_update_checker
 from utils.background_tasks import shutdown_background_tasks
 from utils.logger import logger
 
 # Finish a confirmed deletion before handlers, collectors, or monitors start.
 recover_pending_client_delete()
+recover_pending_client_rename()
 
 # ==========================================================
 # HANDLER MODULES
