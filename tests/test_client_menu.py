@@ -59,7 +59,11 @@ def test_client_menu_single_awg_account():
     with (
         patch(
             "ui.client_menu.get_client_menu_snapshot",
-            return_value=_snapshot(["user_awg"], awg_users=["user_awg"], protocol="awg"),
+            return_value=_snapshot(
+                ["user_awg"],
+                awg_users=["user_awg"],
+                protocol="awg",
+            ),
         ),
         patch("ui.client_menu.client_account_kb", return_value="ACCOUNT_KB") as kb,
     ):
