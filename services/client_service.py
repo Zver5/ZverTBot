@@ -180,6 +180,9 @@ def rename_client(old_name, new_name):
 
     hysteria_users = set()
     naiveproxy_users = set()
+    original_usage = None
+    usage_present = False
+    bindings_present = False
     try:
         hysteria_users = set(get_users_list("hysteria"))
     except Exception as e:
@@ -218,8 +221,27 @@ def rename_client(old_name, new_name):
 
     try:
         original_bindings = copy.deepcopy(load_client_bindings())
+        if not isinstance(original_bindings, dict):
+            raise ValueError("Некорректный формат client_bindings.json")
+        bindings_present = any(
+            old_name in (value if isinstance(value, list) else ([value] if value else []))
+            for value in original_bindings.values()
+        )
     except Exception as e:
         errors.append(f"bindings: {e}")
+
+    try:
+        original_usage = load_usage_strict()
+        usage_clients = original_usage.get("clients", {})
+        if not isinstance(usage_clients, dict):
+            raise ValueError("Некорректный раздел clients в usage.json")
+        if old_name in usage_clients and new_name in usage_clients:
+            raise ValueError(
+                "В usage.json уже одновременно присутствуют старое и новое имя"
+            )
+        usage_present = old_name in usage_clients
+    except Exception as e:
+        errors.append(f"usage: {e}")
 
     # Record exactly which protocol stores contain the source identity.
     # The durable intent must exist before the first write.
@@ -268,6 +290,8 @@ def rename_client(old_name, new_name):
             new_name,
             rename_protocols,
             awg_public_key=awg_public_key,
+            usage_present=usage_present,
+            bindings_present=bindings_present,
         )
     except Exception as journal_error:
         return [f"❌ Не удалось подготовить журнал переименования: {journal_error}"]
