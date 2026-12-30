@@ -78,6 +78,7 @@ def get_client_menu_snapshot(chat_id: int | str) -> ClientMenuSnapshot:
     )
 
 
+@client_operation_lock
 def get_client_card_data(username: str, protocol: str) -> ClientCardData:
     """Read protocol configuration once and return presentation-ready values."""
     if protocol == "naiveproxy":
