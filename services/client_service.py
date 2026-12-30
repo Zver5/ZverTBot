@@ -226,7 +226,10 @@ def rename_client(old_name, new_name):
     rename_protocols = []
     awg_public_key = None
     try:
-        if original_xray is not None and old_name in get_all_vless_clients(original_xray):
+        if (
+            original_xray is not None
+            and old_name in get_all_vless_clients(original_xray)
+        ):
             rename_protocols.append("vless")
     except Exception as e:
         errors.append(f"Xray: {e}")
@@ -361,7 +364,8 @@ def rename_client(old_name, new_name):
             errors.clear()
             success = True
             logger.warning(
-                "client.rename.recovered_after_error | old_name=%s | new_name=%s | error=%s",
+                "client.rename.recovered_after_error | old_name=%s | "
+                "new_name=%s | error=%s",
                 old_name,
                 new_name,
                 original_error,
