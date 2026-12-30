@@ -40,11 +40,8 @@ from handlers.admin.menu_keyboards import (
 from services.client_service import (
     delete_client as delete_client_service,
 )
-from services.client_service import (
-    get_users_list,
-    rename_client,
-    send_qr_or_conf,
-)
+from handlers.client_delivery import send_qr_or_conf
+from services.client_service import get_users_list, rename_client
 from services.hysteria.client_manager import hysteria_rotate_credentials
 from services.hysteria.link_generator import hysteria_get_link
 from services.vpn_config_status import get_installed_protocols
