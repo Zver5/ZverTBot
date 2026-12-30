@@ -26,11 +26,8 @@ from services.bindings import (
     get_client_bindings,
     get_pending_bindings,
 )
-from services.client_service import (
-    get_client_protocol,
-    get_users_list,
-    send_qr_or_conf,
-)
+from handlers.client_delivery import send_qr_or_conf
+from services.client_service import get_client_protocol, get_users_list
 from services.stats import get_client_stats_text
 from ui.client_menu import (
     get_client_account_screen,
