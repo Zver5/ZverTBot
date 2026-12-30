@@ -501,7 +501,7 @@ def _recover_client_rename(record: dict) -> None:
             raise RuntimeError("В NaiveProxy не найдено ни старое, ни новое имя")
 
     usage = load_usage_strict()
-    usage_clients = usage.get("clients")
+    usage_clients = usage.get("clients", {})
     if not isinstance(usage_clients, dict):
         raise RuntimeError("Некорректный раздел clients в usage.json")
     if old_name in usage_clients and new_name in usage_clients:
