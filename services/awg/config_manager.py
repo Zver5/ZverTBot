@@ -278,6 +278,68 @@ def remove_peer_from_config(pub: str) -> bool:
 
 @profile()
 @client_operation_lock
+def ensure_peer_name_in_config(
+    public_key: str,
+    old_name: str,
+    new_name: str,
+) -> bool:
+    """Idempotently rename the comment belonging to one AWG PublicKey."""
+    try:
+        content = load_awg_config()
+        peers = [
+            peer for peer in parse_awg_peers(content)
+            if peer.public_key == public_key
+        ]
+        if len(peers) != 1:
+            return False
+        if peers[0].name == new_name:
+            return True
+        if peers[0].name != old_name:
+            return False
+
+        lines = content.splitlines(keepends=True)
+        key_lines = []
+        for index, line in enumerate(lines):
+            if "=" not in line:
+                continue
+            key, value = line.split("=", 1)
+            if (
+                key.strip().lower() == "publickey"
+                and value.strip().replace(" ", "") == public_key
+            ):
+                key_lines.append(index)
+        if len(key_lines) != 1:
+            return False
+
+        peer_start = None
+        for index in range(key_lines[0], -1, -1):
+            if lines[index].strip().lower() == "[peer]":
+                peer_start = index
+                break
+        if peer_start is None or peer_start == 0:
+            return False
+
+        comment_index = peer_start - 1
+        comment_body = lines[comment_index].rstrip("\r\n")
+        if comment_body != f"# Name: {old_name}":
+            return False
+
+        lines[comment_index] = (
+            f"# Name: {new_name}" + lines[comment_index][len(comment_body):]
+        )
+        save_awg_config("".join(lines))
+        return True
+    except Exception as exc:
+        logger.error(
+            "awg.config.ensure_peer_name_failed | pubkey_prefix=%s | error=%s",
+            public_key[:20],
+            exc,
+        )
+        return False
+
+
+@profile()
+@client_operation_lock
 def rename_peer_in_config(old_name: str, new_name: str) -> bool:
     """
     Переименовывает клиента в awg0.conf (замена комментария # Name:).
