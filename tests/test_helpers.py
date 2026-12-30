@@ -212,11 +212,8 @@ def test_safe_send_message_error_returns_false():
 
     bot = Mock()
 
-    with patch(
-        "utils.helpers._telegram_call_with_retry",
-        side_effect=Exception("send failed"),
-    ):
-        result = safe_send_message(bot, 111222, "Тест")
+    bot.send_message.side_effect = Exception("send failed")
+    result = safe_send_message(bot, 111222, "Тест")
 
     assert result is False
 
@@ -226,13 +223,8 @@ def test_safe_send_message_logs_error():
 
     bot = Mock()
 
-    with (
-        patch(
-            "utils.helpers._telegram_call_with_retry",
-            side_effect=Exception("send failed"),
-        ),
-        patch("utils.helpers.logger.warning") as mock_warning,
-    ):
+    bot.send_message.side_effect = Exception("send failed")
+    with patch("utils.helpers.logger.warning") as mock_warning:
         result = safe_send_message(bot, 111222, "Тест")
 
     assert result is False
@@ -247,15 +239,10 @@ def test_safe_send_message_handles_logging_error():
 
     bot = Mock()
 
-    with (
-        patch(
-            "utils.helpers._telegram_call_with_retry",
-            side_effect=Exception("send failed"),
-        ),
-        patch(
-            "utils.helpers.logger.warning",
-            side_effect=RuntimeError("logger failed"),
-        ),
+    bot.send_message.side_effect = Exception("send failed")
+    with patch(
+        "utils.helpers.logger.warning",
+        side_effect=RuntimeError("logger failed"),
     ):
         result = safe_send_message(bot, 111222, "Тест")
 
@@ -286,6 +273,34 @@ def test_safe_send_document_success():
         parse_mode="Markdown",
     )
 
+
+
+
+def test_safe_send_message_does_not_retry_after_timeout():
+    from requests.exceptions import Timeout
+    from unittest.mock import Mock
+
+    from utils.helpers import safe_send_message
+
+    bot = Mock()
+    bot.send_message.side_effect = Timeout("response timed out")
+
+    assert safe_send_message(bot, 111222, "Тест") is False
+    bot.send_message.assert_called_once_with(111222, "Тест")
+
+
+def test_safe_send_document_does_not_retry_after_timeout():
+    from requests.exceptions import Timeout
+    from unittest.mock import Mock
+
+    from utils.helpers import safe_send_document
+
+    bot = Mock()
+    document = Mock()
+    bot.send_document.side_effect = Timeout("response timed out")
+
+    assert safe_send_document(bot, 111222, document) is False
+    bot.send_document.assert_called_once_with(111222, document)
 
 def test_safe_send_document_error_returns_false():
     from unittest.mock import Mock
@@ -618,10 +633,8 @@ def test_safe_send_message_replaces_state_message_id():
     bot = Mock()
     sent_message = Mock(message_id=555666)
 
-    with (
-        patch("utils.helpers._telegram_call_with_retry", return_value=sent_message),
-        patch("core.state.replace_message_id") as mock_replace,
-    ):
+    bot.send_message.return_value = sent_message
+    with patch("core.state.replace_message_id") as mock_replace:
         result = safe_send_message(
             bot,
             111222,
