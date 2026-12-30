@@ -247,3 +247,23 @@ def test_delete_user_does_not_start_inactive_hysteria_service(monkeypatch):
     assert message == "Клиент удалён"
     assert state["config"]["auth"]["userpass"] == {}
     assert service == {"active": False, "starts": 0}
+
+def test_restore_hysteria_service_state_matches_pre_operation_state(monkeypatch):
+    state = {"active": True}
+    monkeypatch.setattr(manager, "_service_is_active", lambda: state["active"])
+    monkeypatch.setattr(
+        manager,
+        "_start_service",
+        lambda: state.update(active=True),
+    )
+    monkeypatch.setattr(
+        manager,
+        "_stop_service",
+        lambda: state.update(active=False),
+    )
+
+    manager.restore_hysteria_service_state(False)
+    assert state["active"] is False
+
+    manager.restore_hysteria_service_state(True)
+    assert state["active"] is True
