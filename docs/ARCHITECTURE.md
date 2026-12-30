@@ -103,7 +103,7 @@ Telegram runtime использует pyTelegramBotAPI. В `core/bot.py` нас�
 ## Где смотреть дальше
 
 - [Развёртывание и перенос VPS](DEPLOY.md) — сборка, установка, обновление и проверка.
-- [Резервное копирование](backup.md) — состав копии, удалённое хранилище и проверка загрузки.
+- [Резервное копирование](BACKUP.md) — состав копии, удалённое хранилище и проверка загрузки.
 - [Home Assistant](HASS.md) — VPS Status, SSH и интеграция.
 - [README проекта](https://github.com/Zver5/ZverTBot/blob/main/README.md) — возможности, требования и быстрый старт.
 - [Исходный код](https://github.com/Zver5/ZverTBot) — реализация и тесты.
