@@ -151,6 +151,36 @@ def test_naiveproxy_traffic_recovery_merges_events_after_forward_rename(
     assert saved == [state]
 
 
+def test_naiveproxy_traffic_recovery_restores_key_after_partial_write(monkeypatch):
+    from services.naiveproxy import traffic
+
+    state = {
+        "files": {"123": 789},
+        "clients": {"bob": {"uplink": 105, "downlink": 260}},
+    }
+    saved = []
+    monkeypatch.setattr(traffic, "load_naiveproxy_traffic_state", lambda: state)
+    monkeypatch.setattr(
+        traffic,
+        "save_naiveproxy_traffic_state",
+        lambda current: saved.append(current.copy()),
+    )
+
+    journal._restore_naiveproxy_traffic(
+        {
+            "old_name": "alice",
+            "new_name": "bob",
+            "targets": {"naiveproxy_traffic": True},
+        }
+    )
+
+    assert state == {
+        "files": {"123": 789},
+        "clients": {"alice": {"uplink": 105, "downlink": 260}},
+    }
+    assert saved == [state]
+
+
 def test_bindings_recovery_restores_only_affected_chats(monkeypatch):
     from data import storage
 
