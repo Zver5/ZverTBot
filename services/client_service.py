@@ -616,21 +616,25 @@ def _recover_client_rename(record: dict) -> None:
         new_peer = registry.get(new_name)
         if old_peer is not None and new_peer is not None:
             raise RuntimeError("В реестре AWG одновременно присутствуют оба имени")
-        if old_peer is not None:
-            if not isinstance(old_peer, dict) or old_peer.get("pubkey") != public_key:
-                raise RuntimeError("PublicKey старого клиента AWG изменился")
-            registry[new_name] = registry.pop(old_name)
-            save_awg_registry(registry)
-        elif new_peer is not None:
-            if not isinstance(new_peer, dict) or new_peer.get("pubkey") != public_key:
-                raise RuntimeError("Новое имя AWG принадлежит другому PublicKey")
-        else:
+        if old_peer is not None and (
+            not isinstance(old_peer, dict) or old_peer.get("pubkey") != public_key
+        ):
+            raise RuntimeError("PublicKey старого клиента AWG изменился")
+        if new_peer is not None and (
+            not isinstance(new_peer, dict) or new_peer.get("pubkey") != public_key
+        ):
+            raise RuntimeError("Новое имя AWG принадлежит другому PublicKey")
+        if old_peer is None and new_peer is None:
             raise RuntimeError("В реестре AWG не найдено ни старое, ни новое имя")
 
         from services.awg.config_manager import ensure_peer_name_in_config
 
         if not ensure_peer_name_in_config(public_key, old_name, new_name):
             raise RuntimeError("Не удалось согласовать имя AWG peer по PublicKey")
+
+        if old_peer is not None:
+            registry[new_name] = registry.pop(old_name)
+            save_awg_registry(registry)
 
     if "hysteria" in protocols:
         from services.hysteria.client_manager import _apply
