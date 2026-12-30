@@ -517,3 +517,23 @@ def test_restore_username_is_idempotent_when_original_name_is_present(monkeypatc
 
     assert manager.restore_naiveproxy_user_name("bob", "alice") is True
     assert applied == []
+
+def test_restore_naiveproxy_service_state_matches_pre_operation_state(monkeypatch):
+    state = {"active": True}
+    monkeypatch.setattr(manager, "_service_is_active", lambda: state["active"])
+    monkeypatch.setattr(
+        manager,
+        "_start_service",
+        lambda: state.update(active=True),
+    )
+    monkeypatch.setattr(
+        manager,
+        "_stop_service",
+        lambda: state.update(active=False),
+    )
+
+    manager.restore_naiveproxy_service_state(False)
+    assert state["active"] is False
+
+    manager.restore_naiveproxy_service_state(True)
+    assert state["active"] is True
