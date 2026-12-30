@@ -375,7 +375,7 @@ def naiveproxy_rename_user(old_name: str, new_name: str) -> tuple[bool, str]:
         if actual == new_name:
             return True, "Имя клиента не изменилось"
         config["users"][new_name] = config["users"].pop(actual)
-        _apply(config, previous)
+        _apply(config, previous, start_if_inactive=False)
         return True, "Клиент переименован"
     except Exception as exc:
         return False, str(exc)
