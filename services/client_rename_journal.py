@@ -262,84 +262,37 @@ def _restore_bindings(record: dict) -> None:
 def _restore_naiveproxy(record: dict) -> None:
     if not record["targets"]["naiveproxy"]:
         return
-    from services.naiveproxy.client_manager import restore_naiveproxy_user_name
-    from services.naiveproxy.config_manager import load_naive_config
-
-    old_name, new_name = record["old_name"], record["new_name"]
-    users = load_naive_config().get("users")
-    if not isinstance(users, dict):
-        raise RuntimeError("Некорректный список пользователей NaiveProxy")
-    if old_name.casefold() == new_name.casefold():
-        old_exists, new_exists = old_name in users, new_name in users
-        if old_exists and not new_exists:
-            pass
-        elif new_exists and not old_exists:
-            if not restore_naiveproxy_user_name(new_name, old_name):
-                raise RuntimeError("Не удалось восстановить имя клиента NaiveProxy")
-        else:
-            raise RuntimeError("Неоднозначное состояние NaiveProxy при откате rename")
-    else:
-        old_matches = [
-            name for name in users if name.casefold() == old_name.casefold()
-        ]
-        new_matches = [
-            name for name in users if name.casefold() == new_name.casefold()
-        ]
-        if old_matches == [old_name] and not new_matches:
-            pass
-        elif new_matches == [new_name] and not old_matches:
-            if not restore_naiveproxy_user_name(new_name, old_name):
-                raise RuntimeError("Не удалось восстановить имя клиента NaiveProxy")
-        else:
-            raise RuntimeError("Неоднозначное состояние NaiveProxy при откате rename")
-
-    from services.naiveproxy.client_manager import restore_naiveproxy_service_state
-
-    restore_naiveproxy_service_state(
-        record["targets"]["service_states"]["naiveproxy"]
+    from services.naiveproxy.client_manager import (
+        restore_naiveproxy_service_state,
+        restore_naiveproxy_user_name,
     )
+
+    was_active = record["targets"]["service_states"]["naiveproxy"]
+    if not restore_naiveproxy_user_name(
+        record["new_name"],
+        record["old_name"],
+        service_was_active=was_active,
+    ):
+        raise RuntimeError("Не удалось восстановить имя клиента NaiveProxy")
+    restore_naiveproxy_service_state(was_active)
 
 
 def _restore_hysteria(record: dict) -> None:
     if not record["targets"]["hysteria"]:
         return
-    from services.hysteria.client_manager import hysteria_rename_user
-    from services.hysteria.config_manager import (
-        get_hysteria_users,
-        load_hysteria_config,
+    from services.hysteria.client_manager import (
+        restore_hysteria_service_state,
+        restore_hysteria_user_name,
     )
 
-    old_name, new_name = record["old_name"], record["new_name"]
-    users = get_hysteria_users(load_hysteria_config())
-    if old_name.casefold() == new_name.casefold():
-        old_exists, new_exists = old_name in users, new_name in users
-        if old_exists and not new_exists:
-            pass
-        elif new_exists and not old_exists:
-            if not hysteria_rename_user(new_name, old_name):
-                raise RuntimeError("Не удалось восстановить имя клиента Hysteria 2")
-        else:
-            raise RuntimeError("Неоднозначное состояние Hysteria 2 при откате rename")
-    else:
-        old_matches = [
-            name for name in users if name.casefold() == old_name.casefold()
-        ]
-        new_matches = [
-            name for name in users if name.casefold() == new_name.casefold()
-        ]
-        if old_matches == [old_name] and not new_matches:
-            pass
-        elif new_matches == [new_name] and not old_matches:
-            if not hysteria_rename_user(new_name, old_name):
-                raise RuntimeError("Не удалось восстановить имя клиента Hysteria 2")
-        else:
-            raise RuntimeError("Неоднозначное состояние Hysteria 2 при откате rename")
-
-    from services.hysteria.client_manager import restore_hysteria_service_state
-
-    restore_hysteria_service_state(
-        record["targets"]["service_states"]["hysteria"]
-    )
+    was_active = record["targets"]["service_states"]["hysteria"]
+    if not restore_hysteria_user_name(
+        record["new_name"],
+        record["old_name"],
+        service_was_active=was_active,
+    ):
+        raise RuntimeError("Не удалось восстановить имя клиента Hysteria 2")
+    restore_hysteria_service_state(was_active)
 
 
 def _restore_awg(record: dict) -> None:
