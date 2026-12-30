@@ -191,8 +191,11 @@ def test_hysteria_recovery_reverses_name_and_restores_service_state(monkeypatch)
     )
     monkeypatch.setattr(
         client_manager,
-        "hysteria_rename_user",
-        lambda old, new: calls.append(("rename", old, new)) or True,
+        "restore_hysteria_user_name",
+        lambda old, new, **kwargs: calls.append(
+            ("rename", old, new, kwargs["service_was_active"])
+        )
+        or True,
     )
     monkeypatch.setattr(
         client_manager,
