@@ -369,7 +369,7 @@ def test_hysteria_cert_renew_unit_passes_dynamic_project_paths():
 
 def test_deploy_archive_lock_is_validated_before_copy_and_host_changes():
     start = INSTALL.index("extract_archive()")
-    end = INSTALL.index("\\n}\\n", start) + 2
+    end = INSTALL.index("\n}\n", start) + 2
     extract = INSTALL[start:end]
 
     lock_check = extract.index('RUNTIME_LOCK="$EXTRACTED_DIR/requirements.lock"')
@@ -382,18 +382,18 @@ def test_deploy_archive_lock_is_validated_before_copy_and_host_changes():
 
     main_start = INSTALL.index("main() {")
     main = INSTALL[main_start:]
-    network = main.index("\\ncheck_network\\n")
-    archive = main.index("\\nextract_archive\\n")
-    host_prompt = main.index("\\nset_root_bashrc_prompt\\n")
-    timezone = main.index("\\nset_moscow_timezone\\n")
-    packages = main.index("\\ninstall_packages\\n")
+    network = main.index("\ncheck_network\n")
+    archive = main.index("\nextract_archive\n")
+    host_prompt = main.index("\nset_root_bashrc_prompt\n")
+    timezone = main.index("\nset_moscow_timezone\n")
+    packages = main.index("\ninstall_packages\n")
 
     assert network < archive < host_prompt < timezone < packages
 
 
 def test_create_venv_validates_lock_before_any_pip_install():
     start = INSTALL.index("create_venv()")
-    end = INSTALL.index("\\n}\\n", start) + 2
+    end = INSTALL.index("\n}\n", start) + 2
     create_venv = INSTALL[start:end]
 
     lock_check = create_venv.index('if [ ! -f "requirements.lock" ]')
