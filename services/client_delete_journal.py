@@ -472,6 +472,10 @@ def _recover_protocol(record: dict) -> None:
 @client_operation_lock(allow_pending_delete=True, allow_pending_rename=True)
 def recover_pending_client_delete() -> bool:
     """Finish an administrator-confirmed deletion before the bot starts."""
+    record = load_pending_delete()
+    if record is None:
+        return False
+
     from services.client_rename_journal import has_pending_client_rename
 
     if has_pending_client_rename():
@@ -479,10 +483,6 @@ def recover_pending_client_delete() -> bool:
             "Одновременно обнаружены журналы rename и delete; "
             "автоматическое восстановление остановлено"
         )
-
-    record = load_pending_delete()
-    if record is None:
-        return False
 
     operation_id = record["operation_id"]
     if record["phase"] in {"metadata_applied", "committed"}:
