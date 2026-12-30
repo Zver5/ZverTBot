@@ -351,3 +351,36 @@ def test_remove_peer_from_config_rejects_duplicate_public_keys(
 
     assert config_manager.remove_peer_from_config("DUPLICATE") is False
     assert conf.read_text(encoding="utf-8") == original
+
+def test_ensure_peer_name_in_config_is_idempotent_by_public_key(
+    tmp_path,
+    monkeypatch,
+):
+    conf = tmp_path / "awg0.conf"
+    monkeypatch.setattr(config_manager, "AWG_CONF", conf)
+    original = (
+        "[Interface]\nPrivateKey = server\n"
+        "# Name: alice\n[Peer]\nPublicKey = PUB_A\nAllowedIPs = 10.66.66.10/32\n"
+        "# Name: other\n[Peer]\nPublicKey = PUB_B\nAllowedIPs = 10.66.66.11/32\n"
+    )
+    conf.write_text(original, encoding="utf-8")
+
+    assert config_manager.ensure_peer_name_in_config("PUB_A", "alice", "bob") is True
+    updated = conf.read_text(encoding="utf-8")
+    assert "# Name: bob\n" in updated
+    assert "# Name: other\n" in updated
+    assert config_manager.ensure_peer_name_in_config("PUB_A", "alice", "bob") is True
+    assert conf.read_text(encoding="utf-8") == updated
+
+
+def test_ensure_peer_name_in_config_fails_closed_on_wrong_identity(
+    tmp_path,
+    monkeypatch,
+):
+    conf = tmp_path / "awg0.conf"
+    monkeypatch.setattr(config_manager, "AWG_CONF", conf)
+    original = "# Name: carol\n[Peer]\nPublicKey = PUB_A\nAllowedIPs = 10.66.66.10/32\n"
+    conf.write_text(original, encoding="utf-8")
+
+    assert config_manager.ensure_peer_name_in_config("PUB_A", "alice", "bob") is False
+    assert conf.read_text(encoding="utf-8") == original
