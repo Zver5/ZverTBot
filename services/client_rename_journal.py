@@ -441,14 +441,14 @@ def recover_pending_client_rename() -> bool:
             "автоматическое восстановление остановлено"
         )
 
-    # Restore in reverse order of the mutation sequence. Each step is
+    # Restore local metadata first, then protocol managers. Each step is
     # idempotent, so an interrupted recovery can safely be retried at startup.
     _restore_bindings(record)
+    _restore_usage(record)
     _restore_naiveproxy(record)
     _restore_hysteria(record)
     _restore_awg(record)
     _restore_xray(record)
-    _restore_usage(record)
 
     clear_pending_client_rename(record["operation_id"])
     logger.warning(
