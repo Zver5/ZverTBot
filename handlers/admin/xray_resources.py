@@ -8,7 +8,6 @@ from telebot import types
 
 from core.access import is_admin
 from core.callback_response import CallbackResponse
-from core.state import ThreadSafeDict
 from core.navigation import (
     CASCADE_CHAIN_VIEW_CALLBACK_PREFIX,
     XRAY_INBOUNDS_CALLBACK,
@@ -21,6 +20,7 @@ from core.navigation import (
     XRAY_RESOURCE_VIEW_CALLBACK_PREFIX,
     XRAY_RESOURCES_CALLBACK,
 )
+from core.state import ThreadSafeDict
 from services.cascade.formatting import format_cascade_route_label
 from services.cascade.repository import load_registry as load_cascade_registry
 from services.xray import config_manager
