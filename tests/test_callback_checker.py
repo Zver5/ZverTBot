@@ -196,7 +196,11 @@ class TestCheckCallbacks:
         with (
             patch.object(checker, "extract_callbacks", return_value=callbacks),
             patch.object(checker, "resolve", side_effect=fake_get_handler),
-            patch.object(checker, "has_prefix_handler", return_value=True),
+            patch.object(
+                checker,
+                "has_prefix_handler",
+                side_effect=lambda value: value.startswith("qr_"),
+            ),
         ):
             assert checker.check_callbacks() is False
 
