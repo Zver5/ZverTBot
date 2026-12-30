@@ -291,8 +291,6 @@ def naiveproxy_delete_user(
 
 
 @client_operation_lock
-
-@client_operation_lock
 def restore_naiveproxy_user_name(current_name: str, original_name: str) -> bool:
     """Restore a journaled username without cross-protocol uniqueness checks.
 
@@ -315,6 +313,8 @@ def restore_naiveproxy_user_name(current_name: str, original_name: str) -> bool:
     _apply(config, previous)
     return True
 
+
+@client_operation_lock
 def naiveproxy_rename_user(old_name: str, new_name: str) -> tuple[bool, str]:
     if not _valid_username(new_name):
         return False, "Некорректное имя клиента"
