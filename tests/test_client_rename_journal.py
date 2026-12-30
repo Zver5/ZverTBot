@@ -214,7 +214,7 @@ def test_hysteria_recovery_reverses_name_and_restores_service_state(monkeypatch)
         }
     )
 
-    assert calls == [("rename", "bob", "alice"), ("service", False)]
+    assert calls == [("rename", "bob", "alice", False), ("service", False)]
 
 
 def test_naiveproxy_recovery_reverses_name_and_restores_service_state(monkeypatch):
@@ -249,7 +249,7 @@ def test_naiveproxy_recovery_reverses_name_and_restores_service_state(monkeypatc
         }
     )
 
-    assert calls == [("rename", "bob", "alice"), ("service", True)]
+    assert calls == [("rename", "bob", "alice", True), ("service", True)]
 
 
 def test_xray_recovery_uses_preserve_policy_and_restores_service_state(monkeypatch):
