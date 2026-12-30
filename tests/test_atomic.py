@@ -35,6 +35,26 @@ def test_atomic_write_new_file(tmp_path):
     assert mode == 0o600
 
 
+def test_atomic_write_explicit_mode_overrides_existing_permissions(tmp_path):
+    f = tmp_path / "private.json"
+    f.write_text("old", encoding="utf-8")
+    os.chmod(f, 0o644)
+
+    atomic_write(f, '{"private": true}', mode=0o600)
+
+    assert stat.S_IMODE(f.stat().st_mode) == 0o600
+    assert f.read_text(encoding="utf-8") == '{"private": true}'
+
+
+def test_atomic_write_rejects_invalid_explicit_mode(tmp_path):
+    f = tmp_path / "invalid.json"
+
+    with pytest.raises(ValueError, match="permission bitmask"):
+        atomic_write(f, "content", mode=0o10000)
+
+    assert not f.exists()
+
+
 def test_atomic_write_replace_failure_preserves_original(tmp_path, monkeypatch):
     f = tmp_path / "test.conf"
     f.write_text("old content", encoding="utf-8")
