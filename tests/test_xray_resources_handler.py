@@ -923,3 +923,48 @@ def test_inbound_inventory_uses_four_fields_and_cleans_direction_suffix(monkeypa
     assert "Tag: <code>vless-main</code>" in rendered
     assert "Протокол: VLESS · Порт:" not in rendered
     assert "F3DE⬇️" not in rendered
+
+def test_resource_token_expires_with_chat_state(monkeypatch):
+    from utils.ttl_dict import TTLDict
+
+    now = [0.0]
+    tokens = TTLDict(ttl=900, clock=lambda: now[0])
+    tokens[100] = {"abc123": ("outbound", "proxy-main")}
+    monkeypatch.setattr(xray_resources, "_RESOURCE_TOKENS", tokens)
+
+    assert xray_resources._resolve_resource_token(
+        100, "outbound:abc123"
+    ) == ("outbound", "proxy-main")
+
+    now[0] = 900.0
+    assert xray_resources._resolve_resource_token(
+        100, "outbound:abc123"
+    ) == (None, None)
+
+
+def test_delete_confirmation_rejects_expired_preview(monkeypatch):
+    from utils.ttl_dict import TTLDict
+
+    bot, _config_data = _setup(monkeypatch)
+    xray_resources.show_xray_resources(bot, 100, _call(), "xray:resources")
+    token = _token(100, "outbound", "proxy-main")
+
+    now = [0.0]
+    drafts = TTLDict(ttl=900, clock=lambda: now[0])
+    monkeypatch.setattr(xray_resources, "_DELETE_DRAFTS", drafts)
+
+    preview = xray_resources.request_xray_resource_delete(
+        bot, 100, _call(), f"xray:resource:delete:outbound:{token}"
+    )
+    assert preview.text is None
+
+    now[0] = 900.0
+    result = xray_resources.confirm_xray_resource_delete(
+        bot,
+        100,
+        _call(),
+        f"xray:resource:delete_confirm:outbound:{token}",
+    )
+
+    assert result.show_alert is True
+    assert "Предпросмотр устарел" in result.text
