@@ -174,3 +174,23 @@ def test_clear_pending_rename_requires_commit(tmp_path, monkeypatch):
     journal.commit_rename(record["operation_id"])
     journal.clear_pending_rename(record["operation_id"])
     assert journal.load_pending_rename() is None
+
+def test_prepare_rename_persists_metadata_presence_flags(tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        journal,
+        "JOURNAL_PATH",
+        tmp_path / "client_rename_journal.json",
+    )
+
+    record = journal.prepare_rename(
+        "alice",
+        "bob",
+        [],
+        usage_present=True,
+        bindings_present=True,
+        bindings_target_present=True,
+    )
+
+    assert record["usage_present"] is True
+    assert record["bindings_present"] is True
+    assert record["bindings_target_present"] is True
