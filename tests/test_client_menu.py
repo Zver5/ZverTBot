@@ -294,7 +294,7 @@ class TestClientNavigationCoverage:
             assert _is_client_account_owned(111222, "user1") is True
             assert _is_client_account_owned(111222, "unknown") is False
 
-        mock_list.assert_called_with(111222)
+        mock_list.assert_called_with("111222")
 
     def test_conf_callback_routes_to_handler(
         self,
