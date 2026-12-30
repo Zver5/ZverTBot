@@ -83,7 +83,7 @@ def test_rename_recovers_when_usage_write_reaches_disk_before_raising(
 ):
     from services import client_rename_journal
 
-    usage = {"clients": {}}
+    usage = {"clients": {"alice": {"total": 123}}}
     monkeypatch.setattr(
         client_service,
         "get_users_list",
