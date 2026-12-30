@@ -4,6 +4,7 @@ import json
 import re
 import threading
 from datetime import datetime
+from typing import Callable
 from pathlib import Path
 
 import requests
@@ -59,18 +60,8 @@ def _save_state(state):
     )
 
 
-def _refresh_admin_menus():
-    """Обновить клавиатуры открытых главных меню после проверки релиза."""
-    try:
-        from core.bot import bot
-        from handlers.admin.navigation import refresh_admin_main_menu_keyboards
 
-        refresh_admin_main_menu_keyboards(bot)
-    except Exception:
-        logger.exception("update_checker.menu_refresh_failed")
-
-
-def check_for_updates():
+def check_for_updates(on_state_changed: Callable[[dict], None] | None = None):
     """Проверить последний стабильный релиз. При ошибке сохранить прежнее состояние."""
     try:
         response = requests.get(
@@ -105,7 +96,11 @@ def check_for_updates():
             "last_checked": datetime.now().astimezone().isoformat(),
         }
         _save_state(state)
-        _refresh_admin_menus()
+        if on_state_changed is not None:
+            try:
+                on_state_changed(state)
+            except Exception:
+                logger.exception("update_checker.state_callback_failed")
         logger.info(
             "update_checker.completed | installed=%s | available=%s",
             BOT_VERSION,
@@ -117,13 +112,13 @@ def check_for_updates():
         return get_update_info()
 
 
-def _checker_loop():
+def _checker_loop(on_state_changed=None):
     while not _stop_event.is_set():
-        check_for_updates()
+        check_for_updates(on_state_changed=on_state_changed)
         _stop_event.wait(CHECK_INTERVAL)
 
 
-def start_update_checker():
+def start_update_checker(on_state_changed=None):
     """Запустить единственный фоновый поток проверки."""
     global _thread
     with _thread_lock:
@@ -132,6 +127,7 @@ def start_update_checker():
         _stop_event.clear()
         _thread = threading.Thread(
             target=_checker_loop,
+            args=(on_state_changed,),
             name="github-release-checker",
             daemon=True,
         )
