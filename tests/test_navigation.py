@@ -239,8 +239,8 @@ def test_safe_edit_returns_true_when_message_not_modified(mock_bot):
 def test_safe_edit_fallback_updates_stored_message_id(mock_bot, monkeypatch):
     from core.state import LAST_MAIN_MENU_MSGS
 
-    LAST_MAIN_MENU_MSGS[111222] = 67890
-    LAST_MAIN_MENU_MSGS[222333] = 67890
+    monkeypatch.setitem(LAST_MAIN_MENU_MSGS, 111222, 67890)
+    monkeypatch.setitem(LAST_MAIN_MENU_MSGS, 222333, 67890)
     mock_bot.edit_message_text.side_effect = RuntimeError("message to edit not found")
     mock_bot.send_message.return_value = Mock(message_id=555666)
 
@@ -254,8 +254,6 @@ def test_safe_edit_fallback_updates_stored_message_id(mock_bot, monkeypatch):
     )
     assert LAST_MAIN_MENU_MSGS[111222] == 555666
     assert LAST_MAIN_MENU_MSGS[222333] == 67890
-    LAST_MAIN_MENU_MSGS.pop(111222, None)
-    LAST_MAIN_MENU_MSGS.pop(222333, None)
 
 
 def test_safe_edit_returns_false_when_fallback_has_no_message_id(mock_bot):
