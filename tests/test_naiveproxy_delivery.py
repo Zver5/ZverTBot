@@ -13,14 +13,14 @@ def test_send_qr_or_conf_naiveproxy_sends_uri_after_qr(monkeypatch):
     monkeypatch.setattr(client_delivery, "SERVER_IP", "203.0.113.10")
 
     with (
-        patch("services.client_delivery.naiveproxy_get_link", return_value=link),
+        patch("handlers.client_delivery.naiveproxy_get_link", return_value=link),
         patch(
-            "services.client_delivery.tempfile.NamedTemporaryFile",
+            "handlers.client_delivery.tempfile.NamedTemporaryFile",
             return_value=qr_file,
         ),
-        patch("services.client_delivery.subprocess.run"),
-        patch("services.client_delivery.open", mock_open(read_data=b"qr")),
-        patch("services.client_delivery.os.path.exists", return_value=False),
+        patch("handlers.client_delivery.subprocess.run"),
+        patch("builtins.open", mock_open(read_data=b"qr")),
+        patch("handlers.client_delivery.os.path.exists", return_value=False),
     ):
         client_delivery.send_qr_or_conf(bot, 100, "alice", "naiveproxy")
 
