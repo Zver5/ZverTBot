@@ -22,6 +22,9 @@ def _isolate_durable_rename_journal(monkeypatch):
     monkeypatch.setattr(
         client_service, "get_service_state", lambda _service: "active"
     )
+    monkeypatch.setattr(
+        client_service, "load_usage_strict", lambda: {"clients": {}}
+    )
 
 
 def _patch_hysteria_only_client():
