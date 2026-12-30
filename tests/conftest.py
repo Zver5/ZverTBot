@@ -12,6 +12,17 @@ import data.storage as storage
 from handlers.navigation_registry import register_navigation_screens
 
 
+@pytest.fixture(autouse=True)
+def isolate_client_rename_journal(tmp_path, monkeypatch):
+    from services import client_rename_journal
+
+    monkeypatch.setattr(
+        client_rename_journal,
+        "JOURNAL_PATH",
+        tmp_path / "client_rename_journal.json",
+    )
+
+
 def _command_parts(args):
     """Normalize subprocess arguments, including shell command strings."""
     if isinstance(args, (str, bytes, os.PathLike)):
