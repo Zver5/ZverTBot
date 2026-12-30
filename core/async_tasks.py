@@ -7,14 +7,14 @@ blocking functions; those must be moved to async APIs or bounded executors.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Awaitable, Callable
+from collections.abc import Callable, Coroutine
 from logging import Logger
 from typing import Any
 
 from utils.logger import logger as default_logger
 
 
-TaskFactory = Callable[[], Awaitable[Any]]
+TaskFactory = Callable[[], Coroutine[Any, Any, Any]]
 
 
 class AsyncTaskSupervisor:
@@ -46,9 +46,7 @@ class AsyncTaskSupervisor:
             raise ValueError(f"Background task {name!r} is already running")
 
         coroutine = factory()
-        if not asyncio.iscoroutine(coroutine) and not isinstance(
-            coroutine, Awaitable
-        ):
+        if not asyncio.iscoroutine(coroutine):
             raise TypeError("Task factory must return an awaitable")
 
         task = asyncio.create_task(coroutine, name=name)
