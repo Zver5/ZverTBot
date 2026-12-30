@@ -479,6 +479,7 @@ def recover_pending_client_rename() -> bool:
     # idempotent, so an interrupted recovery can safely be retried at startup.
     _restore_bindings(record)
     _restore_usage(record)
+    _restore_naiveproxy_traffic(record)
     _restore_naiveproxy(record)
     _restore_hysteria(record)
     _restore_awg(record)
