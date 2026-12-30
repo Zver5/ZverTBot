@@ -260,10 +260,15 @@ def _restore_naiveproxy(record: dict) -> None:
     users = load_naive_config().get("users")
     if not isinstance(users, dict):
         raise RuntimeError("Некорректный список пользователей NaiveProxy")
-    old_exists, new_exists = old_name in users, new_name in users
-    if old_exists and not new_exists:
+    old_matches = [
+        name for name in users if name.casefold() == old_name.casefold()
+    ]
+    new_matches = [
+        name for name in users if name.casefold() == new_name.casefold()
+    ]
+    if old_matches == [old_name] and not new_matches:
         pass
-    elif new_exists and not old_exists:
+    elif new_matches == [new_name] and not old_matches:
         if not restore_naiveproxy_user_name(new_name, old_name):
             raise RuntimeError("Не удалось восстановить имя клиента NaiveProxy")
     else:
@@ -287,10 +292,15 @@ def _restore_hysteria(record: dict) -> None:
 
     old_name, new_name = record["old_name"], record["new_name"]
     users = get_hysteria_users(load_hysteria_config())
-    old_exists, new_exists = old_name in users, new_name in users
-    if old_exists and not new_exists:
+    old_matches = [
+        name for name in users if name.casefold() == old_name.casefold()
+    ]
+    new_matches = [
+        name for name in users if name.casefold() == new_name.casefold()
+    ]
+    if old_matches == [old_name] and not new_matches:
         pass
-    elif new_exists and not old_exists:
+    elif new_matches == [new_name] and not old_matches:
         if not hysteria_rename_user(new_name, old_name):
             raise RuntimeError("Не удалось восстановить имя клиента Hysteria 2")
     else:
