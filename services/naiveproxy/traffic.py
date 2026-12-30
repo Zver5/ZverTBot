@@ -42,6 +42,29 @@ def save_naiveproxy_traffic_state(
     )
 
 
+@client_operation_lock
+def rename_naiveproxy_traffic_user(old_name: str, new_name: str) -> bool:
+    """Rename one user's cumulative access-log counters without losing offsets."""
+    if not old_name or not new_name or old_name == new_name:
+        raise ValueError("Некорректные имена клиента для переноса трафика")
+
+    state = load_naiveproxy_traffic_state()
+    clients = state.get("clients", {})
+    if not isinstance(clients, dict):
+        raise ValueError("Некорректный clients в NaiveProxy traffic")
+    if old_name not in clients:
+        return False
+    if new_name in clients:
+        raise ValueError(
+            "В NaiveProxy traffic уже существует запись нового имени; "
+            "автоматическое объединение счётчиков небезопасно"
+        )
+
+    clients[new_name] = clients.pop(old_name)
+    save_naiveproxy_traffic_state(state)
+    return True
+
+
 def _counter(value: Any) -> int:
     try:
         return max(0, int(value))
