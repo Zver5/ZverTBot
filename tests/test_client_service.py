@@ -168,7 +168,6 @@ def test_show_history_action_edits_existing_screen(monkeypatch):
     """При mid история редактирует текущий экран, а не создаёт дубликат."""
     from unittest.mock import Mock
 
-    import services.client_service as cs
 
     monkeypatch.setattr(delivery, "load_history", lambda: [])
 
@@ -187,7 +186,6 @@ def test_show_history_action_edits_existing_screen(monkeypatch):
 
 def test_show_history_action_empty(monkeypatch):
     """Пустая история — сообщение 'История пуста'."""
-    import services.client_service as cs
 
     monkeypatch.setattr(delivery, "load_history", lambda: [])
 
@@ -201,7 +199,6 @@ def test_show_history_action_empty(monkeypatch):
 
 def test_show_history_action_with_entries(monkeypatch):
     """История с записями — форматированный вывод."""
-    import services.client_service as cs
 
     history = [
         {
