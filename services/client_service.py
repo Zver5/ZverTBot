@@ -131,6 +131,8 @@ def _capture_service_active_state(service: str) -> bool:
 @client_operation_lock
 def rename_client(old_name, new_name):
     """Переименовать клиента во всех хранилищах атомарно."""
+    if old_name == new_name:
+        return []
     logger.info(
         "client.rename.started | old_name=%s | new_name=%s",
         old_name,
