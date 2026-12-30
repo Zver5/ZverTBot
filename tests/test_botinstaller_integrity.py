@@ -1,4 +1,7 @@
+import io
+import os
 import subprocess
+import tarfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -17,6 +20,8 @@ def test_required_botinstaller_files_exist():
     missing = [x for x in required if not (BOTINSTALLER / x).exists()]
 
     assert not missing, f"Missing botinstaller files: {missing}"
+    assert os.access(BOTINSTALLER / "install.sh", os.X_OK)
+    assert os.access(ROOT / "deploy" / "build.sh", os.X_OK)
 
 
 def test_required_systemd_core_templates():
@@ -135,3 +140,64 @@ def test_deploy_builder_requires_and_packages_runtime_lock():
 
     subprocess.run(["bash", "-n", str(ROOT / "deploy" / "build.sh")], check=True)
     subprocess.run(["bash", "-n", str(BOTINSTALLER / "install.sh")], check=True)
+
+
+def test_installer_rejects_missing_empty_and_symlink_runtime_lock_before_copy(
+    tmp_path,
+):
+    install_script = (BOTINSTALLER / "install.sh").read_text(encoding="utf-8")
+    start = install_script.index("extract_archive() {")
+    end = install_script.index("\n}\n", start) + 2
+    extract_function = install_script[start:end]
+
+    cases = ("missing", "empty", "symlink")
+    for case in cases:
+        package_dir = tmp_path / case / "package"
+        package_dir.mkdir(parents=True)
+        archive = package_dir / "ZverTBot-deploy-0.0.0.tar.gz"
+        target_dir = tmp_path / case / "installed"
+
+        with tarfile.open(archive, "w:gz") as bundle:
+            root = tarfile.TarInfo("ZverTBot")
+            root.type = tarfile.DIRTYPE
+            bundle.addfile(root)
+
+            if case == "empty":
+                lock = tarfile.TarInfo("ZverTBot/requirements.lock")
+                lock.size = 0
+                bundle.addfile(lock, io.BytesIO(b""))
+            elif case == "symlink":
+                requirements = b"pytest==9.1.1\n"
+                target = tarfile.TarInfo("ZverTBot/requirements.txt")
+                target.size = len(requirements)
+                bundle.addfile(target, io.BytesIO(requirements))
+
+                lock = tarfile.TarInfo("ZverTBot/requirements.lock")
+                lock.type = tarfile.SYMTYPE
+                lock.linkname = "requirements.txt"
+                bundle.addfile(lock)
+
+        harness = (
+            'fail() { echo "$1" >&2; exit 42; }\n'
+            'info() { :; }\n'
+            'ok() { :; }\n'
+            'TMP_DIR=""\n'
+            'trap \'if [ -n "\${TMP_DIR:-}" ] && [ -d "$TMP_DIR" ]; then '
+            'rm -rf -- "$TMP_DIR"; fi\' EXIT\n'
+            + extract_function
+            + "\nextract_archive\n"
+        )
+        result = subprocess.run(
+            ["bash", "-c", harness],
+            env={
+                **os.environ,
+                "SCRIPT_DIR": str(package_dir),
+                "INSTALL_DIR": str(target_dir),
+            },
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+        assert result.returncode == 42, (case, result.stdout, result.stderr)
+        assert not target_dir.exists(), case
