@@ -268,6 +268,31 @@ def _restore_bindings(record: dict) -> None:
         save_client_bindings(current)
 
 
+def _restore_naiveproxy_traffic(record: dict) -> None:
+    if not record["targets"]["naiveproxy_traffic"]:
+        return
+    from services.naiveproxy.traffic import (
+        load_naiveproxy_traffic_state,
+        save_naiveproxy_traffic_state,
+    )
+
+    old_name, new_name = record["old_name"], record["new_name"]
+    state = load_naiveproxy_traffic_state()
+    clients = state.get("clients", {})
+    if not isinstance(clients, dict):
+        raise RuntimeError("Некорректный clients в NaiveProxy traffic")
+    old_exists, new_exists = old_name in clients, new_name in clients
+    if old_exists and not new_exists:
+        return
+    if new_exists and not old_exists:
+        clients[old_name] = clients.pop(new_name)
+        save_naiveproxy_traffic_state(state)
+        return
+    raise RuntimeError(
+        "Неоднозначное состояние NaiveProxy traffic при откате rename"
+    )
+
+
 def _restore_naiveproxy(record: dict) -> None:
     if not record["targets"]["naiveproxy"]:
         return
