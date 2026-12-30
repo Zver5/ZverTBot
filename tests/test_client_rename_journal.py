@@ -227,7 +227,10 @@ def test_naiveproxy_recovery_reverses_name_and_restores_service_state(monkeypatc
     monkeypatch.setattr(
         client_manager,
         "restore_naiveproxy_user_name",
-        lambda old, new: calls.append(("rename", old, new)) or True,
+        lambda old, new, **kwargs: calls.append(
+            ("rename", old, new, kwargs["service_was_active"])
+        )
+        or True,
     )
     monkeypatch.setattr(
         client_manager,
