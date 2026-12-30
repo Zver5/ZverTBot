@@ -206,6 +206,21 @@ def _apply(
         raise
 
 
+
+def restore_naiveproxy_service_state(was_active: bool) -> None:
+    """Restore the pre-rename systemd active/inactive state."""
+    if type(was_active) is not bool:
+        raise ValueError("Invalid NaiveProxy service state snapshot")
+    active = _service_is_active()
+    if was_active and not active:
+        _start_service()
+    elif not was_active and active:
+        _stop_service()
+    if _service_is_active() is not was_active:
+        raise RuntimeError("Не удалось восстановить состояние службы NaiveProxy")
+
+
+
 def _valid_username(username: str) -> bool:
     return (
         bool(username)
