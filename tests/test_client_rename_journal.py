@@ -124,7 +124,9 @@ def test_bindings_recovery_restores_only_affected_chats(monkeypatch):
     }
     saved = []
     monkeypatch.setattr(storage, "load_client_bindings", lambda: current)
-    monkeypatch.setattr(storage, "save_client_bindings", lambda value: saved.append(value))
+    monkeypatch.setattr(
+        storage, "save_client_bindings", lambda value: saved.append(value)
+    )
 
     journal._restore_bindings(
         {
@@ -151,9 +153,13 @@ def test_awg_recovery_restores_registry_and_public_key_matched_peer(monkeypatch)
     renamed = []
 
     monkeypatch.setattr(storage, "load_awg_registry", lambda: registry)
-    monkeypatch.setattr(storage, "save_awg_registry", lambda value: saved_registry.append(value))
+    monkeypatch.setattr(
+        storage, "save_awg_registry", lambda value: saved_registry.append(value)
+    )
     monkeypatch.setattr(config_manager, "load_awg_config", lambda: "config")
-    monkeypatch.setattr(config_manager, "parse_awg_peers", lambda _config: content["peers"])
+    monkeypatch.setattr(
+        config_manager, "parse_awg_peers", lambda _config: content["peers"]
+    )
 
     def rename(old, new):
         renamed.append((old, new))
@@ -180,7 +186,9 @@ def test_hysteria_recovery_reverses_name_and_restores_service_state(monkeypatch)
 
     calls = []
     monkeypatch.setattr(config_manager, "load_hysteria_config", lambda: {})
-    monkeypatch.setattr(config_manager, "get_hysteria_users", lambda _config: {"bob": "p"})
+    monkeypatch.setattr(
+        config_manager, "get_hysteria_users", lambda _config: {"bob": "p"}
+    )
     monkeypatch.setattr(
         client_manager,
         "hysteria_rename_user",
