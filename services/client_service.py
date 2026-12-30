@@ -672,30 +672,42 @@ def _recover_client_rename(record: dict) -> None:
         else:
             raise RuntimeError("В NaiveProxy не найдено ни старое, ни новое имя")
 
-    usage = load_usage_strict()
-    usage_clients = usage.get("clients", {})
-    if not isinstance(usage_clients, dict):
-        raise RuntimeError("Некорректный раздел clients в usage.json")
-    if old_name in usage_clients and new_name in usage_clients:
-        raise RuntimeError("В usage.json одновременно присутствуют оба имени")
-    if old_name in usage_clients and not rename_client_in_usage(old_name, new_name):
-        raise RuntimeError("Не удалось восстановить имя клиента в usage.json")
+    if record["usage_present"]:
+        usage = load_usage_strict()
+        usage_clients = usage.get("clients", {})
+        if not isinstance(usage_clients, dict):
+            raise RuntimeError("Некорректный раздел clients в usage.json")
+        if old_name in usage_clients and new_name in usage_clients:
+            raise RuntimeError("В usage.json одновременно присутствуют оба имени")
+        if old_name in usage_clients:
+            if not rename_client_in_usage(old_name, new_name):
+                raise RuntimeError("Не удалось восстановить имя клиента в usage.json")
+        elif new_name not in usage_clients:
+            raise RuntimeError("В usage.json не найдено ни старое, ни новое имя")
 
-    bindings = load_client_bindings()
-    if not isinstance(bindings, dict):
-        raise RuntimeError("Некорректный формат client_bindings.json")
-    updated = False
-    for chat_id, value in list(bindings.items()):
-        clients = (
-            value if isinstance(value, list) else ([value] if value else [])
-        )
-        if old_name in clients:
-            bindings[chat_id] = [
-                new_name if client == old_name else client for client in clients
-            ]
-            updated = True
-    if updated:
-        save_client_bindings(bindings)
+    if record["bindings_present"]:
+        bindings = load_client_bindings()
+        if not isinstance(bindings, dict):
+            raise RuntimeError("Некорректный формат client_bindings.json")
+        updated = False
+        target_found = False
+        for chat_id, value in list(bindings.items()):
+            clients = (
+                value if isinstance(value, list) else ([value] if value else [])
+            )
+            if new_name in clients:
+                target_found = True
+            if old_name in clients:
+                bindings[chat_id] = [
+                    new_name if client == old_name else client for client in clients
+                ]
+                updated = True
+        if updated:
+            save_client_bindings(bindings)
+        elif not target_found:
+            raise RuntimeError(
+                "В Telegram bindings не найдено ни старое, ни новое имя клиента"
+            )
 
 
 def _remove_client_metadata(username: str, proto: str | None = None) -> None:
