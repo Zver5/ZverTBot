@@ -21,12 +21,12 @@ from core.callback_prefixes import (
 )
 from core.callback_response import CallbackResponse
 from core.navigation import NAV_CLIENT_BACK_CALLBACK
+from handlers.client_delivery import send_qr_or_conf
 from services.bindings import (
     add_pending_binding,
     get_client_bindings,
     get_pending_bindings,
 )
-from handlers.client_delivery import send_qr_or_conf
 from services.client_service import get_client_protocol, get_users_list
 from services.stats import get_client_stats_text
 from ui.client_menu import (
