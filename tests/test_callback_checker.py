@@ -122,11 +122,11 @@ button2 = InlineKeyboardButton(
         good_file = ui_dir / "good.py"
 
         bad_file.write_text(
-            'callback_data="back_bad"',
+            'button = InlineKeyboardButton(text="Back", callback_data="back_bad")',
             encoding="utf-8",
         )
         good_file.write_text(
-            'callback_data="back_good"',
+            'button = InlineKeyboardButton(text="Back", callback_data="back_good")',
             encoding="utf-8",
         )
 
