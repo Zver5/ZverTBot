@@ -337,7 +337,7 @@ python3 -m venv .venv
 bash scripts/update-dependency-locks.sh
 ```
 
-Команда `UPGRADE=1 bash scripts/update-dependency-locks.sh` обновляет все допустимые версии в пределах ограничений `requirements*.txt`. В deploy-архиве используется `requirements.lock`; установщик проверяет SHA-256-хеши пакетов через `pip --require-hashes`. Для старых архивов без lock-файла сохранён совместимый fallback на `requirements.txt`.
+Команда `UPGRADE=1 bash scripts/update-dependency-locks.sh` обновляет все допустимые версии в пределах ограничений `requirements*.txt`. В новых deploy-архивах обязательно присутствует непустой обычный файл `requirements.lock`: установщик проверяет его до копирования файлов и системных изменений, затем устанавливает зависимости через `pip --require-hashes`. Если lock-файл отсутствует, пуст или является символической ссылкой, установка прекращается. Уже опубликованные старые архивы не изменяются и сохраняют поведение своего прежнего установщика, включая fallback на `requirements.txt`.
 
 
 Полный тестовый прогон проекта:

@@ -365,3 +365,40 @@ def test_hysteria_cert_renew_unit_passes_dynamic_project_paths():
     assert "Environment=ZVERTBOT_PYTHON={{INSTALL_DIR}}/.venv/bin/python" in unit
     assert "{{INSTALL_DIR}}/scripts/hysteria-cert-deploy.sh" in unit
     assert "/opt/ZverTBot/scripts/hysteria-cert-deploy.sh" not in unit
+
+
+def test_deploy_archive_lock_is_validated_before_copy_and_host_changes():
+    start = INSTALL.index("extract_archive()")
+    end = INSTALL.index("\\n}\\n", start) + 2
+    extract = INSTALL[start:end]
+
+    lock_check = extract.index('RUNTIME_LOCK="$EXTRACTED_DIR/requirements.lock"')
+    regular_file_check = extract.index('[ ! -f "$RUNTIME_LOCK" ]')
+    symlink_check = extract.index('[ -L "$RUNTIME_LOCK" ]')
+    nonempty_check = extract.index('[ ! -s "$RUNTIME_LOCK" ]')
+    copy = extract.index('rsync -a')
+
+    assert lock_check < regular_file_check < symlink_check < nonempty_check < copy
+
+    main_start = INSTALL.index("main() {")
+    main = INSTALL[main_start:]
+    network = main.index("\\ncheck_network\\n")
+    archive = main.index("\\nextract_archive\\n")
+    host_prompt = main.index("\\nset_root_bashrc_prompt\\n")
+    timezone = main.index("\\nset_moscow_timezone\\n")
+    packages = main.index("\\ninstall_packages\\n")
+
+    assert network < archive < host_prompt < timezone < packages
+
+
+def test_create_venv_validates_lock_before_any_pip_install():
+    start = INSTALL.index("create_venv()")
+    end = INSTALL.index("\\n}\\n", start) + 2
+    create_venv = INSTALL[start:end]
+
+    lock_check = create_venv.index('if [ ! -f "requirements.lock" ]')
+    pip_upgrade = create_venv.index('pip install --upgrade "pip==26.3.1"')
+    pip_runtime = create_venv.index('pip install --require-hashes -r requirements.lock')
+
+    assert lock_check < pip_upgrade < pip_runtime
+    assert "pip install -r requirements.txt" not in create_venv
