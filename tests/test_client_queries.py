@@ -1,10 +1,11 @@
 import ast
+from importlib import import_module
 from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
 
-import services.client_queries as client_queries
+client_queries = import_module("services.client_queries")
 
 
 def test_ui_renderers_and_core_authorization_respect_layer_boundaries():
