@@ -288,7 +288,7 @@ class TestClientNavigationCoverage:
 
     def test_account_owned_check_uses_client_list(self):
         with patch(
-            "ui.client_menu.get_client_list",
+            "services.bindings.get_client_bindings",
             return_value=["user1", "user2"],
         ) as mock_list:
             from handlers.client.navigation import _is_client_account_owned
