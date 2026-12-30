@@ -1,6 +1,19 @@
 from unittest.mock import patch
 
+import pytest
+
 from services import client_service
+
+
+@pytest.fixture(autouse=True)
+def isolate_client_rename_journal(tmp_path, monkeypatch):
+    from services import client_rename_journal
+
+    monkeypatch.setattr(
+        client_rename_journal,
+        "JOURNAL_PATH",
+        tmp_path / "client_rename_journal.json",
+    )
 
 
 def _patch_hysteria_only_client():
