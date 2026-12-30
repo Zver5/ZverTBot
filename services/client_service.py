@@ -235,7 +235,7 @@ def rename_client(old_name, new_name):
         )
         return errors
 
-    usage_clients = original_usage.get("clients")
+    usage_clients = original_usage.get("clients", {})
     if not isinstance(usage_clients, dict):
         return ["❌ Некорректная структура usage.json"]
     if not isinstance(original_awg, dict) or not isinstance(original_bindings, dict):
