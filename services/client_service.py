@@ -178,6 +178,12 @@ def rename_client(old_name, new_name):
     # Сначала читаем все состояния, чтобы зафиксировать состав операции до записи.
     import copy
 
+    usage_changed = False
+    xray_changed = False
+    awg_changed = False
+    awg_config_changed = False
+    hysteria_changed = False
+    naiveproxy_changed = False
     hysteria_users = set()
     naiveproxy_users = set()
     original_usage = None
@@ -306,6 +312,7 @@ def rename_client(old_name, new_name):
         # usage.json
         try:
             if rename_client_in_usage(old_name, new_name):
+                usage_changed = True
                 success = True
         except Exception as e:
             errors.append(f"usage: {e}")
@@ -317,6 +324,7 @@ def rename_client(old_name, new_name):
                 xray = copy.deepcopy(original_xray)
                 if rename_client_in_config(xray, old_name, new_name):
                     apply_xray_config(xray, expected_config=original_xray)
+                    xray_changed = True
                     success = True
             except Exception as e:
                 errors.append(f"Xray: {e}")
@@ -328,12 +336,14 @@ def rename_client(old_name, new_name):
             if old_name in reg:
                 reg[new_name] = reg.pop(old_name)
                 save_awg_registry(reg)
+                awg_changed = True
 
                 if not rename_peer_in_config(old_name, new_name):
                     raise RuntimeError(
                         f"Не удалось переименовать клиента {old_name!r} в awg0.conf"
                     )
 
+                awg_config_changed = True
                 success = True
         except Exception as e:
             errors.append(f"AWG: {e}")
@@ -347,6 +357,7 @@ def rename_client(old_name, new_name):
                     raise RuntimeError(
                         f"Не удалось переименовать клиента Hysteria 2 {old_name!r}"
                     )
+                hysteria_changed = True
                 success = True
             except Exception as e:
                 errors.append(f"Hysteria 2: {e}")
@@ -358,6 +369,7 @@ def rename_client(old_name, new_name):
                 renamed, message = naiveproxy_rename_user(old_name, new_name)
                 if not renamed:
                     raise RuntimeError(message or "Не удалось переименовать NaiveProxy")
+                naiveproxy_changed = True
                 success = True
             except Exception as e:
                 errors.append(f"NaiveProxy: {e}")
@@ -384,30 +396,95 @@ def rename_client(old_name, new_name):
             raise
 
     except Exception as original_error:
-        # The administrator already confirmed the rename. Reconcile forward
-        # instead of relying on in-memory rollback flags: a write may have
-        # reached disk even when its wrapper raised before returning.
+        rollback_errors = []
+
+        if awg_changed:
+            try:
+                save_awg_registry(copy.deepcopy(original_awg))
+                if awg_config_changed and not rename_peer_in_config(
+                    new_name,
+                    old_name,
+                ):
+                    raise RuntimeError(
+                        f"Не удалось откатить переименование клиента "
+                        f"{new_name!r} → {old_name!r} в awg0.conf"
+                    )
+            except Exception as rollback_error:
+                rollback_errors.append(f"rollback AWG: {rollback_error}")
+
+        if hysteria_changed:
+            try:
+                if not hysteria_rename_user(new_name, old_name):
+                    raise RuntimeError(
+                        "Не удалось восстановить имя клиента Hysteria 2"
+                    )
+            except Exception as rollback_error:
+                rollback_errors.append(f"rollback Hysteria 2: {rollback_error}")
+
+        if naiveproxy_changed:
+            try:
+                renamed, message = naiveproxy_rename_user(new_name, old_name)
+                if not renamed:
+                    raise RuntimeError(
+                        message or "Не удалось откатить NaiveProxy rename"
+                    )
+            except Exception as rollback_error:
+                rollback_errors.append(f"rollback NaiveProxy: {rollback_error}")
+
+        if xray_changed:
+            try:
+                apply_xray_config(original_xray, expected_config=xray)
+            except Exception as rollback_error:
+                rollback_errors.append(f"rollback Xray: {rollback_error}")
+
+        if usage_changed:
+            try:
+                rename_client_in_usage(new_name, old_name)
+            except Exception as rollback_error:
+                rollback_errors.append(f"rollback usage: {rollback_error}")
+
         try:
-            _recover_client_rename(rename_record)
+            restored = _verify_client_rename_restored(rename_record)
+        except Exception as verify_error:
+            restored = False
+            rollback_errors.append(f"rollback verification: {verify_error}")
+
+        if restored:
             commit_rename(rename_record["operation_id"])
             clear_pending_rename(rename_record["operation_id"])
-            errors.clear()
-            success = True
-            logger.warning(
-                "client.rename.recovered_after_error | old_name=%s | "
-                "new_name=%s | error=%s",
-                old_name,
-                new_name,
-                original_error,
-            )
-        except Exception as recovery_error:
+            if rollback_errors:
+                errors.extend(
+                    f"❌ {error}" for error in rollback_errors
+                )
+        elif rollback_errors:
+            errors.extend(f"❌ {error}" for error in rollback_errors)
             errors.append(
-                "Переименование не завершено; журнал сохранён, "
-                "операции с клиентами заблокированы до восстановления. "
-                f"Исходная ошибка: {original_error}; "
-                f"ошибка восстановления: {recovery_error}"
+                "Журнал переименования сохранён; восстановление требуется "
+                "при следующем запуске."
             )
-            success = False
+        else:
+            try:
+                _recover_client_rename(rename_record)
+                commit_rename(rename_record["operation_id"])
+                clear_pending_rename(rename_record["operation_id"])
+                errors.clear()
+                success = True
+                logger.warning(
+                    "client.rename.recovered_after_error | old_name=%s | "
+                    "new_name=%s | error=%s",
+                    old_name,
+                    new_name,
+                    original_error,
+                )
+            except Exception as recovery_error:
+                errors.append(
+                    "Переименование не завершено; журнал сохранён, "
+                    "операции с клиентами заблокированы до восстановления. "
+                    f"Исходная ошибка: {original_error}; "
+                    f"ошибка восстановления: {recovery_error}"
+                )
+
+        success = False if errors else success
 
     else:
         if not success and not errors:
