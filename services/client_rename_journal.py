@@ -318,26 +318,43 @@ def _restore_awg(record: dict) -> None:
 
     registry = load_awg_registry()
     old_entry, new_entry = registry.get(old_name), registry.get(new_name)
+    key_matches = [
+        name
+        for name, entry in registry.items()
+        if isinstance(entry, dict) and entry.get("pubkey") == public_key
+    ]
     if old_entry is not None and new_entry is None:
-        if not isinstance(old_entry, dict) or old_entry.get("pubkey") != public_key:
+        if (
+            not isinstance(old_entry, dict)
+            or old_entry.get("pubkey") != public_key
+            or key_matches != [old_name]
+        ):
             raise RuntimeError("AWG registry old-name entry has a different PublicKey")
     elif new_entry is not None and old_entry is None:
-        if not isinstance(new_entry, dict) or new_entry.get("pubkey") != public_key:
+        if (
+            not isinstance(new_entry, dict)
+            or new_entry.get("pubkey") != public_key
+            or key_matches != [new_name]
+        ):
             raise RuntimeError("AWG registry new-name entry has a different PublicKey")
         registry[old_name] = registry.pop(new_name)
         save_awg_registry(registry)
     else:
         raise RuntimeError("Неоднозначное состояние AWG registry при откате rename")
 
-    peers = [
-        peer for peer in parse_awg_peers(load_awg_config())
-        if peer.public_key == public_key
-    ]
+    all_peers = parse_awg_peers(load_awg_config())
+    peers = [peer for peer in all_peers if peer.public_key == public_key]
     if len(peers) != 1:
         raise RuntimeError("AWG config does not contain exactly one journaled peer")
     if peers[0].name == old_name:
+        if sum(peer.name == old_name for peer in all_peers) != 1:
+            raise RuntimeError("AWG config contains duplicate old-name peers")
         return
-    if peers[0].name != new_name or not rename_peer_in_config(new_name, old_name):
+    if (
+        peers[0].name != new_name
+        or sum(peer.name == new_name for peer in all_peers) != 1
+        or not rename_peer_in_config(new_name, old_name)
+    ):
         raise RuntimeError("Не удалось восстановить имя AWG peer в awg0.conf")
 
 
