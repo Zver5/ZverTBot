@@ -1,6 +1,27 @@
+
 from unittest.mock import patch
 
+import pytest
+
 from services import client_service
+
+
+@pytest.fixture(autouse=True)
+def _isolate_durable_rename_journal(monkeypatch):
+    monkeypatch.setattr(
+        client_service,
+        "prepare_client_rename",
+        lambda *_args, **_kwargs: {"operation_id": "test-operation"},
+    )
+    monkeypatch.setattr(
+        client_service, "clear_pending_client_rename", lambda *_args: None
+    )
+    monkeypatch.setattr(
+        client_service, "recover_pending_client_rename", lambda: False
+    )
+    monkeypatch.setattr(
+        client_service, "get_service_state", lambda _service: "active"
+    )
 
 
 def _patch_hysteria_only_client():
