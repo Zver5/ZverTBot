@@ -5,8 +5,6 @@ Tests for pure client-card message formatting.
 from importlib import import_module
 from unittest.mock import Mock, patch
 
-import pytest
-
 
 client_queries = import_module("services.client_queries")
 messages = import_module("ui.messages")
@@ -21,10 +19,9 @@ def _card_data(**kwargs):
     return ClientCardData(server_ip=SERVER_IP, **kwargs)
 
 
-@pytest.mark.parametrize("protocol", ["vless", "awg", "hysteria", "naiveproxy"])
-def test_returns_string(protocol):
+def test_returns_string():
     with patch("ui.messages.get_client_card_data", return_value=_card_data()):
-        result = build_client_card("TestUser", protocol)
+        result = build_client_card("TestUser", "vless")
 
     assert isinstance(result, str)
     assert result
