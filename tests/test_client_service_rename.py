@@ -24,6 +24,7 @@ def _isolate_durable_rename_journal(monkeypatch):
     monkeypatch.setattr(
         client_service, "load_usage_strict", lambda: {"clients": {}}
     )
+    monkeypatch.setattr(client_service, "load_naiveproxy_traffic_state", lambda: {})
 
 
 def _patch_hysteria_only_client():
@@ -87,6 +88,54 @@ def test_failed_hysteria_rename_is_reported_without_unpacking_error():
     assert errors
     assert any("Hysteria" in error for error in errors)
     rename.assert_called_once_with("alice", "bob")
+
+def test_rename_moves_naiveproxy_traffic_state(monkeypatch):
+    traffic_state = {
+        "files": {"inode": 1024},
+        "clients": {"alice": {"uplink": 100, "downlink": 200}},
+    }
+
+    monkeypatch.setattr(client_service, "get_users_list", lambda _protocol: [])
+    monkeypatch.setattr(client_service, "load_awg_registry", lambda: {})
+    monkeypatch.setattr(client_service, "load_xray_config", lambda: {"inbounds": []})
+    monkeypatch.setattr(client_service, "get_all_vless_clients", lambda _config: [])
+    monkeypatch.setattr(client_service, "load_client_bindings", lambda: {})
+    monkeypatch.setattr(
+        client_service,
+        "load_usage_strict",
+        lambda: {"clients": {}},
+    )
+    monkeypatch.setattr(
+        client_service,
+        "load_naiveproxy_traffic_state",
+        lambda: traffic_state,
+    )
+    moved = []
+
+    def rename_traffic(old_name, new_name):
+        moved.append((old_name, new_name))
+        traffic_state["clients"][new_name] = traffic_state["clients"].pop(old_name)
+        return True
+
+    monkeypatch.setattr(
+        client_service,
+        "rename_naiveproxy_traffic_user",
+        rename_traffic,
+    )
+    for name in (
+        "is_username_unique_vless",
+        "is_username_unique_awg",
+        "is_username_unique_hysteria",
+    ):
+        monkeypatch.setattr(f"utils.validators.{name}", lambda _name: True)
+
+    assert client_service.rename_client("alice", "bob") == []
+    assert moved == [("alice", "bob")]
+    assert traffic_state == {
+        "files": {"inode": 1024},
+        "clients": {"bob": {"uplink": 100, "downlink": 200}},
+    }
+
 
 def test_rename_writes_durable_intent_before_first_store_mutation(
     monkeypatch, tmp_path
