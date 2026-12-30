@@ -99,3 +99,21 @@ def test_shutdown_rejects_negative_timeout():
             await supervisor.shutdown(timeout=-1)
 
     asyncio.run(scenario())
+
+
+def test_supervisor_validates_task_name_and_factory():
+    async def scenario():
+        supervisor = AsyncTaskSupervisor()
+
+        with pytest.raises(ValueError, match="non-empty string"):
+            supervisor.start(" ", lambda: asyncio.sleep(0))
+
+        with pytest.raises(TypeError, match="factory must be callable"):
+            supervisor.start("invalid-factory", None)
+
+        with pytest.raises(TypeError, match="must return an awaitable"):
+            supervisor.start("invalid-awaitable", lambda: None)
+
+        assert supervisor.active_tasks == ()
+
+    asyncio.run(scenario())
