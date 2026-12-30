@@ -2,13 +2,13 @@
 
 import json
 import os
-import tempfile
 import uuid
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
 from services.vps_monitor import MonitorState
+from utils.atomic import atomic_write
 
 DEFAULT_NOTIFICATION_STATE_FILE = Path("data/vps_monitor_notifications.json")
 
@@ -129,34 +129,12 @@ def save_pending_notifications(
             pass
         return
 
-    path.parent.mkdir(parents=True, exist_ok=True)
     payload = [asdict(item) for item in pending]
-    temp_path = None
-    try:
-        with tempfile.NamedTemporaryFile(
-            mode="w",
-            encoding="utf-8",
-            dir=path.parent,
-            prefix=f".{path.name}.",
-            suffix=".tmp",
-            delete=False,
-        ) as handle:
-            temp_path = Path(handle.name)
-            json.dump(payload, handle, ensure_ascii=False, indent=2)
-            handle.write("\n")
-            handle.flush()
-            os.fsync(handle.fileno())
-            os.fchmod(handle.fileno(), 0o600)
-
-        os.replace(temp_path, path)
-        directory_fd = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
-        try:
-            os.fsync(directory_fd)
-        finally:
-            os.close(directory_fd)
-    finally:
-        if temp_path is not None and temp_path.exists():
-            temp_path.unlink()
+    atomic_write(
+        path,
+        json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
+        mode=0o600,
+    )
 
 
 def enqueue_pending_notifications(
