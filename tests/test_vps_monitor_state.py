@@ -6,6 +6,7 @@ from services.vps_monitor import (
     MonitorState,
 )
 from services.vps_monitor_state import (
+    MonitorStateMap,
     load_states,
     process_results,
     save_states,
@@ -99,9 +100,14 @@ def test_invalid_state_values_are_quarantined_and_rejected(tmp_path: Path):
     assert preserved[0].read_text(encoding="utf-8") == original
 
 
-def test_first_unconfirmed_failure_exposes_unconfirmed_state():
-    from services.vps_monitor_state import MonitorStateMap
+def test_update_state_rejects_plain_dict():
+    import pytest
 
+    with pytest.raises(TypeError, match="MonitorStateMap"):
+        update_state(result("zvertbot", False), {})
+
+
+def test_first_unconfirmed_failure_exposes_unconfirmed_state():
     update = update_state(result("zvertbot", False), MonitorStateMap())
 
     assert update.current == MonitorState.UP
@@ -110,7 +116,7 @@ def test_first_unconfirmed_failure_exposes_unconfirmed_state():
 
 
 def test_first_up_observation_is_silent():
-    states = {}
+    states = MonitorStateMap()
 
     update = update_state(result("zvertbot", True), states)
 
@@ -121,7 +127,7 @@ def test_first_up_observation_is_silent():
 
 
 def test_first_down_observation_is_silent():
-    states = {}
+    states = MonitorStateMap()
 
     update = update_state(result("zvertbot", False), states)
 
@@ -131,7 +137,7 @@ def test_first_down_observation_is_silent():
 
 
 def test_up_to_down_notifies():
-    states = {"zvertbot": MonitorState.UP}
+    states = MonitorStateMap({"zvertbot": MonitorState.UP})
 
     update = update_state(result("zvertbot", False), states)
 
@@ -141,7 +147,7 @@ def test_up_to_down_notifies():
 
 
 def test_down_to_down_is_silent():
-    states = {"zvertbot": MonitorState.DOWN}
+    states = MonitorStateMap({"zvertbot": MonitorState.DOWN})
 
     update = update_state(result("zvertbot", False), states)
 
@@ -151,7 +157,7 @@ def test_down_to_down_is_silent():
 
 
 def test_down_to_up_notifies():
-    states = {"zvertbot": MonitorState.DOWN}
+    states = MonitorStateMap({"zvertbot": MonitorState.DOWN})
 
     update = update_state(result("zvertbot", True), states)
 
@@ -161,7 +167,7 @@ def test_down_to_up_notifies():
 
 
 def test_up_to_up_is_silent():
-    states = {"zvertbot": MonitorState.UP}
+    states = MonitorStateMap({"zvertbot": MonitorState.UP})
 
     update = update_state(result("zvertbot", True), states)
 

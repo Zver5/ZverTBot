@@ -124,29 +124,14 @@ def save_states(
 
 def update_state(
     result: MonitorResult,
-    states: dict[str, MonitorState],
+    states: MonitorStateMap,
 ) -> StateUpdate:
-    """Apply a result with persistent consecutive-check confirmation."""
+    """Apply a result using the single persistent confirmation algorithm."""
+    if not isinstance(states, MonitorStateMap):
+        raise TypeError("states must be a MonitorStateMap")
+
     previous = states.get(result.name)
     target = MonitorState.UP if result.healthy else MonitorState.DOWN
-
-    # Plain dict compatibility: first observation establishes a silent baseline.
-    if not isinstance(states, MonitorStateMap):
-        if previous is None:
-            states[result.name] = target
-            return StateUpdate(
-                result.name,
-                None,
-                target,
-                False,
-                result.failure,
-                result.details,
-            )
-        notify = previous != target
-        states[result.name] = target
-        return StateUpdate(
-            result.name, previous, target, notify, result.failure, result.details
-        )
 
     baseline = previous or MonitorState.UP
     counters = states.checks.setdefault(result.name, {"up": 0, "down": 0})

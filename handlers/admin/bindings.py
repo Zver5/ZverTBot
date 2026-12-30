@@ -20,6 +20,7 @@ from services.bindings import (
     get_all_client_bindings,
     get_client_bindings,
     get_pending_bindings,
+    normalize_bindings_list,
     remove_client_binding,
     remove_pending_binding,
 )
@@ -28,7 +29,6 @@ from ui.screens import BINDINGS_ACTIVE, BINDINGS_MENU, BINDINGS_PENDING
 from utils.error_handler import handle_errors
 from utils.helpers import (
     escape_md,
-    normalize_client_list,
     safe_delete,
     safe_send_message,
 )
@@ -56,7 +56,7 @@ def _get_bound_users(bindings):
     for clients in bindings.values():
         bound_users.update(
             client.casefold()
-            for client in normalize_client_list(clients)
+            for client in normalize_bindings_list(clients)
             if isinstance(client, str)
         )
     return bound_users
@@ -135,7 +135,7 @@ def render_bindings_menu(bot, cid, message_id):
     """Отрисовать главное меню управления привязками."""
     bindings = get_all_client_bindings()
     active_count = sum(
-        len(normalize_client_list(clients)) for clients in bindings.values()
+        len(normalize_bindings_list(clients)) for clients in bindings.values()
     )
     pending_count = len(get_pending_bindings())
 
@@ -177,7 +177,7 @@ def render_bindings_active(bot, cid, message_id):
 
     active_list = []
     for p_cid, clients in bindings.items():
-        clients = normalize_client_list(clients)
+        clients = normalize_bindings_list(clients)
         if clients:
             active_list.append((p_cid, clients))
 
@@ -235,7 +235,7 @@ def render_bindings_pending(bot, cid, message_id):
 
         for p_cid, info in pending.items():
             bindings_check = get_all_client_bindings()
-            current_list = normalize_client_list(bindings_check.get(p_cid, []))
+            current_list = normalize_bindings_list(bindings_check.get(p_cid, []))
             bound_info = (
                 f" (🔗 {escape_md(', '.join(current_list))})" if current_list else ""
             )
@@ -339,7 +339,7 @@ def handle_bindings_part1_callback(bot, cid, call, data):
 
         # Возврат в то же меню выбора клиента для привязки
         bindings = get_all_client_bindings()
-        current_list = normalize_client_list(bindings.get(target_cid, []))
+        current_list = normalize_bindings_list(bindings.get(target_cid, []))
 
         unbound = _get_unbound_users(bindings)
 
@@ -416,7 +416,7 @@ def handle_bind_existing_callback(bot, cid, call, data):
     target_cid = data.split("_", 2)[2]
 
     bindings = get_all_client_bindings()
-    current_list = normalize_client_list(bindings.get(target_cid, []))
+    current_list = normalize_bindings_list(bindings.get(target_cid, []))
 
     if len(current_list) >= 4:
         return CallbackResponse("Лимит: 4 аккаунта на чат!")

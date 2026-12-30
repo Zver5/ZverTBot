@@ -200,25 +200,6 @@ def safe_send_document(bot, chat_id: int, document, **kwargs) -> bool:
         return False
 
 
-def normalize_client_list(client_list) -> list:
-    """Нормализует список клиентов из bindings (строка → список).
-
-    Обрабатываетlegacy-формат, где привязка хранилась как строка:
-        "5118270802": "Boiko"
-    Приводит к единому формату:
-        "5118270802": ["Boiko"]
-
-    Args:
-        client_list: Список клиентов (может быть str, list, None)
-
-    Returns:
-        Всегда list (возможно пустой)
-    """
-    if not isinstance(client_list, list):
-        return [client_list] if client_list else []
-    return client_list
-
-
 def fmt_traffic(bytes_value: int) -> str:
     """Форматирует байты в человекочитаемый вид (B/KB/MB/GB).
 

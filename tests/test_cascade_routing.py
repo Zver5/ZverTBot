@@ -5,10 +5,12 @@ import pytest
 from services.cascade import routing
 from services.cascade.routing import (
     build_client_route_candidate,
-    discover_cascade_clients,
     inspect_client_route,
 )
-from services.xray.client_routing import can_replace_client_outbound_route
+from services.xray.client_routing import (
+    can_replace_client_outbound_route,
+    discover_vless_clients,
+)
 
 CHAIN_ID = "bbe323723f324cf2b0dbbde9bad3eeed"
 TAG = f"zvertbot-cascade-{CHAIN_ID}"
@@ -44,7 +46,7 @@ def sample_config():
 
 
 def test_discover_clients_maps_names_to_inbound_tags():
-    clients = discover_cascade_clients(sample_config())
+    clients = discover_vless_clients(sample_config())
 
     xray = next(item for item in clients if item["name"] == "xray")
     assert xray["inbound_tags"] == [
@@ -58,7 +60,7 @@ def test_discover_clients_supports_legacy_inbound_without_tag():
     config = sample_config()
     del config["inbounds"][0]["tag"]
 
-    clients = discover_cascade_clients(config)
+    clients = discover_vless_clients(config)
 
     xray = next(item for item in clients if item["name"] == "xray")
     assert xray["inbound_tags"] == [
@@ -74,7 +76,7 @@ def test_discover_clients_rejects_duplicate_name_with_different_uuids():
     config["inbounds"][1]["settings"]["clients"][0]["email"] = "xray"
 
     with pytest.raises(ValueError, match="несколькими UUID"):
-        discover_cascade_clients(config)
+        discover_vless_clients(config)
 
 
 def test_inspect_route_is_read_only_and_reports_actual_rule():
@@ -443,7 +445,7 @@ def test_replace_managed_user_route_with_legacy_partial_inbound_scope():
     }
     config["routing"]["rules"].append(legacy_rule)
     client = next(
-        item for item in discover_cascade_clients(config) if item["name"] == "xray"
+        item for item in discover_vless_clients(config) if item["name"] == "xray"
     )
 
     assert can_replace_client_outbound_route(config, client) is True
@@ -473,7 +475,7 @@ def test_replace_managed_user_route_without_inbound_scope():
     }
     config["routing"]["rules"].append(legacy_rule)
     client = next(
-        item for item in discover_cascade_clients(config) if item["name"] == "xray"
+        item for item in discover_vless_clients(config) if item["name"] == "xray"
     )
 
     assert can_replace_client_outbound_route(config, client) is True
