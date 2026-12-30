@@ -129,6 +129,7 @@ def save_pending_notifications(
             pass
         return
 
+    path.parent.mkdir(parents=True, exist_ok=True)
     payload = [asdict(item) for item in pending]
     atomic_write(
         path,
