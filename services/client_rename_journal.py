@@ -23,7 +23,10 @@ _MAX_JOURNAL_SIZE = 4096
 def _validate_record(record: object) -> dict:
     if not isinstance(record, dict):
         raise RuntimeError("Журнал переименования имеет некорректный формат")
-    if type(record.get("schema_version")) is not int or record["schema_version"] != _SCHEMA_VERSION:
+    if (
+        type(record.get("schema_version")) is not int
+        or record["schema_version"] != _SCHEMA_VERSION
+    ):
         raise RuntimeError("Неизвестная версия журнала переименования")
     if record.get("action") != "rename_client":
         raise RuntimeError("Неизвестная операция в журнале переименования")
@@ -70,7 +73,7 @@ def _validate_record(record: object) -> dict:
     elif "awg_public_key" in record:
         raise RuntimeError("Поле AWG недопустимо без протокола AWG")
 
-    if record.get("phase") not in _PHASES:
+    if not isinstance(record.get("phase"), str) or record["phase"] not in _PHASES:
         raise RuntimeError("В журнале указана неизвестная фаза операции")
 
     created_at = record.get("created_at")
@@ -79,9 +82,13 @@ def _validate_record(record: object) -> dict:
     try:
         timestamp = datetime.fromisoformat(created_at)
     except ValueError as exc:
-        raise RuntimeError("В журнале указано некорректное время создания операции") from exc
+        raise RuntimeError(
+            "В журнале указано некорректное время создания операции"
+        ) from exc
     if timestamp.tzinfo is None or timestamp.utcoffset() is None:
-        raise RuntimeError("Время создания операции должно содержать часовой пояс")
+        raise RuntimeError(
+            "Время создания операции должно содержать часовой пояс"
+        )
 
     allowed = {
         "schema_version",
@@ -95,7 +102,9 @@ def _validate_record(record: object) -> dict:
         "created_at",
     }
     if set(record) - allowed:
-        raise RuntimeError("В журнале переименования присутствуют неизвестные поля")
+        raise RuntimeError(
+            "В журнале переименования присутствуют неизвестные поля"
+        )
     return record
 
 
@@ -117,28 +126,38 @@ def _write_record(record: dict) -> None:
 def load_pending_rename() -> dict | None:
     path = Path(JOURNAL_PATH)
     if path.is_symlink():
-        raise RuntimeError(f"Журнал переименования не может быть символьной ссылкой: {path}")
+        raise RuntimeError(
+            f"Журнал переименования не может быть символьной ссылкой: {path}"
+        )
     flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
     try:
         fd = os.open(path, flags)
     except FileNotFoundError:
         return None
     except OSError as exc:
-        raise RuntimeError(f"Не удалось безопасно открыть журнал переименования: {path}") from exc
+        raise RuntimeError(
+            f"Не удалось безопасно открыть журнал переименования: {path}"
+        ) from exc
 
     try:
         info = os.fstat(fd)
         if not stat.S_ISREG(info.st_mode):
-            raise RuntimeError(f"Журнал переименования должен быть обычным файлом: {path}")
+            raise RuntimeError(
+                f"Журнал переименования должен быть обычным файлом: {path}"
+            )
         if info.st_uid != os.geteuid() or stat.S_IMODE(info.st_mode) & 0o077:
-            raise RuntimeError(f"Небезопасный владелец или права журнала переименования: {path}")
+            raise RuntimeError(
+                f"Небезопасный владелец или права журнала переименования: {path}"
+            )
         if info.st_size > _MAX_JOURNAL_SIZE:
             raise RuntimeError(f"Журнал переименования слишком велик: {path}")
         with os.fdopen(fd, "r", encoding="utf-8") as file:
             fd = -1
             record = json.load(file)
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise RuntimeError(f"Не удалось прочитать журнал переименования: {path}") from exc
+        raise RuntimeError(
+            f"Не удалось прочитать журнал переименования: {path}"
+        ) from exc
     finally:
         if fd >= 0:
             os.close(fd)
