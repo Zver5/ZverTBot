@@ -355,7 +355,7 @@ def _restore_usage(record: dict) -> None:
     raise RuntimeError("Неоднозначное состояние usage.json при откате rename")
 
 
-@client_operation_lock(allow_pending_rename=True)
+@client_operation_lock(allow_pending_delete=True, allow_pending_rename=True)
 def recover_pending_client_rename() -> bool:
     """Roll back an interrupted rename before handlers and collectors start."""
     from services.client_delete_journal import has_pending_delete
