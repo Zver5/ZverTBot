@@ -2,20 +2,23 @@
 
 from unittest.mock import patch
 
-import services.client_queries as client_queries
-import ui.messages as messages
+import pytest
+
+from services.client_queries import ClientCardData
+from ui.messages import build_client_card
 
 
 SERVER_IP = "203.0.113.10"
 
 
 def _card_data(**kwargs):
-    return client_queries.ClientCardData(server_ip=SERVER_IP, **kwargs)
+    return ClientCardData(server_ip=SERVER_IP, **kwargs)
 
 
-def test_returns_string():
+@pytest.mark.parametrize("protocol", ["vless", "awg", "hysteria", "naiveproxy"])
+def test_returns_string(protocol):
     with patch("ui.messages.get_client_card_data", return_value=_card_data()):
-        result = messages.build_client_card("TestUser", "vless")
+        result = build_client_card("TestUser", protocol)
 
     assert isinstance(result, str)
     assert result
