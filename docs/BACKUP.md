@@ -44,6 +44,7 @@ printf 'rclone connectivity test\\n' >/tmp/zvertbot-rclone-test.txt
 rclone copy /tmp/zvertbot-rclone-test.txt yandex:VPS/ --dry-run
 rclone copy /tmp/zvertbot-rclone-test.txt yandex:VPS/
 rclone ls yandex:VPS/
+rclone deletefile yandex:VPS/zvertbot-rclone-test.txt
 rm -f /tmp/zvertbot-rclone-test.txt
 ```
 
