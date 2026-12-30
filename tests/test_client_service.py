@@ -2,6 +2,7 @@
 Тесты для services/client_service.py — работа с VPN-клиентами.
 """
 
+from types import SimpleNamespace
 from unittest.mock import Mock, mock_open, patch
 
 import pytest
@@ -21,6 +22,16 @@ def _isolate_durable_rename_journal(monkeypatch):
     monkeypatch.setattr(cs, "clear_pending_client_rename", lambda *_args: None)
     monkeypatch.setattr(cs, "recover_pending_client_rename", lambda: False)
     monkeypatch.setattr(cs, "get_service_state", lambda _service: "active")
+    monkeypatch.setattr(cs, "load_awg_config", lambda: "test-awg-config")
+    monkeypatch.setattr(
+        cs,
+        "parse_awg_peers",
+        lambda _config: [
+            SimpleNamespace(name=name, public_key=peer["pubkey"])
+            for name, peer in cs.load_awg_registry().items()
+            if isinstance(peer, dict) and peer.get("pubkey")
+        ],
+    )
 
 # ==========================================================
 # get_users_list
@@ -93,7 +104,7 @@ def test_rename_client_success(monkeypatch, tmp_path):
     monkeypatch.setattr(cs, "load_xray_config", lambda: {"inbounds": []})
     monkeypatch.setattr(cs, "rename_client_in_config", lambda cfg, old, new: False)
     monkeypatch.setattr(
-        cs, "load_awg_registry", lambda: {"old_name": {"ip": "10.0.0.1"}}
+        cs, "load_awg_registry", lambda: {"old_name": {"ip": "10.0.0.1", "pubkey": "public-key-old"}}
     )
     monkeypatch.setattr(cs, "save_awg_registry", lambda reg: None)
     monkeypatch.setattr(cs, "rename_peer_in_config", lambda old, new: True)
