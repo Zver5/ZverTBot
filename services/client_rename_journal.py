@@ -51,12 +51,12 @@ def _validate_record(record: object) -> dict:
         raise RuntimeError("Старое и новое имя клиента совпадают")
 
     protocols = record.get("protocols")
-    if (
-        not isinstance(protocols, list)
-        or len(protocols) != len(set(protocols))
-        or any(not isinstance(item, str) or item not in _PROTOCOLS for item in protocols)
+    if not isinstance(protocols, list) or any(
+        not isinstance(item, str) or item not in _PROTOCOLS for item in protocols
     ):
         raise RuntimeError("В журнале указан некорректный список протоколов")
+    if len(protocols) != len(set(protocols)):
+        raise RuntimeError("В журнале повторяется протокол")
 
     if "awg" in protocols:
         public_key = record.get("awg_public_key")
