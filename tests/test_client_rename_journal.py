@@ -116,6 +116,41 @@ def test_usage_recovery_is_idempotent_when_usage_rename_never_started(
     assert state["clients"] == {"alice": {"up": 1}, "bob": {"up": 2}}
 
 
+def test_naiveproxy_traffic_recovery_merges_events_after_forward_rename(
+    monkeypatch,
+):
+    from services.naiveproxy import traffic
+
+    state = {
+        "files": {"123": 789},
+        "clients": {
+            "alice": {"uplink": 100, "downlink": 250},
+            "bob": {"uplink": 5, "downlink": 10},
+        },
+    }
+    saved = []
+    monkeypatch.setattr(traffic, "load_naiveproxy_traffic_state", lambda: state)
+    monkeypatch.setattr(
+        traffic,
+        "save_naiveproxy_traffic_state",
+        lambda current: saved.append(current.copy()),
+    )
+
+    journal._restore_naiveproxy_traffic(
+        {
+            "old_name": "alice",
+            "new_name": "bob",
+            "targets": {"naiveproxy_traffic": True},
+        }
+    )
+
+    assert state == {
+        "files": {"123": 789},
+        "clients": {"alice": {"uplink": 105, "downlink": 260}},
+    }
+    assert saved == [state]
+
+
 def test_bindings_recovery_restores_only_affected_chats(monkeypatch):
     from data import storage
 
