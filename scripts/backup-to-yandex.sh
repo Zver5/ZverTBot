@@ -320,6 +320,7 @@ if [ -d "${INSTALL_DIR}" ]; then
         data/vpn_cascade_connection_status.json
         data/vpn_cascade_recovery.json
         data/client_delete_journal.json
+        data/client_rename_journal.json
         data/xray_routing_rules.json
         data/naiveproxy_traffic_state.json
         data/ru_geo.conf
