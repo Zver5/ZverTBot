@@ -338,7 +338,7 @@ def test_authorize_qr_select_allows_owned_client():
         patch("core.access.is_admin", return_value=False),
         patch("core.access.is_client", return_value=True),
         patch(
-            "ui.client_menu.get_client_list",
+            "services.bindings.get_client_bindings",
             return_value=["alice"],
         ),
     ):
@@ -357,7 +357,7 @@ def test_authorize_qr_select_denies_unowned_client():
         patch("core.access.is_admin", return_value=False),
         patch("core.access.is_client", return_value=True),
         patch(
-            "ui.client_menu.get_client_list",
+            "services.bindings.get_client_bindings",
             return_value=["bob"],
         ),
     ):
@@ -386,7 +386,7 @@ def test_authorize_client_denies_empty_username():
 
     with (
         patch("core.access.is_client", return_value=True),
-        patch("ui.client_menu.get_client_list") as get_client_list,
+        patch("services.bindings.get_client_bindings") as get_client_list,
     ):
         assert router.authorize(123, route, "client:account:") is False
         get_client_list.assert_not_called()
@@ -403,7 +403,7 @@ def test_authorize_client_denies_unowned_username():
     with (
         patch("core.access.is_client", return_value=True),
         patch(
-            "ui.client_menu.get_client_list",
+            "services.bindings.get_client_bindings",
             return_value=["bob"],
         ),
     ):
@@ -421,7 +421,7 @@ def test_authorize_client_allows_owned_username():
     with (
         patch("core.access.is_client", return_value=True),
         patch(
-            "ui.client_menu.get_client_list",
+            "services.bindings.get_client_bindings",
             return_value=["alice"],
         ) as get_client_list,
     ):
@@ -440,7 +440,7 @@ def test_authorize_client_conf_ru_allows_owned_username():
     with (
         patch("core.access.is_client", return_value=True),
         patch(
-            "ui.client_menu.get_client_list",
+            "services.bindings.get_client_bindings",
             return_value=["alice"],
         ),
     ):
@@ -819,7 +819,7 @@ def test_authorize_qr_select_star_payload_owned_client():
         patch("core.access.is_admin", return_value=False),
         patch("core.access.is_client", return_value=True),
         patch(
-            "ui.client_menu.get_client_list",
+            "services.bindings.get_client_bindings",
             return_value=["alice"],
         ),
     ):
@@ -838,7 +838,7 @@ def test_authorize_qr_select_plain_payload_owned_client():
         patch("core.access.is_admin", return_value=False),
         patch("core.access.is_client", return_value=True),
         patch(
-            "ui.client_menu.get_client_list",
+            "services.bindings.get_client_bindings",
             return_value=["alice"],
         ),
     ):
