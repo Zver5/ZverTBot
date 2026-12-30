@@ -18,7 +18,7 @@ from services.hysteria.link_generator import hysteria_get_link
 from services.naiveproxy.link_generator import naiveproxy_get_link
 from services.xray.config_manager import get_vless_inbounds, load_xray_config
 from services.xray.link_generator import xray_get_link
-from utils.helpers import escape_md, safe_edit_message
+from utils.helpers import escape_md
 from utils.logger import logger
 from utils.perf import profile
 
