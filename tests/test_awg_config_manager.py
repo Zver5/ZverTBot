@@ -360,7 +360,7 @@ def test_ensure_peer_name_in_config_is_idempotent_by_public_key(
     monkeypatch.setattr(config_manager, "AWG_CONF", conf)
     original = (
         "[Interface]\nPrivateKey = server\n"
-        "# Name: alice\n[Peer]\nPublicKey = PUB_A\nAllowedIPs = 10.66.66.10/32\n"
+        "# Name: alice\n\n[Peer]\nPublicKey = PUB_A\nAllowedIPs = 10.66.66.10/32\n"
         "# Name: other\n[Peer]\nPublicKey = PUB_B\nAllowedIPs = 10.66.66.11/32\n"
     )
     conf.write_text(original, encoding="utf-8")
