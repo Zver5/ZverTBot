@@ -168,7 +168,7 @@ def test_installer_rejects_missing_empty_and_symlink_runtime_lock_before_copy(
                 lock.size = 0
                 bundle.addfile(lock, io.BytesIO(b""))
             elif case == "symlink":
-                requirements = b"pytest==9.1.1\\n"
+                requirements = b"pytest==9.1.1\n"
                 target = tarfile.TarInfo("ZverTBot/requirements.txt")
                 target.size = len(requirements)
                 bundle.addfile(target, io.BytesIO(requirements))
@@ -178,7 +178,7 @@ def test_installer_rejects_missing_empty_and_symlink_runtime_lock_before_copy(
                 lock.linkname = "requirements.txt"
                 bundle.addfile(lock)
             elif case == "valid":
-                lock_content = b"pytest==9.1.1 --hash=sha256:" + b"0" * 64 + b"\\n"
+                lock_content = b"pytest==9.1.1 --hash=sha256:" + b"0" * 64 + b"\n"
                 lock = tarfile.TarInfo("ZverTBot/requirements.lock")
                 lock.size = len(lock_content)
                 bundle.addfile(lock, io.BytesIO(lock_content))
@@ -187,12 +187,12 @@ def test_installer_rejects_missing_empty_and_symlink_runtime_lock_before_copy(
                 config_dir.type = tarfile.DIRTYPE
                 config_dir.mode = 0o755
                 bundle.addfile(config_dir)
-                config = b'BOT_VERSION = "1.0.0"\\n'
+                config = b'BOT_VERSION = "1.0.0"\n'
                 config_file = tarfile.TarInfo("ZverTBot/config/config.py")
                 config_file.size = len(config)
                 bundle.addfile(config_file, io.BytesIO(config))
         harness = (
-            'set -e\\n'
+            'set -e\n'
             'fail() { echo "$1" >&2; exit 42; }\n'
             'info() { :; }\n'
             'ok() { :; }\n'
