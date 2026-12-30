@@ -3,8 +3,8 @@
 import json
 import re
 import threading
+from collections.abc import Callable
 from datetime import datetime
-from typing import Callable
 from pathlib import Path
 
 import requests
