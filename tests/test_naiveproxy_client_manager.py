@@ -504,7 +504,9 @@ def test_restore_username_bypasses_cross_protocol_uniqueness(monkeypatch):
         ),
     )
 
-    assert manager.restore_naiveproxy_user_name("bob", "alice") is True
+    assert manager.restore_naiveproxy_user_name(
+        "bob", "alice", service_was_active=True
+    ) is True
 
     assert applied[0][0]["users"] == {"alice": "secret", "other": "other-secret"}
 
@@ -515,8 +517,10 @@ def test_restore_username_is_idempotent_when_original_name_is_present(monkeypatc
     monkeypatch.setattr(manager, "load_naive_config", lambda: deepcopy(config))
     monkeypatch.setattr(manager, "_apply", lambda new, old: applied.append((new, old)))
 
-    assert manager.restore_naiveproxy_user_name("bob", "alice") is True
-    assert applied == []
+    assert manager.restore_naiveproxy_user_name(
+        "bob", "alice", service_was_active=False
+    ) is True
+    assert applied[0][0]["users"] == {"alice": "secret"}
 
 def test_restore_naiveproxy_service_state_matches_pre_operation_state(monkeypatch):
     state = {"active": True}
