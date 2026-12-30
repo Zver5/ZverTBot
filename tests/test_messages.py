@@ -1,6 +1,6 @@
 """Unit tests for pure client-card message formatting."""
 
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import pytest
 
@@ -24,9 +24,17 @@ def test_returns_string(protocol):
     assert result
 
 
+def test_card_renderer_uses_service_query_for_requested_identity():
+    query = Mock(return_value=_card_data())
+    with patch("ui.messages.get_client_card_data", query):
+        build_client_card("alice", "vless")
+
+    query.assert_called_once_with("alice", "vless")
+
+
 def test_vless_contains_protocol_and_username():
     with patch("ui.messages.get_client_card_data", return_value=_card_data()):
-        result = messages.build_client_card("MyClient_01", "vless")
+        result = build_client_card("MyClient_01", "vless")
 
     assert "VLESS" in result
     assert "Reality" in result
