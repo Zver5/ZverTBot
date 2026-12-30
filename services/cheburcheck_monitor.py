@@ -3,11 +3,12 @@
 import html
 import json
 import os
-import tempfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
+
+from utils.atomic import atomic_write
 
 API_URL = "https://cheburcheck.ru/api/v1/check"
 DEFAULT_STATE_FILE = Path("data/cheburcheck_state.json")
@@ -33,18 +34,10 @@ def _load(path):
 
 def _save(data, path):
     path.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(
-        mode="w",
-        encoding="utf-8",
-        dir=path.parent,
-        prefix=f".{path.name}.",
-        suffix=".tmp",
-        delete=False,
-    ) as handle:
-        temp_path = Path(handle.name)
-        json.dump(data, handle, ensure_ascii=False, indent=2)
-        handle.write("\n")
-    temp_path.replace(path)
+    atomic_write(
+        path,
+        json.dumps(data, ensure_ascii=False, indent=2) + "\n",
+    )
 
 
 def _format_value(value):
