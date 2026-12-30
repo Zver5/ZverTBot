@@ -78,6 +78,46 @@ def test_failed_hysteria_rename_is_reported_without_unpacking_error():
     assert any("Hysteria" in error for error in errors)
     rename.assert_called_once_with("alice", "bob")
 
+def test_rename_recovers_when_usage_write_reaches_disk_before_raising(
+    monkeypatch,
+):
+    from services import client_rename_journal
+
+    usage = {"clients": {}}
+    monkeypatch.setattr(
+        client_service,
+        "get_users_list",
+        lambda _protocol: [],
+    )
+    monkeypatch.setattr(client_service, "load_awg_registry", lambda: {})
+    monkeypatch.setattr(client_service, "load_xray_config", lambda: {"inbounds": []})
+    monkeypatch.setattr(client_service, "get_all_vless_clients", lambda _config: [])
+    monkeypatch.setattr(client_service, "load_client_bindings", lambda: {})
+    monkeypatch.setattr(client_service, "load_usage_strict", lambda: usage)
+    monkeypatch.setattr(
+        "utils.validators.is_username_unique_vless",
+        lambda _name: True,
+    )
+    monkeypatch.setattr(
+        "utils.validators.is_username_unique_awg",
+        lambda _name: True,
+    )
+    monkeypatch.setattr(
+        "utils.validators.is_username_unique_hysteria",
+        lambda _name: True,
+    )
+
+    def write_then_raise(old_name, new_name):
+        usage["clients"][new_name] = {"total": 123}
+        raise OSError("directory fsync failed after replace")
+
+    monkeypatch.setattr(client_service, "rename_client_in_usage", write_then_raise)
+
+    assert client_service.rename_client("alice", "bob") == []
+    assert usage == {"clients": {"bob": {"total": 123}}}
+    assert client_rename_journal.load_pending_rename() is None
+
+
 def test_recovery_reapplies_hysteria_when_new_name_is_already_persisted(
     monkeypatch,
 ):
