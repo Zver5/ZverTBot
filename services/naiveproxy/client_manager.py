@@ -305,11 +305,20 @@ def restore_naiveproxy_user_name(current_name: str, original_name: str) -> bool:
     if not isinstance(users, dict):
         raise RuntimeError("Некорректный список пользователей NaiveProxy")
 
-    if current_name not in users:
-        return original_name in users
-    if original_name in users:
+    current_matches = [
+        name for name in users if name.casefold() == current_name.casefold()
+    ]
+    original_matches = [
+        name for name in users if name.casefold() == original_name.casefold()
+    ]
+    if not current_matches:
+        return original_name in users and len(original_matches) == 1
+    if len(current_matches) != 1:
+        raise RuntimeError("Несколько совпадений имени клиента NaiveProxy")
+    actual_current = current_matches[0]
+    if any(name != actual_current for name in original_matches):
         raise RuntimeError("Имя клиента уже существует в NaiveProxy")
-    users[original_name] = users.pop(current_name)
+    users[original_name] = users.pop(actual_current)
     _apply(config, previous)
     return True
 
