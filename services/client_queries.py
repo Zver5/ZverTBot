@@ -10,6 +10,7 @@ from services.client_service import get_users_list
 from services.hysteria.config_manager import get_hysteria_port, load_hysteria_config
 from services.naiveproxy.config_manager import load_naive_config
 from services.xray.link_generator import xray_get_flow_by_username, xray_get_sni_by_port
+from utils.client_operation_lock import client_operation_lock
 
 
 @dataclass(frozen=True)
