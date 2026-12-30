@@ -51,10 +51,11 @@ def _open_lock_file() -> int:
 
 
 def client_operation_lock(func=None, *, allow_pending_delete=False):
-    """Run under the shared lock and block work while deletion recovery is pending.
+    """Serialize client operations and block while durable recovery is pending.
 
-    The lock is reentrant within one thread. Recovery itself opts into
-    allow_pending_delete so it can resolve the journal while holding the lock.
+    The historical allow_pending_delete option bypasses the pending-operation
+    guard for recovery and cascade-maintenance callbacks that hold this lock.
+    The lock is reentrant within one thread.
     """
 
     def decorate(target):
