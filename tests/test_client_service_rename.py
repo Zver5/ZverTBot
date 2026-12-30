@@ -102,6 +102,42 @@ def test_recovery_reapplies_hysteria_when_new_name_is_already_persisted(
     assert applied == [(config, config)]
 
 
+
+def test_recovery_restarts_xray_when_new_config_was_saved_before_crash(
+    monkeypatch,
+):
+    from services.xray import config_manager
+    from utils import service_control
+
+    restarts = []
+    monkeypatch.setattr(client_service, "load_xray_config", lambda: {"inbounds": []})
+    monkeypatch.setattr(config_manager, "get_all_vless_clients", lambda _config: ["bob"])
+    monkeypatch.setattr(service_control, "get_service_state", lambda _name: "active")
+    monkeypatch.setattr(service_control, "restart_service", lambda name: restarts.append(name))
+    monkeypatch.setattr(client_service, "load_usage_strict", lambda: {"clients": {}})
+    monkeypatch.setattr(client_service, "load_client_bindings", lambda: {})
+
+    client_service._recover_client_rename(
+        {"old_name": "alice", "new_name": "bob", "protocols": ["vless"]}
+    )
+
+    assert restarts == ["xray"]
+
+
+def test_recovery_fails_closed_when_usage_contains_both_names(monkeypatch):
+    monkeypatch.setattr(
+        client_service,
+        "load_usage_strict",
+        lambda: {"clients": {"alice": {"total": 10}, "bob": {"total": 20}}},
+    )
+    monkeypatch.setattr(client_service, "load_client_bindings", lambda: {})
+
+    with pytest.raises(RuntimeError, match="usage.json"):
+        client_service._recover_client_rename(
+            {"old_name": "alice", "new_name": "bob", "protocols": []}
+        )
+
+
 def test_recovery_updates_awg_config_after_registry_was_already_renamed(
     monkeypatch,
 ):
