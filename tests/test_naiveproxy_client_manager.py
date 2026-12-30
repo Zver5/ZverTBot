@@ -24,7 +24,11 @@ def test_add_user_persists_generated_password(monkeypatch):
     config = sample_config()
     applied = []
     monkeypatch.setattr(manager, "load_naive_config", lambda: deepcopy(config))
-    monkeypatch.setattr(manager, "_apply", lambda new, old: applied.append((new, old)))
+    monkeypatch.setattr(
+        manager,
+        "_apply",
+        lambda new, old, **kwargs: applied.append((new, old, kwargs)),
+    )
     monkeypatch.setattr(manager.secrets, "token_urlsafe", lambda _size: "p" * 32)
     allow_cross_protocol_names(monkeypatch)
 
@@ -133,7 +137,11 @@ def test_rename_user_preserves_password(monkeypatch):
     config = sample_config({"Alice": "secret" * 4, "bob": "other-secret" * 3})
     applied = []
     monkeypatch.setattr(manager, "load_naive_config", lambda: deepcopy(config))
-    monkeypatch.setattr(manager, "_apply", lambda new, old: applied.append((new, old)))
+    monkeypatch.setattr(
+        manager,
+        "_apply",
+        lambda new, old, **kwargs: applied.append((new, old, kwargs)),
+    )
     allow_cross_protocol_names(monkeypatch)
 
     ok, message = manager.naiveproxy_rename_user("alice", "carol")
@@ -485,7 +493,11 @@ def test_restore_username_bypasses_cross_protocol_uniqueness(monkeypatch):
     config = sample_config({"bob": "secret", "other": "other-secret"})
     applied = []
     monkeypatch.setattr(manager, "load_naive_config", lambda: deepcopy(config))
-    monkeypatch.setattr(manager, "_apply", lambda new, old: applied.append((new, old)))
+    monkeypatch.setattr(
+        manager,
+        "_apply",
+        lambda new, old, **kwargs: applied.append((new, old, kwargs)),
+    )
     monkeypatch.setattr(
         manager,
         "is_username_unique_vless",
@@ -515,7 +527,11 @@ def test_restore_username_is_idempotent_when_original_name_is_present(monkeypatc
     config = sample_config({"alice": "secret"})
     applied = []
     monkeypatch.setattr(manager, "load_naive_config", lambda: deepcopy(config))
-    monkeypatch.setattr(manager, "_apply", lambda new, old: applied.append((new, old)))
+    monkeypatch.setattr(
+        manager,
+        "_apply",
+        lambda new, old, **kwargs: applied.append((new, old, kwargs)),
+    )
 
     assert manager.restore_naiveproxy_user_name(
         "bob", "alice", service_was_active=False
