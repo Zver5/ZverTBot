@@ -115,8 +115,12 @@ LAST_MY_ID_MSGS = ThreadSafeDict()
 LAST_MY_ID_ADMIN_MSGS = ThreadSafeDict()
 
 
-def replace_message_id(old_message_id, new_message_id):
-    """Атомарно заменяет устаревший message_id во всех словарях состояния."""
+def replace_message_id(chat_id, old_message_id, new_message_id):
+    """Заменяет ID сообщения только в состоянии указанного Telegram-чата.
+
+    Telegram message_id уникален лишь внутри одного чата, поэтому поиск по
+    одному message_id во всех чатах может повредить чужое состояние.
+    """
     with _STATE_LOCK:
         for state in (
             LAST_MAIN_MENU_MSGS,
@@ -124,12 +128,10 @@ def replace_message_id(old_message_id, new_message_id):
             LAST_STATUS_MSGS,
             LAST_MY_ID_MSGS,
         ):
-            for chat_id, message_id in state.items():
-                if message_id == old_message_id:
-                    state[chat_id] = new_message_id
+            if state.get(chat_id) == old_message_id:
+                state[chat_id] = new_message_id
 
         for admin_messages in LAST_MY_ID_ADMIN_MSGS.values():
             if isinstance(admin_messages, dict):
-                for admin_chat_id, message_id in admin_messages.items():
-                    if message_id == old_message_id:
-                        admin_messages[admin_chat_id] = new_message_id
+                if admin_messages.get(chat_id) == old_message_id:
+                    admin_messages[chat_id] = new_message_id
