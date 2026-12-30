@@ -286,17 +286,6 @@ def ensure_peer_name_in_config(
     """Idempotently rename the comment belonging to one AWG PublicKey."""
     try:
         content = load_awg_config()
-        peers = [
-            peer for peer in parse_awg_peers(content)
-            if peer.public_key == public_key
-        ]
-        if len(peers) != 1:
-            return False
-        if peers[0].name == new_name:
-            return True
-        if peers[0].name != old_name:
-            return False
-
         lines = content.splitlines(keepends=True)
         key_lines = []
         for index, line in enumerate(lines):
@@ -316,17 +305,37 @@ def ensure_peer_name_in_config(
             if lines[index].strip().lower() == "[peer]":
                 peer_start = index
                 break
-        if peer_start is None or peer_start == 0:
+            if lines[index].strip().lower() == "[interface]":
+                break
+        if peer_start is None:
             return False
 
-        comment_index = peer_start - 1
-        comment_body = lines[comment_index].rstrip("\r\n")
+        section_start = -1
+        for index in range(peer_start - 1, -1, -1):
+            if lines[index].strip().lower() in {"[peer]", "[interface]"}:
+                section_start = index
+                break
+
+        name_comments = [
+            index
+            for index in range(section_start + 1, peer_start)
+            if lines[index].lstrip().startswith("#")
+            and "Name:" in lines[index]
+        ]
+        if len(name_comments) != 1:
+            return False
+
+        comment_index = name_comments[0]
+        raw_comment = lines[comment_index]
+        newline = raw_comment[len(raw_comment.rstrip("\r\n")) :]
+        comment_body = raw_comment.rstrip("\r\n").strip()
+        if comment_body == f"# Name: {new_name}":
+            return True
         if comment_body != f"# Name: {old_name}":
             return False
 
-        lines[comment_index] = (
-            f"# Name: {new_name}" + lines[comment_index][len(comment_body):]
-        )
+        indent = raw_comment[: len(raw_comment) - len(raw_comment.lstrip())]
+        lines[comment_index] = f"{indent}# Name: {new_name}{newline}"
         save_awg_config("".join(lines))
         return True
     except Exception as exc:
