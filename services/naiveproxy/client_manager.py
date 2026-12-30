@@ -291,11 +291,16 @@ def naiveproxy_delete_user(
 
 
 @client_operation_lock
-def restore_naiveproxy_user_name(current_name: str, original_name: str) -> bool:
-    """Restore a journaled username without cross-protocol uniqueness checks.
+def restore_naiveproxy_user_name(
+    current_name: str,
+    original_name: str,
+    *,
+    service_was_active: bool,
+) -> bool:
+    """Restore a journaled username and reapply Caddy config.
 
-    This is an internal recovery primitive: a partially completed cross-store
-    rename may still have the original name in another protocol.
+    This recovery primitive intentionally skips cross-protocol uniqueness
+    checks: a partial multi-protocol rename may still contain the old name.
     """
     if not _valid_username(current_name) or not _valid_username(original_name):
         raise ValueError("Некорректное имя клиента для восстановления")
@@ -305,21 +310,35 @@ def restore_naiveproxy_user_name(current_name: str, original_name: str) -> bool:
     if not isinstance(users, dict):
         raise RuntimeError("Некорректный список пользователей NaiveProxy")
 
-    current_matches = [
-        name for name in users if name.casefold() == current_name.casefold()
-    ]
-    original_matches = [
-        name for name in users if name.casefold() == original_name.casefold()
-    ]
-    if not current_matches:
-        return original_name in users and len(original_matches) == 1
-    if len(current_matches) != 1:
-        raise RuntimeError("Несколько совпадений имени клиента NaiveProxy")
-    actual_current = current_matches[0]
-    if any(name != actual_current for name in original_matches):
-        raise RuntimeError("Имя клиента уже существует в NaiveProxy")
-    users[original_name] = users.pop(actual_current)
-    _apply(config, previous)
+    if current_name.casefold() == original_name.casefold():
+        if current_name in users and original_name not in users:
+            actual_current = current_name
+        elif original_name in users and current_name not in users:
+            actual_current = None
+        else:
+            raise RuntimeError("Неоднозначное состояние пользователя NaiveProxy")
+    else:
+        current_matches = [
+            name for name in users if name.casefold() == current_name.casefold()
+        ]
+        original_matches = [
+            name for name in users if name.casefold() == original_name.casefold()
+        ]
+        if current_matches == [current_name] and not original_matches:
+            actual_current = current_name
+        elif original_matches == [original_name] and not current_matches:
+            actual_current = None
+        else:
+            raise RuntimeError("Неоднозначное состояние пользователя NaiveProxy")
+
+    if actual_current is not None:
+        users[original_name] = users.pop(actual_current)
+
+    _apply(
+        config,
+        previous,
+        start_if_inactive=service_was_active,
+    )
     return True
 
 
