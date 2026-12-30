@@ -20,6 +20,7 @@ from core.navigation import (
     XRAY_RESOURCE_VIEW_CALLBACK_PREFIX,
     XRAY_RESOURCES_CALLBACK,
 )
+from core.state import ThreadSafeDict
 from services.cascade.formatting import format_cascade_route_label
 from services.cascade.repository import load_registry as load_cascade_registry
 from services.xray import config_manager
@@ -37,14 +38,19 @@ from services.xray.resource_manager import (
     remove_outbound,
 )
 from ui.keyboards import add_buttons_two_per_row
+from utils.ttl_dict import TTLDict
 
-_RESOURCE_TOKENS = {}
-_DELETE_DRAFTS = {}
+_RESOURCE_TOKEN_TTL_SECONDS = 900
+_DELETE_DRAFT_TTL_SECONDS = 900
+
+_RESOURCE_TOKENS = TTLDict(ttl=_RESOURCE_TOKEN_TTL_SECONDS)
+_DELETE_DRAFTS = TTLDict(ttl=_DELETE_DRAFT_TTL_SECONDS)
 
 
 def _register_resource_token(cid, resource_type, tag):
     token = f"{resource_type[0]}{secrets.token_hex(4)}"
-    _RESOURCE_TOKENS.setdefault(cid, {})[token] = (resource_type, tag)
+    tokens = _RESOURCE_TOKENS.setdefault(cid, ThreadSafeDict())
+    tokens[token] = (resource_type, tag)
     return token
 
 
@@ -271,8 +277,8 @@ def show_xray_resources(bot, cid, call, data, notice=None):
             show_alert=True,
         )
 
-    _RESOURCE_TOKENS[cid] = {}
-    _DELETE_DRAFTS[cid] = {}
+    _RESOURCE_TOKENS[cid] = ThreadSafeDict()
+    _DELETE_DRAFTS[cid] = TTLDict(ttl=_DELETE_DRAFT_TTL_SECONDS)
     lines = [
         "🧭 <b>Маршрутизация</b>",
         "",
@@ -331,7 +337,7 @@ def show_xray_outbounds(bot, cid, call, data, notice=None):
             show_alert=True,
         )
 
-    _RESOURCE_TOKENS[cid] = {}
+    _RESOURCE_TOKENS[cid] = ThreadSafeDict()
     cascade_names = _cascade_display_names(outbounds)
     lines = [
         f"⬆️ <b>Исходящие подключения ({len(outbounds)})</b>",
@@ -431,7 +437,7 @@ def show_xray_inbounds(bot, cid, call, data, notice=None):
             f"Не удалось прочитать входящие подключения: {html.escape(str(error))}",
             show_alert=True,
         )
-    _RESOURCE_TOKENS[cid] = {}
+    _RESOURCE_TOKENS[cid] = ThreadSafeDict()
     try:
         inbound_names = load_inbound_registry()["names"]
         names_unavailable = False
@@ -496,7 +502,7 @@ def show_xray_inbound_delete_list(bot, cid, call, data):
             f"Не удалось прочитать входящие подключения: {html.escape(str(error))}",
             show_alert=True,
         )
-    _RESOURCE_TOKENS[cid] = {}
+    _RESOURCE_TOKENS[cid] = ThreadSafeDict()
     lines = [
         "🗑 <b>Удаление входа VPN</b>",
         "",
@@ -763,7 +769,12 @@ def request_xray_resource_delete(bot, cid, call, data):
             raise ValueError(
                 "Ресурс используется служебной зависимостью и не может быть удалён"
             )
-        _DELETE_DRAFTS.setdefault(cid, {})[token] = deepcopy(config)
+        drafts = _DELETE_DRAFTS.setdefault(
+            cid, TTLDict(ttl=_DELETE_DRAFT_TTL_SECONDS)
+        )
+        drafts[token] = deepcopy(config)
+        # Refresh the chat-level expiry when a new confirmation draft is added.
+        _DELETE_DRAFTS[cid] = drafts
         if resource_type == "inbound":
             impact = (
                 f"Будут удалены ссылки из {len(report['routing_rules'])} "

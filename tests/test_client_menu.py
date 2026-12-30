@@ -346,3 +346,25 @@ class TestClientNavigationCoverage:
             )
             is False
         )
+
+def test_client_account_runtime_context_expires(monkeypatch):
+    from handlers.client import navigation
+    from utils.ttl_dict import TTLDict
+
+    now = [0.0]
+    users = TTLDict(ttl=1800, clock=lambda: now[0])
+    users[111222] = "user1"
+    monkeypatch.setattr(navigation, "_CLIENT_ACCOUNT_USERS", users)
+
+    bot = Mock()
+    with patch("handlers.client.navigation.safe_send_message") as send_message:
+        now[0] = 1800.0
+        assert navigation._render_client_account(
+            bot, 111222, 67890
+        ) is False
+
+    send_message.assert_called_once_with(
+        bot,
+        111222,
+        "❌ Клиент не найден.",
+    )
