@@ -366,6 +366,7 @@ def _restore_xray(record: dict) -> None:
     current = load_xray_config()
     names = get_all_vless_clients(current)
     old_exists, new_exists = old_name in names, new_name in names
+    needs_restart = old_exists and not new_exists
     if old_exists and not new_exists:
         pass
     elif new_exists and not old_exists:
@@ -384,7 +385,7 @@ def _restore_xray(record: dict) -> None:
 
     was_active = record["targets"]["service_states"]["xray"]
     state = get_service_state("xray")
-    if was_active and state != "active":
+    if was_active and (needs_restart or state != "active"):
         restart_service("xray")
         state = get_service_state("xray")
     elif not was_active and state == "active":
