@@ -75,6 +75,9 @@ def _validate_record(record: object) -> dict:
 
     if not isinstance(record.get("phase"), str) or record["phase"] not in _PHASES:
         raise RuntimeError("В журнале указана неизвестная фаза операции")
+    for field in ("usage_present", "bindings_present"):
+        if type(record.get(field)) is not bool:
+            raise RuntimeError(f"В журнале отсутствует корректный флаг {field}")
 
     created_at = record.get("created_at")
     if not isinstance(created_at, str):
@@ -100,6 +103,8 @@ def _validate_record(record: object) -> dict:
         "awg_public_key",
         "phase",
         "created_at",
+        "usage_present",
+        "bindings_present",
     }
     if set(record) - allowed:
         raise RuntimeError(
@@ -174,6 +179,8 @@ def prepare_rename(
     protocols: list[str],
     *,
     awg_public_key: str | None = None,
+    usage_present: bool = False,
+    bindings_present: bool = False,
 ) -> dict:
     record = {
         "schema_version": _SCHEMA_VERSION,
@@ -184,6 +191,8 @@ def prepare_rename(
         "protocols": list(protocols),
         "phase": "prepared",
         "created_at": datetime.now(timezone.utc).isoformat(),
+        "usage_present": usage_present,
+        "bindings_present": bindings_present,
     }
     if awg_public_key is not None:
         record["awg_public_key"] = awg_public_key
