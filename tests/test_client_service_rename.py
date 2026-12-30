@@ -111,7 +111,7 @@ def test_recovery_restarts_xray_when_new_config_was_saved_before_crash(
 
     restarts = []
     monkeypatch.setattr(client_service, "load_xray_config", lambda: {"inbounds": []})
-    monkeypatch.setattr(config_manager, "get_all_vless_clients", lambda _config: ["bob"])
+    monkeypatch.setattr(client_service, "get_all_vless_clients", lambda _config: ["bob"])
     monkeypatch.setattr(service_control, "get_service_state", lambda _name: "active")
     monkeypatch.setattr(service_control, "restart_service", lambda name: restarts.append(name))
     monkeypatch.setattr(client_service, "load_usage_strict", lambda: {"clients": {}})
