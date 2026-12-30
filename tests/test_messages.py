@@ -2,21 +2,22 @@
 Tests for pure client-card message formatting.
 """
 
-from importlib import import_module
 from unittest.mock import Mock, patch
-
-
-client_queries = import_module("services.client_queries")
-messages = import_module("ui.messages")
-ClientCardData = client_queries.ClientCardData
-build_client_card = messages.build_client_card
 
 
 SERVER_IP = "203.0.113.10"
 
 
 def _card_data(**kwargs):
+    from services.client_queries import ClientCardData
+
     return ClientCardData(server_ip=SERVER_IP, **kwargs)
+
+
+def _build_client_card(username, protocol):
+    from ui.messages import build_client_card
+
+    return build_client_card(username, protocol)
 
 
 def test_returns_string():
