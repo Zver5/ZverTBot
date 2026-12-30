@@ -133,7 +133,9 @@ def test_hysteria_client_card_offers_qr_and_delete():
     assert "nav:home" in callbacks
 
 
-def test_rename_hysteria_only_client_works_without_xray_config(monkeypatch):
+def test_rename_hysteria_only_client_works_without_xray_config(
+    monkeypatch, _isolated_client_rename
+):
     calls = []
     monkeypatch.setattr(
         client_service,
