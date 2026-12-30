@@ -1,4 +1,6 @@
-"""Unit tests for pure client-card message formatting."""
+"""
+Tests for pure client-card message formatting.
+"""
 
 from unittest.mock import Mock, patch
 
@@ -49,7 +51,7 @@ def test_vless_contains_actual_ports_and_sni():
         )
     )
     with patch("ui.messages.get_client_card_data", return_value=data):
-        result = messages.build_client_card("TestUser", "vless")
+        result = build_client_card("TestUser", "vless")
 
     lines = result.splitlines()
     assert "🔹 SNI: `itunes.apple.com`" in lines
@@ -61,7 +63,7 @@ def test_vless_contains_actual_ports_and_sni():
 def test_vless_uses_actual_xray_port():
     data = _card_data(sni_by_port=((2053, "itunes.apple.com"),))
     with patch("ui.messages.get_client_card_data", return_value=data):
-        result = messages.build_client_card("TestUser", "vless")
+        result = build_client_card("TestUser", "vless")
 
     lines = result.splitlines()
     assert f"🌐 *Сервер 1:* `{SERVER_IP}:2053`" in lines
@@ -74,14 +76,14 @@ def test_vless_uses_actual_xray_port():
 def test_vless_shows_actual_flow():
     data = _card_data(flow="xtls-rprx-vision")
     with patch("ui.messages.get_client_card_data", return_value=data):
-        result = messages.build_client_card("TestUser", "vless")
+        result = build_client_card("TestUser", "vless")
 
     assert "🔹 *Flow:* `xtls-rprx-vision`" in result
 
 
 def test_vless_shows_unset_flow():
     with patch("ui.messages.get_client_card_data", return_value=_card_data()):
-        result = messages.build_client_card("TestUser", "vless")
+        result = build_client_card("TestUser", "vless")
 
     assert "🔹 *Flow:* не задан" in result
 
@@ -89,7 +91,7 @@ def test_vless_shows_unset_flow():
 def test_vless_warns_when_flow_cannot_be_determined():
     data = _card_data(flow_error=True)
     with patch("ui.messages.get_client_card_data", return_value=data):
-        result = messages.build_client_card("TestUser", "vless")
+        result = build_client_card("TestUser", "vless")
 
     assert "⚠️ *Flow:* не удалось определить" in result
 
@@ -97,7 +99,7 @@ def test_vless_warns_when_flow_cannot_be_determined():
 def test_awg_contains_protocol_and_username():
     data = _card_data(port=51820, client_ip="10.0.0.2")
     with patch("ui.messages.get_client_card_data", return_value=data):
-        result = messages.build_client_card("MyAWGClient", "awg")
+        result = build_client_card("MyAWGClient", "awg")
 
     assert "AmneziaWG" in result
     assert "MyAWGClient" in result
@@ -107,7 +109,7 @@ def test_awg_contains_protocol_and_username():
 
 def test_awg_missing_client_shows_na():
     with patch("ui.messages.get_client_card_data", return_value=_card_data()):
-        result = messages.build_client_card("NonExistentClient_XYZ", "awg")
+        result = build_client_card("NonExistentClient_XYZ", "awg")
 
     assert "N/A" in result
 
@@ -115,7 +117,7 @@ def test_awg_missing_client_shows_na():
 def test_naiveproxy_card_uses_service_host_and_port():
     data = _card_data(host="proxy.example.com", port=8443)
     with patch("ui.messages.get_client_card_data", return_value=data):
-        result = messages.build_client_card("alice", "naiveproxy")
+        result = build_client_card("alice", "naiveproxy")
 
     assert "NaiveProxy" in result
     assert "`proxy.example.com:8443/TCP`" in result
@@ -124,7 +126,7 @@ def test_naiveproxy_card_uses_service_host_and_port():
 def test_hysteria_card_uses_service_port():
     data = _card_data(port=443)
     with patch("ui.messages.get_client_card_data", return_value=data):
-        result = messages.build_client_card("alice", "hysteria")
+        result = build_client_card("alice", "hysteria")
 
     assert "Hysteria 2" in result
     assert f"`{SERVER_IP}:443/UDP`" in result
@@ -134,7 +136,7 @@ def test_hysteria_card_uses_service_port():
 def test_awg_card_uses_na_when_port_is_unavailable():
     data = _card_data(client_ip="10.0.0.2")
     with patch("ui.messages.get_client_card_data", return_value=data):
-        result = messages.build_client_card("TestUser", "awg")
+        result = build_client_card("TestUser", "awg")
 
     assert "AmneziaWG" in result
     assert ":N/A" in result
@@ -143,7 +145,7 @@ def test_awg_card_uses_na_when_port_is_unavailable():
 
 def test_vless_card_returns_fallback_when_flow_and_sni_are_unavailable():
     with patch("ui.messages.get_client_card_data", return_value=_card_data()):
-        result = messages.build_client_card("TestUser", "vless")
+        result = build_client_card("TestUser", "vless")
 
     assert result == (
         "✅ *Клиент успешно создан*\n"
