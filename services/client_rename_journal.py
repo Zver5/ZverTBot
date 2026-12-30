@@ -358,6 +358,10 @@ def _restore_usage(record: dict) -> None:
 @client_operation_lock(allow_pending_delete=True, allow_pending_rename=True)
 def recover_pending_client_rename() -> bool:
     """Roll back an interrupted rename before handlers and collectors start."""
+    record = load_pending_client_rename()
+    if record is None:
+        return False
+
     from services.client_delete_journal import has_pending_delete
 
     if has_pending_delete():
@@ -365,9 +369,6 @@ def recover_pending_client_rename() -> bool:
             "Одновременно обнаружены журналы rename и delete; "
             "автоматическое восстановление остановлено"
         )
-    record = load_pending_client_rename()
-    if record is None:
-        return False
 
     # Restore in reverse order of the mutation sequence. Each step is
     # idempotent, so an interrupted recovery can safely be retried at startup.
