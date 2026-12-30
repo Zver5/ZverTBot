@@ -10,18 +10,33 @@ import tempfile
 from pathlib import Path
 
 
-def atomic_write(path: str | Path, content: str) -> None:
+def atomic_write(
+    path: str | Path,
+    content: str,
+    *,
+    mode: int | None = None,
+) -> None:
+    """Atomically replace a text file, preserving metadata unless overridden.
+
+    ``mode`` lets private JSON stores enforce restrictive permissions while
+    reusing the same fsync/replace implementation as ordinary config files.
+    """
     path = Path(path)
+    if mode is not None and (
+        not isinstance(mode, int) or isinstance(mode, bool) or mode < 0 or mode > 0o7777
+    ):
+        raise ValueError("mode must be a permission bitmask between 0 and 0o7777")
 
     old_uid = os.getuid()
     old_gid = os.getgid()
-    old_mode = 0o600
+    old_mode = 0o600 if mode is None else mode
 
     if path.exists():
         st = path.stat()
         old_uid = st.st_uid
         old_gid = st.st_gid
-        old_mode = st.st_mode & 0o7777
+        if mode is None:
+            old_mode = st.st_mode & 0o7777
 
     fd, tmp_path = tempfile.mkstemp(prefix=f".{path.name}.", dir=str(path.parent))
     directory_flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
