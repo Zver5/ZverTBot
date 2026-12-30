@@ -4,7 +4,6 @@ Tests for pure client-card message formatting.
 
 from unittest.mock import Mock, patch
 
-
 SERVER_IP = "203.0.113.10"
 
 
