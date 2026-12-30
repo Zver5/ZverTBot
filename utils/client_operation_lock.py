@@ -58,8 +58,8 @@ def client_operation_lock(
 ):
     """Serialize client operations while either recovery journal is pending.
 
-    The lock is reentrant within one thread. Each recovery routine opts into
-    its own allow_pending_* flag while still checking the other journal.
+    The lock is reentrant within one thread. Recovery bypasses the journal
+    guards only to run its own explicit cross-journal safety checks.
     """
 
     def decorate(target):
