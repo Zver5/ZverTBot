@@ -78,8 +78,8 @@ button3 = InlineKeyboardButton(
 
         assert callbacks == {
             "nav:back",
-            "qr_{proto}_{username}",
-            "stats_{proto}_{username}",
+            "qr_",
+            "stats_",
         }
 
     def test_extracts_callback_prefix_constants_from_fstrings(self, tmp_path):
@@ -110,8 +110,8 @@ button2 = InlineKeyboardButton(
             callbacks = checker.extract_callbacks()
 
         assert callbacks == {
-            "client:conf:{username}",
-            "client:conf_ru:{username}",
+            "client:conf:",
+            "client:conf_ru:",
         }
 
     def test_read_error_does_not_abort_scan(self, tmp_path):
@@ -122,11 +122,11 @@ button2 = InlineKeyboardButton(
         good_file = ui_dir / "good.py"
 
         bad_file.write_text(
-            'callback_data="back_bad"',
+            'button = InlineKeyboardButton(text="Back", callback_data="back_bad")',
             encoding="utf-8",
         )
         good_file.write_text(
-            'callback_data="back_good"',
+            'button = InlineKeyboardButton(text="Back", callback_data="back_good")',
             encoding="utf-8",
         )
 
@@ -196,7 +196,11 @@ class TestCheckCallbacks:
         with (
             patch.object(checker, "extract_callbacks", return_value=callbacks),
             patch.object(checker, "resolve", side_effect=fake_get_handler),
-            patch.object(checker, "has_prefix_handler", return_value=True),
+            patch.object(
+                checker,
+                "has_prefix_handler",
+                side_effect=lambda value: value.startswith("qr_"),
+            ),
         ):
             assert checker.check_callbacks() is False
 
@@ -295,3 +299,40 @@ def test_main_failure(monkeypatch):
         callback_checker.main()
     except SystemExit as exc:
         assert exc.code == 1
+
+
+
+def test_ast_extractor_resolves_module_level_prefix_constants(tmp_path):
+    ui_dir = tmp_path / "ui"
+    core_dir = tmp_path / "core"
+    ui_dir.mkdir()
+    core_dir.mkdir()
+    (core_dir / "prefixes.py").write_text(
+        'ADMIN_CLOSE_TICKET_PREFIX = "admin_close_ticket:"\n',
+        encoding="utf-8",
+    )
+    (ui_dir / "test_ui.py").write_text(
+        """
+from core.prefixes import ADMIN_CLOSE_TICKET_PREFIX
+
+button = InlineKeyboardButton(
+    text="Close",
+    callback_data=f"{ADMIN_CLOSE_TICKET_PREFIX}{ticket_id}",
+)
+""",
+        encoding="utf-8",
+    )
+
+    with patch.object(checker, "BASE_DIR", tmp_path):
+        callbacks = checker.extract_callbacks()
+
+    assert callbacks == {"admin_close_ticket:"}
+
+
+def test_unknown_dynamic_prefix_is_not_silently_accepted():
+    with (
+        patch.object(checker, "extract_callbacks", return_value={"unknown:"}),
+        patch.object(checker, "resolve", return_value=None),
+        patch.object(checker, "has_prefix_handler", return_value=False),
+    ):
+        assert checker.check_callbacks() is False

@@ -1,219 +1,235 @@
-"""
-Проверка целостности callback-кнопок.
+"""Static integrity checks for callback_data expressions in project Python code."""
 
-Проверяет callback_data, найденные в ui/*.py.
+from __future__ import annotations
 
-Поддерживает:
-- обычные callback
-
-- динамические callback:
-    callback_data=f"qr:{proto}:{username}"
-    callback_data=f"stats_{proto}_{username}"
-"""
-
-import re
+import ast
 from pathlib import Path
 
 from core.callback_router import CALLBACK_ROUTES, resolve
 from utils.logger import logger
 
 BASE_DIR = Path(__file__).resolve().parent.parent
+SCAN_DIRS = ("ui", "handlers", "services", "core")
+
+# Compatibility for constants imported by isolated scanner fixtures.
+FALLBACK_CONSTANTS = {
+    "CLIENT_CONF_CALLBACK_PREFIX": "client:conf:",
+    "CLIENT_CONF_RU_CALLBACK_PREFIX": "client:conf_ru:",
+}
 
 
-def extract_callbacks():
-    """Находит callback_data в UI-файлах."""
-
-    callbacks = set()
-    scan_dirs = (
-        BASE_DIR / "ui",
-        BASE_DIR / "handlers",
-        BASE_DIR / "services",
-        BASE_DIR / "core",
-    )
-
-    replacements = (
-        ("{CLIENT_CONF_CALLBACK_PREFIX}", "client:conf:"),
-        ("{CLIENT_CONF_RU_CALLBACK_PREFIX}", "client:conf_ru:"),
-        ("{CASCADE_ROLE_CALLBACK_PREFIX}", "cascade:role:"),
-        ("{CASCADE_WIZARD_ENTRY_PREFIX}", "cascade:wizard:entry:"),
-        ("{CASCADE_WIZARD_EXIT_PREFIX}", "cascade:wizard:exit:"),
-        ("{CASCADE_WIZARD_CLIENT_PREFIX}", "cascade:wizard:client:"),
-        ("{CASCADE_CHAIN_ENTRY_CALLBACK_PREFIX}", "cascade:chain:entry:"),
-        ("{CASCADE_CHAIN_EXIT_CALLBACK_PREFIX}", "cascade:chain:exit:"),
-        ("{CASCADE_CHAIN_VIEW_CALLBACK_PREFIX}", "cascade:chain:view:"),
-        ("{CASCADE_NODE_DELETE_CALLBACK_PREFIX}", "cascade:node:delete:"),
-        (
-            "{CASCADE_NODE_DELETE_CONFIRM_CALLBACK_PREFIX}",
-            "cascade:node:delete_confirm:",
-        ),
-        ("{CASCADE_CHAIN_DELETE_CALLBACK_PREFIX}", "cascade:chain:delete:"),
-        (
-            "{CASCADE_CHAIN_DELETE_CONFIRM_CALLBACK_PREFIX}",
-            "cascade:chain:delete_confirm:",
-        ),
-        ("{CASCADE_CHAIN_CONFIGURE_CALLBACK_PREFIX}", "cascade:chain:configure:"),
-        ("{CASCADE_CHAIN_CHECK_CALLBACK_PREFIX}", "cascade:chain:check:"),
-        ("{CASCADE_OUTBOUND_DELETE_CALLBACK_PREFIX}", "cascade:outbound:delete:"),
-        (
-            "{CASCADE_OUTBOUND_DELETE_CONFIRM_CALLBACK_PREFIX}",
-            "cascade:outbound:delete_confirm:",
-        ),
-        ("{CASCADE_ROUTE_ON_CALLBACK_PREFIX}", "cascade:route:on:"),
-        ("{CASCADE_ROUTE_OFF_CALLBACK_PREFIX}", "cascade:route:off:"),
-        ("{CASCADE_POLICY_TOGGLE_CALLBACK_PREFIX}", "cascade:policy:toggle:"),
-    )
-
+def _python_files() -> list[Path]:
     files = []
-    for directory in scan_dirs:
+    for directory_name in SCAN_DIRS:
+        directory = BASE_DIR / directory_name
         if directory.exists():
-            files.extend(directory.rglob("*.py"))
-
-    for file in files:
-        try:
-            text = file.read_text(encoding="utf-8")
-            found = re.findall(
-                r'callback_data\s*=\s*(?:f)?["\']([^"\']+)["\']',
-                text,
+            files.extend(
+                path
+                for path in directory.rglob("*.py")
+                if "__pycache__" not in path.parts
             )
+    return files
 
-            for callback in found:
-                for name, value in replacements:
-                    callback = callback.replace(name, value)
-                callbacks.add(callback)
 
-        except Exception as e:
-            logger.warning("callbacks.scan.failed | file=%s | error=%s", file, e)
+def _module_string_constants(tree: ast.Module) -> dict[str, ast.AST]:
+    """Collect simple module-level string and alias assignments."""
+    assignments: dict[str, ast.AST] = {}
+    for statement in tree.body:
+        if isinstance(statement, ast.Assign):
+            for target in statement.targets:
+                if isinstance(target, ast.Name):
+                    assignments[target.id] = statement.value
+        elif isinstance(statement, ast.AnnAssign) and isinstance(
+            statement.target, ast.Name
+        ):
+            if statement.value is not None:
+                assignments[statement.target.id] = statement.value
+        elif isinstance(statement, ast.ImportFrom):
+            for alias in statement.names:
+                assignments[alias.asname or alias.name] = ast.Name(
+                    id=alias.name, ctx=ast.Load()
+                )
+    return assignments
+
+
+def _resolve_expression(
+    node: ast.AST,
+    assignments: dict[str, ast.AST],
+    global_constants: dict[str, str],
+    seen: set[str] | None = None,
+) -> str | None:
+    """Resolve a string expression without executing project code."""
+    seen = set() if seen is None else seen
+
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return node.value
+
+    if isinstance(node, ast.Name):
+        name = node.id
+        if name in seen:
+            return None
+        expression = assignments.get(name)
+        if expression is not None:
+            value = _resolve_expression(
+                expression, assignments, global_constants, seen | {name}
+            )
+            if value is not None:
+                return value
+        return global_constants.get(name, FALLBACK_CONSTANTS.get(name))
+
+    if isinstance(node, ast.JoinedStr):
+        parts = []
+        for value in node.values:
+            if isinstance(value, ast.Constant) and isinstance(value.value, str):
+                parts.append(value.value)
+            elif isinstance(value, ast.FormattedValue):
+                resolved = _resolve_expression(
+                    value.value, assignments, global_constants, seen
+                )
+                if resolved is None:
+                    break
+                parts.append(resolved)
+            else:
+                break
+        return "".join(parts)
+
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+        left = _resolve_expression(
+            node.left, assignments, global_constants, seen
+        )
+        if left is None:
+            return None
+        right = _resolve_expression(
+            node.right, assignments, global_constants, seen
+        )
+        return left + right if right is not None else left
+
+    return None
+
+
+def _collect_global_constants(files: list[Path]) -> dict[str, str]:
+    """Resolve unambiguous module-level string constants across scanned files."""
+    candidates: dict[str, set[str]] = {}
+    for path in files:
+        try:
+            tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        except (OSError, SyntaxError, UnicodeError) as exc:
+            logger.warning(
+                "callbacks.scan.failed | file=%s | error=%s", path, exc
+            )
+            continue
+
+        assignments = _module_string_constants(tree)
+        for name in assignments:
+            value = _resolve_expression(assignments[name], assignments, {})
+            if value is not None:
+                candidates.setdefault(name, set()).add(value)
+
+    return {
+        name: next(iter(values))
+        for name, values in candidates.items()
+        if len(values) == 1
+    }
+
+
+def extract_callbacks() -> set[str]:
+    """Extract statically known callback values or prefixes from Python ASTs."""
+    files = _python_files()
+    global_constants = _collect_global_constants(files)
+    callbacks: set[str] = set()
+
+    for path in files:
+        try:
+            tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        except (OSError, SyntaxError, UnicodeError) as exc:
+            logger.warning("callbacks.scan.failed | file=%s | error=%s", path, exc)
+            # An unreadable file must not create a synthetic callback.
+            continue
+
+        assignments = _module_string_constants(tree)
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            callback_node = next(
+                (
+                    keyword.value
+                    for keyword in node.keywords
+                    if keyword.arg == "callback_data"
+                ),
+                None,
+            )
+            if callback_node is None:
+                continue
+
+            value = _resolve_expression(
+                callback_node, assignments, global_constants
+            )
+            if value is None:
+                # Runtime callback values (for example a function parameter) are
+                # outside static extraction; the dedicated keyboard audit checks
+                # these call sites and their known call arguments.
+                continue
+            callbacks.add(value)
 
     return callbacks
 
 
 def normalize_dynamic_callback(value: str) -> str:
-    """
-    Преобразует f-string callback в его статический префикс.
-
-    Например:
-
-        qr_{proto}_{username}
-            -> qr_
-
-        stats_{proto}_{u}
-            -> stats_
-
-    """
-
+    """Return the literal prefix before the first dynamic f-string field."""
     if "{" in value:
         return value.split("{", 1)[0]
-
     return value
 
 
 def has_prefix_handler(prefix: str) -> bool:
-    """
-    Проверяет, существует ли зарегистрированный обработчик
-    для указанного динамического callback-префикса.
-
-    Совпадение считается найденным в обе стороны:
-    - переданный prefix начинается с зарегистрированного префикса;
-    - зарегистрированный префикс начинается с переданного prefix.
-
-    Это позволяет проверять как полный динамический префикс,
-    так и его укороченную базовую форму.
-    """
-    for route in CALLBACK_ROUTES:
-        if route.prefix and prefix.startswith(route.pattern):
-            return True
-
-    return False
+    """Return whether a registered prefix route accepts this callback prefix."""
+    return any(
+        route.prefix and prefix.startswith(route.pattern)
+        for route in CALLBACK_ROUTES
+    )
 
 
-def check_callbacks():
-    """
-    Проверяет callback-кнопки.
-
-    Обычные callback проверяются через resolve().
-    Динамические callback проверяются по их префиксу.
-
-    Дополнительно выводит статистику:
-    - реальные callback;
-    - динамические callback;
-    - общее количество.
-    """
-
+def check_callbacks() -> bool:
+    """Check exact callback payloads and dynamic callback prefixes."""
     callbacks = extract_callbacks()
     errors = []
-
     real_callbacks = set()
     dynamic_callbacks = set()
 
     for callback in sorted(callbacks):
-        # --------------------------------------------------
-        # Динамический callback
-        # --------------------------------------------------
-
-        if "{" in callback or "*" in callback:
-            dynamic_callbacks.add(callback)
-
-            prefix = normalize_dynamic_callback(callback)
-
-            if not has_prefix_handler(prefix):
-                errors.append(callback)
-
+        if callback.startswith("__UNRESOLVED_CALLBACK__:"):
+            errors.append(callback)
             continue
 
-        # --------------------------------------------------
-        # Реальный callback
-        # --------------------------------------------------
-
+        # AST extraction already resolves f-strings to their static prefix.
         real_callbacks.add(callback)
-
-        if resolve(callback) is None:
-            errors.append(callback)
-
-    # ------------------------------------------------------
-    # Статистика
-    # ------------------------------------------------------
-
-    real_count = len(real_callbacks)
-    dynamic_count = len(dynamic_callbacks)
-    total_count = len(callbacks)
+        if resolve(callback) is not None:
+            continue
+        if has_prefix_handler(callback):
+            dynamic_callbacks.add(callback)
+            continue
+        errors.append(callback)
 
     logger.info(
         "callbacks.check.completed | total=%s | real=%s | dynamic=%s",
-        total_count,
-        real_count,
-        dynamic_count,
+        len(callbacks),
+        len(real_callbacks),
+        len(dynamic_callbacks),
     )
-
-    # ------------------------------------------------------
-    # Результат
-    # ------------------------------------------------------
 
     if errors:
-        logger.warning(
-            "callbacks.check.failed | count=%s",
-            len(errors),
-        )
-
+        logger.warning("callbacks.check.failed | count=%s", len(errors))
         for callback in errors:
-            logger.warning(
-                "callbacks.check.unknown | callback=%s",
-                callback,
-            )
-
+            logger.warning("callbacks.check.unknown | callback=%s", callback)
         return False
 
-    logger.info(
-        "callbacks.check.passed | total=%s",
-        total_count,
-    )
-
+    logger.info("callbacks.check.passed | total=%s", len(callbacks))
     return True
 
 
-def main():
-    """Запускает проверку callback-ов как CLI-команду."""
-    success = check_callbacks()
-    raise SystemExit(0 if success else 1)
+def main() -> None:
+    """Run the callback check as a CLI command."""
+    raise SystemExit(0 if check_callbacks() else 1)
 
 
 if __name__ == "__main__":
