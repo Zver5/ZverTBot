@@ -426,7 +426,7 @@ def test_authorize_client_allows_owned_username():
         ) as get_client_list,
     ):
         assert router.authorize(123, route, "client:conf:alice", 123) is True
-        get_client_list.assert_called_once_with(123)
+        get_client_list.assert_called_once_with("123")
 
 
 def test_authorize_client_conf_ru_allows_owned_username():
