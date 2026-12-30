@@ -10,7 +10,7 @@ SERVER_IP = "203.0.113.10"
 
 
 def _card_data(**kwargs):
-    return ClientCardData(server_ip=SERVER_IP, **kwargs)
+    return client_queries.ClientCardData(server_ip=SERVER_IP, **kwargs)
 
 
 def test_returns_string():
