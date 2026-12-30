@@ -252,12 +252,23 @@ def _safe_edit(bot, cid, mid, text, kb):
 
         if "message to edit not found" in err:
             try:
-                bot.send_message(
+                replacement = bot.send_message(
                     chat_id=cid,
                     text=text,
                     parse_mode="Markdown",
                     reply_markup=kb,
                 )
+                new_message_id = getattr(replacement, "message_id", None)
+                if new_message_id is None:
+                    logger.error(
+                        "navigation.edit.fallback_missing_message_id | chat_id=%s",
+                        cid,
+                    )
+                    return False
+
+                from core.state import replace_message_id
+
+                replace_message_id(cid, mid, new_message_id)
                 logger.debug(
                     "navigation.edit.fallback | chat_id=%s | message_id=%s",
                     cid,

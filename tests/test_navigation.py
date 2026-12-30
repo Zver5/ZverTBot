@@ -236,21 +236,15 @@ def test_safe_edit_returns_true_when_message_not_modified(mock_bot):
     mock_bot.send_message.assert_not_called()
 
 
-def test_safe_edit_falls_back_to_send_message_when_message_not_found(
-    mock_bot,
-):
-    mock_bot.edit_message_text.side_effect = RuntimeError("message to edit not found")
+def test_safe_edit_fallback_updates_stored_message_id(mock_bot, monkeypatch):
+    from core.state import LAST_MAIN_MENU_MSGS
 
-    assert (
-        _safe_edit(
-            mock_bot,
-            111222,
-            67890,
-            "text",
-            "KB",
-        )
-        is True
-    )
+    monkeypatch.setitem(LAST_MAIN_MENU_MSGS, 111222, 67890)
+    monkeypatch.setitem(LAST_MAIN_MENU_MSGS, 222333, 67890)
+    mock_bot.edit_message_text.side_effect = RuntimeError("message to edit not found")
+    mock_bot.send_message.return_value = Mock(message_id=555666)
+
+    assert _safe_edit(mock_bot, 111222, 67890, "text", "KB") is True
 
     mock_bot.send_message.assert_called_once_with(
         chat_id=111222,
@@ -258,6 +252,15 @@ def test_safe_edit_falls_back_to_send_message_when_message_not_found(
         parse_mode="Markdown",
         reply_markup="KB",
     )
+    assert LAST_MAIN_MENU_MSGS[111222] == 555666
+    assert LAST_MAIN_MENU_MSGS[222333] == 67890
+
+
+def test_safe_edit_returns_false_when_fallback_has_no_message_id(mock_bot):
+    mock_bot.edit_message_text.side_effect = RuntimeError("message to edit not found")
+    mock_bot.send_message.return_value = None
+
+    assert _safe_edit(mock_bot, 111222, 67890, "text", "KB") is False
 
 
 def test_safe_edit_returns_false_when_fallback_send_fails(mock_bot):
