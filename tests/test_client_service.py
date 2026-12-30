@@ -13,7 +13,7 @@ from handlers import client_delivery as delivery
 
 
 @pytest.fixture(autouse=True)
-def _isolate_durable_rename_journal(monkeypatch):
+def _isolate_durable_rename_journal(monkeypatch, request):
     monkeypatch.setattr(
         cs,
         "prepare_client_rename",
@@ -22,6 +22,8 @@ def _isolate_durable_rename_journal(monkeypatch):
     monkeypatch.setattr(cs, "clear_pending_client_rename", lambda *_args: None)
     monkeypatch.setattr(cs, "recover_pending_client_rename", lambda: False)
     monkeypatch.setattr(cs, "get_service_state", lambda _service: "active")
+    if "rename" in request.function.__name__:
+        monkeypatch.setattr(cs, "load_usage_strict", lambda: {"clients": {}})
     monkeypatch.setattr(cs, "load_awg_config", lambda: "test-awg-config")
     monkeypatch.setattr(
         cs,
