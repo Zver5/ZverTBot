@@ -208,7 +208,7 @@ def test_safe_send_message_success():
 
 
 def test_safe_send_message_error_returns_false():
-    from unittest.mock import Mock, patch
+    from unittest.mock import Mock
 
     bot = Mock()
 
@@ -277,8 +277,9 @@ def test_safe_send_document_success():
 
 
 def test_safe_send_message_does_not_retry_after_timeout():
-    from requests.exceptions import Timeout
     from unittest.mock import Mock
+
+    from requests.exceptions import Timeout
 
     from utils.helpers import safe_send_message
 
@@ -290,8 +291,9 @@ def test_safe_send_message_does_not_retry_after_timeout():
 
 
 def test_safe_send_document_does_not_retry_after_timeout():
-    from requests.exceptions import Timeout
     from unittest.mock import Mock
+
+    from requests.exceptions import Timeout
 
     from utils.helpers import safe_send_document
 
