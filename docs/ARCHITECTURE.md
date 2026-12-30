@@ -15,40 +15,7 @@ Home Assistant — отдельный интеграционный контур.
 
 ## Контекст системы
 
-```text
-Администратор / пользователь
-          |
-          v
-   Telegram Bot API
-          |
-          v
-  core/ + handlers/ + ui/
-  маршрутизация, доступ,
-  сценарии и интерфейс
-          |
-          v
-       services/
-  бизнес-операции и координация
-      |       |       |
-      v       v       v
-    Xray     AWG   Hysteria / Naive
-      |       |       |
-      +-------+-------+
-              |
-       конфигурации,
-       systemd и runtime
-              |
-              v
-        VPS / Linux
-
-  ZverTBot VPS Status
-          |
-          v
-    SSH / SSH tunnel
-          |
-          v
- ZverTBot-ha → Home Assistant
-```
+![Архитектура ZverTBot](images/architecture.svg)
 
 Схема показывает логические границы, а не сетевую топологию конкретного сервера. Не все протокольные компоненты обязаны быть установлены на одном VPS.
 
