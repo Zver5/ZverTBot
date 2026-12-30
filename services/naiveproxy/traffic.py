@@ -8,6 +8,7 @@ from typing import Any
 
 from config.paths import DATA_DIR
 from utils.atomic import atomic_write
+from utils.client_operation_lock import client_operation_lock
 
 NAIVEPROXY_TRAFFIC_STATE = DATA_DIR / "naiveproxy_traffic_state.json"
 
