@@ -83,6 +83,11 @@ echo "================================="
 echo " ZverTBot Builder ${VERSION}"
 echo "================================="
 
+RUNTIME_LOCK="$BASE_DIR/requirements.lock"
+if [ ! -f "$RUNTIME_LOCK" ] || [ -L "$RUNTIME_LOCK" ] || [ ! -s "$RUNTIME_LOCK" ]; then
+    echo "ERROR: Required hash-locked requirements.lock is missing, empty, or not a regular file: $RUNTIME_LOCK" >&2
+    exit 1
+fi
 
 mkdir -p "$BUILD_DIR/$APP_NAME"
 mkdir -p "$OUTPUT_DIR"
@@ -213,6 +218,13 @@ if ! grep -Fx -- "$APP_NAME/deploy/botinstaller/.env.example" "$ARCHIVE_FILE_LIS
 fi
 
 echo "Verified .env.example inside deploy archive."
+
+if ! grep -Fx -- "$APP_NAME/requirements.lock" "$ARCHIVE_FILE_LIST" >/dev/null; then
+    echo "ERROR: requirements.lock is missing from deploy archive" >&2
+    exit 1
+fi
+
+echo "Verified requirements.lock inside deploy archive."
 
 echo
 echo "================================="

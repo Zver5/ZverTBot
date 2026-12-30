@@ -113,3 +113,25 @@ def test_naiveproxy_installer_is_pinned_and_shell_valid():
         ["bash", "-n", str(ROOT / "scripts" / "hysteria-cert-deploy.sh")],
         check=True,
     )
+
+
+def test_installer_fails_closed_without_hash_locked_runtime_dependencies():
+    install_script = (BOTINSTALLER / "install.sh").read_text(encoding="utf-8")
+
+    assert 'if [ ! -f "requirements.lock" ]' in install_script
+    assert '[ -L "requirements.lock" ]' in install_script
+    assert '[ ! -s "requirements.lock" ]' in install_script
+    assert 'pip install --require-hashes -r requirements.lock' in install_script
+    assert 'pip install -r requirements.txt' not in install_script
+
+
+def test_deploy_builder_requires_and_packages_runtime_lock():
+    build_script = (ROOT / "deploy" / "build.sh").read_text(encoding="utf-8")
+
+    assert 'RUNTIME_LOCK="$BASE_DIR/requirements.lock"' in build_script
+    assert '[ -L "$RUNTIME_LOCK" ]' in build_script
+    assert '[ ! -s "$RUNTIME_LOCK" ]' in build_script
+    assert 'grep -Fx -- "$APP_NAME/requirements.lock"' in build_script
+
+    subprocess.run(["bash", "-n", str(ROOT / "deploy" / "build.sh")], check=True)
+    subprocess.run(["bash", "-n", str(BOTINSTALLER / "install.sh")], check=True)

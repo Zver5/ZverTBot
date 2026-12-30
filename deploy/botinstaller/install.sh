@@ -1287,12 +1287,11 @@ create_venv() {
 
     .venv/bin/python -m pip install --upgrade "pip==26.3.1" >/dev/null
 
-    if [ -s "requirements.lock" ]; then
-        .venv/bin/python -m pip install --require-hashes -r requirements.lock >/dev/null
-    else
-        # Compatibility with deployment archives created before hash locks.
-        .venv/bin/python -m pip install -r requirements.txt >/dev/null
+    if [ ! -f "requirements.lock" ] || [ -L "requirements.lock" ] || [ ! -s "requirements.lock" ]; then
+        fail "Required hash-locked requirements.lock is missing, empty, or not a regular file"
     fi
+
+    .venv/bin/python -m pip install --require-hashes -r requirements.lock >/dev/null
 
     ok "Python dependencies installed"
 
