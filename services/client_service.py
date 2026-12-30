@@ -25,6 +25,11 @@ from services.client_delete_journal import (
     recover_pending_client_delete,
     set_delete_phase,
 )
+from services.client_rename_journal import (
+    clear_pending_client_rename,
+    prepare_client_rename,
+    recover_pending_client_rename,
+)
 from services.hysteria.client_manager import (
     hysteria_delete_user,
     hysteria_rename_user,
@@ -169,6 +174,7 @@ def rename_client(old_name, new_name):
     original_xray = None
     original_awg = None
     original_bindings = None
+    original_usage = None
 
     try:
         original_awg = copy.deepcopy(load_awg_registry())
@@ -197,6 +203,11 @@ def rename_client(old_name, new_name):
     except Exception as e:
         errors.append(f"bindings: {e}")
 
+    try:
+        original_usage = copy.deepcopy(load_usage_strict())
+    except Exception as e:
+        errors.append(f"usage: {e}")
+
     # Если не удалось получить состояние критических хранилищ,
     # ничего не меняем.
     if errors:
@@ -209,6 +220,46 @@ def rename_client(old_name, new_name):
             len(errors),
         )
         return errors
+
+    usage_clients = original_usage.get("clients")
+    if not isinstance(usage_clients, dict):
+        return ["❌ Некорректная структура usage.json"]
+    if not isinstance(original_awg, dict) or not isinstance(original_bindings, dict):
+        return ["❌ Некорректная структура AWG registry или Telegram bindings"]
+
+    bindings_before = {}
+    for chat_id, clients in original_bindings.items():
+        client_names = clients if isinstance(clients, list) else [clients]
+        if old_name in client_names:
+            bindings_before[str(chat_id)] = copy.deepcopy(clients)
+
+    usage_target = old_name in usage_clients
+    usage_new_exists = usage_target and new_name in usage_clients
+    targets = {
+        "usage": usage_target,
+        "usage_new_exists": usage_new_exists,
+        "xray": (
+            original_xray is not None
+            and old_name in get_all_vless_clients(original_xray)
+        ),
+        "awg": old_name in original_awg,
+        "hysteria": old_name in hysteria_users,
+        "naiveproxy": old_name in naiveproxy_users,
+        "bindings_before": bindings_before,
+    }
+    if usage_new_exists:
+        targets["usage_new_value"] = copy.deepcopy(usage_clients[new_name])
+    if targets["awg"]:
+        peer = original_awg[old_name]
+        public_key = peer.get("pubkey") if isinstance(peer, dict) else None
+        if not isinstance(public_key, str) or not public_key:
+            return ["❌ В AWG registry отсутствует корректный PublicKey"]
+        targets["awg_public_key"] = public_key
+
+    try:
+        rename_record = prepare_client_rename(old_name, new_name, targets)
+    except Exception as journal_error:
+        return [f"❌ Не удалось подготовить журнал переименования: {journal_error}"]
 
     try:
         # usage.json
@@ -342,7 +393,34 @@ def rename_client(old_name, new_name):
             except Exception as rollback_error:
                 errors.append(f"rollback usage: {rollback_error}")
 
+        try:
+            recover_pending_client_rename()
+        except Exception as recovery_error:
+            errors.append(
+                "durable rename recovery required: "
+                f"{recovery_error}"
+            )
+
         success = False
+
+    if success:
+        try:
+            clear_pending_client_rename(rename_record["operation_id"])
+        except Exception as journal_error:
+            errors.append(f"commit rename journal: {journal_error}")
+            try:
+                recover_pending_client_rename()
+            except Exception as recovery_error:
+                errors.append(
+                    "durable rename recovery required: "
+                    f"{recovery_error}"
+                )
+            success = False
+    elif not errors:
+        try:
+            clear_pending_client_rename(rename_record["operation_id"])
+        except Exception as journal_error:
+            errors.append(f"clear unused rename journal: {journal_error}")
 
     if not success and not errors:
         errors.append("Клиент не найден ни в одном хранилище")
