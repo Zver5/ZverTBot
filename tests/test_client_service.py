@@ -106,7 +106,9 @@ def test_rename_client_success(monkeypatch, tmp_path):
     monkeypatch.setattr(cs, "load_xray_config", lambda: {"inbounds": []})
     monkeypatch.setattr(cs, "rename_client_in_config", lambda cfg, old, new: False)
     monkeypatch.setattr(
-        cs, "load_awg_registry", lambda: {"old_name": {"ip": "10.0.0.1", "pubkey": "public-key-old"}}
+        cs,
+        "load_awg_registry",
+        lambda: {"old_name": {"ip": "10.0.0.1", "pubkey": "public-key-old"}},
     )
     monkeypatch.setattr(cs, "save_awg_registry", lambda reg: None)
     monkeypatch.setattr(cs, "rename_peer_in_config", lambda old, new: True)
