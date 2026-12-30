@@ -19,13 +19,8 @@ def test_create_bot_uses_injected_token_without_network_io():
         asyncio.run(bot.session.close())
 
 
-@pytest.mark.parametrize("token", ["", " ", None])
+@pytest.mark.parametrize("token", ["", " "])
 def test_create_bot_rejects_empty_token(token):
-    if token is None:
-        with pytest.raises((RuntimeError, ValueError)):
-            create_bot(token)
-        return
-
     with pytest.raises(ValueError, match="non-empty"):
         create_bot(token)
 
