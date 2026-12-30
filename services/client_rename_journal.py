@@ -107,6 +107,15 @@ def _validate_record(record: object) -> dict:
         isinstance(chat_id, str) for chat_id in targets["bindings_before"]
     ):
         raise RuntimeError("Некорректный снимок Telegram bindings")
+    if any(
+        not isinstance(value, str)
+        and not (
+            isinstance(value, list)
+            and all(isinstance(client, str) for client in value)
+        )
+        for value in targets["bindings_before"].values()
+    ):
+        raise RuntimeError("Некорректное значение в снимке Telegram bindings")
     service_states = targets["service_states"]
     expected_services = {
         name
