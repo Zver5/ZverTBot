@@ -10,6 +10,10 @@ from __future__ import annotations
 from aiogram import Bot, Dispatcher
 
 
+MAX_CONCURRENT_UPDATES = 16
+TASKS_SHUTDOWN_TIMEOUT = 30
+
+
 def create_bot(token: str | None = None) -> Bot:
     """Create an aiogram Bot without performing network I/O."""
     if token is None:
@@ -34,4 +38,6 @@ async def start_polling(bot: Bot, dispatcher: Dispatcher) -> None:
         bot,
         allowed_updates=dispatcher.resolve_used_update_types(),
         close_bot_session=True,
+        tasks_concurrency_limit=MAX_CONCURRENT_UPDATES,
+        tasks_shutdown_timeout=TASKS_SHUTDOWN_TIMEOUT,
     )
