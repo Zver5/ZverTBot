@@ -281,7 +281,7 @@ def test_send_qr_or_conf_vless_success():
     with (
         patch("handlers.client_delivery.xray_get_link", return_value="vless://test"),
         patch("handlers.client_delivery.subprocess.run"),
-        patch("handlers.client_delivery.open", mock_open(read_data=b"qr")),
+        patch("builtins.open", mock_open(read_data=b"qr")),
         patch("handlers.client_delivery.os.path.exists", return_value=False),
     ):
         delivery.send_qr_or_conf(bot, 100, "client1", "vless")
@@ -307,7 +307,7 @@ def test_send_qr_or_conf_hysteria_sends_qr_before_link(monkeypatch):
             "handlers.client_delivery.tempfile.NamedTemporaryFile", return_value=qr_file
         ),
         patch("handlers.client_delivery.subprocess.run"),
-        patch("handlers.client_delivery.open", mock_open(read_data=b"qr")),
+        patch("builtins.open", mock_open(read_data=b"qr")),
         patch("handlers.client_delivery.os.path.exists", return_value=False),
     ):
         delivery.send_qr_or_conf(bot, 100, "user", "hysteria")
@@ -343,7 +343,7 @@ def test_send_qr_or_conf_vless_escapes_username_in_markdown():
     with (
         patch("handlers.client_delivery.xray_get_link", return_value="vless://test"),
         patch("handlers.client_delivery.subprocess.run"),
-        patch("handlers.client_delivery.open", mock_open(read_data=b"qr")),
+        patch("builtins.open", mock_open(read_data=b"qr")),
         patch("handlers.client_delivery.os.path.exists", return_value=False),
     ):
         delivery.send_qr_or_conf(bot, 100, "user_test", "vless")
@@ -471,7 +471,7 @@ def test_send_qr_or_conf_awg_escapes_username_in_markdown(monkeypatch):
             return_value={"user_test": {"ip": "10.66.66.10"}},
         ),
         patch("handlers.client_delivery.subprocess.run"),
-        patch("handlers.client_delivery.open", side_effect=_fake_qr_open),
+        patch("builtins.open", side_effect=_fake_qr_open),
         patch("handlers.client_delivery.os.path.exists", return_value=False),
     ):
         delivery.send_qr_or_conf(bot, 100, "user_test", "awg")
@@ -492,7 +492,7 @@ def test_send_qr_or_conf_awg_success():
             return_value={"client1": {"ip": "10.66.66.10"}},
         ),
         patch("handlers.client_delivery.subprocess.run"),
-        patch("handlers.client_delivery.open", side_effect=_fake_qr_open),
+        patch("builtins.open", side_effect=_fake_qr_open),
         patch("handlers.client_delivery.os.path.exists", return_value=False),
     ):
         delivery.send_qr_or_conf(bot, 100, "client1", "awg")
@@ -1634,7 +1634,7 @@ def test_send_qr_or_conf_naiveproxy_caption_uses_real_line_breaks(monkeypatch):
             "handlers.client_delivery.tempfile.NamedTemporaryFile", return_value=qr_file
         ),
         patch("handlers.client_delivery.subprocess.run"),
-        patch("handlers.client_delivery.open", mock_open(read_data=b"qr")),
+        patch("builtins.open", mock_open(read_data=b"qr")),
         patch("handlers.client_delivery.os.path.exists", return_value=False),
     ):
         delivery.send_qr_or_conf(bot, 100, "user", "naiveproxy")
