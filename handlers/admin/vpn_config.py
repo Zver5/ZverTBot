@@ -17,7 +17,7 @@ from services.awg.config_manager import (
     load_awg_config,
     parse_awg_interface,
 )
-from services.client_service import send_qr_or_conf
+from handlers.client_delivery import send_qr_or_conf
 from services.vpn_config_status import (
     get_configurable_protocols,
     protocol_config_exists,
