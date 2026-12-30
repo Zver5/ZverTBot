@@ -543,10 +543,11 @@ class TestGetSSHStatus:
             text = ssh_keys.get_ssh_status()
 
         assert "unknown" in text
-        assert "`22`" in text
+        assert "`unknown`" in text
+        assert "не удалось прочитать" in text
         assert "неизвестно" in text
 
-    def test_sshd_config_error_is_ignored(self, tmp_path):
+    def test_sshd_config_error_is_reported_as_unavailable(self, tmp_path):
         auth = tmp_path / "authorized_keys"
         auth.write_text("")
 
@@ -562,8 +563,33 @@ class TestGetSSHStatus:
             text = ssh_keys.get_ssh_status()
 
         assert "🔐 *SSH-меню*" in text
-        assert "`22`" in text
+        assert "`unknown`" in text
+        assert "не удалось прочитать" in text
         assert "неизвестно" in text
+
+    def test_sshd_nonzero_exit_is_reported_as_unavailable(self, tmp_path):
+        auth = tmp_path / "authorized_keys"
+        auth.write_text("")
+        sshd_result = Mock(
+            returncode=255,
+            stdout="port 22\npasswordauthentication yes\n",
+            stderr="sshd config invalid",
+        )
+
+        with (
+            patch.object(ssh_keys, "SSH_AUTHORIZED_KEYS", auth),
+            patch.object(ssh_keys, "service_is_active", return_value=True),
+            patch.object(
+                ssh_keys.subprocess,
+                "run",
+                return_value=sshd_result,
+            ),
+        ):
+            text = ssh_keys.get_ssh_status()
+
+        assert "не удалось прочитать" in text
+        assert "`unknown`" in text
+        assert "разрешён" not in text
 
     def test_authorized_keys_read_error_is_ignored(self, tmp_path):
         auth = tmp_path / "authorized_keys"

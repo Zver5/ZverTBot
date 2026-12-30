@@ -311,23 +311,34 @@ def get_ssh_status():
 
         service_text = "🟢 работает" if service_status == "active" else "🔴 не работает"
 
-        # Получаем конфигурацию sshd
+        # A failed sshd -T call must not be presented as a valid default config.
         ssh_config = {}
+        ssh_config_available = False
 
         try:
             result = subprocess.run(
                 ["sshd", "-T"], capture_output=True, text=True, timeout=5
             )
+            if result.returncode == 0:
+                for line in result.stdout.splitlines():
+                    parts = line.split(None, 1)
+                    if len(parts) == 2:
+                        ssh_config[parts[0]] = parts[1]
+                ssh_config_available = bool(ssh_config)
+            else:
+                logger.warning(
+                    "ssh.status.config_command_failed | returncode=%s",
+                    result.returncode,
+                )
+        except Exception as error:
+            logger.warning(
+                "ssh.status.config_unavailable | error=%s",
+                error,
+            )
 
-            for line in result.stdout.splitlines():
-                parts = line.split(None, 1)
-                if len(parts) == 2:
-                    ssh_config[parts[0]] = parts[1]
-
-        except Exception:
-            pass
-
-        port = ssh_config.get("port", "22")
+        port = ssh_config.get("port", "unknown")
+        if not port.isdigit():
+            port = "unknown"
 
         password_auth = ssh_config.get("passwordauthentication", "unknown").lower()
 
@@ -349,9 +360,14 @@ def get_ssh_status():
         else:
             root_text = permit_root
 
+        config_status = (
+            "прочитана" if ssh_config_available else "не удалось прочитать"
+        )
+
         return (
             f"🔐 *SSH-меню*{NL}"
             f"🖥 Сервис: {BT}{service_text}{BT}{NL}"
+            f"⚙️ Конфигурация: {BT}{config_status}{BT}{NL}"
             f"🔌 Порт: {BT}{port}{BT}{NL}{NL}"
             f"🔐 Авторизация по паролю:{NL}"
             f"🔓 Пользователь: {BT}{password_text}{BT}{NL}"
