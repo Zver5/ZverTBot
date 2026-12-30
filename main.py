@@ -21,7 +21,8 @@ def _refresh_update_menu(_state):
     """Bridge update-check state changes to the admin Telegram UI."""
     refresh_admin_main_menu_keyboards(bot)
 
-# Finish a confirmed deletion before handlers, collectors, or monitors start.
+
+# Recover interrupted client operations before handlers, collectors, or monitors start.
 recover_pending_client_rename()
 recover_pending_client_delete()
 
