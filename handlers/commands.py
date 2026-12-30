@@ -23,6 +23,7 @@ from core.state import (
     LAST_MY_ID_MSGS,
 )
 from handlers.admin.menu_keyboards import build_main_menu_keyboard
+from handlers.client_delivery import show_history_action
 from services.bindings import (
     add_client_binding,
     add_pending_binding,
@@ -30,7 +31,6 @@ from services.bindings import (
     get_pending_bindings,
     remove_client_binding,
 )
-from handlers.client_delivery import show_history_action
 from services.client_service import get_client_protocol, get_users_list, rename_client
 from services.stats import get_status_text
 from ui.client_menu import get_client_menu
