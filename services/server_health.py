@@ -10,7 +10,12 @@ from services.vps_monitor import check_all
 from utils.service_control import get_service_state
 
 
-def _run(cmd: list[str], timeout: int = 5) -> str:
+def _run(cmd: list[str], timeout: int = 5) -> str | None:
+    """Run a diagnostic command.
+
+    Return an empty string for a successful command with no output and None
+    when the command failed. These states must not be presented as equivalent.
+    """
     try:
         result = subprocess.run(
             cmd,
@@ -18,9 +23,11 @@ def _run(cmd: list[str], timeout: int = 5) -> str:
             text=True,
             timeout=timeout,
         )
+        if result.returncode != 0:
+            return None
         return result.stdout.strip()
     except Exception:
-        return ""
+        return None
 
 
 def collect_monitoring_facts() -> str:
@@ -56,19 +63,27 @@ def collect_server_health() -> str:
     parts.append("=== SYSTEM ===")
 
     uptime = _run(["uptime", "-p"])
-    if uptime:
+    if uptime is None:
+        parts.append("Uptime: unavailable (command failed)")
+    elif uptime:
         parts.append(f"Uptime: {uptime}")
 
     load = _run(["cat", "/proc/loadavg"])
-    if load:
+    if load is None:
+        parts.append("Load: unavailable (command failed)")
+    elif load:
         parts.append(f"Load: {' '.join(load.split()[:3])}")
 
     memory = _run(["free", "-h"])
-    if memory:
+    if memory is None:
+        parts.append("RAM: unavailable (command failed)")
+    elif memory:
         parts.append(f"RAM:\n{memory}")
 
     disk = _run(["df", "-h", "/"])
-    if disk:
+    if disk is None:
+        parts.append("Disk: unavailable (command failed)")
+    elif disk:
         parts.append(f"Disk:\n{disk}")
 
     parts.append("\n=== SERVICES ===")
@@ -103,7 +118,10 @@ def collect_server_health() -> str:
         ]
     )
 
-    parts.append(security if security else "No SSH events")
+    if security is None:
+        parts.append("SSH events unavailable (journalctl failed)")
+    else:
+        parts.append(security if security else "No SSH events")
 
     parts.append("\n=== SYSTEM ERRORS ===")
 
@@ -118,7 +136,10 @@ def collect_server_health() -> str:
         ]
     )
 
-    parts.append(errors if errors else "No system errors")
+    if errors is None:
+        parts.append("System error events unavailable (journalctl failed)")
+    else:
+        parts.append(errors if errors else "No system errors")
 
     parts.append("\n=== FIREWALL ===")
 
@@ -132,9 +153,14 @@ def collect_server_health() -> str:
             ]
         )
 
-        parts.append(
-            f"Rules lines: {len(firewall.splitlines())}" if firewall else "No data"
-        )
+        if firewall is None:
+            parts.append("Firewall data unavailable (iptables failed)")
+        else:
+            parts.append(
+                f"Rules lines: {len(firewall.splitlines())}"
+                if firewall
+                else "No data"
+            )
     else:
         parts.append("iptables not installed")
 
