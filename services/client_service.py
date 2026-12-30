@@ -139,7 +139,10 @@ def get_client_protocol(username: str) -> str | None:
 @profile()
 @client_operation_lock
 def rename_client(old_name, new_name):
-    """Переименовать клиента во всех хранилищах атомарно."""
+    """Переименовать клиента во всех хранилищах с durable recovery."""
+    if old_name == new_name:
+        return []
+
     logger.info(
         "client.rename.started | old_name=%s | new_name=%s",
         old_name,
@@ -231,7 +234,7 @@ def rename_client(old_name, new_name):
     awg_public_key = None
     if original_xray is not None and old_name in get_all_vless_clients(original_xray):
         rename_protocols.append("vless")
-    if old_name in original_awg:
+    if original_awg is not None and old_name in original_awg:
         peer = original_awg[old_name]
         if not isinstance(peer, dict) or not isinstance(peer.get("pubkey"), str):
             errors.append("AWG: невозможно безопасно определить PublicKey клиента")
@@ -423,6 +426,123 @@ def rename_client(old_name, new_name):
     )
 
     return errors
+
+
+def _recover_client_rename(record: dict) -> None:
+    """Idempotently roll a journaled rename forward across all affected stores."""
+    old_name = record["old_name"]
+    new_name = record["new_name"]
+    protocols = set(record["protocols"])
+
+    if "vless" in protocols:
+        original = load_xray_config()
+        clients = get_all_vless_clients(original)
+        old_exists = old_name in clients
+        new_exists = new_name in clients
+        if old_exists and new_exists:
+            raise RuntimeError("В Xray одновременно присутствуют старое и новое имя")
+        if old_exists:
+            candidate = deepcopy(original)
+            if not rename_client_in_config(candidate, old_name, new_name):
+                raise RuntimeError("Не удалось применить переименование VLESS в Xray")
+            apply_xray_config(candidate, expected_config=original)
+        elif new_exists:
+            from utils.service_control import get_service_state, restart_service
+
+            state = get_service_state("xray")
+            if state == "active":
+                restart_service("xray")
+                if get_service_state("xray") != "active":
+                    raise RuntimeError("Xray не активен после восстановления переименования")
+            elif state not in {"inactive", "failed", "dead"}:
+                raise RuntimeError(
+                    "Не удалось определить состояние Xray при восстановлении "
+                    f"переименования (state={state})"
+                )
+        else:
+            raise RuntimeError("В Xray не найдено ни старое, ни новое имя клиента")
+
+    if "awg" in protocols:
+        public_key = record["awg_public_key"]
+        registry = load_awg_registry()
+        old_peer = registry.get(old_name)
+        new_peer = registry.get(new_name)
+        if old_peer is not None and new_peer is not None:
+            raise RuntimeError("В реестре AWG одновременно присутствуют оба имени")
+        if old_peer is not None:
+            if not isinstance(old_peer, dict) or old_peer.get("pubkey") != public_key:
+                raise RuntimeError("PublicKey старого клиента AWG изменился")
+            registry[new_name] = registry.pop(old_name)
+            save_awg_registry(registry)
+        elif new_peer is not None:
+            if not isinstance(new_peer, dict) or new_peer.get("pubkey") != public_key:
+                raise RuntimeError("Новое имя AWG принадлежит другому PublicKey")
+        else:
+            raise RuntimeError("В реестре AWG не найдено ни старое, ни новое имя")
+
+        from services.awg.config_manager import ensure_peer_name_in_config
+
+        if not ensure_peer_name_in_config(public_key, old_name, new_name):
+            raise RuntimeError("Не удалось согласовать имя AWG peer по PublicKey")
+
+    if "hysteria" in protocols:
+        from services.hysteria.client_manager import _apply
+        from services.hysteria.config_manager import (
+            get_hysteria_users,
+            load_hysteria_config,
+        )
+
+        config = load_hysteria_config()
+        users = get_hysteria_users(config)
+        if old_name in users and new_name in users:
+            raise RuntimeError("В Hysteria 2 одновременно присутствуют оба имени")
+        if old_name in users:
+            if not hysteria_rename_user(old_name, new_name):
+                raise RuntimeError("Не удалось восстановить переименование Hysteria 2")
+        elif new_name in users:
+            _apply(config, deepcopy(config))
+        else:
+            raise RuntimeError("В Hysteria 2 не найдено ни старое, ни новое имя")
+
+    if "naiveproxy" in protocols:
+        from services.naiveproxy.client_manager import _apply
+        from services.naiveproxy.config_manager import load_naive_config
+
+        config = load_naive_config()
+        users = config.get("users")
+        if not isinstance(users, dict):
+            raise RuntimeError("Некорректный список пользователей NaiveProxy")
+        if old_name in users and new_name in users:
+            raise RuntimeError("В NaiveProxy одновременно присутствуют оба имени")
+        if old_name in users:
+            renamed, message = naiveproxy_rename_user(old_name, new_name)
+            if not renamed:
+                raise RuntimeError(message or "Не удалось восстановить переименование NaiveProxy")
+        elif new_name in users:
+            _apply(config, deepcopy(config))
+        else:
+            raise RuntimeError("В NaiveProxy не найдено ни старое, ни новое имя")
+
+    usage = load_usage_strict()
+    usage_clients = usage.get("clients")
+    if not isinstance(usage_clients, dict):
+        raise RuntimeError("Некорректный раздел clients в usage.json")
+    if old_name in usage_clients and new_name in usage_clients:
+        raise RuntimeError("В usage.json одновременно присутствуют оба имени")
+    if old_name in usage_clients and not rename_client_in_usage(old_name, new_name):
+        raise RuntimeError("Не удалось восстановить имя клиента в usage.json")
+
+    bindings = load_client_bindings()
+    if not isinstance(bindings, dict):
+        raise RuntimeError("Некорректный формат client_bindings.json")
+    updated = False
+    for chat_id, value in list(bindings.items()):
+        clients = value if isinstance(value, list) else ([value] if value else [])
+        if old_name in clients:
+            bindings[chat_id] = [new_name if client == old_name else client for client in clients]
+            updated = True
+    if updated:
+        save_client_bindings(bindings)
 
 
 def _remove_client_metadata(username: str, proto: str | None = None) -> None:
