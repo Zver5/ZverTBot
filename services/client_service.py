@@ -304,10 +304,15 @@ def rename_client(old_name, new_name):
             configured for configured in configured_peers
             if configured.name == old_name
         ]
+        new_name_matches = [
+            configured for configured in configured_peers
+            if configured.name == new_name
+        ]
         if (
             len(key_matches) != 1
             or key_matches[0].name != old_name
             or len(name_matches) != 1
+            or new_name_matches
         ):
             return ["❌ AWG registry и awg0.conf не согласованы для этого клиента"]
         targets["awg_public_key"] = public_key
