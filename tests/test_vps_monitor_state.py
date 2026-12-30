@@ -107,14 +107,6 @@ def test_update_state_rejects_plain_dict():
         update_state(result("zvertbot", False), {})
 
 
-def test_first_unconfirmed_failure_exposes_unconfirmed_state():
-    update = update_state(result("zvertbot", False), MonitorStateMap())
-
-    assert update.current == MonitorState.UP
-    assert update.confirmed is False
-    assert update.notify is False
-
-
 def test_first_up_observation_is_silent():
     states = MonitorStateMap()
 
@@ -126,23 +118,30 @@ def test_first_up_observation_is_silent():
     assert states["zvertbot"] == MonitorState.UP
 
 
-def test_first_down_observation_is_silent():
+def test_first_down_observation_is_unconfirmed_and_silent():
     states = MonitorStateMap()
 
     update = update_state(result("zvertbot", False), states)
 
     assert update.previous is None
-    assert update.current == MonitorState.DOWN
+    assert update.current == MonitorState.UP
+    assert update.confirmed is False
     assert update.notify is False
 
 
-def test_up_to_down_notifies():
+def test_up_to_down_notifies_after_three_failures():
     states = MonitorStateMap({"zvertbot": MonitorState.UP})
+
+    for _ in range(2):
+        update = update_state(result("zvertbot", False), states)
+        assert update.current == MonitorState.UP
+        assert update.notify is False
 
     update = update_state(result("zvertbot", False), states)
 
     assert update.previous == MonitorState.UP
     assert update.current == MonitorState.DOWN
+    assert update.confirmed is True
     assert update.notify is True
 
 
@@ -156,13 +155,18 @@ def test_down_to_down_is_silent():
     assert update.notify is False
 
 
-def test_down_to_up_notifies():
+def test_down_to_up_notifies_after_two_successes():
     states = MonitorStateMap({"zvertbot": MonitorState.DOWN})
+
+    update = update_state(result("zvertbot", True), states)
+    assert update.current == MonitorState.DOWN
+    assert update.notify is False
 
     update = update_state(result("zvertbot", True), states)
 
     assert update.previous == MonitorState.DOWN
     assert update.current == MonitorState.UP
+    assert update.confirmed is True
     assert update.notify is True
 
 
