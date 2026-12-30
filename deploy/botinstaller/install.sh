@@ -476,6 +476,13 @@ extract_archive() {
         fail "Extracted archive directory not found"
     fi
 
+    # Reject incomplete or tampered packages before copying files or changing
+    # the target system. New installers must never fall back to unhashed deps.
+    RUNTIME_LOCK="$EXTRACTED_DIR/requirements.lock"
+    if [ ! -f "$RUNTIME_LOCK" ] || [ -L "$RUNTIME_LOCK" ] || [ ! -s "$RUNTIME_LOCK" ]; then
+        fail "Deploy archive must contain a non-empty regular requirements.lock"
+    fi
+
     rsync -a \
         "$EXTRACTED_DIR/" \
         "$INSTALL_DIR/"
@@ -1276,6 +1283,10 @@ create_venv() {
 
     cd "${INSTALL_DIR}"
 
+    if [ ! -f "requirements.lock" ] || [ -L "requirements.lock" ] || [ ! -s "requirements.lock" ]; then
+        fail "Required hash-locked requirements.lock is missing, empty, or not a regular file"
+    fi
+
     if [ ! -d ".venv" ]; then
 
         info "Creating Python virtual environment"
@@ -1284,15 +1295,8 @@ create_venv() {
 
     fi
 
-
     .venv/bin/python -m pip install --upgrade "pip==26.3.1" >/dev/null
-
-    if [ -s "requirements.lock" ]; then
-        .venv/bin/python -m pip install --require-hashes -r requirements.lock >/dev/null
-    else
-        # Compatibility with deployment archives created before hash locks.
-        .venv/bin/python -m pip install -r requirements.txt >/dev/null
-    fi
+    .venv/bin/python -m pip install --require-hashes -r requirements.lock >/dev/null
 
     ok "Python dependencies installed"
 
@@ -1975,14 +1979,15 @@ check_root
 
 check_os
 
+check_network
+
+# Validate the package before changing host settings or installing software.
+extract_archive
+banner
+
 set_root_bashrc_prompt
 
 set_moscow_timezone
-
-check_network
-
-extract_archive
-banner
 
 CHECK_SCRIPT="${INSTALL_DIR}/deploy/botinstaller/checks.sh"
 
