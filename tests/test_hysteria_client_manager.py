@@ -134,6 +134,19 @@ def test_rename_user_preserves_password(monkeypatch):
     assert state["restarts"] == 1
 
 
+def test_rename_user_does_not_start_stopped_service(monkeypatch):
+    state = setup_manager(monkeypatch)
+    started = []
+    monkeypatch.setattr(manager, "_service_is_active", lambda: False)
+    monkeypatch.setattr(manager, "_start_service", lambda: started.append(True))
+
+    assert manager.hysteria_rename_user("alice", "alice_new")
+
+    assert state["config"]["auth"]["userpass"] == {"alice_new": "secret"}
+    assert state["restarts"] == 0
+    assert started == []
+
+
 def test_failed_restart_restores_previous_config(monkeypatch):
     state = setup_manager(monkeypatch)
     original = deepcopy(state["config"])
