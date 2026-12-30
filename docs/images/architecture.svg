@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1040" viewBox="0 0 1600 1040" role="img" aria-labelledby="title desc">
+<title id="title">Архитектура ZverTBot</title><desc id="desc">Визуальная схема компонентов Telegram-приложения, сервисов, VPN-протоколов, VPS и интеграции Home Assistant.</desc>
+<defs>
+ <linearGradient id="bg" x2="1" y2="1"><stop stop-color="#0b1220"/><stop offset="1" stop-color="#172943"/></linearGradient>
+ <linearGradient id="tg" x2="1" y2="1"><stop stop-color="#147db5"/><stop offset="1" stop-color="#2256a5"/></linearGradient>
+ <linearGradient id="svc" x2="1" y2="1"><stop stop-color="#1b806f"/><stop offset="1" stop-color="#145b61"/></linearGradient>
+ <linearGradient id="vpn" x2="1" y2="1"><stop stop-color="#7656b8"/><stop offset="1" stop-color="#493b86"/></linearGradient>
+ <linearGradient id="ha" x2="1" y2="1"><stop stop-color="#b66a24"/><stop offset="1" stop-color="#8b4526"/></linearGradient>
+ <filter id="shadow" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="9" stdDeviation="12" flood-color="#020617" flood-opacity=".35"/></filter>
+ <marker id="arrow" markerWidth="12" markerHeight="12" refX="9" refY="6" orient="auto"><path d="M1 1L10 6L1 11" fill="none" stroke="#9bb5d1" stroke-width="1.8"/></marker>
+ <style>
+ .h{font:700 34px 'Segoe UI',Arial,sans-serif;fill:#f8fafc}.sub{font:400 17px 'Segoe UI',Arial,sans-serif;fill:#b8c8dc}
+ .ct{font:700 22px 'Segoe UI',Arial,sans-serif;fill:#fff}.tx{font:400 17px 'Segoe UI',Arial,sans-serif;fill:#e2eaf4}.sm{font:400 14px 'Segoe UI',Arial,sans-serif;fill:#c4d2e2}
+ .line{stroke:#9bb5d1;stroke-width:3;fill:none;marker-end:url(#arrow)}.dash{stroke:#f0b46b;stroke-width:2.5;stroke-dasharray:9 8;fill:none;marker-end:url(#arrow)}
+ </style>
+</defs>
+<rect width="1600" height="1040" rx="28" fill="url(#bg)"/>
+<circle cx="1420" cy="90" r="220" fill="#284c78" opacity=".14"/><circle cx="130" cy="920" r="260" fill="#1e806f" opacity=".10"/>
+<text x="78" y="82" class="h">ZverTBot · архитектура системы</text><text x="80" y="116" class="sub">Логические границы приложения и потоки данных · схема верхнего уровня</text>
+
+<g filter="url(#shadow)">
+ <rect x="80" y="170" width="340" height="150" rx="22" fill="url(#tg)"/>
+ <text x="112" y="215" class="ct">01 · Telegram</text><text x="112" y="252" class="tx">Пользователь / администратор</text><text x="112" y="282" class="sm">Telegram Bot API · updates</text>
+ <rect x="500" y="170" width="600" height="150" rx="22" fill="#263d5b" stroke="#52759a" stroke-width="1.5"/>
+ <text x="535" y="215" class="ct">02 · Прикладной слой</text><text x="535" y="252" class="tx">core/  ·  handlers/  ·  ui/</text><text x="535" y="282" class="sm">Runtime · маршрутизация · доступ · пользовательские сценарии</text>
+ <rect x="1180" y="170" width="340" height="150" rx="22" fill="#263d5b" stroke="#52759a" stroke-width="1.5"/>
+ <text x="1212" y="215" class="ct">03 · Состояние</text><text x="1212" y="252" class="tx">data/ · config/</text><text x="1212" y="282" class="sm">Хранилища · настройки · секреты</text>
+ <rect x="280" y="410" width="1040" height="190" rx="24" fill="url(#svc)"/>
+ <text x="325" y="457" class="ct">04 · Сервисный слой · services/</text>
+ <text x="325" y="500" class="tx">Координация клиентских операций · мониторинг · диагностика</text>
+ <text x="325" y="536" class="tx">VPN-cascade · Xray routing · backup · системные процессы</text>
+ <text x="325" y="570" class="sm">Общие сценарии — в сервисах; особенности протоколов — в профильных менеджерах</text>
+ <rect x="80" y="700" width="700" height="220" rx="24" fill="url(#vpn)"/>
+ <text x="120" y="748" class="ct">05 · VPN-компоненты</text>
+ <rect x="120" y="785" width="140" height="82" rx="14" fill="#ffffff" opacity=".13"/><text x="143" y="820" class="tx">Xray</text><text x="143" y="846" class="sm">VLESS</text>
+ <rect x="285" y="785" width="140" height="82" rx="14" fill="#ffffff" opacity=".13"/><text x="307" y="820" class="tx">AmneziaWG</text><text x="307" y="846" class="sm">AWG</text>
+ <rect x="450" y="785" width="140" height="82" rx="14" fill="#ffffff" opacity=".13"/><text x="474" y="820" class="tx">Hysteria 2</text><text x="474" y="846" class="sm">UDP</text>
+ <rect x="615" y="785" width="125" height="82" rx="14" fill="#ffffff" opacity=".13"/><text x="635" y="820" class="tx">NaiveProxy</text><text x="635" y="846" class="sm">Caddy</text>
+ <rect x="840" y="700" width="680" height="220" rx="24" fill="#263d5b" stroke="#52759a" stroke-width="1.5"/>
+ <text x="880" y="748" class="ct">06 · VPS / Linux</text><text x="880" y="793" class="tx">systemd · конфигурации · процессы</text><text x="880" y="830" class="tx">Мониторинг · журналы · резервные копии</text><text x="880" y="874" class="sm">deploy/ · scripts/ · utils/ · tests/</text>
+ <rect x="280" y="960" width="1040" height="54" rx="16" fill="url(#ha)"/>
+ <text x="315" y="995" class="ct" style="font-size:19px">07 · Home Assistant · отдельный контур интеграции</text>
+</g>
+<path d="M420 245H490" class="line"/><path d="M1100 245H1170" class="line"/>
+<path d="M800 330V400" class="line"/><path d="M800 610V660H430V690" class="line"/><path d="M800 660H1180V690" class="line"/>
+<path d="M780 815H830" class="line"/>
+<path d="M1180 920V945H1080V950" class="dash"/>
+<text x="90" y="655" class="sm">протокольные менеджеры</text><text x="1060" y="655" class="sm">эксплуатация VPS</text>
+<text x="80" y="1020" class="sm">Схема концептуальная: состав установленных протоколов и служб зависит от конфигурации VPS.</text>
+</svg>
