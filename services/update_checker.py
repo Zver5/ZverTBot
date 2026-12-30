@@ -9,6 +9,7 @@ from pathlib import Path
 import requests
 
 from config import BOT_VERSION
+from utils.atomic import atomic_write
 from utils.logger import logger
 
 RELEASE_API = "https://api.github.com/repos/Zver5/ZverTBot/releases/latest"
@@ -52,12 +53,10 @@ def get_update_info():
 
 def _save_state(state):
     STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
-    temporary = STATE_FILE.with_suffix(".tmp")
-    temporary.write_text(
+    atomic_write(
+        STATE_FILE,
         json.dumps(state, ensure_ascii=False, indent=2),
-        encoding="utf-8",
     )
-    temporary.replace(STATE_FILE)
 
 
 def _refresh_admin_menus():
