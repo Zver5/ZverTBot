@@ -4,25 +4,11 @@
 """
 
 
-import os
-import subprocess
-import tempfile
 from copy import deepcopy
-from io import BytesIO
-from pathlib import Path  # noqa: F401
-from urllib.parse import urlsplit
 
-from telebot import types
-
-from config import SERVER_IP
-from core.callback_prefixes import (
-    QR_SELECT_PREFIX,
-)
-from core.navigation import NAV_BACK_CALLBACK
 from data.storage import (
     load_awg_registry,
     load_client_bindings,
-    load_history,
     save_awg_registry,
     save_client_bindings,
 )
@@ -32,11 +18,7 @@ from data.traffic import (
     save_usage_strict,
 )
 from services.awg.client_manager import awg_del_user
-from services.awg.config_generator import awg_get_config
-from services.awg.config_manager import (
-    get_awg_listen_port,
-    rename_peer_in_config,
-)
+from services.awg.config_manager import rename_peer_in_config
 from services.client_delete_journal import (
     clear_pending_delete,
     prepare_delete,
@@ -48,28 +30,23 @@ from services.hysteria.client_manager import (
     hysteria_rename_user,
 )
 from services.hysteria.config_manager import get_hysteria_users, load_hysteria_config
-from services.hysteria.link_generator import hysteria_get_link
 from services.naiveproxy.client_manager import (
     naiveproxy_delete_user,
     naiveproxy_rename_user,
 )
 from services.naiveproxy.config_manager import load_naive_config
-from services.naiveproxy.link_generator import naiveproxy_get_link
 from services.naiveproxy.traffic import (
     load_naiveproxy_traffic_state,
     save_naiveproxy_traffic_state,
 )
 from services.xray.config_manager import (
     get_all_vless_clients,
-    get_vless_inbounds,
     load_xray_config,
     remove_client_from_all_inbounds,
     rename_client_in_config,
 )
 from services.xray.config_transaction import apply_xray_config
-from services.xray.link_generator import xray_get_link
 from utils.client_operation_lock import client_operation_lock
-from utils.helpers import escape_md
 from utils.logger import logger
 from utils.perf import profile
 
@@ -612,369 +589,3 @@ def delete_client(username: str, proto: str) -> None:
             proto,
             username,
         )
-
-@profile()
-def send_qr_or_conf(bot, chat_id, username, proto, config_only=False):
-    """
-    Отправляет QR или конфигурацию.
-
-    VLESS:
-        - config_only=False — QR;
-        - config_only=True — VLESS-ссылки без QR.
-
-    AWG:
-        - QR + конфигурация.
-
-    VLESS:
-        - если есть несколько ссылок/портов — показывает выбор порта;
-        - выбранный QR отправляется через handle_qr_config_callback.
-
-    AWG:
-        - сразу отправляет QR + конфигурацию.
-    """
-    qr_file = tempfile.NamedTemporaryFile(
-        prefix=f"qr_{username}_",
-        suffix=".png",
-        delete=False,
-    )
-    qr_path = qr_file.name
-    qr_file.close()
-    post_qr_message = None
-
-    try:
-        if proto == "vless":
-            link = xray_get_link(username)
-
-            if not link:
-                raise ValueError("Link not found")
-
-            if config_only:
-                links = [item.strip() for item in link.split("\n") if item.strip()]
-
-                if not links:
-                    raise ValueError("VLESS links not found")
-
-                message_parts = [f"🔗 *Конфигурация для {escape_md(username)}*"]
-
-                for item in links:
-                    try:
-                        port = urlsplit(item).port
-
-                        if port == 443:
-                            title = "📱 VLESS 443"
-                        elif port == 2096:
-                            title = "📱 VLESS 2096"
-                        else:
-                            title = f"📱 VLESS {port}"
-
-                    except Exception:
-                        title = "🔗 VLESS"
-
-                    message_parts.append(f"\n*{title}:*\n```{item}```")
-
-                message_parts.append(
-                    "\n💡 Скопируйте нужную ссылку и добавьте её в Shadowrocket."
-                )
-
-                bot.send_message(
-                    chat_id,
-                    "\n".join(message_parts),
-                    parse_mode="Markdown",
-                )
-                return
-
-        if proto == "vless":
-            # У VLESS может быть несколько inbound/link.
-            # В этом случае сначала выбираем нужный QR.
-            if "\n" in link:
-                kb = types.InlineKeyboardMarkup(row_width=1)
-
-                vless_inbounds = get_vless_inbounds(load_xray_config())
-                vless_ports = [
-                    inbound.get("port")
-                    for inbound in vless_inbounds
-                    if inbound.get("port")
-                ]
-
-                buttons = []
-
-                for index, port in enumerate(vless_ports):
-                    if index == 0:
-                        title = f"📱 MTS/Мегафон/Tele2:{port}"
-                    elif index == 1:
-                        title = f"🐝 Билайн:{port}"
-                    else:
-                        title = f"📱 VLESS:{port}"
-
-                    buttons.append(
-                        types.InlineKeyboardButton(
-                            title,
-                            callback_data=f"{QR_SELECT_PREFIX}{username}*{port}",
-                        )
-                    )
-
-                if len(buttons) > 1:
-                    buttons.append(
-                        types.InlineKeyboardButton(
-                            "📤 Оба QR-кода",
-                            callback_data=f"{QR_SELECT_PREFIX}{username}_both",
-                        )
-                    )
-
-                kb.add(*buttons)
-
-                bot.send_message(
-                    chat_id,
-                    f"📱 *Выберите QR-код для {escape_md(username)}:*",
-                    parse_mode="Markdown",
-                    reply_markup=kb,
-                )
-                return
-
-            subprocess.run(
-                [
-                    "qrencode",
-                    "-t",
-                    "png",
-                    "-o",
-                    qr_path,
-                    "-l",
-                    "L",
-                    "-s",
-                    "3",
-                    link,
-                ],
-                check=True,
-            )
-
-            caption = (
-                f"📤 *VLESS QR:* `{username}`\n"
-                f"🌐 Сервер: `{SERVER_IP}`\n"
-                f"🔹 Поток: `xtls-rprx-vision`\n"
-                "📱 Shadowrocket: Proxy + Настройки + Туннель + Все сети"
-            )
-
-        elif proto == "hysteria":
-            link = hysteria_get_link(username)
-            if not link:
-                raise ValueError("Hysteria 2 link not found")
-            if config_only:
-                bot.send_message(
-                    chat_id,
-                    f"🔗 *Конфигурация Hysteria 2 — {escape_md(username)}*\n"
-                    f"```{link}```",
-                    parse_mode="Markdown",
-                )
-                return
-            subprocess.run(
-                ["qrencode", "-t", "png", "-o", qr_path, "-l", "L", "-s", "3", link],
-                check=True,
-            )
-            port = urlsplit(link).port
-            caption = (
-                f"🌊 *Hysteria 2 QR:* `{escape_md(username)}`\n"
-                f"🌐 Сервер: `{SERVER_IP}:{port}`\n"
-                "🔌 Транспорт: `UDP`\n"
-                f"🔹 SNI: `{SERVER_IP}`"
-            )
-            post_qr_message = (
-                f"🔗 *Конфигурация для: {escape_md(username)}*\n"
-                f"*📱 Hysteria 2 · порт: {port}*\n"
-                f"```{link}```"
-            )
-
-        elif proto == "naiveproxy":
-            link = naiveproxy_get_link(username)
-            if not link:
-                raise ValueError("NaiveProxy link not found")
-            if config_only:
-                bot.send_message(
-                    chat_id,
-                    f"🔗 *Конфигурация NaiveProxy — {escape_md(username)}*\n"
-                    f"`{link}`",
-                    parse_mode="Markdown",
-                )
-                return
-            subprocess.run(
-                ["qrencode", "-t", "png", "-o", qr_path, "-l", "L", "-s", "3", link],
-                check=True,
-            )
-            caption = (
-                f"🕶 *NaiveProxy QR:* `{escape_md(username)}`\n"
-                f"🌐 Сервер: `{SERVER_IP}`\n"
-                "🔌 Транспорт: `TCP + TLS + HTTP/2`"
-            )
-            post_qr_message = (
-                f"🔗 *Конфигурация NaiveProxy — {escape_md(username)}*\n"
-                f"```{link}```"
-            )
-
-        elif proto == "awg":
-            conf = awg_get_config(username)
-
-            if not conf:
-                raise ValueError("Config not found")
-
-            subprocess.run(
-                [
-                    "qrencode",
-                    "-t",
-                    "png",
-                    "-o",
-                    qr_path,
-                    "-l",
-                    "L",
-                    "-s",
-                    "3",
-                    conf,
-                ],
-                check=True,
-            )
-
-            listen_port = get_awg_listen_port() or "N/A"
-
-            client_ip = load_awg_registry().get(username, {}).get("ip", "N/A")
-
-            caption = (
-                f"📤 *AWG QR + Конфиг:* `{username}`\n"
-                f"🔹 Сервер: `{SERVER_IP}:{listen_port}`\n"
-                f"📍 Ваш IP: `{client_ip}`\n"
-                "Amnezia VPN: Импорт QR"
-            )
-
-        else:
-            raise ValueError(f"Unknown protocol: {proto}")
-
-        with open(qr_path, "rb") as photo:
-            bot.send_photo(
-                chat_id,
-                photo,
-                caption=caption,
-                parse_mode="Markdown",
-            )
-
-        if post_qr_message is not None:
-            bot.send_message(
-                chat_id,
-                post_qr_message,
-                parse_mode="Markdown",
-            )
-
-        # AWG дополнительно отдаёт сам .conf-файл.
-        if proto == "awg":
-            conf = awg_get_config(username)
-
-            if not conf:
-                raise ValueError("AWG config not found")
-
-            document = BytesIO(conf.encode("utf-8"))
-            document.name = f"{username}.awg.conf"
-            document.seek(0)
-
-            bot.send_document(
-                chat_id,
-                document,
-                caption=f"📄 Конфигурация AWG: `{username}`",
-                parse_mode="Markdown",
-            )
-
-    finally:
-        if os.path.exists(qr_path):
-            os.remove(qr_path)
-
-
-def show_history_action(bot, cid, mid=None):
-    """Показать последние действия бота."""
-    import html
-
-    try:
-        history = load_history()
-
-        if not history:
-            text = "📜 История пуста. Совершите любое действие."
-        else:
-            text = "📜 <b>ИСТОРИЯ ДЕЙСТВИЙ БОТА</b> (Последние 5)\n"
-            text += "━━━━━━━━━━━━━━━━━━━━\n"
-
-            for entry in history[-5:]:
-                icon = "✅" if entry["status"] == "SUCCESS" else "❌"
-                act = entry["action"].upper()
-
-                if act == "СОЗДАНИЕ":
-                    act = "СОЗДАН КЛИЕНТ"
-                elif act == "УДАЛЕНИЕ":
-                    act = "УДАЛЁН КЛИЕНТ"
-                elif act == "ПЕРЕИМЕНОВАНИЕ":
-                    act = "ПЕРЕИМЕНОВАН КЛИЕНТ"
-                elif act == "СОЗДАНИЕ БЭКАПА":
-                    act = "СОЗДАН БЭКАП"
-                elif act == "УДАЛЕНИЕ SSH-КЛЮЧА":
-                    act = "УДАЛЁН SSH-КЛЮЧ"
-                elif act == "ЗАВЕРШЕНИЕ ПРОЦЕССА":
-                    act = "ЗАВЕРШЁН ПРОЦЕСС"
-                elif act == "РАЗБАН IP":
-                    act = "РАЗБАНЕН IP"
-                elif act == "ПРИВЯЗКА":
-                    act = "ПРИВЯЗАН КЛИЕНТ"
-                elif act == "ОТВЯЗКА":
-                    act = "ОТВЯЗАН КЛИЕНТ"
-
-                text += f"\n🕐 {html.escape(str(entry.get('time', '')))}\n"
-                target_value = str(entry.get("target", ""))
-                target_names = {
-                    "Stats HTTP": "Служба статистики HTTP",
-                    "VPS Monitor": "Мониторинг VPS",
-                }
-                target = html.escape(target_names.get(target_value, target_value))
-                text += f"🎯 Цель: <code>{target}</code>\n"
-                text += f"{icon} <b>Действие:</b> {html.escape(str(act))}\n"
-
-                if entry["details"]:
-                    text += f"📝 {html.escape(str(entry.get('details', '')))}\n"
-
-                text += "━━━━━━━━━━━━━━━━━━━━"
-
-        kb = types.InlineKeyboardMarkup(row_width=2)
-        kb.add(
-            types.InlineKeyboardButton(
-                "↩️ Назад",
-                callback_data=NAV_BACK_CALLBACK,
-            )
-        )
-
-        if mid is not None:
-            from utils.helpers import safe_edit_message
-
-            safe_edit_message(
-                bot,
-                text,
-                cid,
-                mid,
-                parse_mode="HTML",
-                reply_markup=kb,
-            )
-        else:
-            bot.send_message(
-                cid,
-                text,
-                parse_mode="HTML",
-                reply_markup=kb,
-            )
-
-    except Exception as e:
-        logger.exception("client.history.failed | error=%s", e)
-
-        try:
-            if mid is not None:
-                from utils.helpers import safe_edit_message
-
-                safe_edit_message(
-                    bot,
-                    f"❌ Ошибка: {e}",
-                    cid,
-                    mid,
-                )
-            else:
-                bot.send_message(cid, f"❌ Ошибка: {e}")
-        except Exception as send_error:
-            logger.exception("client.history.send_failed | error=%s", send_error)
