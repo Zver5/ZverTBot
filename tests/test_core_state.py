@@ -31,11 +31,19 @@ def test_thread_safe_dict_snapshot_iteration_survives_concurrent_writes():
     assert len(tuple(state.items())) == 800
 
 
-def test_replace_message_id_updates_nested_and_flat_state_atomically(monkeypatch):
+def test_replace_message_id_is_scoped_to_target_chat(monkeypatch):
     monkeypatch.setitem(LAST_MAIN_MENU_MSGS, 100, 500)
-    monkeypatch.setitem(LAST_MY_ID_ADMIN_MSGS, 100, {200: 500})
+    monkeypatch.setitem(LAST_MAIN_MENU_MSGS, 200, 500)
+    monkeypatch.setitem(LAST_MY_ID_ADMIN_MSGS, 100, {200: 500, 300: 500})
+    monkeypatch.setitem(LAST_MY_ID_ADMIN_MSGS, 200, {200: 500})
 
-    replace_message_id(500, 600)
+    replace_message_id(200, 500, 600)
 
-    assert LAST_MAIN_MENU_MSGS[100] == 600
+    # A message with the same numeric ID in another chat must not be changed.
+    assert LAST_MAIN_MENU_MSGS[100] == 500
+    assert LAST_MY_ID_ADMIN_MSGS[100][300] == 500
+    assert LAST_MY_ID_ADMIN_MSGS[200][200] == 600
+
+    # The target chat is updated in flat state and in nested admin state.
+    assert LAST_MAIN_MENU_MSGS[200] == 600
     assert LAST_MY_ID_ADMIN_MSGS[100][200] == 600
