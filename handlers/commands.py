@@ -30,12 +30,8 @@ from services.bindings import (
     get_pending_bindings,
     remove_client_binding,
 )
-from services.client_service import (
-    get_client_protocol,
-    get_users_list,
-    rename_client,
-    show_history_action,
-)
+from handlers.client_delivery import show_history_action
+from services.client_service import get_client_protocol, get_users_list, rename_client
 from services.stats import get_status_text
 from ui.client_menu import get_client_menu
 from ui.screens import ADMIN_HOME, CLIENT_HOME
