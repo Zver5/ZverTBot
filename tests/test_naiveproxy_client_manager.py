@@ -480,3 +480,40 @@ def test_delete_user_does_not_start_inactive_naiveproxy_service(
     assert state["config"]["users"] == {"bob": "q" * 32}
     assert state["active"] is False
     assert state["starts"] == 0
+
+def test_restore_username_bypasses_cross_protocol_uniqueness(monkeypatch):
+    config = sample_config({"bob": "secret", "other": "other-secret"})
+    applied = []
+    monkeypatch.setattr(manager, "load_naive_config", lambda: deepcopy(config))
+    monkeypatch.setattr(manager, "_apply", lambda new, old: applied.append((new, old)))
+    monkeypatch.setattr(
+        manager,
+        "is_username_unique_vless",
+        lambda _name: (_ for _ in ()).throw(AssertionError("must not query VLESS")),
+    )
+    monkeypatch.setattr(
+        manager,
+        "is_username_unique_awg",
+        lambda _name: (_ for _ in ()).throw(AssertionError("must not query AWG")),
+    )
+    monkeypatch.setattr(
+        manager,
+        "is_username_unique_hysteria",
+        lambda _name: (_ for _ in ()).throw(
+            AssertionError("must not query Hysteria")
+        ),
+    )
+
+    assert manager.restore_naiveproxy_user_name("bob", "alice") is True
+
+    assert applied[0][0]["users"] == {"alice": "secret", "other": "other-secret"}
+
+
+def test_restore_username_is_idempotent_when_original_name_is_present(monkeypatch):
+    config = sample_config({"alice": "secret"})
+    applied = []
+    monkeypatch.setattr(manager, "load_naive_config", lambda: deepcopy(config))
+    monkeypatch.setattr(manager, "_apply", lambda new, old: applied.append((new, old)))
+
+    assert manager.restore_naiveproxy_user_name("bob", "alice") is True
+    assert applied == []
