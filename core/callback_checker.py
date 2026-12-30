@@ -143,7 +143,7 @@ def extract_callbacks() -> set[str]:
             tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
         except (OSError, SyntaxError, UnicodeError) as exc:
             logger.warning("callbacks.scan.failed | file=%s | error=%s", path, exc)
-            callbacks.add(f"__UNRESOLVED_CALLBACK__:{path.name}")
+            # An unreadable file must not create a synthetic callback.
             continue
 
         assignments = _module_string_constants(tree)
