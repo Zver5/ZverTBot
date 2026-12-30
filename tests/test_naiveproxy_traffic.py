@@ -19,6 +19,7 @@ def test_rename_naiveproxy_traffic_user_preserves_offsets_and_counters(monkeypat
         "clients": {"alice": {"uplink": 100, "downlink": 250}},
     }
     saved = []
+    monkeypatch.setattr(traffic, "collect_access_log_traffic", lambda *_args: None)
     monkeypatch.setattr(traffic, "load_naiveproxy_traffic_state", lambda: state)
     monkeypatch.setattr(
         traffic,
