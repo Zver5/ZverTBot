@@ -7,6 +7,7 @@ import pytest
 import services.client_queries as client_queries
 
 
+
 def test_ui_renderers_and_core_authorization_respect_layer_boundaries():
     from core import callback_access
     from ui import client_menu, messages
@@ -44,6 +45,7 @@ def test_ui_renderers_and_core_authorization_respect_layer_boundaries():
     ]
     assert not any(name.startswith("ui.") for name in core_imports)
 
+
 def test_client_menu_snapshot_reads_each_source_once(monkeypatch):
     calls = []
     users = {
@@ -78,6 +80,7 @@ def test_client_menu_snapshot_reads_each_source_once(monkeypatch):
     ]
 
 
+
 def test_client_menu_snapshot_rejects_account_in_multiple_protocols(monkeypatch):
     monkeypatch.setattr(client_queries, "get_client_bindings", lambda _chat: ["alice"])
     monkeypatch.setattr(
@@ -88,6 +91,7 @@ def test_client_menu_snapshot_rejects_account_in_multiple_protocols(monkeypatch)
 
     with pytest.raises(ValueError, match="одновременно присутствует"):
         client_queries.get_client_menu_snapshot("123")
+
 
 
 def test_naiveproxy_card_data_comes_from_service_config(monkeypatch):
@@ -105,6 +109,7 @@ def test_naiveproxy_card_data_comes_from_service_config(monkeypatch):
     assert data.port == 8443
 
 
+
 def test_hysteria_card_data_falls_back_when_config_is_unavailable(monkeypatch):
     monkeypatch.setattr(client_queries, "SERVER_IP", "203.0.113.10")
     monkeypatch.setattr(
@@ -117,6 +122,7 @@ def test_hysteria_card_data_falls_back_when_config_is_unavailable(monkeypatch):
 
     assert data.server_ip == "203.0.113.10"
     assert data.port == "N/A"
+
 
 
 def test_vless_card_data_returns_flow_and_sorted_sni(monkeypatch):
@@ -139,6 +145,7 @@ def test_vless_card_data_returns_flow_and_sorted_sni(monkeypatch):
     assert data.sni_by_port == ((443, "apple.com"), (2096, "cloudflare.com"))
 
 
+
 def test_vless_card_data_distinguishes_flow_error_from_unset(monkeypatch):
     monkeypatch.setattr(
         client_queries,
@@ -158,6 +165,7 @@ def test_vless_card_data_distinguishes_flow_error_from_unset(monkeypatch):
     assert data.sni_by_port == ()
 
 
+
 def test_awg_card_data_reads_registry_and_port(monkeypatch):
     monkeypatch.setattr(client_queries, "SERVER_IP", "203.0.113.10")
     monkeypatch.setattr(
@@ -172,6 +180,7 @@ def test_awg_card_data_reads_registry_and_port(monkeypatch):
     assert data.server_ip == "203.0.113.10"
     assert data.port == 51820
     assert data.client_ip == "10.66.66.10"
+
 
 
 def test_awg_card_data_returns_na_when_port_lookup_fails(monkeypatch):
