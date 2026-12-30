@@ -3,7 +3,6 @@
 import asyncio
 from types import SimpleNamespace
 
-import pytest
 
 import core.async_access as access
 
@@ -44,7 +43,7 @@ def test_non_allowlisted_chat_and_missing_actor_fail_closed():
     asyncio.run(scenario())
 
 
-def test_group_admin_is_checked_and_positive_result_cached(monkeypatch):
+def test_group_admin_is_checked_and_positive_result_cached():
     async def scenario():
         access.ADMIN_CHATS[:] = ["-100"]
         await access.clear_admin_actor_cache()
