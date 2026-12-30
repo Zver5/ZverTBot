@@ -6,10 +6,8 @@ from unittest.mock import Mock, patch
 
 import pytest
 
-from ui.client_menu import get_client_account_screen, get_client_menu
-
-
 from services.client_queries import ClientMenuSnapshot
+from ui.client_menu import get_client_account_screen, get_client_menu
 
 
 def _snapshot(
