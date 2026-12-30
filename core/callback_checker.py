@@ -165,10 +165,9 @@ def extract_callbacks() -> set[str]:
                 callback_node, assignments, global_constants
             )
             if value is None:
-                callbacks.add(
-                    f"__UNRESOLVED_CALLBACK__:{path.name}:{node.lineno}:"
-                    f"{ast.unparse(callback_node)}"
-                )
+                # Runtime callback values (for example a function parameter) are
+                # outside static extraction; the dedicated keyboard audit checks
+                # these call sites and their known call arguments.
                 continue
             callbacks.add(value)
 
@@ -203,17 +202,13 @@ def check_callbacks() -> bool:
             continue
 
         # AST extraction already resolves f-strings to their static prefix.
-        matching_prefix = any(
-            route.prefix and callback.startswith(route.pattern)
-            for route in CALLBACK_ROUTES
-        )
-        if matching_prefix:
+        real_callbacks.add(callback)
+        if resolve(callback) is not None:
+            continue
+        if has_prefix_handler(callback):
             dynamic_callbacks.add(callback)
             continue
-
-        real_callbacks.add(callback)
-        if resolve(callback) is None:
-            errors.append(callback)
+        errors.append(callback)
 
     logger.info(
         "callbacks.check.completed | total=%s | real=%s | dynamic=%s",
