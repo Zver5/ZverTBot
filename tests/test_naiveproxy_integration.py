@@ -1,8 +1,8 @@
 from unittest.mock import Mock
 
 from core import callback_router
-from handlers.admin.vpn_config import _format_summary, _parameter_text
 from handlers import client_delivery
+from handlers.admin.vpn_config import _format_summary, _parameter_text
 from handlers.client import menu as client_menu
 from services import client_service
 from ui import keyboards, messages
