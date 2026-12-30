@@ -54,8 +54,9 @@ def normalize_bindings_list(value) -> list:
     return [value] if value else []
 
 
+@client_operation_lock
 def get_client_bindings(chat_id: str) -> list:
-    """Получить список клиентов, привязанных к chat_id."""
+    """Получить список клиентов, привязанных к chat_id, под общим lock."""
     bindings = load_client_bindings()
     return normalize_bindings_list(bindings.get(str(chat_id), []))
 
