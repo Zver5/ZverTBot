@@ -82,7 +82,9 @@ def rename_naiveproxy_traffic_user(old_name: str, new_name: str) -> bool:
 def _counter(value: Any) -> int:
     """Validate a persisted or observed byte counter without hiding corruption."""
     if type(value) is not int or value < 0:
-        raise ValueError(f"Некорректное значение счётчика NaiveProxy traffic: {value!r}")
+        raise ValueError(
+            f"Некорректное значение счётчика NaiveProxy traffic: {value!r}"
+        )
     return value
 
 
@@ -137,7 +139,10 @@ def collect_access_log_traffic(
         )
     # Migrate state written by the original single-file collector.
     if state.get("inode") is not None:
-        file_offsets.setdefault(str(state["inode"]), _counter(state.get("offset", 0)))
+        file_offsets.setdefault(
+            str(state["inode"]),
+            _counter(state.get("offset", 0)),
+        )
 
     rotated = sorted(log_file.parent.glob(f"{log_file.stem}-*{log_file.suffix}"))
     log_files = [*rotated, log_file]
@@ -174,7 +179,8 @@ def collect_access_log_traffic(
                         )
                     if not isinstance(username, str) or not username:
                         raise ValueError(
-                            f"В записи Caddy access log отсутствует user_id: {current_file}"
+                            "В записи Caddy access log отсутствует user_id: "
+                            f"{current_file}"
                         )
                     current = clients.setdefault(
                         username, {"uplink": 0, "downlink": 0}
