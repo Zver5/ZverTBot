@@ -961,3 +961,15 @@ floats, and missing counters into plausible values. The collector can therefore
 retain the previous persisted snapshot on an unreliable API response instead
 of treating a partial response as zero traffic or an authoritative offline
 state. An empty object remains a valid empty snapshot.
+
+### Typed Hysteria telemetry adapter
+
+The Hysteria client adapter now also implements the optional
+`VpnClientStatusService` and `VpnTrafficStatsService` contracts. Presence
+uses the authoritative `/online` response: an API failure yields
+`online=None`, while a valid response without the username means zero active
+devices. Traffic returns a typed cumulative tx/rx snapshot; API failure remains
+`None`, and the adapter does not invent a zero snapshot. Both resolvers reject
+protocols that have not declared the corresponding capability. This is the
+first protocol implementation of the status/traffic contracts; other protocol
+adapters and application consumer migration remain outstanding.
