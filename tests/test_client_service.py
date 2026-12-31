@@ -1749,6 +1749,7 @@ def test_delete_client_naiveproxy_commits_metadata_inside_protocol_transaction(
 
 def test_rename_client_xray_rollback_preserves_inactive_service(monkeypatch):
     from types import SimpleNamespace
+
     from utils import validators
 
     original_xray = {"inbounds": [{"clients": [{"email": "old"}]}]}
