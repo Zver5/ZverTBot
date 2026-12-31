@@ -56,6 +56,7 @@ from services.xray.config_manager import (
     rename_client_in_config,
 )
 from services.xray.config_transaction import apply_xray_config
+from services.vpn_adapters import get_vpn_client_list_service
 from utils.client_operation_lock import client_operation_lock
 from utils.logger import logger
 from utils.perf import profile
@@ -63,33 +64,18 @@ from utils.service_control import get_service_state
 
 
 @profile()
+@client_operation_lock
 def get_users_list(proto):
-    """Получить список имён клиентов для протокола"""
-    users = []
-    if proto == "vless":
-        try:
-            users = get_all_vless_clients(load_xray_config())
-        except FileNotFoundError as exc:
-            logger.debug(
-                "client.users_list.xray_unavailable | error=%s",
-                exc,
-            )
-            users = []
-    elif proto == "awg":
-        users = list(load_awg_registry().keys())
-    elif proto == "hysteria":
-        try:
-            users = list(get_hysteria_users(load_hysteria_config()).keys())
-        except FileNotFoundError:
-            users = []
-    elif proto == "naiveproxy":
-        try:
-            users = list(load_naive_config()["users"].keys())
-        except FileNotFoundError:
-            users = []
-    return list(set(users))
+    """Получить стабильный список имён клиентов через протокольный адаптер."""
+    try:
+        adapter = get_vpn_client_list_service(proto)
+    except ValueError:
+        return []
+    return [client.username for client in adapter.list_clients()]
 
 
+@profile()
+@client_operation_lock
 def get_client_protocol(username: str) -> str | None:
     """Определить протокол клиента по его имени."""
     vless_users = set(get_users_list("vless"))
