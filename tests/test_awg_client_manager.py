@@ -50,7 +50,9 @@ def allow_vless_username(monkeypatch, tmp_path):
             text=True,
         )
         if getattr(result, "returncode", 0) != 0:
-            raise RuntimeError(getattr(result, "stderr", "") or "runtime rollback failed")
+            raise RuntimeError(
+                getattr(result, "stderr", "") or "runtime rollback failed"
+            )
 
     monkeypatch.setattr(cm, "prepare_awg_mutation", prepare_journal)
     monkeypatch.setattr(cm, "set_awg_mutation_phase", set_journal_phase)
