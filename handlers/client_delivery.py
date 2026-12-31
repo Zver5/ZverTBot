@@ -353,7 +353,8 @@ def send_connection_link_snapshot(bot, chat_id, username, connection_link):
     port = parsed.port
     if not parsed.hostname or not port:
         raise ValueError("Connection link snapshot has no endpoint host or port")
-    label, transport = details
+    default_label, transport = details
+    label = connection_link.label or default_label
     sni = parse_qs(parsed.query).get("sni", [parsed.hostname])[0]
 
     qr_file = tempfile.NamedTemporaryFile(
