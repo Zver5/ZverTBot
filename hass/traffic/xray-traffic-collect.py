@@ -525,17 +525,28 @@ def collect():
     else:
         for username, stat in naiveproxy.items():
             history = old_cl.get(username, {})
-            total_up = max(0, int(stat.get("uplink", 0)))
-            total_dn = max(0, int(stat.get("downlink", 0)))
-            previous_up = int(history.get("uplink", 0))
-            previous_dn = int(history.get("downlink", 0))
-            delta = max(0, total_up - previous_up) + max(0, total_dn - previous_dn)
+            raw_up = max(0, int(stat.get("uplink", 0)))
+            raw_dn = max(0, int(stat.get("downlink", 0)))
+            old_up = max(0, int(history.get("uplink", 0)))
+            old_dn = max(0, int(history.get("downlink", 0)))
+            previous_snap_up = max(0, int(history.get("_snap_up", old_up)))
+            previous_snap_dn = max(0, int(history.get("_snap_down", old_dn)))
+
+            # The NaiveProxy sidecar is cumulative, but it can be rebuilt
+            # after its state file is lost. Treat a decreasing sidecar counter
+            # as a source reset and preserve the already accumulated lifetime
+            # usage instead of replacing it with the smaller raw value.
+            delta_up = raw_up - previous_snap_up if raw_up >= previous_snap_up else raw_up
+            delta_dn = raw_dn - previous_snap_dn if raw_dn >= previous_snap_dn else raw_dn
+            total_up = old_up + delta_up
+            total_dn = old_dn + delta_dn
+            delta = delta_up + delta_dn
             new["clients"][username] = {
                 "uplink": total_up,
                 "downlink": total_dn,
                 "total": total_up + total_dn,
-                "_snap_up": total_up,
-                "_snap_down": total_dn,
+                "_snap_up": raw_up,
+                "_snap_down": raw_dn,
                 "_delta": delta,
                 "proto": "naiveproxy",
                 "last_seen": ts if delta > 100 else history.get("last_seen", "never"),
