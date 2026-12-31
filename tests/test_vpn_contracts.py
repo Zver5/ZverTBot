@@ -340,11 +340,21 @@ def test_connection_link_requires_password_for_password_based_protocols() -> Non
             )
 
 
+def test_hysteria_link_accepts_native_encoded_auth_format() -> None:
+    link = VpnConnectionLink(
+        VpnSecret("hysteria2://alice%3Asecret@example.invalid:443"),
+        VpnProtocol.HYSTERIA,
+        "alice",
+        endpoint_port=443,
+    )
+    assert link.protocol is VpnProtocol.HYSTERIA
+
+
 def test_password_based_connection_link_must_match_client_identity() -> None:
     for protocol, uri in (
         (
             VpnProtocol.HYSTERIA,
-            "hysteria2://bob:secret@example.invalid:443",
+            "hysteria2://bob%3Asecret@example.invalid:443",
         ),
         (
             VpnProtocol.NAIVEPROXY,
@@ -455,7 +465,7 @@ def test_client_config_redacts_exported_content_from_repr() -> None:
 def test_rotation_success_requires_fresh_delivery_material() -> None:
     client = VpnClient("alice", VpnProtocol.HYSTERIA)
     link = VpnConnectionLink(
-        VpnSecret("hysteria2://alice:new-password@example.invalid:443"),
+        VpnSecret("hysteria2://alice%3Anew-password@example.invalid:443"),
         VpnProtocol.HYSTERIA,
         "alice",
         endpoint_port=443,
@@ -472,7 +482,7 @@ def test_rotation_success_requires_fresh_delivery_material() -> None:
 
 def test_rotation_rejects_link_with_different_rotated_credential() -> None:
     link = VpnConnectionLink(
-        VpnSecret("hysteria2://alice:old-password@example.invalid:443"),
+        VpnSecret("hysteria2://alice%3Aold-password@example.invalid:443"),
         VpnProtocol.HYSTERIA,
         "alice",
         endpoint_port=443,
@@ -488,7 +498,7 @@ def test_rotation_rejects_link_with_different_rotated_credential() -> None:
 
 def test_rotation_accepts_matching_credential_and_connection_link() -> None:
     link = VpnConnectionLink(
-        VpnSecret("hysteria2://alice:new-password@example.invalid:443"),
+        VpnSecret("hysteria2://alice%3Anew-password@example.invalid:443"),
         VpnProtocol.HYSTERIA,
         "alice",
         endpoint_port=443,
