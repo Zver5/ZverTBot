@@ -73,8 +73,15 @@ def _native_operation(result: object) -> tuple[VpnOperationResult, str | None]:
         and isinstance(result[1], str)
     ):
         success, message = result
-        status = VpnOperationStatus.SUCCEEDED if success else VpnOperationStatus.FAILED
-        return VpnOperationResult(status, message), message if success else None
+        if success:
+            return (
+                VpnOperationResult(
+                    VpnOperationStatus.SUCCEEDED,
+                    "VPN mutation committed",
+                ),
+                message,
+            )
+        return VpnOperationResult(VpnOperationStatus.FAILED, message), None
 
     raise TypeError("Native VPN manager returned an unsupported mutation outcome")
 
