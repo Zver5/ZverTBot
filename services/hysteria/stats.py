@@ -59,15 +59,29 @@ def get_hysteria_traffic() -> dict[str, dict[str, int]] | None:
         return None
     result: dict[str, dict[str, int]] = {}
     for username, counters in data.items():
-        if not isinstance(username, str) or not isinstance(counters, dict):
-            continue
+        if not isinstance(username, str) or not username or not isinstance(
+            counters, dict
+        ):
+            return None
         try:
-            tx = int(counters["tx"])
-            rx = int(counters["rx"])
+            tx_raw = counters["tx"]
+            rx_raw = counters["rx"]
+            if type(tx_raw) is int:
+                tx = tx_raw
+            elif isinstance(tx_raw, str) and tx_raw.isdecimal():
+                tx = int(tx_raw)
+            else:
+                return None
+            if type(rx_raw) is int:
+                rx = rx_raw
+            elif isinstance(rx_raw, str) and rx_raw.isdecimal():
+                rx = int(rx_raw)
+            else:
+                return None
         except (KeyError, TypeError, ValueError):
-            continue
+            return None
         if tx < 0 or rx < 0:
-            continue
+            return None
         result[username] = {"tx": tx, "rx": rx}
     return result
 
@@ -79,13 +93,15 @@ def get_hysteria_online() -> dict[str, int] | None:
         return None
     result: dict[str, int] = {}
     for username, count in data.items():
-        if not isinstance(username, str):
-            continue
-        try:
+        if not isinstance(username, str) or not username:
+            return None
+        if type(count) is int:
+            devices = count
+        elif isinstance(count, str) and count.isdecimal():
             devices = int(count)
-        except (TypeError, ValueError):
-            continue
+        else:
+            return None
         if devices < 0:
-            continue
+            return None
         result[username] = devices
     return result
