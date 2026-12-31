@@ -807,10 +807,10 @@ def test_hysteria_traffic_adapter_does_not_replace_api_failure_with_zero(
 
 def test_protocols_without_status_or_traffic_capability_are_rejected():
     with pytest.raises(ValueError, match="does not support client status"):
-        adapters.get_vpn_client_status_service(VpnProtocol.VLESS)
+        adapters.get_vpn_client_status_service(VpnProtocol.NAIVEPROXY)
 
     with pytest.raises(ValueError, match="does not support traffic stats"):
-        adapters.get_vpn_traffic_stats_service(VpnProtocol.VLESS)
+        adapters.get_vpn_traffic_stats_service(VpnProtocol.NAIVEPROXY)
 
 def test_hysteria_telemetry_adapters_return_none_when_config_is_missing(
     monkeypatch,
@@ -880,10 +880,108 @@ def test_awg_traffic_adapter_returns_runtime_counters_in_bytes(monkeypatch):
     assert isinstance(service, VpnTrafficStatsService)
     snapshot = service.get_traffic_stats("alice")
     assert snapshot is not None
-    assert snapshot.upload_bytes == 1234
-    assert snapshot.download_bytes == 5678
+    # On the server, AWG's rx is client upload and tx is client download.
+    assert snapshot.upload_bytes == 5678
+    assert snapshot.download_bytes == 1234
     assert snapshot.observed_at is not None
 
     monkeypatch.setattr(adapters, "get_runtime_peers_snapshot", lambda: None)
     assert service.get_traffic_stats("alice") is None
     assert service.get_traffic_stats("missing") is None
+
+
+
+def test_vless_traffic_adapter_uses_last_successful_xray_snapshot(monkeypatch):
+    from services.vpn_contracts import VpnTrafficStatsService
+
+    monkeypatch.setattr(
+        adapters,
+        "load_xray_config",
+        lambda: {
+            "inbounds": [
+                {
+                    "protocol": "vless",
+                    "port": 443,
+                    "settings": {
+                        "clients": [
+                            {
+                                "email": "alice",
+                                "id": "00000000-0000-0000-0000-000000000001",
+                            }
+                        ],
+                    },
+                }
+            ]
+        },
+    )
+    monkeypatch.setattr(
+        adapters,
+        "load_usage_strict",
+        lambda: {
+            "clients": {
+                "alice": {
+                    "proto": "vless",
+                    "_snap_up": 1234,
+                    "_snap_down": 5678,
+                    "_source_observed_at": "2026-12-31T18:00:00+00:00",
+                }
+            }
+        },
+    )
+    service = adapters.get_vpn_traffic_stats_service(VpnProtocol.VLESS)
+    assert isinstance(service, VpnTrafficStatsService)
+    snapshot = service.get_traffic_stats("alice")
+    assert snapshot is not None
+    assert snapshot.upload_bytes == 1234
+    assert snapshot.download_bytes == 5678
+    assert snapshot.observed_at.isoformat() == "2026-12-31T18:00:00+00:00"
+    assert service.get_traffic_stats("missing") is None
+
+
+def test_vless_traffic_adapter_rejects_missing_or_invalid_snapshot(monkeypatch):
+    monkeypatch.setattr(
+        adapters,
+        "load_xray_config",
+        lambda: {
+            "inbounds": [
+                {
+                    "protocol": "vless",
+                    "port": 443,
+                    "settings": {
+                        "clients": [
+                            {
+                                "email": "alice",
+                                "id": "00000000-0000-0000-0000-000000000001",
+                            }
+                        ],
+                    },
+                }
+            ]
+        },
+    )
+    cases = [
+        {"proto": "vless", "_snap_up": 0, "_snap_down": 0},
+        {
+            "proto": "vless",
+            "_snap_up": True,
+            "_snap_down": 10,
+            "_source_observed_at": "2026-12-31T18:00:00+00:00",
+        },
+        {
+            "proto": "vless",
+            "_snap_up": 10,
+            "_snap_down": 20,
+            "_source_observed_at": "2026-12-31T18:00:00",
+        },
+    ]
+    for record in cases:
+        monkeypatch.setattr(
+            adapters,
+            "load_usage_strict",
+            lambda record=record: {"clients": {"alice": record}},
+        )
+        assert (
+            adapters.get_vpn_traffic_stats_service(VpnProtocol.VLESS)
+            .get_traffic_stats("alice")
+            is None
+        )
