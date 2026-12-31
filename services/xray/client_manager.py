@@ -53,11 +53,11 @@ def xray_add_user(username: str) -> tuple[bool, str]:
 
         ready, problems = get_xray_readiness(config)
         if not ready:
-            details = "\\n".join(f"• {problem}" for problem in problems)
+            details = "\n".join(f"• {problem}" for problem in problems)
             return (
                 False,
-                "❌ Конфигурация Xray не готова к созданию клиента.\\n\\n"
-                f"Причина:\\n{details}\\n\\n"
+                "❌ Конфигурация Xray не готова к созданию клиента.\n\n"
+                f"Причина:\n{details}\n\n"
                 "⚙️ Настройте config.json и повторите создание клиента.",
             )
 
