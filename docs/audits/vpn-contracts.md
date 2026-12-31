@@ -447,6 +447,18 @@ can map it. These are migration blockers, not reasons to guess from message text
   cannot populate the contract's required `assigned_address` from that return
   value. The typed outcome must return the IP (or retain a durable reconciliation
   record) even when the registry entry is removed.
+  There is a second registry rollback failure path: if the initial live
+  `awg set ... allowed-ips` command fails, the manager deletes the just-written
+  registry entry and saves the registry. If that cleanup save fails, the outer
+  handler returns `False` while the registry can still advertise a client
+  whose peer was never confirmed in runtime or persistent config. The same
+  ghost registry state can occur after a successful runtime removal when
+  `awg0.conf` persistence fails but registry cleanup then fails. Because
+  `get_users_list("awg")` reads the registry, this can appear as a provisioned
+  client and reserve its IP despite incomplete creation. Add fault-injection
+  tests for registry cleanup write failure after both failure paths; preserve
+  the public key, private key, username and assigned IP in a recovery record,
+  and classify the outcome as recovery-required rather than a clean failure.
 - `hysteria_add_user` and `naiveproxy_add_user` also convert all exceptions
   into `(False, message)`. Their native apply helpers attempt config and
   service rollback, but explicitly raise when rollback itself fails. The
