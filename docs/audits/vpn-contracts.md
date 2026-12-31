@@ -378,6 +378,14 @@ before assigning an address. A valid empty peer list is different from a
 failed `awg show`/parse operation. Add a fault-injection test proving that a
 runtime-list failure never returns a free IP.
 
+The allocator also omits peers found only in persistent `awg0.conf`: it reads
+registry plus runtime, but never calls `get_awg_peers()`/`parse_awg_peers()`.
+If the registry is missing/stale and the interface is down or a peer is not
+currently represented in runtime, its configured `AllowedIPs` can be reused.
+Address allocation must union all three sources (registry, persistent config,
+runtime) and distinguish unreadable/malformed config from a valid empty peer
+set. Add a regression test with a config-only peer whose IP must be reserved.
+
 The distinction is also required per direction, not only per client. The AWG
 runtime parser initializes absent transfer values to zero and its transfer
 parser returns zero when a unit/format does not match. Hysteria's traffic parser
