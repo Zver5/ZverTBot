@@ -294,6 +294,13 @@ def test_connection_link_requires_password_for_password_based_protocols() -> Non
             )
 
 
+def test_partial_creation_requires_client_identity_for_reconciliation() -> None:
+    with pytest.raises(ValueError, match="identify the client"):
+        VpnClientCreationResult(
+            VpnOperationResult(VpnOperationStatus.PARTIAL, "mutation uncertain"),
+        )
+
+
 def test_partial_creation_rejects_invalid_client_identity_type() -> None:
     with pytest.raises(TypeError, match="client"):
         VpnClientCreationResult(
@@ -368,6 +375,13 @@ def test_rotation_cannot_claim_success_without_new_credential_or_link() -> None:
         VpnCredentialRotationResult(
             VpnOperationResult(VpnOperationStatus.SUCCEEDED, "rotated"),
             client=VpnClient("alice", VpnProtocol.HYSTERIA),
+        )
+
+
+def test_partial_rotation_requires_client_identity_for_reconciliation() -> None:
+    with pytest.raises(ValueError, match="identify the client"):
+        VpnCredentialRotationResult(
+            VpnOperationResult(VpnOperationStatus.PARTIAL, "rotation uncertain"),
         )
 
 
