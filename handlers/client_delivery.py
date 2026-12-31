@@ -24,7 +24,16 @@ from utils.perf import profile
 
 
 @profile()
-def send_qr_or_conf(bot, chat_id, username, proto, config_only=False):
+def send_qr_or_conf(
+    bot,
+    chat_id,
+    username,
+    proto,
+    config_only=False,
+    *,
+    config_snapshot=None,
+    assigned_address=None,
+):
     """
     Отправляет QR или конфигурацию.
 
@@ -220,7 +229,7 @@ def send_qr_or_conf(bot, chat_id, username, proto, config_only=False):
             )
 
         elif proto == "awg":
-            conf = awg_get_config(username)
+            conf = config_snapshot if config_snapshot is not None else awg_get_config(username)
 
             if not conf:
                 raise ValueError("Config not found")
@@ -243,7 +252,11 @@ def send_qr_or_conf(bot, chat_id, username, proto, config_only=False):
 
             listen_port = get_awg_listen_port() or "N/A"
 
-            client_ip = load_awg_registry().get(username, {}).get("ip", "N/A")
+            client_ip = (
+                assigned_address
+                if assigned_address is not None
+                else load_awg_registry().get(username, {}).get("ip", "N/A")
+            )
 
             caption = (
                 f"📤 *AWG QR + Конфиг:* `{username}`\n"
@@ -272,7 +285,7 @@ def send_qr_or_conf(bot, chat_id, username, proto, config_only=False):
 
         # AWG дополнительно отдаёт сам .conf-файл.
         if proto == "awg":
-            conf = awg_get_config(username)
+            conf = config_snapshot if config_snapshot is not None else awg_get_config(username)
 
             if not conf:
                 raise ValueError("AWG config not found")
