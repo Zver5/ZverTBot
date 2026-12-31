@@ -2,7 +2,6 @@ from datetime import datetime, timezone
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-
 from services.stats import get_bot_stats_text
 
 
