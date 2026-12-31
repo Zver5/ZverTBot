@@ -198,7 +198,7 @@ suite is required before those operations can move.
 | Protocol | Upload | Download | Status/activity source |
 |---|---|---|---|
 | VLESS/Xray | Xray user uplink | Xray user downlink | last_seen is inferred from traffic delta (currently over 100 bytes), not a live-presence API |
-| AWG | Peer rx_bytes (server receives from client) | Peer tx_bytes (server sends to client) | Latest handshake; current UI treats any recorded handshake as active, with no recency threshold |
+| AWG | Peer rx_bytes (server receives from client) | Peer tx_bytes (server sends to client) | Numeric latest-handshake timestamp; UI currently applies a 300-second threshold, but telemetry failures are collapsed into offline |
 | Hysteria 2 | API tx (client upload in server-remote perspective) | API rx | /online returns connected device counts; this is the strongest live-presence source |
 | NaiveProxy | Caddy bytes_read (client to proxy) | Caddy size (proxy to client) | Access-log request time is recent activity, not a live tunnel state; traffic may lag until completed log records |
 
@@ -213,6 +213,53 @@ For AWG, use the numeric timestamp from awg show awg0 latest-handshakes when
 an absolute time is required. The human-readable latest_handshake string is
 not itself a timestamp. For VLESS, last_seen is only a traffic-derived
 activity estimate. For NaiveProxy, request activity is not connection presence.
+
+### Status semantics mismatch and telemetry failure handling
+
+The existing VPS status UI is not a faithful source of protocol-neutral live
+presence. Preserve its presentation only as legacy behavior; do not copy its
+boolean decisions into VpnClientStatus.online:
+
+- VLESS/Xray has no authoritative per-client live-presence API in the current
+  path. The UI sets online when the collector's last five-minute traffic delta
+  exceeds 100 bytes. This is recent activity, not proof of a live tunnel.
+  Adapters must expose online=None and keep last_activity_at separate.
+- Hysteria 2 has an authoritative /online device-count API. When it responds,
+  online is count > 0 and active_connections can carry the count. However,
+  the current UI falls back to the same traffic-delta heuristic when /online
+  is unavailable. That fallback must not be used by the new contract: return
+  online=None when the API is unavailable, not true or false based on traffic.
+- NaiveProxy currently marks a client online when an access-log request is no
+  more than 300 seconds old. This proves recent request activity only, not a
+  live proxy connection. The adapter must expose online=None and preserve the
+  request timestamp as last_activity_at.
+- AWG uses the numeric timestamp from latest-handshakes and a 300-second
+  recency threshold. The current condition checks only current_time - timestamp
+  < 300; it does not reject a future timestamp. Require 0 <= age < 300.
+  More importantly, get_runtime_peers() and get_latest_handshakes() return an
+  empty mapping on command failure, making unavailable telemetry look like
+  zero peers/no handshake. The status collector then reports online=False.
+  Distinguish a successful empty result from a failed read; failed or stale
+  observations must map to online=None. A valid zero handshake means offline.
+- Xray stats query failures return None at the source, but the current UI
+  ultimately renders the missing delta as offline. Preserve the distinction
+  between a measured zero delta and an unavailable observation.
+
+VpnClientStatus.online therefore has three meanings: True/False only when a
+protocol-specific authoritative live source was successfully observed;
+None when no live source exists or the observation failed. last_activity_at
+may be populated from traffic/access logs/handshakes independently. observed_at
+must identify when the source was actually queried, not when a cached value was
+rendered. Do not synthesize active_connections for protocols without a real
+connection count.
+
+Required status tests must cover: Hysteria /online success with positive and
+zero counts plus API failure; AWG valid recent/old/zero/future timestamps and
+command failures; Xray traffic activity without live-presence proof; NaiveProxy
+recent access-log activity without live-presence proof; and measured offline
+versus unavailable telemetry. Existing tests that assert offline after an AWG
+command error encode the current ambiguity and must be revised during the
+status migration.
 
 ## Configuration and service identity
 
