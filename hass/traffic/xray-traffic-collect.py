@@ -536,8 +536,16 @@ def collect():
             # after its state file is lost. Treat a decreasing sidecar counter
             # as a source reset and preserve the already accumulated lifetime
             # usage instead of replacing it with the smaller raw value.
-            delta_up = raw_up - previous_snap_up if raw_up >= previous_snap_up else raw_up
-            delta_dn = raw_dn - previous_snap_dn if raw_dn >= previous_snap_dn else raw_dn
+            delta_up = (
+                raw_up - previous_snap_up
+                if raw_up >= previous_snap_up
+                else raw_up
+            )
+            delta_dn = (
+                raw_dn - previous_snap_dn
+                if raw_dn >= previous_snap_dn
+                else raw_dn
+            )
             total_up = old_up + delta_up
             total_dn = old_dn + delta_dn
             delta = delta_up + delta_dn
