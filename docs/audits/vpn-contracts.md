@@ -44,8 +44,11 @@ protocol.
   only the assigned IP; QR and document must use the exact same snapshot.
   Delivery failure must never trigger a blind second create.
 - VpnCredentialRotationResult requires the new secret or a fresh connection
-  link when rotation is reported as successful. If the password changed but
-  link generation failed, report PARTIAL, not a clean failure or success.
+  link for both SUCCEEDED and PARTIAL rotation outcomes. PARTIAL means the
+  password change committed but a later delivery step failed; the new
+  credential must still be retained. If the new secret/link was lost after
+  commit, report RECOVERY_REQUIRED and reference a durable recovery record,
+  not PARTIAL with no material.
 - PARTIAL and RECOVERY_REQUIRED create/rotation results must retain the
   affected VpnClient identity so recovery and reconciliation know exactly
   which account is uncertain. FAILED results must not carry committed client
