@@ -824,3 +824,66 @@ def test_hysteria_telemetry_adapters_return_none_when_config_is_missing(
 
     assert status.get_client_status("alice") is None
     assert traffic.get_traffic_stats("alice") is None
+
+
+
+def test_awg_status_adapter_distinguishes_online_offline_and_unknown(monkeypatch):
+    from services.vpn_contracts import VpnClientStatusService
+
+    monkeypatch.setattr(
+        adapters,
+        "load_awg_registry",
+        lambda: {"alice": {"pubkey": "public-key", "ip": "10.66.66.10"}},
+    )
+    monkeypatch.setattr(
+        adapters,
+        "get_runtime_peers_snapshot",
+        lambda: {"public-key": Mock(public_key="public-key")},
+    )
+    monkeypatch.setattr(adapters, "get_latest_handshakes", lambda: {"public-key": 0})
+    service = adapters.get_vpn_client_status_service(VpnProtocol.AWG)
+    assert isinstance(service, VpnClientStatusService)
+    assert service.get_client_status("alice").online is False
+
+    monkeypatch.setattr(adapters, "get_latest_handshakes", lambda: {"public-key": 1})
+    monkeypatch.setattr(adapters.time, "time", lambda: 100)
+    fresh = service.get_client_status("alice")
+    assert fresh.online is True
+    assert fresh.last_activity_at is not None
+
+    monkeypatch.setattr(adapters, "get_latest_handshakes", lambda: {})
+    unknown = service.get_client_status("alice")
+    assert unknown.online is None
+
+    monkeypatch.setattr(adapters, "get_runtime_peers_snapshot", lambda: None)
+    unavailable = service.get_client_status("alice")
+    assert unavailable.online is None
+
+    assert service.get_client_status("missing") is None
+
+
+def test_awg_traffic_adapter_returns_runtime_counters_in_bytes(monkeypatch):
+    from services.vpn_contracts import VpnTrafficStatsService
+
+    peer = Mock(public_key="public-key", tx_bytes=1234, rx_bytes=5678)
+    monkeypatch.setattr(
+        adapters,
+        "load_awg_registry",
+        lambda: {"alice": {"pubkey": "public-key", "ip": "10.66.66.10"}},
+    )
+    monkeypatch.setattr(
+        adapters,
+        "get_runtime_peers_snapshot",
+        lambda: {"public-key": peer},
+    )
+    service = adapters.get_vpn_traffic_stats_service(VpnProtocol.AWG)
+    assert isinstance(service, VpnTrafficStatsService)
+    snapshot = service.get_traffic_stats("alice")
+    assert snapshot is not None
+    assert snapshot.upload_bytes == 1234
+    assert snapshot.download_bytes == 5678
+    assert snapshot.observed_at is not None
+
+    monkeypatch.setattr(adapters, "get_runtime_peers_snapshot", lambda: None)
+    assert service.get_traffic_stats("alice") is None
+    assert service.get_traffic_stats("missing") is None
