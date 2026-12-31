@@ -221,24 +221,17 @@ def get_listening_port(interface: str) -> int | None:
     return None
 
 
+def get_runtime_peers_snapshot() -> dict[str, AwgPeerRuntime] | None:
+    """Return AWG peers, or None when the runtime state cannot be read."""
+    output = get_interface_output("awg0")
+    if output is None:
+        return None
+    return _parse_show_output(output)
+
+
 def get_runtime_peers() -> dict[str, AwgPeerRuntime]:
     """Return normalized runtime state for all AWG peers."""
-    try:
-        result = subprocess.run(
-            ["awg", "show", "awg0"],
-            capture_output=True,
-            text=True,
-            check=True,
-            timeout=5,
-        )
-    except (
-        FileNotFoundError,
-        subprocess.CalledProcessError,
-        subprocess.TimeoutExpired,
-    ):
-        return {}
-
-    return _parse_show_output(result.stdout)
+    return get_runtime_peers_snapshot() or {}
 
 
 def get_latest_handshakes() -> dict[str, int]:
