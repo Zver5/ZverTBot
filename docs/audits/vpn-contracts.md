@@ -67,6 +67,10 @@ protocol.
   after a daemon restart. Consumers retain a baseline, accumulate deltas and
   treat a decreasing value as a reset. None is unavailable; zero is measured
   zero.
+- Any measured traffic direction requires a timezone-aware `observed_at`.
+  If the native API does not timestamp its counters, the adapter records the
+  UTC time at which it obtained the snapshot. A snapshot with no available
+  counters remains distinct from measured zero.
 - VpnConfigValidationService is read-only. There is deliberately no shared
   apply_config method: native runtime and service lifecycle semantics differ
   materially between Xray, AWG, Hysteria and NaiveProxy.
