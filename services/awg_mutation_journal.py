@@ -343,6 +343,7 @@ def recover_pending_awg_mutation() -> bool:
     from services.client_delete_journal import has_pending_delete
     from services.client_rename_journal import has_pending_client_rename
     from services.hysteria_mutation_journal import has_pending_hysteria_mutation
+    from services.naiveproxy_mutation_journal import has_pending_naiveproxy_mutation
     from services.xray_mutation_journal import has_pending_xray_mutation
 
     if (
@@ -350,6 +351,7 @@ def recover_pending_awg_mutation() -> bool:
         or has_pending_client_rename()
         or has_pending_hysteria_mutation()
         or has_pending_xray_mutation()
+        or has_pending_naiveproxy_mutation()
     ):
         raise RuntimeError(
             "Одновременно обнаружены журналы AWG mutation и другая операция; "
