@@ -140,10 +140,21 @@ def collect_access_log_traffic(
         raise ValueError(
             f"Некорректный раздел files в NaiveProxy traffic: {state_file}"
         )
+    normalized_offsets = {}
+    for inode, offset in file_offsets.items():
+        if not isinstance(inode, str) or not inode:
+            raise ValueError(
+                f"Некорректный inode в NaiveProxy traffic: {inode!r}"
+            )
+        normalized_offsets[inode] = _counter(offset)
+    file_offsets = normalized_offsets
     # Migrate state written by the original single-file collector.
     if state.get("inode") is not None:
+        inode = state["inode"]
+        if not isinstance(inode, (str, int)) or isinstance(inode, bool):
+            raise ValueError("Некорректный inode в NaiveProxy traffic")
         file_offsets.setdefault(
-            str(state["inode"]),
+            str(inode),
             _counter(state.get("offset", 0)),
         )
 
