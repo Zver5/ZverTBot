@@ -7,11 +7,6 @@ import subprocess
 from copy import deepcopy
 
 from config.paths import XRAY_CONF
-from services.xray_mutation_journal import (
-    clear_pending_xray_mutation,
-    prepare_xray_mutation,
-    set_xray_mutation_phase,
-)
 from services.native_mutation import (
     NativeMutationResult,
     NativeMutationState,
@@ -23,6 +18,11 @@ from services.xray.config_manager import (
     load_xray_config,
 )
 from services.xray.config_transaction import apply_xray_config
+from services.xray_mutation_journal import (
+    clear_pending_xray_mutation,
+    prepare_xray_mutation,
+    set_xray_mutation_phase,
+)
 from utils.client_operation_lock import client_operation_lock
 from utils.logger import logger
 from utils.validators import (
@@ -38,7 +38,13 @@ def _apply_journaled_create(config: dict, previous: dict, username: str) -> None
     def prepare(current: dict | None, service_state: str) -> None:
         nonlocal record
         if current is None:
-            raise RuntimeError("Нельзя журналировать создание без исходной конфигурации Xray")
+            raise RuntimeError(
+                "Нельзя журналировать создание без исходной конфигурации Xray"
+            )
+        if service_state not in {"active", "inactive", "failed", "dead"}:
+            raise RuntimeError(
+                "Нельзя безопасно журналировать неизвестное состояние службы Xray"
+            )
         record = prepare_xray_mutation(
             username,
             current,
