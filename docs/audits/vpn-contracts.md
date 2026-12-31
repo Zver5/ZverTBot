@@ -9,9 +9,13 @@ protocols, and typed Hysteria credential rotation. The admin create flow and
 AWG first-client setup use the provisioning adapters; Hysteria rotation uses
 the immutable result snapshot. Protocol managers, persistent stores, native
 journals and runtime transaction helpers remain the source of truth underneath.
-The cross-protocol delete/rename coordinator, status and traffic paths remain
-on their established application paths until separate parity and recovery
-gates are complete.
+The cross-protocol delete/rename coordinator remains on its established
+application path until separate parity and recovery gates are complete. The
+client-detail statistics screen now consumes typed live-status contracts for
+AWG and Hysteria. VLESS and NaiveProxy deliberately expose no live-status
+capability because their current sources cannot prove live presence. The
+screen continues to read persistent lifetime traffic from `usage.json`; it
+does not substitute typed raw daemon-counter snapshots for those totals.
 
 The identifiers in VpnProtocol describe client protocols:
 
