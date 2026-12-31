@@ -149,7 +149,10 @@ class VpnClientCreationResult:
             for item in (self.client, self.credential, self.assigned_address)
         ):
             raise ValueError("failed creation cannot include committed client material")
-        if self.operation.status is not VpnOperationStatus.FAILED and self.client is None:
+        if (
+            self.operation.status is not VpnOperationStatus.FAILED
+            and self.client is None
+        ):
             raise ValueError(
                 "non-failed creation must identify the client for reconciliation"
             )
