@@ -165,9 +165,11 @@ def test_awg_recovery_finishes_runtime_config_and_registry_cleanup(
         "remove_peer_from_config",
         lambda public_key: calls.append(("config", public_key)) or True,
     )
-    monkeypatch.setattr(runtime, "_parse_show_output", lambda _output: {
-        "PUBLIC_KEY": object()
-    })
+    monkeypatch.setattr(
+        runtime,
+        "_parse_show_output",
+        lambda output: {"PUBLIC_KEY": object()} if output else {},
+    )
     monkeypatch.setattr(journal.shutil, "which", lambda _name: "/usr/bin/awg")
 
     show_calls = 0
