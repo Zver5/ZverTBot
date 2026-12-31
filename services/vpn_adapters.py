@@ -9,9 +9,9 @@ from typing import ClassVar
 from urllib.parse import urlsplit
 from uuid import UUID
 
+from config.paths import NAIVEPROXY_ACCESS_LOG
 from data.storage import load_awg_registry
 from data.traffic import load_usage_strict
-from config.paths import NAIVEPROXY_ACCESS_LOG
 from services.awg.runtime import get_latest_handshakes, get_runtime_peers_snapshot
 from services.awg.client_manager import awg_add_user
 from services.awg.config_generator import awg_get_config
@@ -32,12 +32,12 @@ from services.hysteria_mutation_journal import (
 )
 from services.naiveproxy.client_manager import naiveproxy_add_user
 from services.naiveproxy.config_manager import load_naive_config
+from services.naiveproxy.link_generator import naiveproxy_get_link
 from services.naiveproxy.traffic import (
     NAIVEPROXY_TRAFFIC_STATE,
     collect_access_log_traffic,
     load_naiveproxy_traffic_state,
 )
-from services.naiveproxy.link_generator import naiveproxy_get_link
 from services.naiveproxy_mutation_journal import (
     load_pending_naiveproxy_mutation,
     recover_pending_naiveproxy_mutation,
