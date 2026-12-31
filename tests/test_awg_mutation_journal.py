@@ -208,3 +208,45 @@ def test_recovery_keeps_awg_journal_when_runtime_peer_cannot_be_removed(
     assert pending is not None
     assert pending["operation_id"] == record["operation_id"]
     assert pending["phase"] == "prepared"
+
+def test_runtime_peer_rollback_removes_existing_peer(monkeypatch):
+    commands = []
+    monkeypatch.setattr(journal.shutil, "which", lambda _name: "/usr/bin/awg")
+    monkeypatch.setattr(
+        "services.awg.runtime._parse_show_output",
+        lambda _output: {"PUB-BOB": object()},
+    )
+
+    def run(command, **_kwargs):
+        commands.append(command)
+        return type("Result", (), {"returncode": 0, "stdout": "Peer: PUB-BOB", "stderr": ""})()
+
+    monkeypatch.setattr(journal.subprocess, "run", run)
+
+    journal.remove_awg_runtime_peer("PUB-BOB")
+
+    assert commands == [
+        ["/usr/bin/awg", "show", "awg0"],
+        ["/usr/bin/awg", "set", "awg0", "peer", "PUB-BOB", "remove"],
+    ]
+
+
+def test_runtime_peer_rollback_is_idempotent_when_peer_is_absent(monkeypatch):
+    commands = []
+    monkeypatch.setattr(journal.shutil, "which", lambda _name: "/usr/bin/awg")
+    monkeypatch.setattr(
+        "services.awg.runtime._parse_show_output",
+        lambda _output: {},
+    )
+    monkeypatch.setattr(
+        journal.subprocess,
+        "run",
+        lambda command, **_kwargs: (
+            commands.append(command)
+            or type("Result", (), {"returncode": 0, "stdout": "", "stderr": ""})()
+        ),
+    )
+
+    journal.remove_awg_runtime_peer("PUB-BOB")
+
+    assert commands == [["/usr/bin/awg", "show", "awg0"]]
