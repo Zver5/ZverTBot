@@ -231,3 +231,54 @@ def clear_pending_hysteria_mutation(operation_id: str) -> None:
         os.close(directory_fd)
     snapshot_path = Path(SNAPSHOT_DIR) / record["snapshot_file"]
     snapshot_path.unlink(missing_ok=True)
+
+
+@__import__("utils.client_operation_lock", fromlist=["client_operation_lock"]).client_operation_lock(
+    allow_pending_mutation=True
+)
+def recover_pending_hysteria_mutation() -> bool:
+    """Roll back an interrupted create/rotation before normal client operations."""
+    record = load_pending_hysteria_mutation()
+    if record is None:
+        return False
+
+    from services.client_delete_journal import has_pending_delete
+    from services.client_rename_journal import has_pending_client_rename
+
+    if has_pending_delete() or has_pending_client_rename():
+        raise RuntimeError(
+            "Одновременно обнаружены журналы Hysteria mutation и delete/rename; "
+            "автоматическое восстановление остановлено"
+        )
+
+    if record["phase"] == "committed":
+        clear_pending_hysteria_mutation(record["operation_id"])
+        return True
+    if record["phase"] == "rolled_back":
+        clear_pending_hysteria_mutation(record["operation_id"])
+        return True
+
+    snapshot = load_hysteria_snapshot(record)
+    from services.hysteria.client_manager import (
+        _restart_service,
+        _service_is_active,
+        restore_hysteria_service_state,
+    )
+    from services.hysteria.config_manager import load_hysteria_config, save_hysteria_config
+
+    save_hysteria_config(snapshot)
+    if record["service_was_active"]:
+        _restart_service()
+        if not _service_is_active():
+            raise RuntimeError("Hysteria 2 не активна после восстановления snapshot")
+    else:
+        restore_hysteria_service_state(False)
+
+    if load_hysteria_config() != snapshot:
+        raise RuntimeError("Snapshot Hysteria 2 не совпадает после восстановления")
+    if _service_is_active() is not record["service_was_active"]:
+        raise RuntimeError("Не удалось восстановить исходное состояние Hysteria 2")
+
+    set_hysteria_mutation_phase(record["operation_id"], "rolled_back")
+    clear_pending_hysteria_mutation(record["operation_id"])
+    return True
