@@ -110,14 +110,16 @@ def _native_operation(
                                 return (
                                     VpnOperationResult(
                                         VpnOperationStatus.FAILED,
-                                        "Native mutation was rolled back during recovery",
+                                        "Native mutation was rolled back "
+                                        "during recovery",
                                     ),
                                     None,
                                 )
                             recovery_message = "recovery did not complete"
                     elif phase == "committed":
                         recovery_message = (
-                            "commit phase is durable; native outcome needs reconciliation"
+                            "commit phase is durable; native outcome "
+                            "needs reconciliation"
                         )
                     else:
                         recovery_message = "recovery journal has an unexpected phase"
