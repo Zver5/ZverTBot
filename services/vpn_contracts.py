@@ -55,6 +55,7 @@ class VpnOperationResult:
     message: str
     code: str | None = None
     details: tuple[str, ...] = ()
+    reconciliation_id: str | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.status, VpnOperationStatus):
@@ -63,6 +64,18 @@ class VpnOperationResult:
             raise TypeError("message must be str")
         if self.code is not None and not isinstance(self.code, str):
             raise TypeError("code must be str or None")
+        if self.reconciliation_id is not None and (
+            not isinstance(self.reconciliation_id, str)
+            or not self.reconciliation_id.strip()
+        ):
+            raise TypeError("reconciliation_id must be a non-empty string or None")
+        if (
+            self.status is VpnOperationStatus.RECOVERY_REQUIRED
+            and self.reconciliation_id is None
+        ):
+            raise ValueError(
+                "recovery-required operation must include a durable reconciliation_id"
+            )
         if isinstance(self.details, str):
             raise TypeError("details must be a sequence of strings")
         details = tuple(self.details)
