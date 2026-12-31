@@ -11,6 +11,7 @@ from pathlib import Path
 
 from config.paths import DATA_DIR
 from utils.atomic import atomic_write
+from utils.client_operation_lock import client_operation_lock
 
 JOURNAL_PATH = DATA_DIR / "hysteria_mutation_journal.json"
 SNAPSHOT_DIR = DATA_DIR / "hysteria_mutation_snapshots"
@@ -120,7 +121,8 @@ def load_pending_hysteria_mutation() -> dict | None:
 
 
 def has_pending_hysteria_mutation() -> bool:
-    return load_pending_hysteria_mutation() is not None
+    record = load_pending_hysteria_mutation()
+    return record is not None and record["phase"] == "prepared"
 
 
 def load_hysteria_snapshot(record: dict) -> dict:
@@ -164,8 +166,12 @@ def prepare_hysteria_mutation(
     valid, problems = validate_hysteria_config(previous_config, require_tls_files=False)
     if not valid:
         raise ValueError("Нельзя журналировать некорректный snapshot: " + "; ".join(problems))
-    if load_pending_hysteria_mutation() is not None:
-        raise RuntimeError("Есть незавершённая мутация Hysteria 2")
+    pending = load_pending_hysteria_mutation()
+    if pending is not None:
+        if pending["phase"] in {"committed", "rolled_back"}:
+            clear_pending_hysteria_mutation(pending["operation_id"])
+        else:
+            raise RuntimeError("Есть незавершённая мутация Hysteria 2")
 
     operation_id = uuid.uuid4().hex
     snapshot_dir = Path(SNAPSHOT_DIR)
@@ -233,9 +239,7 @@ def clear_pending_hysteria_mutation(operation_id: str) -> None:
     snapshot_path.unlink(missing_ok=True)
 
 
-@__import__("utils.client_operation_lock", fromlist=["client_operation_lock"]).client_operation_lock(
-    allow_pending_mutation=True
-)
+@client_operation_lock(allow_pending_mutation=True)
 def recover_pending_hysteria_mutation() -> bool:
     """Roll back an interrupted create/rotation before normal client operations."""
     record = load_pending_hysteria_mutation()
