@@ -158,18 +158,18 @@ def test_client_status_preserves_device_count_and_last_activity() -> None:
     status = VpnClientStatus(
         VpnClient("alice", VpnProtocol.HYSTERIA),
         online=True,
-        active_connections=2,
+        active_devices=2,
         last_activity_at=observed_at,
         observed_at=observed_at,
     )
-    assert status.active_connections == 2
+    assert status.active_devices == 2
     assert status.last_activity_at is observed_at
 
 
 def test_client_status_requires_valid_counts_and_timezone_aware_timestamps() -> None:
     client = VpnClient("alice", VpnProtocol.VLESS)
-    with pytest.raises(ValueError, match="active_connections"):
-        VpnClientStatus(client, active_connections=-1)
+    with pytest.raises(ValueError, match="active_devices"):
+        VpnClientStatus(client, active_devices=-1)
     with pytest.raises(ValueError, match="timezone-aware"):
         VpnClientStatus(client, observed_at=datetime(2026, 12, 31))
     with pytest.raises(ValueError, match="timezone-aware"):
@@ -187,19 +187,19 @@ def test_client_status_requires_authoritative_count_and_online_consistency() -> 
     observed_at = datetime(2026, 12, 31, tzinfo=timezone.utc)
 
     with pytest.raises(ValueError, match="authoritative online state"):
-        VpnClientStatus(client, active_connections=1, observed_at=observed_at)
+        VpnClientStatus(client, active_devices=1, observed_at=observed_at)
     with pytest.raises(ValueError, match="agree"):
         VpnClientStatus(
             client,
             online=False,
-            active_connections=1,
+            active_devices=1,
             observed_at=observed_at,
         )
     with pytest.raises(ValueError, match="agree"):
         VpnClientStatus(
             client,
             online=True,
-            active_connections=0,
+            active_devices=0,
             observed_at=observed_at,
         )
 
