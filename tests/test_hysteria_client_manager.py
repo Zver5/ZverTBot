@@ -447,7 +447,8 @@ def test_hysteria_rotation_leaves_prepared_journal_when_rollback_is_uncertain(
 ):
     state = setup_manager(monkeypatch)
 
-    def fail_apply(*_args, **_kwargs):
+    def fail_apply(*_args, **kwargs):
+        kwargs["before_apply"](True)
         raise NativeRollbackError(
             "rollback incomplete",
             ("config restore failed",),
