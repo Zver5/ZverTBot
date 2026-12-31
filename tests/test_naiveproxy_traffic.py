@@ -257,7 +257,7 @@ def test_collect_access_log_traffic_rejects_invalid_event_counters(
 ):
     log = tmp_path / "access.log"
     state = tmp_path / "traffic-state.json"
-    log.write_text(json.dumps(event) + "\\n", encoding="utf-8")
+    log.write_text(json.dumps(event) + "\n", encoding="utf-8")
 
     with pytest.raises(ValueError, match="счётчика NaiveProxy traffic"):
         collect_access_log_traffic(log, state)
