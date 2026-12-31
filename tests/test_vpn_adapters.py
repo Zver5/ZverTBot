@@ -456,12 +456,12 @@ def test_hysteria_rotation_serializes_mutation_and_link_snapshot(monkeypatch):
             NativeMutationState.COMMITTED,
         )
 
-    def get_link(_username):
-        if state["password"] == "password-1":
+    def get_link(_username, *, password):
+        assert state["password"] == password
+        if password == "password-1":
             first_link_entered.set()
             if not release_first_link.wait(timeout=5):
                 raise TimeoutError("first link snapshot was not released")
-        password = state["password"]
         return (
             f"hysteria2://alice%3A{password}@example.invalid:443/"
             "?obfs=salamander&obfs-password=shared-secret"
