@@ -183,7 +183,7 @@ class VpnClientStatus:
 
     client: VpnClient
     online: bool | None = None
-    active_connections: int | None = None
+    active_devices: int | None = None
     last_activity_at: datetime | None = None
     observed_at: datetime | None = None
 
@@ -192,21 +192,21 @@ class VpnClientStatus:
             raise TypeError("client must be a VpnClient")
         if self.online is not None and type(self.online) is not bool:
             raise TypeError("online must be bool or None")
-        if self.active_connections is not None and (
-            type(self.active_connections) is not int
-            or self.active_connections < 0
+        if self.active_devices is not None and (
+            type(self.active_devices) is not int
+            or self.active_devices < 0
         ):
-            raise ValueError("active_connections must be a non-negative int or None")
+            raise ValueError("active_devices must be a non-negative int or None")
         _validate_observed_at(self.last_activity_at, "last_activity_at")
         _validate_observed_at(self.observed_at, "observed_at")
-        if self.active_connections is not None:
+        if self.active_devices is not None:
             if self.online is None:
                 raise ValueError(
-                    "active_connections requires an authoritative online state"
+                    "active_devices requires an authoritative online state"
                 )
-            if self.online is not (self.active_connections > 0):
+            if self.online is not (self.active_devices > 0):
                 raise ValueError(
-                    "online must agree with the active_connections count"
+                    "online must agree with the active_devices count"
                 )
         if self.online is not None and self.observed_at is None:
             raise ValueError("known online state requires observed_at")
