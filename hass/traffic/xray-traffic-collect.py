@@ -3,7 +3,7 @@
 import importlib.util
 import json
 import os
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 import grpc
@@ -424,6 +424,14 @@ def collect():
                 "_snap_down": next_snap_dn,
                 "_delta": delta,
                 "proto": "vless",
+                "_source_observed_at": (
+                    datetime.now(timezone.utc).isoformat()
+                    if type(r_up) is int
+                    and r_up >= 0
+                    and type(r_dn) is int
+                    and r_dn >= 0
+                    else h.get("_source_observed_at")
+                ),
             }
 
             # Сохраняем последнее реальное время активности Xray-клиента.
