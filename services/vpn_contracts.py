@@ -24,34 +24,58 @@ class VpnProtocol(StrEnum):
 
 
 class VpnCapability(StrEnum):
+    """Capabilities exposed by a protocol adapter, not by the whole application."""
+
     CLIENT_LIST = "client_list"
     CLIENT_CREATE = "client_create"
-    CLIENT_DELETE = "client_delete"
-    CLIENT_RENAME = "client_rename"
     CREDENTIAL_ROTATE = "credential_rotate"
     CLIENT_STATUS = "client_status"
     TRAFFIC_STATS = "traffic_stats"
     CONNECTION_LINK = "connection_link"
     CLIENT_CONFIG_EXPORT = "client_config_export"
     CONFIG_VALIDATE = "config_validate"
-    CONFIG_APPLY = "config_apply"
+
+
+class VpnOperationStatus(StrEnum):
+    """Mutation outcome; a boolean cannot represent partial/recovery states."""
+
+    SUCCEEDED = "succeeded"
+    FAILED = "failed"
+    PARTIAL = "partial"
+    RECOVERY_REQUIRED = "recovery_required"
 
 
 @dataclass(frozen=True, slots=True)
 class VpnOperationResult:
-    """Outcome of an operation without an untyped payload."""
+    """Sanitized operation outcome, including incomplete transaction states."""
 
-    success: bool
+    status: VpnOperationStatus
     message: str
     code: str | None = None
+    details: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
-        if type(self.success) is not bool:
-            raise TypeError("success must be bool")
+        if not isinstance(self.status, VpnOperationStatus):
+            raise TypeError("status must be a VpnOperationStatus")
         if not isinstance(self.message, str):
             raise TypeError("message must be str")
         if self.code is not None and not isinstance(self.code, str):
             raise TypeError("code must be str or None")
+        if isinstance(self.details, str):
+            raise TypeError("details must be a sequence of strings")
+        details = tuple(self.details)
+        if any(not isinstance(item, str) for item in details):
+            raise TypeError("details must contain only strings")
+        object.__setattr__(self, "details", details)
+
+    @property
+    def success(self) -> bool:
+        """True only when the operation committed completely."""
+        return self.status is VpnOperationStatus.SUCCEEDED
+
+    @property
+    def recovery_required(self) -> bool:
+        return self.status is VpnOperationStatus.RECOVERY_REQUIRED
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,7 +97,12 @@ class VpnClient:
 
 @dataclass(frozen=True, slots=True)
 class VpnSecret:
-    """Credential/config material redacted from normal object representations."""
+    """Redacted value wrapper; repr protection is not secure secret storage.
+
+    The value remains accessible through reveal() and Python introspection.
+    Never serialize this object, use dataclasses.asdict(), log the revealed
+    value, or include it in exceptions. Reveal only at a delivery/use boundary.
+    """
 
     _value: str = field(repr=False)
 
@@ -88,7 +117,12 @@ class VpnSecret:
 
 @dataclass(frozen=True, slots=True)
 class VpnClientCreationResult:
-    """Created client plus protocol-specific delivery material."""
+    """Committed client identity and protocol-specific creation material.
+
+    A successful server-side create does not mean Telegram delivery succeeded.
+    Delivery is a separate step; callers must never retry creation merely
+    because a QR, link or document could not be sent.
+    """
 
     operation: VpnOperationResult
     client: VpnClient | None = None
@@ -98,36 +132,37 @@ class VpnClientCreationResult:
     def __post_init__(self) -> None:
         if not isinstance(self.operation, VpnOperationResult):
             raise TypeError("operation must be a VpnOperationResult")
-        if self.operation.success:
+        if self.operation.status is VpnOperationStatus.SUCCEEDED:
             if not isinstance(self.client, VpnClient):
                 raise ValueError("successful creation must include a client")
-        elif any(
+        elif self.operation.status is VpnOperationStatus.FAILED and any(
             item is not None
             for item in (self.client, self.credential, self.assigned_address)
         ):
-            raise ValueError("failed creation cannot include client material")
+            raise ValueError("failed creation cannot include committed client material")
         if self.credential is not None and not isinstance(
             self.credential, VpnSecret
         ):
             raise TypeError("credential must be a VpnSecret or None")
-        if self.assigned_address is not None and not isinstance(
-            self.assigned_address, str
+        if self.assigned_address is not None and (
+            not isinstance(self.assigned_address, str)
+            or not self.assigned_address.strip()
         ):
-            raise TypeError("assigned_address must be str or None")
+            raise TypeError("assigned_address must be a non-empty str or None")
 
 
-def _validate_observed_at(value: datetime | None) -> None:
+def _validate_observed_at(value: datetime | None, field_name: str) -> None:
     if value is not None and (
         not isinstance(value, datetime)
         or value.tzinfo is None
         or value.utcoffset() is None
     ):
-        raise ValueError("observed_at must be a timezone-aware datetime")
+        raise ValueError(f"{field_name} must be a timezone-aware datetime")
 
 
 @dataclass(frozen=True, slots=True)
 class VpnClientStatus:
-    """Client state; None means the adapter cannot determine it."""
+    """Observed state; online is live presence, not merely recent activity."""
 
     client: VpnClient
     online: bool | None = None
@@ -145,13 +180,19 @@ class VpnClientStatus:
             or self.active_connections < 0
         ):
             raise ValueError("active_connections must be a non-negative int or None")
-        _validate_observed_at(self.last_activity_at)
-        _validate_observed_at(self.observed_at)
+        _validate_observed_at(self.last_activity_at, "last_activity_at")
+        _validate_observed_at(self.observed_at, "observed_at")
 
 
 @dataclass(frozen=True, slots=True)
 class VpnTrafficStats:
-    """Traffic counters in bytes; None means unavailable, not zero."""
+    """Raw cumulative source-counter snapshot in bytes.
+
+    These are not necessarily lifetime totals. Daemon restarts may reset Xray,
+    AWG or Hysteria counters; consumers must retain a baseline, add deltas and
+    treat a decreasing counter as a source reset. None means unavailable, not
+    zero. Do not overwrite persistent usage totals with this snapshot.
+    """
 
     upload_bytes: int | None = None
     download_bytes: int | None = None
@@ -164,7 +205,7 @@ class VpnTrafficStats:
                 raise TypeError(f"{name} must be int or None")
             if value is not None and value < 0:
                 raise ValueError(f"{name} must be non-negative")
-        _validate_observed_at(self.observed_at)
+        _validate_observed_at(self.observed_at, "observed_at")
 
 
 @dataclass(frozen=True, slots=True)
@@ -203,6 +244,52 @@ class VpnClientConfig:
                 raise ValueError(f"{name} must be a non-empty string")
         if not isinstance(self.content, VpnSecret):
             raise TypeError("content must be a VpnSecret")
+
+
+@dataclass(frozen=True, slots=True)
+class VpnCredentialRotationResult:
+    """Rotation outcome plus material needed to deliver the new credentials.
+
+    A successful rotation must return either the new secret or at least one
+    fresh connection link. If the server-side password changed but material
+    could not be produced, report PARTIAL/RECOVERY_REQUIRED, never SUCCEEDED.
+    """
+
+    operation: VpnOperationResult
+    client: VpnClient | None = None
+    credential: VpnSecret | None = field(default=None, repr=False)
+    connection_links: tuple[VpnConnectionLink, ...] = ()
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.operation, VpnOperationResult):
+            raise TypeError("operation must be a VpnOperationResult")
+        if self.client is not None and not isinstance(self.client, VpnClient):
+            raise TypeError("client must be a VpnClient or None")
+        if self.credential is not None and not isinstance(
+            self.credential, VpnSecret
+        ):
+            raise TypeError("credential must be a VpnSecret or None")
+        if isinstance(self.connection_links, (str, bytes)):
+            raise TypeError("connection_links must be a sequence of links")
+        links = tuple(self.connection_links)
+        if any(not isinstance(link, VpnConnectionLink) for link in links):
+            raise TypeError("connection_links must contain VpnConnectionLink values")
+        if self.client is not None and any(
+            link.username != self.client.username
+            or link.protocol is not self.client.protocol
+            for link in links
+        ):
+            raise ValueError("connection links must belong to the rotated client")
+        object.__setattr__(self, "connection_links", links)
+
+        if self.operation.status is VpnOperationStatus.SUCCEEDED:
+            if self.client is None:
+                raise ValueError("successful rotation must identify the client")
+            if self.credential is None and not links:
+                raise ValueError("successful rotation must include new delivery material")
+        elif self.operation.status is VpnOperationStatus.FAILED:
+            if self.client is not None or self.credential is not None or links:
+                raise ValueError("failed rotation cannot include committed client material")
 
 
 @dataclass(frozen=True, slots=True)
@@ -250,6 +337,10 @@ class UnsupportedVpnCapabilityError(RuntimeError):
         protocol: VpnProtocol,
         capability: VpnCapability,
     ) -> None:
+        if not isinstance(protocol, VpnProtocol):
+            raise TypeError("protocol must be a VpnProtocol")
+        if not isinstance(capability, VpnCapability):
+            raise TypeError("capability must be a VpnCapability")
         self.protocol = protocol
         self.capability = capability
         super().__init__(
@@ -259,7 +350,13 @@ class UnsupportedVpnCapabilityError(RuntimeError):
 
 @runtime_checkable
 class VpnClientService(Protocol):
-    """Core client operations shared by protocol adapters."""
+    """Read/provision interface for one protocol adapter.
+
+    Deliberately excludes delete/rename. Those are application-level
+    transactions in services.client_service: they coordinate journals,
+    shared metadata, service state and rollback across multiple stores.
+    Do not route handlers directly to protocol-level delete/rename methods.
+    """
 
     descriptor: VpnProtocolDescriptor
 
@@ -267,32 +364,33 @@ class VpnClientService(Protocol):
 
     def create_client(self, username: str) -> VpnClientCreationResult: ...
 
-    def delete_client(self, username: str) -> VpnOperationResult: ...
-
-    def rename_client(
-        self,
-        old_name: str,
-        new_name: str,
-    ) -> VpnOperationResult: ...
-
 
 @runtime_checkable
 class VpnClientStatusService(Protocol):
-    """Optional interface implemented only when client status is observable."""
+    """Optional interface for protocols with a meaningful status source.
+
+    Return None only when the client does not exist. If the client exists but
+    presence cannot be determined, return a status with online=None.
+    """
 
     def get_client_status(self, username: str) -> VpnClientStatus | None: ...
 
 
 @runtime_checkable
 class VpnTrafficStatsService(Protocol):
-    """Optional interface for protocols with a reliable traffic source."""
+    """Optional interface for protocols with a reliable counter source.
+
+    Return None when no reliable snapshot is available; never substitute zero
+    for an API/read failure. The returned counters are source snapshots, not
+    the application's persistent lifetime usage totals.
+    """
 
     def get_traffic_stats(self, username: str) -> VpnTrafficStats | None: ...
 
 
 @runtime_checkable
 class VpnConnectionLinkService(Protocol):
-    """Optional interface for protocols that can generate connection URIs."""
+    """Optional interface; a client may have multiple links/inbounds."""
 
     def get_connection_links(self, username: str) -> Sequence[VpnConnectionLink]: ...
 
@@ -306,23 +404,29 @@ class VpnClientConfigExportService(Protocol):
 
 @runtime_checkable
 class VpnCredentialRotationService(Protocol):
-    """Optional interface for protocols that support credential rotation."""
+    """Optional interface; success includes material for the new credentials."""
 
-    def rotate_credentials(self, username: str) -> VpnOperationResult: ...
+    def rotate_credentials(
+        self,
+        username: str,
+    ) -> VpnCredentialRotationResult: ...
 
 
 ConfigT = TypeVar("ConfigT")
 
 
 @runtime_checkable
-class VpnConfigService(Protocol, Generic[ConfigT]):
-    """Protocol-native config boundary; config types need not be dictionaries."""
+class VpnConfigValidationService(Protocol, Generic[ConfigT]):
+    """Read-only validation boundary for protocol-native config objects.
+
+    Applying config is intentionally not standardized here: Xray, AWG,
+    Hysteria and NaiveProxy have different runtime update and service-state
+    semantics. Mutations stay inside their existing native transaction paths.
+    """
 
     descriptor: VpnProtocolDescriptor
 
     def validate_config(self, config: ConfigT) -> VpnConfigValidation: ...
-
-    def apply_config(self, config: ConfigT) -> VpnOperationResult: ...
 
 
 def ensure_capability(
@@ -330,5 +434,9 @@ def ensure_capability(
     capability: VpnCapability,
 ) -> None:
     """Reject unsupported operations before invoking an optional interface."""
+    if not isinstance(descriptor, VpnProtocolDescriptor):
+        raise TypeError("descriptor must be a VpnProtocolDescriptor")
+    if not isinstance(capability, VpnCapability):
+        raise TypeError("capability must be a VpnCapability")
     if not descriptor.supports(capability):
         raise UnsupportedVpnCapabilityError(descriptor.protocol, capability)

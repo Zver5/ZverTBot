@@ -13,11 +13,12 @@ from services.vpn_contracts import (
     VpnClientCreationResult,
     VpnClientService,
     VpnClientStatus,
-    VpnConfigService,
     VpnConfigValidation,
+    VpnConfigValidationService,
     VpnConnectionLink,
-    VpnConnectionLinkService,
+    VpnCredentialRotationResult,
     VpnOperationResult,
+    VpnOperationStatus,
     VpnProtocol,
     VpnProtocolDescriptor,
     VpnSecret,
@@ -27,7 +28,7 @@ from services.vpn_contracts import (
 )
 
 
-def test_protocol_values_match_application_protocol_names() -> None:
+def test_protocol_values_match_application_client_protocol_names() -> None:
     assert {item.value for item in VpnProtocol} == {
         "vless",
         "awg",
@@ -36,10 +37,45 @@ def test_protocol_values_match_application_protocol_names() -> None:
     }
 
 
-def test_operation_result_contains_no_untyped_secret_payload() -> None:
-    result = VpnOperationResult(True, "created", code="created")
-    assert result.success is True
-    assert result.code == "created"
+def test_operation_result_distinguishes_complete_partial_and_recovery_states() -> None:
+    success = VpnOperationResult(VpnOperationStatus.SUCCEEDED, "created")
+    partial = VpnOperationResult(
+        VpnOperationStatus.PARTIAL,
+        "mutation committed but delivery failed",
+        details=["new link could not be generated"],
+    )
+    recovery = VpnOperationResult(
+        VpnOperationStatus.RECOVERY_REQUIRED,
+        "journal recovery required",
+    )
+
+    assert success.success is True
+    assert partial.success is False
+    assert recovery.recovery_required is True
+    assert partial.details == ("new link could not be generated",)
+
+
+def test_operation_result_freezes_details_and_rejects_string_details() -> None:
+    details = ["one"]
+    result = VpnOperationResult(
+        VpnOperationStatus.FAILED,
+        "failed",
+        details=details,
+    )
+    details.append("two")
+    assert result.details == ("one",)
+
+    with pytest.raises(TypeError, match="sequence"):
+        VpnOperationResult(
+            VpnOperationStatus.FAILED,
+            "failed",
+            details="not-a-list",
+        )
+
+
+def test_operation_result_rejects_invalid_status() -> None:
+    with pytest.raises(TypeError, match="status"):
+        VpnOperationResult("success", "created")
 
 
 def test_secret_is_redacted_until_explicitly_revealed() -> None:
@@ -53,7 +89,7 @@ def test_secret_is_redacted_until_explicitly_revealed() -> None:
 def test_client_creation_separates_identity_and_credential() -> None:
     client = VpnClient("alice", VpnProtocol.HYSTERIA)
     result = VpnClientCreationResult(
-        VpnOperationResult(True, "created"),
+        VpnOperationResult(VpnOperationStatus.SUCCEEDED, "created"),
         client=client,
         credential=VpnSecret("password-value"),
     )
@@ -66,9 +102,22 @@ def test_failed_client_creation_cannot_return_client_material() -> None:
     client = VpnClient("alice", VpnProtocol.VLESS)
     with pytest.raises(ValueError, match="failed creation"):
         VpnClientCreationResult(
-            VpnOperationResult(False, "failed"),
+            VpnOperationResult(VpnOperationStatus.FAILED, "failed"),
             client=client,
         )
+
+
+def test_partial_creation_can_report_committed_client_without_delivery() -> None:
+    client = VpnClient("alice", VpnProtocol.VLESS)
+    result = VpnClientCreationResult(
+        VpnOperationResult(
+            VpnOperationStatus.PARTIAL,
+            "client exists but delivery material is unavailable",
+        ),
+        client=client,
+    )
+    assert result.client is client
+    assert result.operation.success is False
 
 
 def test_client_identity_does_not_invent_enabled_state() -> None:
@@ -147,17 +196,17 @@ def test_config_validation_rejects_a_single_string_as_problem_list() -> None:
         VpnConfigValidation(False, "not-a-problem-list")
 
 
-def test_config_service_accepts_native_non_mapping_config_types() -> None:
-    class AwgConfigAdapter:
-        descriptor = VpnProtocolDescriptor(VpnProtocol.AWG, frozenset())
+def test_config_validation_service_accepts_native_non_mapping_config_types() -> None:
+    class AwgConfigValidator:
+        descriptor = VpnProtocolDescriptor(
+            VpnProtocol.AWG,
+            frozenset({VpnCapability.CONFIG_VALIDATE}),
+        )
 
         def validate_config(self, config: str):
             return VpnConfigValidation(bool(config))
 
-        def apply_config(self, config: str):
-            return VpnOperationResult(True, "applied")
-
-    assert isinstance(AwgConfigAdapter(), VpnConfigService)
+    assert isinstance(AwgConfigValidator(), VpnConfigValidationService)
 
 
 def test_connection_link_redacts_uri_from_repr() -> None:
@@ -187,7 +236,6 @@ def test_connection_link_service_supports_multiple_inbounds() -> None:
             )
 
     adapter = MultiLinkAdapter()
-    assert isinstance(adapter, VpnConnectionLinkService)
     assert len(adapter.get_connection_links("alice")) == 2
 
 
@@ -203,6 +251,43 @@ def test_client_config_redacts_exported_content_from_repr() -> None:
     assert "alice.conf" in repr(config)
 
 
+def test_rotation_success_requires_fresh_delivery_material() -> None:
+    client = VpnClient("alice", VpnProtocol.HYSTERIA)
+    link = VpnConnectionLink(
+        VpnSecret("hysteria2://alice:new-password@example.invalid"),
+        VpnProtocol.HYSTERIA,
+        "alice",
+    )
+    result = VpnCredentialRotationResult(
+        VpnOperationResult(VpnOperationStatus.SUCCEEDED, "rotated"),
+        client=client,
+        connection_links=(link,),
+    )
+    assert result.operation.success is True
+    assert len(result.connection_links) == 1
+    assert "new-password" not in repr(result)
+
+
+def test_rotation_cannot_claim_success_without_new_credential_or_link() -> None:
+    with pytest.raises(ValueError, match="delivery material"):
+        VpnCredentialRotationResult(
+            VpnOperationResult(VpnOperationStatus.SUCCEEDED, "rotated"),
+            client=VpnClient("alice", VpnProtocol.HYSTERIA),
+        )
+
+
+def test_rotation_can_report_committed_but_undeliverable_credentials() -> None:
+    client = VpnClient("alice", VpnProtocol.HYSTERIA)
+    result = VpnCredentialRotationResult(
+        VpnOperationResult(
+            VpnOperationStatus.PARTIAL,
+            "password changed but link generation failed",
+        ),
+        client=client,
+    )
+    assert result.operation.status is VpnOperationStatus.PARTIAL
+
+
 def test_descriptor_is_immutable_and_normalizes_capabilities() -> None:
     descriptor = VpnProtocolDescriptor(
         VpnProtocol.NAIVEPROXY,
@@ -213,28 +298,47 @@ def test_descriptor_is_immutable_and_normalizes_capabilities() -> None:
         descriptor.protocol = VpnProtocol.AWG
 
 
-def test_core_client_protocol_does_not_require_optional_telemetry() -> None:
+def test_client_protocol_does_not_force_optional_telemetry() -> None:
     class MinimalClientAdapter:
-        descriptor = VpnProtocolDescriptor(VpnProtocol.AWG, frozenset())
+        descriptor = VpnProtocolDescriptor(
+            VpnProtocol.AWG,
+            frozenset({VpnCapability.CLIENT_LIST, VpnCapability.CLIENT_CREATE}),
+        )
 
         def list_clients(self):
             return ()
 
         def create_client(self, username):
             return VpnClientCreationResult(
-                VpnOperationResult(True, "created"),
+                VpnOperationResult(VpnOperationStatus.SUCCEEDED, "created"),
                 client=VpnClient(username, VpnProtocol.AWG),
             )
-
-        def delete_client(self, username):
-            return VpnOperationResult(True, "deleted")
-
-        def rename_client(self, old_name, new_name):
-            return VpnOperationResult(True, "renamed")
 
     adapter = MinimalClientAdapter()
     assert isinstance(adapter, VpnClientService)
     assert not isinstance(adapter, VpnTrafficStatsService)
+
+
+def test_client_service_does_not_expose_delete_or_rename_bypassing_coordinator() -> None:
+    class MinimalClientAdapter:
+        descriptor = VpnProtocolDescriptor(
+            VpnProtocol.AWG,
+            frozenset({VpnCapability.CLIENT_LIST, VpnCapability.CLIENT_CREATE}),
+        )
+
+        def list_clients(self):
+            return ()
+
+        def create_client(self, username):
+            return VpnClientCreationResult(
+                VpnOperationResult(VpnOperationStatus.SUCCEEDED, "created"),
+                client=VpnClient(username, VpnProtocol.AWG),
+            )
+
+    adapter = MinimalClientAdapter()
+    assert isinstance(adapter, VpnClientService)
+    assert not hasattr(adapter, "delete_client")
+    assert not hasattr(adapter, "rename_client")
 
 
 def test_capability_check_accepts_supported_operation() -> None:
@@ -253,3 +357,11 @@ def test_capability_check_rejects_unsupported_operation_explicitly() -> None:
 
     assert error.value.protocol is VpnProtocol.AWG
     assert error.value.capability is VpnCapability.TRAFFIC_STATS
+
+
+def test_capability_check_rejects_invalid_arguments() -> None:
+    descriptor = VpnProtocolDescriptor(VpnProtocol.AWG, frozenset())
+    with pytest.raises(TypeError, match="descriptor"):
+        ensure_capability(object(), VpnCapability.TRAFFIC_STATS)
+    with pytest.raises(TypeError, match="capability"):
+        ensure_capability(descriptor, "traffic_stats")

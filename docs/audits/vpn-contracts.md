@@ -1,129 +1,239 @@
-# VPN service contracts
+# VPN service contracts and migration safety
 
-## Purpose and naming
+## Scope and compatibility boundary
 
-The contracts define a stable application boundary for VPN client operations.
-They do not replace protocol-specific managers, configuration formats, runtime
-commands, locking, or rollback logic.
+The contracts define a future application boundary for VPN client adapters.
+This PR adds models and interfaces only. It does not replace protocol managers,
+the Telegram delivery layer, the cross-protocol client coordinator, persistent
+stores, journals, or runtime transaction helpers.
 
-The canonical client protocol identifiers are:
+The identifiers in VpnProtocol describe client protocols:
 
-- `vless` — implemented by the Xray engine;
-- `awg` — AmneziaWG;
-- `hysteria` — Hysteria 2;
-- `naiveproxy` — NaiveProxy.
+- vless — implemented by the Xray engine;
+- awg — AmneziaWG;
+- hysteria — Hysteria 2;
+- naiveproxy — NaiveProxy.
 
-Xray is an implementation/daemon name, not the client protocol identifier used
-by the current application service layer. Cascade is an orchestration feature
-over Xray outbounds and routing, not a client protocol.
+Do not globally replace xray with vless: server installation, systemd service
+status, setup wizard and configuration status currently use the engine
+identifier xray. VPN cascade is Xray routing orchestration, not a client
+protocol.
 
 ## Contract model
 
-- `VpnProtocol` contains application-facing protocol identifiers.
-- `VpnProtocolDescriptor` declares only capabilities verified for a concrete
-  adapter. A method existing on an object does not imply that it is supported.
-- `VpnClientService` contains the core list/create/delete/rename operations.
-- Status, traffic, connection-link, config-export and credential-rotation
-  interfaces are separate optional protocols. This avoids requiring every
-  adapter to implement methods that its protocol cannot support.
-- `VpnOperationResult` carries only a stable success/message/code envelope.
-  Created-client identity and delivery material are represented separately by
-  `VpnClientCreationResult`; credential material uses the redacted
-  `VpnSecret` wrapper and is revealed only at an explicit delivery boundary.
-- `VpnClient` contains only normalized identity. An unknown enabled state is
-  `None`, not an invented `True`; protocol-specific metadata stays in adapters.
-- `VpnClientStatus` keeps live online state, active device count, last activity
-  time and observation time separate. This prevents a recent log entry or stale
-  handshake from being mistaken for a live connection.
-- `VpnConnectionLink.uri` and `VpnClientConfig.content` use `VpnSecret`.
-  Connection URIs, private keys and passwords must never appear in repr/logs.
-  A connection-link service returns a sequence because VLESS can expose
-  multiple inbound links for one client.
-- Traffic counters are integer bytes. `None` means unavailable; zero means a
-  measured zero. Observation timestamps are timezone-aware datetimes.
-- `VpnConfigService[ConfigT]` is generic because native config formats differ.
-  For example, AWG uses text configuration while Xray, Hysteria and NaiveProxy
-  use structured configuration. There is deliberately no universal config
-  dictionary.
+- VpnProtocolDescriptor declares only capabilities implemented by one
+  concrete protocol adapter.
+- VpnClientService intentionally contains only list/create. It does not
+  expose delete or rename: those are application-level transactions currently
+  coordinated by services.client_service.
+- Status, traffic, connection-link, config-export, credential-rotation and
+  config-validation interfaces are optional. A protocol must not be forced to
+  invent data or fake a capability.
+- VpnOperationResult distinguishes SUCCEEDED, FAILED, PARTIAL and
+  RECOVERY_REQUIRED. A boolean cannot represent a mutation that committed
+  while delivery failed, or a rollback that requires journal recovery.
+- VpnClientCreationResult separates client identity, a generated credential
+  and an assigned address. A successful server-side create is not proof that
+  Telegram delivered a QR/link/document. Delivery failure must never trigger a
+  blind second create.
+- VpnCredentialRotationResult requires the new secret or a fresh connection
+  link when rotation is reported as successful. If the password changed but
+  link generation failed, report PARTIAL, not a clean failure or success.
+- VpnClient contains normalized identity only. Unknown enabled state is
+  None; protocol-specific metadata remains in the adapter.
+- VpnClientStatus.online means live presence only. Last activity and
+  observation time are separate. Recent traffic, access-log activity or an old
+  handshake must not be presented as a live connection.
+- VpnConnectionLink and VpnClientConfig.content contain credential material
+  and use VpnSecret to prevent accidental repr disclosure. VpnSecret is not
+  encrypted storage and does not prevent deliberate introspection,
+  serialization or reveal(). Never use dataclasses.asdict(), JSON
+  serialization, logs or exception text for secret-bearing objects.
+- VpnTrafficStats represents raw cumulative source-counter snapshots in
+  bytes, not the application's persistent lifetime usage. A source may reset
+  after a daemon restart. Consumers retain a baseline, accumulate deltas and
+  treat a decreasing value as a reset. None is unavailable; zero is measured
+  zero.
+- VpnConfigValidationService is read-only. There is deliberately no shared
+  apply_config method: native runtime and service lifecycle semantics differ
+  materially between Xray, AWG, Hysteria and NaiveProxy.
 
-## Capability and interface rules
+## Existing application behavior that adapters must preserve
 
-1. Adapters must publish a descriptor that matches their implemented behavior.
-2. Callers must check `ensure_capability` before using an optional interface.
-3. Unsupported capabilities raise `UnsupportedVpnCapabilityError`; callers
-   must not silently substitute zero values, empty data or fake success.
-4. `validate_config` is read-only. `apply_config` owns the native validation,
-   persistence, reload/restart, transaction and rollback sequence.
-5. Generic client models and logs must never contain passwords, private keys,
-   UUID credentials, tokens or complete connection URIs. Never serialize or log
-   a secret after explicitly revealing it for client delivery.
-6. Protocol adapters must preserve the existing client-operation lock and
-   crash-recovery guarantees. The contract layer must not introduce a second,
-   weaker transaction mechanism.
+### Client discovery, identity and creation
 
-## Current implementation boundary
+The current cross-protocol client service is services/client_service.py:
 
-The current application has protocol-specific managers and a cross-protocol
-client service. Their behavior is not uniform:
+- get_users_list(proto) returns names, not rich client records. The adapter
+  must preserve the canonical stored username and protocol identity.
+- get_client_protocol(username) resolves names case-insensitively and raises
+  if the same name exists in more than one protocol.
+- Username uniqueness is global and case-insensitive. Existing validators
+  cross-check VLESS, AWG, Hysteria and NaiveProxy. Do not replace them with
+  protocol-local duplicate checks or silently normalize the stored name.
+- Protocol creation currently returns different second tuple values:
+  - VLESS/Xray: generated UUID;
+  - AWG: assigned client IP; private key is in the AWG registry and the client
+    config is generated separately;
+  - Hysteria: generated user password;
+  - NaiveProxy: generated password.
+- Existing managers perform native validation and runtime/config changes.
+  Adapters must preserve their username rules, credential formats, error
+  behavior and global uniqueness checks.
 
-- VLESS creation returns a UUID; deletion and rename participate in the shared
-  client service and Xray config transaction.
-- AWG creation returns an assigned IP while private/public keys are maintained
-  in the AWG registry; deletion also compensates runtime, config and registry
-  changes.
-- Hysteria and NaiveProxy create operations return generated passwords and
-  apply config through service-aware rollback paths.
-- Hysteria supports per-user credential rotation. This must remain an optional
-  capability rather than a required method on every adapter.
-- Status and traffic data have protocol-specific sources and freshness
-  guarantees. Capabilities must not be declared until those sources are
-  verified individually.
+### Delivery is not interchangeable
 
-The first adapter pass must map these existing behaviors without changing
-credential formats, username rules, URI formats, service lifecycle, storage or
-routing. In particular, do not move secrets into generic client identity.
+The current Telegram delivery boundary is handlers/client_delivery.py:
 
-## Verified current feature map
+| Protocol | Existing delivery behavior | Adapter requirement |
+|---|---|---|
+| VLESS | One or more VLESS URIs; multiple inbounds trigger port selection and QR delivery; text config sends every link | Return a sequence, preserve inbound/port identity and ordering; never collapse links into one URI |
+| AWG | Generates a complete AmneziaWG client config, sends QR and a separate .conf document | Export the full text config; assigned IP alone is not a deliverable |
+| Hysteria 2 | Generates a hysteria2:// URI including per-user password, shared Salamander obfuscation password, SNI and UDP port | Preserve all URI parameters and encode credentials exactly as today |
+| NaiveProxy | Generates a naive+https:// URI with escaped username/password, host and port | Preserve URI scheme, escaping, TLS host and port |
 
-This matrix records existing application behavior, not capabilities already
-implemented by adapters. The first adapter pass must preserve these distinctions.
+The client-card flow does not necessarily send credentials immediately. The user
+may request QR/config later. Link/config retrieval therefore remains a
+first-class adapter capability, not a side effect that can be discarded after
+creation.
 
-| Area | VLESS / Xray | AmneziaWG | Hysteria 2 | NaiveProxy |
-|---|---|---|---|---|
-| Client list/create/delete/rename | Supported | Supported | Supported | Supported |
-| Credential rotation | No current operation | No current operation | Supported per user | No current operation |
-| Traffic source | Xray stats API | AWG runtime peer counters | Hysteria Traffic Stats API | Caddy access-log accounting |
-| Connection material | VLESS URI(s) | Client configuration | hysteria2 URI | naive+https URI |
-| Presence/activity | Traffic-derived last-seen only | Latest handshake timestamp | Dedicated /online API | Recent access-log activity, not live presence |
+### Delete and rename are not ordinary CRUD
 
-Important interpretation notes:
+Do not move these operations directly into per-protocol adapters in the first
+migration pass.
 
-- AWG's current status screen treats a peer with a recorded handshake as active;
-  it does not apply a recency threshold. Preserve the handshake as last activity;
-  do not copy that behavior into a normalized online boolean without explicitly
-  defining and testing the threshold.
-- Hysteria's /online endpoint reports connected device counts and is the
-  strongest current source for an online-state capability. Preserve the count
-  as active connections instead of reducing it to a boolean.
-- NaiveProxy access-log activity is not a live tunnel state. Traffic totals are
-  accounted from completed log records and can lag until a CONNECT session ends.
-- VLESS last-seen is inferred from traffic deltas; it is not an authoritative
-  connection-presence API.
-- AWG, Xray and Hysteria traffic counters have protocol-specific direction
-  conventions. Adapters must normalize upload/download directions with parity
-  tests instead of assuming tx/rx names mean the same thing.
+- delete_client(username, proto) is an application-level transaction guarded
+  by client_operation_lock. It prepares a durable delete journal, updates the
+  native protocol config/runtime, removes usage and Telegram bindings inside the
+  native commit boundary, marks phases and clears the journal.
+- AWG deletion coordinates runtime peer removal, awg0.conf, the AWG registry
+  and metadata. Hysteria/NaiveProxy deletion applies config and preserves the
+  previous service state. Xray uses apply_xray_config with
+  service_policy="preserve".
+- The delete manager's on_commit callback is part of the rollback boundary.
+  Running metadata cleanup after the protocol mutation has returned is not
+  equivalent: metadata failure could leave a deleted VPN account with stale
+  bindings or usage.
+- rename_client(old, new) is a cross-store transaction with a durable
+  journal. It can touch Xray config, AWG registry and peer comments, Hysteria
+  users, NaiveProxy users, usage.json, Telegram bindings and NaiveProxy
+  traffic state. It snapshots and restores systemd active states and rolls back
+  in reverse order.
+- Rename currently returns a list of errors; an empty list means success. A
+  non-empty list can mean partial mutation or rollback trouble. Do not flatten
+  that into success=False without retaining the distinction between fully
+  rolled back, partially applied and recovery-required states.
+- Recovery/journal exceptions must propagate as recovery-required failures.
+  Never catch them and turn them into a normal user-facing failed operation
+  that permits subsequent client mutations.
 
-## Preparation sequence
+The first adapter stage must leave delete/rename dispatch and journals in
+services.client_service. A separate transaction design and recovery test
+suite is required before those operations can move.
 
-1. Stabilize and test the protocol-neutral models and interfaces (this stage).
-2. Document a per-protocol capability matrix against real manager behavior.
-3. Add thin adapters without changing the existing managers' public behavior.
-4. Add parity tests comparing adapter results with current manager behavior.
-5. Migrate read-only list/status/traffic consumers first, only where reliable.
-6. Migrate create/delete/rename/rotation one operation and protocol at a time,
-   preserving locks, journals, rollback and service active-state semantics.
-7. Remove duplicated dispatch only after parity and recovery tests pass.
+### Locks and transaction ownership
 
-The experimental `migration/asyncio-aiogram` branch remains independent. This
-contract stage does not migrate the Telegram runtime or introduce async
-interfaces.
+- client_operation_lock is a process-wide flock plus thread-local
+  re-entrancy guard. It serializes client mutations and traffic collection.
+  Do not replace it with a new per-adapter lock or call a blocking lock from an
+  async event loop.
+- Existing managers and config helpers already use the re-entrant lock.
+  Preserve the same lock boundary; do not move a write outside it.
+- Xray uses apply_xray_config: stale-config detection, backup, atomic write,
+  service transition, listener checks, commit callback and rollback are one
+  transaction.
+- AWG applies a live awg set operation and persistent config/registry writes;
+  a generic service restart is not equivalent.
+- Hysteria and NaiveProxy _apply helpers snapshot the service active state,
+  write config, reload/restart/start as appropriate, verify service state and
+  roll back. Add operations may start an inactive service, while delete/rename
+  explicitly preserve an inactive state.
+- Therefore a generic apply_config(config) without native lifecycle policy
+  is unsafe. Keep config application in existing protocol transaction helpers;
+  only read-only validation is common at this stage.
+- The sync contract is intentional. The separate asyncio/aiogram migration
+  must not silently convert these blocking managers into async methods or
+  bypass their locks/journals.
+
+## Verified telemetry semantics
+
+| Protocol | Upload | Download | Status/activity source |
+|---|---|---|---|
+| VLESS/Xray | Xray user uplink | Xray user downlink | last_seen is inferred from traffic delta (currently over 100 bytes), not a live-presence API |
+| AWG | Peer rx_bytes (server receives from client) | Peer tx_bytes (server sends to client) | Latest handshake; current UI treats any recorded handshake as active, with no recency threshold |
+| Hysteria 2 | API tx (client upload in server-remote perspective) | API rx | /online returns connected device counts; this is the strongest live-presence source |
+| NaiveProxy | Caddy bytes_read (client to proxy) | Caddy size (proxy to client) | Access-log request time is recent activity, not a live tunnel state; traffic may lag until completed log records |
+
+The traffic collector already handles source-counter resets by comparing
+snapshots and adding deltas to persistent usage.json. It must remain the
+single owner of that accumulation. NaiveProxy traffic uses a persistent
+sidecar state and has different reset characteristics from daemon counters.
+Do not swap raw source counters and lifetime usage totals under one ambiguous
+field.
+
+For AWG, use the numeric timestamp from awg show awg0 latest-handshakes when
+an absolute time is required. The human-readable latest_handshake string is
+not itself a timestamp. For VLESS, last_seen is only a traffic-derived
+activity estimate. For NaiveProxy, request activity is not connection presence.
+
+## Configuration and service identity
+
+- VpnProtocol.VLESS is correct for a client identity; get_installed_protocols,
+  setup screens and systemd status currently use xray. Keep engine/service
+  identity separate from client protocol identity.
+- AWG config is text; Xray, Hysteria and NaiveProxy configs are structured
+  objects. Generic validation may be typed, but persistence and application
+  remain native.
+- Hysteria and NaiveProxy have distinct start-if-inactive behavior. Xray has
+  explicit restart, start-if-inactive and preserve service policies. AWG
+  updates runtime and persistent peer state without the same restart model.
+- Never let a client-adapter refactor alter Xray cascade outbounds, routing,
+  listener state or config transaction ownership.
+
+## Required migration gates
+
+The model unit tests in this PR are necessary but not sufficient. Before any
+adapter is wired into production handlers, complete these gates:
+
+1. Contract compatibility: map every old manager return value and exception
+   to the new result, including partial mutation and recovery-required states.
+2. Read-only parity: compare adapter lists, canonical usernames, protocol
+   resolution, status and traffic against the current functions on the same
+   fixtures. No writes in shadow mode.
+3. Delivery parity: verify all VLESS inbounds/ports, AWG QR plus document,
+   Hysteria URI parameters and NaiveProxy URI escaping byte-for-byte.
+4. Create parity: test success, duplicate names across all four protocols,
+   invalid names, unavailable daemon/config, and failures at every write/apply
+   step. Ensure a created client is never duplicated after Telegram delivery
+   failure.
+5. Credential rotation: test server-side commit, new link generation, QR
+   generation and Telegram send failure separately. Never report a clean
+   failure after the password has already changed.
+6. Delete recovery: inject failure before/after each journal phase, native
+   mutation and metadata callback. Verify rollback and that a pending journal
+   blocks all subsequent client mutations.
+7. Rename recovery: inject failures across Xray, AWG, Hysteria, NaiveProxy,
+   usage, bindings and NaiveProxy traffic. Verify reverse rollback, service
+   active/inactive restoration and restart recovery after process termination.
+8. Service lifecycle: test each add/delete/rename path with the service
+   initially active and inactive. Confirm that adapters do not start a service
+   that the old operation deliberately left stopped.
+9. Traffic correctness: assert direction mapping, byte units, counter resets,
+   unavailable APIs, stale snapshots and preservation of accumulated usage
+   totals.
+10. Status correctness: prove that only authoritative live sources set
+    online=True; activity timestamps remain separate.
+11. Concurrency: test simultaneous Telegram callbacks, collector overlap,
+    process-level locking and journal recovery. Do not introduce nested locks
+    with different ordering.
+12. Rollout/rollback: keep old managers as the source of truth during the
+    first adapter release. Enable one read-only consumer at a time, compare
+    shadow results, then switch create/delivery behind a reversible feature
+    flag. Delete/rename stay on the old coordinator until a separate
+    transaction adapter design passes all recovery gates.
+
+## Current decision
+
+PR #122 is a contract-preparation change only. It must remain draft and
+unmerged while the adapter boundary, migration tests and parity plan are
+reviewed. No production handler should import these contracts yet.
