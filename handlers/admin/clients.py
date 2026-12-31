@@ -653,12 +653,59 @@ def handle_add_input(message, add_type):
                 "не удалось сформировать. Карточка клиента доступна ниже."
             ),
         )
+    try:
+        card_text = build_client_card(username, proto)
+    except Exception as exc:
+        logger.warning(
+            "admin_clients.card.build_failed | protocol=%s | username=%s | error=%s",
+            proto,
+            username,
+            exc,
+        )
+        card_text = (
+            f"⚠️ Клиент `{escape_md(username)}` создан, "
+            "но карточку конфигурации не удалось сформировать."
+        )
     bot.send_message(
         cid,
-        build_client_card(username, proto),
+        card_text,
         parse_mode="Markdown",
         reply_markup=client_card_kb(proto, username),
     )
+
+    if status is VpnOperationStatus.SUCCEEDED:
+        try:
+            if proto == "awg":
+                send_qr_or_conf(
+                    bot,
+                    cid,
+                    username,
+                    proto,
+                    config_snapshot=creation.client_config.content.reveal(),
+                    assigned_address=creation.assigned_address,
+                )
+            else:
+                for connection_link in creation.connection_links:
+                    send_connection_link_snapshot(
+                        bot,
+                        cid,
+                        username,
+                        connection_link,
+                    )
+        except Exception as exc:
+            logger.warning(
+                "admin_clients.create.delivery_failed | protocol=%s | username=%s | error=%s",
+                proto,
+                username,
+                exc,
+            )
+            bot.send_message(
+                cid,
+                (
+                    "⚠️ Клиент создан, но не удалось отправить QR/конфигурацию. "
+                    "Повторно запросите данные из карточки клиента."
+                ),
+            )
 
 
 def _render_rename_screen(bot, cid, message_id, error=None):
