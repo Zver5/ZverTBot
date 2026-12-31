@@ -55,11 +55,12 @@ def client_operation_lock(
     *,
     allow_pending_delete=False,
     allow_pending_rename=False,
+    allow_pending_mutation=False,
 ):
-    """Serialize client operations while either recovery journal is pending.
+    """Serialize client operations while any recovery journal is pending.
 
-    The lock is reentrant within one thread. Recovery bypasses the journal
-    guards only to run its own explicit cross-journal safety checks.
+    The lock is reentrant within one thread. Recovery bypasses only its own
+    journal guard and still checks the other pending-operation journals.
     """
 
     def decorate(target):
@@ -97,6 +98,16 @@ def client_operation_lock(
                             raise RuntimeError(
                                 "Операции с клиентами временно заблокированы: "
                                 "требуется восстановление незавершённого переименования"
+                            )
+                    if not allow_pending_mutation:
+                        from services.hysteria_mutation_journal import (
+                            has_pending_hysteria_mutation,
+                        )
+
+                        if has_pending_hysteria_mutation():
+                            raise RuntimeError(
+                                "Операции с клиентами временно заблокированы: "
+                                "требуется восстановление незавершённой мутации Hysteria 2"
                             )
                     return target(*args, **kwargs)
                 finally:
