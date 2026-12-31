@@ -540,8 +540,6 @@ def get_client_stats_text(username, proto):
         handshake = None
         try:
             runtime_peers = get_runtime_peers_snapshot()
-            if runtime_peers is None:
-                runtime_peers = None
             matching_peer = next(
                 (
                     peer
