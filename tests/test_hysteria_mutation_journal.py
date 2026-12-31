@@ -73,8 +73,6 @@ def test_recovery_restores_snapshot_and_original_active_state(
         original,
         service_was_active=True,
     )
-    current = deepcopy(original)
-    current["auth"]["userpass"]["alice"] = "partially-applied"
     service = {"active": False, "restarts": 0}
     saved = {}
 
