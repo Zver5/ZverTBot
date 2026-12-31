@@ -14,6 +14,7 @@ from services.cascade.connection_monitor import (
 from services.client_delete_journal import recover_pending_client_delete
 from services.client_rename_journal import recover_pending_client_rename
 from services.hysteria_mutation_journal import recover_pending_hysteria_mutation
+from services.naiveproxy_mutation_journal import recover_pending_naiveproxy_mutation
 from services.xray_mutation_journal import recover_pending_xray_mutation
 from services.update_checker import start_update_checker, stop_update_checker
 from utils.background_tasks import shutdown_background_tasks
@@ -30,6 +31,7 @@ def _refresh_update_menu(_state):
 recover_pending_hysteria_mutation()
 recover_pending_xray_mutation()
 recover_pending_awg_mutation()
+recover_pending_naiveproxy_mutation()
 recover_pending_client_rename()
 recover_pending_client_delete()
 
