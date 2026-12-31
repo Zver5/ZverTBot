@@ -639,3 +639,89 @@ def test_add_user_success_exposes_committed_state_without_breaking_unpacking(
     ok, password = result
     assert ok is True
     assert password == "p" * 32
+
+
+
+def test_add_user_persists_journal_before_config_and_caddy_mutation(
+    monkeypatch,
+    tmp_path,
+):
+    from services.native_mutation import NativeMutationState
+
+    config = sample_config()
+    caddyfile = tmp_path / "Caddyfile"
+    caddyfile.write_text("old-caddyfile", encoding="utf-8")
+    events = []
+    record = {"operation_id": "e" * 32}
+
+    monkeypatch.setattr(manager, "CADDYFILE", caddyfile)
+    monkeypatch.setattr(manager, "load_naive_config", lambda: deepcopy(config))
+    monkeypatch.setattr(manager, "_service_is_active", lambda: True)
+    monkeypatch.setattr(manager, "save_naive_config", lambda _config: events.append("config"))
+    monkeypatch.setattr(manager, "build_caddyfile", lambda _config: "new-caddyfile")
+    monkeypatch.setattr(
+        manager,
+        "atomic_write",
+        lambda path, value: (events.append("caddyfile"), path.write_text(value)),
+    )
+    monkeypatch.setattr(manager, "_reload_service", lambda: events.append("reload"))
+    monkeypatch.setattr(manager.secrets, "token_urlsafe", lambda _size: "p" * 32)
+    monkeypatch.setattr(
+        manager,
+        "prepare_naiveproxy_mutation",
+        lambda username, previous, old_caddyfile, *, service_was_active: (
+            events.append(("prepared", username, old_caddyfile, service_was_active))
+            or record
+        ),
+    )
+    monkeypatch.setattr(
+        manager,
+        "set_naiveproxy_mutation_phase",
+        lambda _operation_id, phase: events.append(phase),
+    )
+    monkeypatch.setattr(
+        manager,
+        "clear_pending_naiveproxy_mutation",
+        lambda _operation_id: events.append("cleared"),
+    )
+    allow_cross_protocol_names(monkeypatch)
+
+    result = manager.naiveproxy_add_user("alice")
+
+    assert result.state is NativeMutationState.COMMITTED
+    assert events == [
+        ("prepared", "alice", "old-caddyfile", True),
+        "config",
+        "caddyfile",
+        "reload",
+        "committed",
+        "cleared",
+    ]
+
+
+def test_add_user_uncertain_rollback_returns_real_journal_operation_id(monkeypatch):
+    from services.native_mutation import NativeMutationState, NativeRollbackError
+
+    config = sample_config()
+    record = {"operation_id": "a" * 32}
+    monkeypatch.setattr(manager, "load_naive_config", lambda: deepcopy(config))
+    monkeypatch.setattr(
+        manager,
+        "prepare_naiveproxy_mutation",
+        lambda *_args, **_kwargs: record,
+    )
+
+    def fail_apply(_new, _old, **kwargs):
+        kwargs["before_apply"]("old-caddyfile", True)
+        raise NativeRollbackError(
+            "NaiveProxy rollback incomplete",
+            ("Caddy reload failed",),
+        )
+
+    monkeypatch.setattr(manager, "_apply", fail_apply)
+    allow_cross_protocol_names(monkeypatch)
+
+    result = manager.naiveproxy_add_user("alice")
+
+    assert result.state is NativeMutationState.UNCERTAIN
+    assert result.operation_id == record["operation_id"]
