@@ -230,6 +230,13 @@ def test_traffic_timestamp_is_timezone_aware() -> None:
     assert VpnTrafficStats(observed_at=observed_at).observed_at is observed_at
 
 
+def test_traffic_counter_epoch_identifies_source_generation() -> None:
+    stats = VpnTrafficStats(upload_bytes=10, counter_epoch="xray-start-123")
+    assert stats.counter_epoch == "xray-start-123"
+    with pytest.raises(ValueError, match="counter_epoch"):
+        VpnTrafficStats(counter_epoch=" ")
+
+
 def test_unavailable_traffic_is_not_reported_as_zero() -> None:
     stats = VpnTrafficStats()
     assert stats.upload_bytes is None
