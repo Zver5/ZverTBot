@@ -160,6 +160,13 @@ adapter boundary must avoid these split reads:
   for port selection, QR generation and text output. Carry the inbound port
   and presentation label as metadata instead of forcing handlers to infer
   everything from a secret URI.
+  Also compare generated ports with every VLESS inbound containing the client:
+  `xray_get_link()` currently logs and skips an inbound whose Reality settings
+  cannot be read, then returns the remaining links as an ordinary non-empty
+  result. A new adapter must fail the snapshot (or explicitly report it as
+  partial) when any expected inbound is missing; it must not silently return a
+  successful subset. Add a multi-inbound fixture with one invalid Reality
+  inbound to verify this behavior.
 - Export AWG config once and use the exact same bytes for both QR and document.
 - A successful Hysteria rotation returns the new link/secret in its result.
   The Telegram layer must send that exact material rather than regenerating it
