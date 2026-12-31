@@ -13,6 +13,11 @@ from services.xray.config_manager import (
     load_xray_config,
 )
 from services.xray.config_transaction import apply_xray_config
+from services.native_mutation import (
+    NativeMutationResult,
+    NativeMutationState,
+    NativeRollbackError,
+)
 from utils.client_operation_lock import client_operation_lock
 from utils.logger import logger
 from utils.validators import (
@@ -78,8 +83,23 @@ def xray_add_user(username: str) -> tuple[bool, str]:
         # откатывает его, если Xray не поднимается после перезапуска.
         apply_xray_config(config, expected_config=original_config)
 
-        return True, uuid
+        return NativeMutationResult(
+            True,
+            uuid,
+            NativeMutationState.COMMITTED,
+        )
 
+    except NativeRollbackError as e:
+        logger.error(
+            "xray.client.add_rollback_uncertain | username=%s | error=%s",
+            username,
+            e,
+        )
+        return NativeMutationResult(
+            False,
+            f"❌ Ошибка Xray: {e}",
+            NativeMutationState.UNCERTAIN,
+        )
     except Exception as e:
         logger.error(
             "xray.client.add_failed | username=%s | error=%s",

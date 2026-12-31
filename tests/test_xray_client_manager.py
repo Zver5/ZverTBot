@@ -7,6 +7,7 @@ from unittest.mock import Mock
 import pytest
 
 import services.xray.client_manager as cm
+from services.native_mutation import NativeMutationResult, NativeMutationState, NativeRollbackError
 
 
 @pytest.fixture(autouse=True)
@@ -317,3 +318,55 @@ def test_xray_add_user_duplicate_in_awg(monkeypatch):
 
     assert ok is False
     assert "Уже существует" in msg
+
+
+
+def test_xray_add_user_exposes_uncertain_rollback_state(monkeypatch):
+    config = {"inbounds": []}
+    monkeypatch.setattr(cm, "validate_username", lambda _username: True)
+    monkeypatch.setattr(cm, "load_xray_config", lambda: config)
+    monkeypatch.setattr(cm, "is_username_unique_vless", lambda _username: True)
+    monkeypatch.setattr(
+        cm.subprocess,
+        "run",
+        lambda *_args, **_kwargs: Mock(stdout="uuid-test"),
+    )
+    monkeypatch.setattr(cm, "add_client_to_all_inbounds", lambda *_args: 1)
+    monkeypatch.setattr(
+        cm,
+        "apply_xray_config",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(
+            NativeRollbackError(
+                "Xray rollback incomplete",
+                ("config restore failed",),
+            )
+        ),
+    )
+
+    result = cm.xray_add_user("user")
+
+    assert isinstance(result, NativeMutationResult)
+    ok, message = result
+    assert ok is False
+    assert "rollback incomplete" in message
+    assert result.state is NativeMutationState.UNCERTAIN
+
+
+def test_xray_add_user_success_exposes_committed_state(monkeypatch):
+    config = {"inbounds": []}
+    monkeypatch.setattr(cm, "validate_username", lambda _username: True)
+    monkeypatch.setattr(cm, "load_xray_config", lambda: config)
+    monkeypatch.setattr(cm, "is_username_unique_vless", lambda _username: True)
+    monkeypatch.setattr(
+        cm.subprocess,
+        "run",
+        lambda *_args, **_kwargs: Mock(stdout="uuid-test"),
+    )
+    monkeypatch.setattr(cm, "add_client_to_all_inbounds", lambda *_args: 1)
+    monkeypatch.setattr(cm, "apply_xray_config", lambda *_args, **_kwargs: None)
+
+    result = cm.xray_add_user("user")
+
+    assert isinstance(result, NativeMutationResult)
+    assert result == (True, "uuid-test")
+    assert result.state is NativeMutationState.COMMITTED

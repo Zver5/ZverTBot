@@ -1,13 +1,10 @@
-"""Typed native transaction outcomes with legacy tuple compatibility.
-
-The legacy Telegram/application boundary still unpacks a two-item
-(success, message) result. This module preserves rollback certainty without
-breaking those callers while the shared VPN adapters are migrated.
-"""
+"""Typed native transaction outcomes with legacy tuple compatibility."""
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from enum import StrEnum
+from typing import Iterator, overload
 
 
 class NativeMutationState(StrEnum):
@@ -18,43 +15,53 @@ class NativeMutationState(StrEnum):
     UNCERTAIN = "uncertain"
 
 
-class NativeMutationResult(tuple):
-    """Two-item legacy result carrying an explicit native transaction state."""
+@dataclass(frozen=True, slots=True, eq=False)
+class NativeMutationResult:
+    """Immutable two-item result that preserves legacy unpacking semantics."""
 
-    def __new__(
-        cls,
-        success: bool,
-        message: str,
-        *,
-        state: NativeMutationState,
-    ):
-        if type(success) is not bool:
+    success: bool
+    message: str
+    state: NativeMutationState
+
+    def __post_init__(self) -> None:
+        if type(self.success) is not bool:
             raise TypeError("success must be bool")
-        if not isinstance(message, str):
+        if not isinstance(self.message, str):
             raise TypeError("message must be str")
-        if not isinstance(state, NativeMutationState):
+        if not isinstance(self.state, NativeMutationState):
             raise TypeError("state must be NativeMutationState")
-        if success != (state is NativeMutationState.COMMITTED):
+        if self.success != (self.state is NativeMutationState.COMMITTED):
             raise ValueError("success and native mutation state are inconsistent")
-        instance = super().__new__(cls, (success, message))
-        instance.state = state
-        return instance
 
-    def __setattr__(self, name: str, value: object) -> None:
-        if hasattr(self, name):
-            raise AttributeError("native mutation outcomes are immutable")
-        super().__setattr__(name, value)
+    def __iter__(self) -> Iterator[bool | str]:
+        yield self.success
+        yield self.message
 
-    def __delattr__(self, name: str) -> None:
-        raise AttributeError("native mutation outcomes are immutable")
+    def __len__(self) -> int:
+        return 2
 
-    @property
-    def success(self) -> bool:
-        return self[0]
+    @overload
+    def __getitem__(self, index: int) -> bool | str: ...
 
-    @property
-    def message(self) -> str:
-        return self[1]
+    @overload
+    def __getitem__(self, index: slice) -> tuple[bool | str, ...]: ...
+
+    def __getitem__(self, index: int | slice) -> bool | str | tuple[bool | str, ...]:
+        return (self.success, self.message)[index]
+
+    def __eq__(self, other: object) -> bool:
+        if isinstance(other, NativeMutationResult):
+            return (
+                self.success == other.success
+                and self.message == other.message
+                and self.state is other.state
+            )
+        if isinstance(other, tuple):
+            return (self.success, self.message) == other
+        return NotImplemented
+
+    def __hash__(self) -> int:
+        return hash((self.success, self.message, self.state))
 
     @property
     def uncertain(self) -> bool:

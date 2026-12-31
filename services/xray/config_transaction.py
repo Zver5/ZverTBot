@@ -6,6 +6,7 @@ from pathlib import Path
 from services.cascade.recovery_journal import load_pending_cascade_recovery
 from services.xray import config_manager
 from services.xray.config_backup import create_config_backup
+from services.native_mutation import NativeRollbackError
 from utils.atomic import atomic_write
 from utils.client_operation_lock import client_operation_lock
 from utils.service_control import get_service_state, restart_service, run_systemctl
@@ -201,9 +202,12 @@ def apply_xray_config(
 
         if rollback_errors:
             backup_text = f" Резервная копия: {backup}" if backup else ""
-            raise RuntimeError(
-                f"Применение Xray config не выполнено: {original_error}. "
-                f"ОШИБКИ ОТКАТА: {'; '.join(rollback_errors)}.{backup_text}"
+            raise NativeRollbackError(
+                (
+                    f"Применение Xray config не выполнено: {original_error}. "
+                    f"ОШИБКИ ОТКАТА: {'; '.join(rollback_errors)}.{backup_text}"
+                ),
+                rollback_errors,
             ) from original_error
 
         backup_text = f" Резервная копия: {backup}" if backup else ""

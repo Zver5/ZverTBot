@@ -2,6 +2,11 @@ from copy import deepcopy
 
 from services.hysteria import client_manager as manager
 from services.hysteria import link_generator as links
+from services.native_mutation import (
+    NativeMutationResult,
+    NativeMutationState,
+    NativeRollbackError,
+)
 
 
 def sample_config():
@@ -65,7 +70,9 @@ def test_rotate_credentials_changes_only_selected_user_password(monkeypatch):
     ok, message = manager.hysteria_rotate_credentials("alice")
 
     assert ok
-    assert message == "Пароль клиента обновлён"
+    assert isinstance(message, str)
+    assert message != original_user_password
+    assert state["config"]["auth"]["userpass"]["alice"] == message
     assert state["config"]["auth"]["userpass"]["alice"] != original_user_password
     assert state["config"]["obfs"]["salamander"]["password"] == original_obfs_password
     assert state["restarts"] == 1
@@ -323,3 +330,68 @@ def test_restore_username_moves_partial_rename_and_preserves_service_policy(
 
     assert saved[0]["auth"]["userpass"] == {"alice": "secret"}
     assert starts == []
+
+
+
+def test_rotate_credentials_returns_the_new_password_for_delivery(monkeypatch):
+    state = setup_manager(monkeypatch)
+
+    result = manager.hysteria_rotate_credentials("alice")
+
+    assert isinstance(result, NativeMutationResult)
+    assert result.state is NativeMutationState.COMMITTED
+    ok, password = result
+    assert ok is True
+    assert password == state["config"]["auth"]["userpass"]["alice"]
+    assert password != "secret"
+
+
+def test_hysteria_create_reports_uncertain_when_rollback_fails(monkeypatch):
+    state = setup_manager(monkeypatch)
+    original_save = manager.save_hysteria_config
+    calls = {"save": 0, "restart": 0}
+
+    def save(config):
+        calls["save"] += 1
+        if calls["save"] == 2:
+            raise OSError("restore config failed")
+        original_save(config)
+
+    def restart():
+        calls["restart"] += 1
+        if calls["restart"] == 1:
+            raise RuntimeError("initial restart failed")
+
+    monkeypatch.setattr(manager, "save_hysteria_config", save)
+    monkeypatch.setattr(manager, "_restart_service", restart)
+
+    result = manager.hysteria_add_user("bob")
+
+    assert isinstance(result, NativeMutationResult)
+    assert result == (False, result.message)
+    assert result.state is NativeMutationState.UNCERTAIN
+    assert "restore config failed" in result.message
+    assert "bob" in state["config"]["auth"]["userpass"]
+
+
+def test_hysteria_rotation_uncertain_result_keeps_legacy_unpacking(monkeypatch):
+    state = setup_manager(monkeypatch)
+    monkeypatch.setattr(
+        manager,
+        "_apply",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(
+            NativeRollbackError(
+                "Hysteria rollback incomplete",
+                ("config restore failed",),
+            )
+        ),
+    )
+
+    result = manager.hysteria_rotate_credentials("alice")
+
+    assert isinstance(result, NativeMutationResult)
+    ok, message = result
+    assert ok is False
+    assert "rollback incomplete" in message
+    assert result.state is NativeMutationState.UNCERTAIN
+    assert state["config"]["auth"]["userpass"]["alice"] == "secret"

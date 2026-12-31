@@ -11,6 +11,11 @@ from services.hysteria.config_manager import (
     load_hysteria_config,
     save_hysteria_config,
 )
+from services.native_mutation import (
+    NativeMutationResult,
+    NativeMutationState,
+    NativeRollbackError,
+)
 from utils.client_operation_lock import client_operation_lock
 from utils.validators import (
     is_username_unique_awg,
@@ -122,8 +127,9 @@ def _apply(
         except Exception as rollback_error:
             rollback_errors.append(f"service restore: {rollback_error}")
         if rollback_errors:
-            raise RuntimeError(
-                f"Изменение не применено; ошибки отката: {'; '.join(rollback_errors)}"
+            raise NativeRollbackError(
+                f"Изменение не применено; ошибки отката: {'; '.join(rollback_errors)}",
+                rollback_errors,
             ) from original_error
         raise
 
@@ -168,7 +174,17 @@ def hysteria_add_user(username: str) -> tuple[bool, str]:
         password = secrets.token_urlsafe(24)
         config["auth"]["userpass"][username] = password
         _apply(config, previous)
-        return True, password
+        return NativeMutationResult(
+            True,
+            password,
+            NativeMutationState.COMMITTED,
+        )
+    except NativeRollbackError as exc:
+        return NativeMutationResult(
+            False,
+            str(exc),
+            NativeMutationState.UNCERTAIN,
+        )
     except Exception as exc:
         return False, str(exc)
 
@@ -192,9 +208,20 @@ def hysteria_rotate_credentials(username: str) -> tuple[bool, str]:
         if not isinstance(userpass, dict):
             return False, "Некорректная конфигурация авторизации Hysteria"
 
-        userpass[actual] = secrets.token_urlsafe(32)
+        password = secrets.token_urlsafe(32)
+        userpass[actual] = password
         _apply(config, previous)
-        return True, "Пароль клиента обновлён"
+        return NativeMutationResult(
+            True,
+            password,
+            NativeMutationState.COMMITTED,
+        )
+    except NativeRollbackError as exc:
+        return NativeMutationResult(
+            False,
+            str(exc),
+            NativeMutationState.UNCERTAIN,
+        )
     except Exception as exc:
         return False, str(exc)
 
@@ -228,7 +255,17 @@ def hysteria_delete_user(
             on_commit=on_commit,
             start_if_inactive=False,
         )
-        return True, "Клиент удалён"
+        return NativeMutationResult(
+            True,
+            "Клиент удалён",
+            NativeMutationState.COMMITTED,
+        )
+    except NativeRollbackError as exc:
+        return NativeMutationResult(
+            False,
+            str(exc),
+            NativeMutationState.UNCERTAIN,
+        )
     except Exception as exc:
         return False, str(exc)
 
