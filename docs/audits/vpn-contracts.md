@@ -227,6 +227,29 @@ sidecar state and has different reset characteristics from daemon counters.
 Do not swap raw source counters and lifetime usage totals under one ambiguous
 field.
 
+The current reset handling is only a decrease heuristic. Xray, AWG and
+Hysteria collectors add the new raw value when it is lower than the previous
+snapshot. If a daemon/interface restarts and the counter grows past the old
+snapshot before the next poll, the reset is invisible and the old snapshot is
+subtracted, permanently undercounting traffic. This is possible for a busy
+client between collection intervals; a simple `raw < previous` test is not a
+complete reset detector.
+
+The contract now carries optional `counter_epoch`. Before accumulating a
+snapshot, compare its epoch with the previous one; when it changes, treat the
+current raw value as the first delta of a new generation. For Xray, Hysteria
+and AWG, derive the epoch from a reliable service/interface invocation or
+start identity, not from the counter value itself. For NaiveProxy, persist a
+sidecar generation ID and change it only when the cumulative state is
+intentionally reinitialized. If an epoch cannot be obtained, expose that
+limitation explicitly and do not claim exact lifetime accounting across
+restarts.
+
+Add a fault test for each resettable source where the counter resets and then
+exceeds the old baseline before the next sample. The expected accumulated
+usage is prior lifetime total plus the complete post-restart raw counter, not
+post-restart raw minus the old generation's snapshot.
+
 For AWG, use the numeric timestamp from awg show awg0 latest-handshakes when
 an absolute time is required. The human-readable latest_handshake string is
 not itself a timestamp. For VLESS, last_seen is only a traffic-derived
