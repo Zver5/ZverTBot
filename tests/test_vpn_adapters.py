@@ -12,8 +12,29 @@ def test_vless_adapter_returns_deterministic_client_identity_snapshot(monkeypatc
     monkeypatch.setattr(adapters, "load_xray_config", lambda: {"inbounds": []})
     monkeypatch.setattr(
         adapters,
-        "get_all_vless_clients",
-        lambda _config: ["Zed", "alice", "Bob"],
+        "get_vless_inbounds",
+        lambda _config: [
+            {
+                "protocol": "vless",
+                "port": 443,
+                "settings": {
+                    "clients": [
+                        {"email": "Zed", "id": "00000000-0000-0000-0000-000000000003"},
+                        {"email": "alice", "id": "00000000-0000-0000-0000-000000000001"},
+                    ]
+                },
+            },
+            {
+                "protocol": "vless",
+                "port": 2096,
+                "settings": {
+                    "clients": [
+                        {"email": "Zed", "id": "00000000-0000-0000-0000-000000000003"},
+                        {"email": "Bob", "id": "00000000-0000-0000-0000-000000000002"},
+                    ]
+                },
+            },
+        ],
     )
 
     clients = adapters.get_vpn_client_list_service(VpnProtocol.VLESS).list_clients()
@@ -29,7 +50,10 @@ def test_awg_adapter_reads_registry_and_rejects_casefold_duplicates(monkeypatch)
     monkeypatch.setattr(
         adapters,
         "load_awg_registry",
-        lambda: {"Alice": {}, "alice": {}},
+        lambda: {
+            "Alice": {"pubkey": "public-key-1"},
+            "alice": {"pubkey": "public-key-2"},
+        },
     )
 
     with pytest.raises(ValueError, match="ambiguous client identities"):
@@ -40,7 +64,11 @@ def test_awg_adapter_returns_stable_client_order(monkeypatch):
     monkeypatch.setattr(
         adapters,
         "load_awg_registry",
-        lambda: {"zeta": {}, "Alpha": {}, "beta": {}},
+        lambda: {
+            "zeta": {"pubkey": "public-key-z"},
+            "Alpha": {"pubkey": "public-key-a"},
+            "beta": {"pubkey": "public-key-b"},
+        },
     )
 
     clients = adapters.get_vpn_client_list_service("awg").list_clients()
@@ -87,3 +115,63 @@ def test_adapter_descriptors_advertise_only_client_list_capability():
         assert adapter.descriptor.protocol is protocol
         assert adapter.descriptor.supports(adapters.VpnCapability.CLIENT_LIST)
         assert not adapter.descriptor.supports(adapters.VpnCapability.CLIENT_CREATE)
+
+
+
+@pytest.mark.parametrize(
+    ("names", "message"),
+    [
+        (
+            [
+                {"email": "alice", "id": "00000000-0000-0000-0000-000000000001"},
+                {"email": "alice", "id": "00000000-0000-0000-0000-000000000002"},
+            ],
+            "maps to multiple UUIDs",
+        ),
+        (
+            [
+                {"email": "alice", "id": "00000000-0000-0000-0000-000000000001"},
+                {"email": "bob", "id": "00000000-0000-0000-0000-000000000001"},
+            ],
+            "conflicting usernames",
+        ),
+    ],
+)
+def test_vless_adapter_rejects_conflicting_native_identity(monkeypatch, names, message):
+    monkeypatch.setattr(adapters, "load_xray_config", lambda: {"inbounds": []})
+    monkeypatch.setattr(
+        adapters,
+        "get_vless_inbounds",
+        lambda _config: [{"settings": {"clients": names}}],
+    )
+
+    with pytest.raises(ValueError, match=message):
+        adapters.get_vpn_client_list_service(VpnProtocol.VLESS).list_clients()
+
+
+def test_vless_adapter_rejects_invalid_native_uuid(monkeypatch):
+    monkeypatch.setattr(adapters, "load_xray_config", lambda: {"inbounds": []})
+    monkeypatch.setattr(
+        adapters,
+        "get_vless_inbounds",
+        lambda _config: [
+            {"settings": {"clients": [{"email": "alice", "id": "not-a-uuid"}]}}
+        ],
+    )
+
+    with pytest.raises(ValueError, match="invalid UUID"):
+        adapters.get_vpn_client_list_service(VpnProtocol.VLESS).list_clients()
+
+
+def test_awg_adapter_rejects_duplicate_native_public_key(monkeypatch):
+    monkeypatch.setattr(
+        adapters,
+        "load_awg_registry",
+        lambda: {
+            "alice": {"pubkey": "same-public-key"},
+            "bob": {"pubkey": "same-public-key"},
+        },
+    )
+
+    with pytest.raises(ValueError, match="PublicKey is assigned to multiple clients"):
+        adapters.get_vpn_client_list_service(VpnProtocol.AWG).list_clients()
