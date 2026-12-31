@@ -78,6 +78,34 @@ credential formats, username rules, URI formats, service lifecycle, storage or
 routing. In particular, do not move secrets into `VpnClient` or generic
 metadata.
 
+## Verified current feature map
+
+This matrix records existing application behavior, not capabilities already
+implemented by adapters. The first adapter pass must preserve these distinctions.
+
+| Area | VLESS / Xray | AmneziaWG | Hysteria 2 | NaiveProxy |
+|---|---|---|---|---|
+| Client list/create/delete/rename | Supported | Supported | Supported | Supported |
+| Credential rotation | No current operation | No current operation | Supported per user | No current operation |
+| Traffic source | Xray stats API | AWG runtime peer counters | Hysteria Traffic Stats API | Caddy access-log accounting |
+| Connection material | VLESS URI(s) | Client configuration | hysteria2 URI | naive+https URI |
+| Presence/activity | Traffic-derived last-seen only | Latest handshake timestamp | Dedicated /online API | Recent access-log activity, not live presence |
+
+Important interpretation notes:
+
+- AWG's current status screen treats a peer with a recorded handshake as active;
+  it does not apply a recency threshold. Do not copy that behavior into a
+  normalized online boolean without explicitly defining and testing the threshold.
+- Hysteria's /online endpoint reports connected device counts and is the
+  strongest current source for an online-state capability.
+- NaiveProxy access-log activity is not a live tunnel state. Traffic totals are
+  accounted from completed log records and can lag until a CONNECT session ends.
+- VLESS last-seen is inferred from traffic deltas; it is not an authoritative
+  connection-presence API.
+- AWG, Xray and Hysteria traffic counters have protocol-specific direction
+  conventions. Adapters must normalize upload/download directions with parity
+  tests instead of assuming tx/rx names mean the same thing.
+
 ## Preparation sequence
 
 1. Stabilize and test the protocol-neutral models and interfaces (this stage).

@@ -192,6 +192,8 @@ class VpnConfigValidation:
     def __post_init__(self) -> None:
         if type(self.valid) is not bool:
             raise TypeError("valid must be bool")
+        if isinstance(self.problems, str):
+            raise TypeError("problems must be a sequence of strings")
         problems = tuple(self.problems)
         if any(not isinstance(problem, str) for problem in problems):
             raise TypeError("problems must contain only strings")

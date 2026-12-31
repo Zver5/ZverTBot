@@ -12,6 +12,7 @@ from services.vpn_contracts import (
     VpnClientCreationResult,
     VpnClientService,
     VpnClientStatus,
+    VpnConfigService,
     VpnConfigValidation,
     VpnConnectionLink,
     VpnOperationResult,
@@ -123,6 +124,24 @@ def test_config_validation_freezes_problems_and_checks_consistency() -> None:
     assert result.problems == ("missing key",)
     with pytest.raises(ValueError, match="valid config"):
         VpnConfigValidation(True, ("warning treated as a problem",))
+
+
+def test_config_validation_rejects_a_single_string_as_problem_list() -> None:
+    with pytest.raises(TypeError, match="sequence"):
+        VpnConfigValidation(False, "not-a-problem-list")
+
+
+def test_config_service_accepts_native_non_mapping_config_types() -> None:
+    class AwgConfigAdapter:
+        descriptor = VpnProtocolDescriptor(VpnProtocol.AWG, frozenset())
+
+        def validate_config(self, config: str):
+            return VpnConfigValidation(bool(config))
+
+        def apply_config(self, config: str):
+            return VpnOperationResult(True, "applied")
+
+    assert isinstance(AwgConfigAdapter(), VpnConfigService)
 
 
 def test_connection_link_redacts_uri_from_repr() -> None:
