@@ -1018,7 +1018,11 @@ class TestHysteriaCredentialRotation:
         log_action.assert_called_once()
 
     def test_confirm_rotation_failure_does_not_send_link(self, mock_bot, mock_call):
-        from services.vpn_contracts import VpnCredentialRotationResult, VpnOperationResult, VpnOperationStatus
+        from services.vpn_contracts import (
+            VpnCredentialRotationResult,
+            VpnOperationResult,
+            VpnOperationStatus,
+        )
 
         service = Mock()
         service.rotate_credentials.return_value = VpnCredentialRotationResult(
