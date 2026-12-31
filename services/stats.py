@@ -548,7 +548,10 @@ def get_client_stats_text(username, proto):
                 ),
                 None,
             )
-            if matching_peer is not None:
+            if matching_peer is None:
+                if runtime_peers:
+                    status = "⚫ Оффлайн"
+            else:
                 handshakes = get_latest_handshakes()
                 timestamp = handshakes.get(matching_peer.public_key)
                 if timestamp is not None:
