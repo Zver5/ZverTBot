@@ -44,8 +44,8 @@ from core.navigation import NAV_BACK_CALLBACK, NAV_HOME_CALLBACK
 from data.storage import load_awg_registry, load_stats
 from data.traffic import get_client_traffic, load_usage
 from services.awg.network import get_default_route_interface
-from services.vps_status_source import load_prepared_vps_payload
 from services.vpn_adapters import get_vpn_client_status_service
+from services.vps_status_source import load_prepared_vps_payload
 from utils.helpers import escape_md, fmt_traffic
 from utils.logger import logger
 
