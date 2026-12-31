@@ -1,39 +1,122 @@
-"""Protocol-specific adapters for shared VPN client discovery.
-
-This is the first migration slice: read paths move behind the new contracts
-without changing protocol managers, storage formats, handlers, or mutations.
-"""
+"""Protocol-specific adapters for VPN client reads and provisioning."""
 
 from __future__ import annotations
 
 from collections.abc import Iterable
 from typing import ClassVar
+from urllib.parse import urlsplit
 from uuid import UUID
 
 from data.storage import load_awg_registry
+from services.awg.client_manager import awg_add_user
+from services.awg.config_generator import awg_get_config
+from services.awg_mutation_journal import load_pending_awg_mutation
+from services.hysteria.client_manager import (
+    hysteria_add_user,
+    hysteria_rotate_credentials,
+)
 from services.hysteria.config_manager import get_hysteria_users, load_hysteria_config
+from services.hysteria.link_generator import hysteria_get_link
+from services.naiveproxy.client_manager import naiveproxy_add_user
 from services.naiveproxy.config_manager import load_naive_config
+from services.naiveproxy.link_generator import naiveproxy_get_link
+from services.native_mutation import NativeMutationResult, NativeMutationState
 from services.vpn_contracts import (
     VpnCapability,
     VpnClient,
+    VpnClientConfig,
     VpnClientListService,
+    VpnClientProvisionService,
+    VpnClientCreationResult,
+    VpnConnectionLink,
+    VpnCredentialRotationResult,
+    VpnCredentialRotationService,
+    VpnOperationResult,
+    VpnOperationStatus,
     VpnProtocol,
     VpnProtocolDescriptor,
+    VpnSecret,
 )
+from services.xray.client_manager import xray_add_user
 from services.xray.config_manager import get_vless_inbounds, load_xray_config
+from services.xray.link_generator import xray_get_link
 from utils.client_operation_lock import client_operation_lock
+
+
+def _native_operation(result: object) -> tuple[VpnOperationResult, str | None]:
+    """Translate a legacy tuple or typed native outcome without parsing text."""
+    if isinstance(result, NativeMutationResult):
+        if result.state is NativeMutationState.COMMITTED:
+            return (
+                VpnOperationResult(VpnOperationStatus.SUCCEEDED, result.message),
+                result.message,
+            )
+        if result.state is NativeMutationState.UNCERTAIN:
+            if not result.operation_id:
+                raise RuntimeError(
+                    "Uncertain native mutation did not return a durable operation ID"
+                )
+            return (
+                VpnOperationResult(
+                    VpnOperationStatus.RECOVERY_REQUIRED,
+                    result.message,
+                    reconciliation_id=result.operation_id,
+                ),
+                None,
+            )
+        return VpnOperationResult(VpnOperationStatus.FAILED, result.message), None
+
+    if (
+        isinstance(result, tuple)
+        and len(result) == 2
+        and type(result[0]) is bool
+        and isinstance(result[1], str)
+    ):
+        success, message = result
+        status = VpnOperationStatus.SUCCEEDED if success else VpnOperationStatus.FAILED
+        return VpnOperationResult(status, message), message if success else None
+
+    raise TypeError("Native VPN manager returned an unsupported mutation outcome")
+
+
+def _connection_links(
+    protocol: VpnProtocol,
+    username: str,
+    raw_links: str | Iterable[str],
+) -> tuple[VpnConnectionLink, ...]:
+    if isinstance(raw_links, str):
+        values = tuple(line.strip() for line in raw_links.splitlines() if line.strip())
+    else:
+        values = tuple(raw_links)
+    links = []
+    for value in values:
+        if not isinstance(value, str) or not value:
+            raise ValueError("Protocol link generator returned an invalid URI")
+        parsed = urlsplit(value)
+        port = parsed.port
+        if port is None:
+            raise ValueError("Protocol link generator returned a URI without a port")
+        links.append(
+            VpnConnectionLink(
+                VpnSecret(value),
+                protocol,
+                username,
+                endpoint_port=port,
+            )
+        )
+    return tuple(links)
 
 
 class _BaseVpnClientListAdapter:
     """Shared identity validation and locking for protocol client readers."""
 
     protocol: ClassVar[VpnProtocol]
+    capabilities: ClassVar[frozenset[VpnCapability]] = frozenset(
+        {VpnCapability.CLIENT_LIST}
+    )
 
     def __init__(self) -> None:
-        self.descriptor = VpnProtocolDescriptor(
-            self.protocol,
-            frozenset({VpnCapability.CLIENT_LIST}),
-        )
+        self.descriptor = VpnProtocolDescriptor(self.protocol, self.capabilities)
 
     def _load_usernames(self) -> Iterable[str]:
         raise NotImplementedError
@@ -75,6 +158,9 @@ class _BaseVpnClientListAdapter:
 
 class VlessClientListAdapter(_BaseVpnClientListAdapter):
     protocol = VpnProtocol.VLESS
+    capabilities = frozenset(
+        {VpnCapability.CLIENT_LIST, VpnCapability.CLIENT_CREATE}
+    )
 
     def _load_usernames(self) -> Iterable[str]:
         try:
@@ -115,10 +201,7 @@ class VlessClientListAdapter(_BaseVpnClientListAdapter):
 
                 folded_name = username.casefold()
                 existing_id = identity_by_name.get(folded_name)
-                if (
-                    existing_id is not None
-                    and existing_id != normalized_client_id
-                ):
+                if existing_id is not None and existing_id != normalized_client_id:
                     raise ValueError(
                         f"Xray VLESS username {username!r} maps to multiple UUIDs"
                     )
@@ -133,9 +216,43 @@ class VlessClientListAdapter(_BaseVpnClientListAdapter):
 
         return tuple(names_by_identity.values())
 
+    @client_operation_lock
+    def create_client(self, username: str) -> VpnClientCreationResult:
+        result, credential = _native_operation(xray_add_user(username))
+        if result.status is VpnOperationStatus.FAILED:
+            return VpnClientCreationResult(result)
+        client = VpnClient(username, self.protocol)
+        if result.status is VpnOperationStatus.RECOVERY_REQUIRED:
+            return VpnClientCreationResult(result, client=client)
+        try:
+            links = _connection_links(self.protocol, username, xray_get_link(username))
+        except Exception as exc:
+            links = ()
+            delivery_error = str(exc)
+        else:
+            delivery_error = "Xray committed the client but no connection link was generated"
+        if not links:
+            return VpnClientCreationResult(
+                VpnOperationResult(
+                    VpnOperationStatus.PARTIAL,
+                    delivery_error,
+                ),
+                client=client,
+                credential=VpnSecret(credential),
+            )
+        return VpnClientCreationResult(
+            result,
+            client=client,
+            credential=VpnSecret(credential),
+            connection_links=links,
+        )
+
 
 class AwgClientListAdapter(_BaseVpnClientListAdapter):
     protocol = VpnProtocol.AWG
+    capabilities = frozenset(
+        {VpnCapability.CLIENT_LIST, VpnCapability.CLIENT_CREATE}
+    )
 
     def _load_usernames(self) -> Iterable[str]:
         registry = load_awg_registry()
@@ -160,9 +277,65 @@ class AwgClientListAdapter(_BaseVpnClientListAdapter):
             public_keys[public_key] = username
         return registry.keys()
 
+    @client_operation_lock
+    def create_client(self, username: str) -> VpnClientCreationResult:
+        result, assigned_address = _native_operation(awg_add_user(username))
+        if result.status is VpnOperationStatus.FAILED:
+            return VpnClientCreationResult(result)
+        client = VpnClient(username, self.protocol)
+        if result.status is VpnOperationStatus.RECOVERY_REQUIRED:
+            record = load_pending_awg_mutation()
+            if (
+                record is None
+                or record["operation_id"] != result.reconciliation_id
+                or record["username"].casefold() != username.casefold()
+            ):
+                raise RuntimeError(
+                    "AWG recovery journal does not match the uncertain create result"
+                )
+            assigned_address = record["ip"]
+            return VpnClientCreationResult(
+                result,
+                client=client,
+                assigned_address=assigned_address,
+            )
+        try:
+            content = awg_get_config(username)
+            if not content:
+                raise RuntimeError("AWG client config could not be generated")
+            client_config = VpnClientConfig(
+                self.protocol,
+                username,
+                f"{username}.conf",
+                "text/plain",
+                VpnSecret(content),
+            )
+        except Exception as exc:
+            return VpnClientCreationResult(
+                VpnOperationResult(
+                    VpnOperationStatus.PARTIAL,
+                    f"AWG client committed but config export failed: {exc}",
+                ),
+                client=client,
+                assigned_address=assigned_address,
+            )
+        return VpnClientCreationResult(
+            result,
+            client=client,
+            assigned_address=assigned_address,
+            client_config=client_config,
+        )
+
 
 class HysteriaClientListAdapter(_BaseVpnClientListAdapter):
     protocol = VpnProtocol.HYSTERIA
+    capabilities = frozenset(
+        {
+            VpnCapability.CLIENT_LIST,
+            VpnCapability.CLIENT_CREATE,
+            VpnCapability.CREDENTIAL_ROTATE,
+        }
+    )
 
     def _load_usernames(self) -> Iterable[str]:
         try:
@@ -170,9 +343,78 @@ class HysteriaClientListAdapter(_BaseVpnClientListAdapter):
         except FileNotFoundError:
             return ()
 
+    @client_operation_lock
+    def create_client(self, username: str) -> VpnClientCreationResult:
+        result, credential = _native_operation(hysteria_add_user(username))
+        if result.status is VpnOperationStatus.FAILED:
+            return VpnClientCreationResult(result)
+        client = VpnClient(username, self.protocol)
+        if result.status is VpnOperationStatus.RECOVERY_REQUIRED:
+            return VpnClientCreationResult(result, client=client)
+        try:
+            links = _connection_links(
+                self.protocol,
+                username,
+                hysteria_get_link(username),
+            )
+        except Exception as exc:
+            links = ()
+            delivery_error = str(exc)
+        else:
+            delivery_error = "Hysteria committed the client but no link was generated"
+        if not links:
+            return VpnClientCreationResult(
+                VpnOperationResult(VpnOperationStatus.PARTIAL, delivery_error),
+                client=client,
+                credential=VpnSecret(credential),
+            )
+        return VpnClientCreationResult(
+            result,
+            client=client,
+            credential=VpnSecret(credential),
+            connection_links=links,
+        )
+
+    @client_operation_lock
+    def rotate_credentials(self, username: str) -> VpnCredentialRotationResult:
+        result, credential = _native_operation(hysteria_rotate_credentials(username))
+        if result.status is VpnOperationStatus.FAILED:
+            return VpnCredentialRotationResult(result)
+        client = VpnClient(username, self.protocol)
+        if result.status is VpnOperationStatus.RECOVERY_REQUIRED:
+            return VpnCredentialRotationResult(result, client=client)
+        try:
+            links = _connection_links(
+                self.protocol,
+                username,
+                hysteria_get_link(username),
+            )
+        except Exception as exc:
+            links = ()
+            delivery_error = str(exc)
+        else:
+            delivery_error = (
+                "Hysteria credentials rotated but no fresh connection link was generated"
+            )
+        if not links:
+            return VpnCredentialRotationResult(
+                VpnOperationResult(VpnOperationStatus.PARTIAL, delivery_error),
+                client=client,
+                credential=VpnSecret(credential),
+            )
+        return VpnCredentialRotationResult(
+            result,
+            client=client,
+            credential=VpnSecret(credential),
+            connection_links=links,
+        )
+
 
 class NaiveProxyClientListAdapter(_BaseVpnClientListAdapter):
     protocol = VpnProtocol.NAIVEPROXY
+    capabilities = frozenset(
+        {VpnCapability.CLIENT_LIST, VpnCapability.CLIENT_CREATE}
+    )
 
     def _load_usernames(self) -> Iterable[str]:
         try:
@@ -183,6 +425,38 @@ class NaiveProxyClientListAdapter(_BaseVpnClientListAdapter):
         if not isinstance(users, dict):
             raise ValueError("NaiveProxy config has an invalid users section")
         return users.keys()
+
+    @client_operation_lock
+    def create_client(self, username: str) -> VpnClientCreationResult:
+        result, credential = _native_operation(naiveproxy_add_user(username))
+        if result.status is VpnOperationStatus.FAILED:
+            return VpnClientCreationResult(result)
+        client = VpnClient(username, self.protocol)
+        if result.status is VpnOperationStatus.RECOVERY_REQUIRED:
+            return VpnClientCreationResult(result, client=client)
+        try:
+            links = _connection_links(
+                self.protocol,
+                username,
+                naiveproxy_get_link(username),
+            )
+        except Exception as exc:
+            links = ()
+            delivery_error = str(exc)
+        else:
+            delivery_error = "NaiveProxy committed the client but no link was generated"
+        if not links:
+            return VpnClientCreationResult(
+                VpnOperationResult(VpnOperationStatus.PARTIAL, delivery_error),
+                client=client,
+                credential=VpnSecret(credential),
+            )
+        return VpnClientCreationResult(
+            result,
+            client=client,
+            credential=VpnSecret(credential),
+            connection_links=links,
+        )
 
 
 VPN_CLIENT_LIST_SERVICES: dict[VpnProtocol, VpnClientListService] = {
@@ -202,3 +476,31 @@ def get_vpn_client_list_service(
     except (TypeError, ValueError) as exc:
         raise ValueError(f"Unknown VPN client protocol: {protocol!r}") from exc
     return VPN_CLIENT_LIST_SERVICES[normalized]
+
+
+def get_vpn_client_provision_service(
+    protocol: VpnProtocol | str,
+) -> VpnClientProvisionService:
+    """Resolve a protocol's typed client-creation adapter."""
+    try:
+        normalized = VpnProtocol(protocol)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"Unknown VPN client protocol: {protocol!r}") from exc
+    adapter = VPN_CLIENT_LIST_SERVICES[normalized]
+    if not isinstance(adapter, VpnClientProvisionService):
+        raise ValueError(f"{normalized.value} does not support client creation")
+    return adapter
+
+
+def get_vpn_credential_rotation_service(
+    protocol: VpnProtocol | str,
+) -> VpnCredentialRotationService:
+    """Resolve an optional credential-rotation adapter."""
+    try:
+        normalized = VpnProtocol(protocol)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"Unknown VPN client protocol: {protocol!r}") from exc
+    adapter = VPN_CLIENT_LIST_SERVICES[normalized]
+    if not isinstance(adapter, VpnCredentialRotationService):
+        raise ValueError(f"{normalized.value} does not support credential rotation")
+    return adapter
