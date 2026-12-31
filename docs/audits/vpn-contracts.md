@@ -347,6 +347,16 @@ the native API currently swallows errors. For VpnTrafficStats, measured zero
 is 0; unavailable counters are None. The same distinction must be tested for
 all four protocols.
 
+The distinction is also required per direction, not only per client. The AWG
+runtime parser initializes absent transfer values to zero and its transfer
+parser returns zero when a unit/format does not match. Hysteria's traffic parser
+uses `counters.get("tx", 0)` and `counters.get("rx", 0)`, so a missing field is
+currently indistinguishable from a measured zero. Validate the complete source
+shape and map missing/unparseable upload or download counters to unavailable;
+only an explicit numeric zero is measured zero. Preserve the Xray NOT_FOUND
+case as zero only because the current manager documents those counters as
+lazily initialized.
+
 Hysteria's /online source is documented by the current manager/UI as a count
 of connected devices. The contract now names this optional field
 active_devices; do not reinterpret it as a transport-connection count. Keep
