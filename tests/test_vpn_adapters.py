@@ -530,3 +530,33 @@ def test_uncertain_mutation_that_recovers_immediately_is_reported_as_failed(
     assert result.operation.status is VpnOperationStatus.FAILED
     assert result.client is None
     assert "rolled back during recovery" in result.operation.message
+
+
+
+def test_committed_journal_is_not_misreported_as_rolled_back(monkeypatch):
+    from services.native_mutation import NativeMutationResult, NativeMutationState
+    from services.vpn_contracts import VpnOperationStatus
+
+    recover = Mock(return_value=True)
+    monkeypatch.setattr(
+        adapters,
+        "hysteria_add_user",
+        lambda _username: NativeMutationResult(
+            False,
+            "commit phase uncertain",
+            NativeMutationState.UNCERTAIN,
+            "d" * 32,
+        ),
+    )
+    monkeypatch.setattr(
+        adapters,
+        "load_pending_hysteria_mutation",
+        lambda: {"operation_id": "d" * 32, "phase": "committed"},
+    )
+    monkeypatch.setattr(adapters, "recover_pending_hysteria_mutation", recover)
+
+    result = adapters.get_vpn_client_provision_service("hysteria").create_client("alice")
+
+    assert result.operation.status is VpnOperationStatus.RECOVERY_REQUIRED
+    assert result.operation.reconciliation_id == "d" * 32
+    recover.assert_not_called()
