@@ -216,7 +216,8 @@ def test_client_status_requires_authoritative_count_and_online_consistency() -> 
 
 
 def test_traffic_counters_are_non_negative_integers() -> None:
-    assert VpnTrafficStats(upload_bytes=1, download_bytes=2)
+    observed_at = datetime(2026, 12, 31, tzinfo=timezone.utc)
+    assert VpnTrafficStats(upload_bytes=1, download_bytes=2, observed_at=observed_at)
     with pytest.raises(ValueError, match="upload_bytes"):
         VpnTrafficStats(upload_bytes=-1)
     with pytest.raises(TypeError, match="upload_bytes"):
@@ -225,13 +226,22 @@ def test_traffic_counters_are_non_negative_integers() -> None:
         VpnTrafficStats(download_bytes=1.5)
 
 
+def test_measured_traffic_requires_observation_timestamp() -> None:
+    with pytest.raises(ValueError, match="observed_at is required"):
+        VpnTrafficStats(upload_bytes=1)
+
+
 def test_traffic_timestamp_is_timezone_aware() -> None:
     observed_at = datetime(2026, 12, 31, tzinfo=timezone.utc)
     assert VpnTrafficStats(observed_at=observed_at).observed_at is observed_at
 
 
 def test_traffic_counter_epoch_identifies_source_generation() -> None:
-    stats = VpnTrafficStats(upload_bytes=10, counter_epoch="xray-start-123")
+    stats = VpnTrafficStats(
+        upload_bytes=10,
+        counter_epoch="xray-start-123",
+        observed_at=datetime(2026, 12, 31, tzinfo=timezone.utc),
+    )
     assert stats.counter_epoch == "xray-start-123"
     with pytest.raises(ValueError, match="counter_epoch"):
         VpnTrafficStats(counter_epoch=" ")
