@@ -939,3 +939,15 @@ Hysteria status also requires a positive connected-device count: an API entry
 with count zero is offline, not active with zero devices. The stats formatter
 now follows this rule, with a regression test. An unavailable `/online` API
 continues to produce an unknown status.
+
+### NaiveProxy traffic sidecar reset handling
+
+NaiveProxy access-log counters are cumulative in a separate sidecar state file.
+If that sidecar is rebuilt and its counters restart below the last persisted
+snapshot, the traffic collector now treats the decrease as a source reset,
+adds the new raw counters to the existing lifetime totals, and advances the
+new snapshot baseline. This prevents a sidecar reset from reducing the
+administrator-visible lifetime usage. A reset that has already accumulated
+past the previous snapshot cannot be distinguished from normal monotonic
+growth without a persisted counter epoch; adding that epoch is part of the
+remaining traffic-adapter work.
