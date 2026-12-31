@@ -101,7 +101,9 @@ class VlessClientListAdapter(_BaseVpnClientListAdapter):
                     or not isinstance(client_id, str)
                     or not client_id.strip()
                 ):
-                    raise ValueError("Xray VLESS client is missing its username or UUID")
+                    raise ValueError(
+                        "Xray VLESS client is missing its username or UUID"
+                    )
                 try:
                     normalized_client_id = str(UUID(client_id))
                 except ValueError as exc:
