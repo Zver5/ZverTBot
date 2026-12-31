@@ -289,7 +289,11 @@ def send_qr_or_conf(
 
         # AWG дополнительно отдаёт сам .conf-файл.
         if proto == "awg":
-            conf = config_snapshot if config_snapshot is not None else awg_get_config(username)
+            conf = (
+                config_snapshot
+                if config_snapshot is not None
+                else awg_get_config(username)
+            )
 
             if not conf:
                 raise ValueError("AWG config not found")
