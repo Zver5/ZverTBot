@@ -255,7 +255,11 @@ def naiveproxy_add_user(username: str) -> tuple[bool, str]:
         password = secrets.token_urlsafe(32)
         config["users"][username] = password
         _apply(config, previous)
-        return True, password
+        return NativeMutationResult(
+            True,
+            password,
+            state=NativeMutationState.COMMITTED,
+        )
     except NativeRollbackError as exc:
         return NativeMutationResult(
             False,
@@ -297,7 +301,11 @@ def naiveproxy_delete_user(
             on_commit=on_commit,
             start_if_inactive=False,
         )
-        return True, "Клиент удалён"
+        return NativeMutationResult(
+            True,
+            "Клиент удалён",
+            state=NativeMutationState.COMMITTED,
+        )
     except NativeRollbackError as exc:
         return NativeMutationResult(
             False,
@@ -394,7 +402,11 @@ def naiveproxy_rename_user(old_name: str, new_name: str) -> tuple[bool, str]:
             return True, "Имя клиента не изменилось"
         config["users"][new_name] = config["users"].pop(actual)
         _apply(config, previous, start_if_inactive=False)
-        return True, "Клиент переименован"
+        return NativeMutationResult(
+            True,
+            "Клиент переименован",
+            state=NativeMutationState.COMMITTED,
+        )
     except NativeRollbackError as exc:
         return NativeMutationResult(
             False,

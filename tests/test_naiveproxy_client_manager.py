@@ -594,6 +594,8 @@ def test_add_user_preserves_uncertain_rollback_as_typed_legacy_result(monkeypatc
     assert message == "NaiveProxy rollback incomplete"
     assert result.state is NativeMutationState.UNCERTAIN
     assert result.uncertain is True
+    with pytest.raises(AttributeError, match="immutable"):
+        result.state = NativeMutationState.COMMITTED
 
 
 def test_native_mutation_result_rejects_inconsistent_state():
@@ -610,3 +612,28 @@ def test_native_mutation_result_rejects_inconsistent_state():
             "failed",
             state=NativeMutationState.COMMITTED,
         )
+
+
+
+def test_add_user_success_exposes_committed_state_without_breaking_unpacking(
+    monkeypatch,
+):
+    from services.native_mutation import (
+        NativeMutationResult,
+        NativeMutationState,
+    )
+
+    config = sample_config()
+    monkeypatch.setattr(manager, "load_naive_config", lambda: deepcopy(config))
+    monkeypatch.setattr(manager, "_apply", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(manager.secrets, "token_urlsafe", lambda _size: "p" * 32)
+    allow_cross_protocol_names(monkeypatch)
+
+    result = manager.naiveproxy_add_user("alice")
+
+    assert isinstance(result, NativeMutationResult)
+    assert result.state is NativeMutationState.COMMITTED
+    assert result == (True, "p" * 32)
+    ok, password = result
+    assert ok is True
+    assert password == "p" * 32

@@ -40,6 +40,14 @@ class NativeMutationResult(tuple):
         instance.state = state
         return instance
 
+    def __setattr__(self, name: str, value: object) -> None:
+        if hasattr(self, name):
+            raise AttributeError("native mutation outcomes are immutable")
+        super().__setattr__(name, value)
+
+    def __delattr__(self, name: str) -> None:
+        raise AttributeError("native mutation outcomes are immutable")
+
     @property
     def success(self) -> bool:
         return self[0]

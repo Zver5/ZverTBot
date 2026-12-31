@@ -686,3 +686,21 @@ mutation recovery semantics. Create/rotation adapters remain blocked until
 native transaction outcomes and durable recovery records are implemented and
 fault-tested. Delete/rename remain in the existing application coordinator.
 PR #122 must remain Draft until its CI and read-parity tests pass.
+
+
+## First native mutation outcome slice
+
+The first mutation-boundary change is now implemented for NaiveProxy while
+preserving the legacy two-item return contract:
+
+- A successful create/delete/rename returns a tuple-compatible
+  `NativeMutationResult` marked `COMMITTED`.
+- If native config/service compensation itself fails, the transaction raises
+  `NativeRollbackError`; the public manager returns a tuple-compatible result
+  marked `UNCERTAIN` instead of an indistinguishable ordinary failure.
+- Existing handlers and coordinator code can continue unpacking
+  `success, message`; new adapters can inspect the explicit state.
+- This is transaction classification, not durable recovery. It does not yet
+  produce a `RECOVERY_REQUIRED` contract result or enable mutation adapters.
+  A write-ahead recovery journal and startup reconciliation are still required
+  before that boundary is exposed.
