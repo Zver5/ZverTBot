@@ -162,16 +162,9 @@ def _write_record(record: dict) -> None:
     content = json.dumps(record, indent=2, ensure_ascii=False)
     if len(content.encode("utf-8")) > _MAX_JOURNAL_SIZE:
         raise ValueError("Журнал переименования превышает допустимый размер")
-    atomic_write(path, content)
-    fd = os.open(
-        path,
-        os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0),
-    )
-    try:
-        os.fchmod(fd, 0o600)
-        os.fsync(fd)
-    finally:
-        os.close(fd)
+    # Set restrictive permissions on the temporary file before atomic replace.
+    # chmod after replace leaves a crash window with the previous file mode.
+    atomic_write(path, content, mode=0o600)
 
 
 def load_pending_client_rename() -> dict | None:
