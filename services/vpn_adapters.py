@@ -88,12 +88,14 @@ class VlessClientListAdapter(_BaseVpnClientListAdapter):
             settings = inbound.get("settings")
             clients = settings.get("clients", []) if isinstance(settings, dict) else []
             if not isinstance(clients, list):
-                raise ValueError("Xray VLESS inbound has an invalid clients section")
+                continue
 
             for client in clients:
                 if not isinstance(client, dict):
-                    raise ValueError("Xray VLESS inbound contains an invalid client")
+                    continue
                 username = client.get("email")
+                if not username:
+                    continue
                 client_id = client.get("id")
                 if (
                     not isinstance(username, str)
