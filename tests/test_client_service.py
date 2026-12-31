@@ -2,12 +2,37 @@
 Тесты для services/client_service.py — работа с VPN-клиентами.
 """
 
+from types import SimpleNamespace
 from unittest.mock import Mock, mock_open, patch
 
 import pytest
 
 import services.client_service as cs
 from handlers import client_delivery as delivery
+
+
+@pytest.fixture(autouse=True)
+def _isolate_durable_rename_journal(monkeypatch, request):
+    monkeypatch.setattr(
+        cs,
+        "prepare_client_rename",
+        lambda *_args, **_kwargs: {"operation_id": "test-operation"},
+    )
+    monkeypatch.setattr(cs, "clear_pending_client_rename", lambda *_args: None)
+    monkeypatch.setattr(cs, "recover_pending_client_rename", lambda: False)
+    monkeypatch.setattr(cs, "get_service_state", lambda _service: "active")
+    if "rename" in request.function.__name__:
+        monkeypatch.setattr(cs, "load_usage_strict", lambda: {"clients": {}})
+    monkeypatch.setattr(cs, "load_awg_config", lambda: "test-awg-config")
+    monkeypatch.setattr(
+        cs,
+        "parse_awg_peers",
+        lambda _config: [
+            SimpleNamespace(name=name, public_key=peer["pubkey"])
+            for name, peer in cs.load_awg_registry().items()
+            if isinstance(peer, dict) and peer.get("pubkey")
+        ],
+    )
 
 # ==========================================================
 # get_users_list
@@ -80,7 +105,9 @@ def test_rename_client_success(monkeypatch, tmp_path):
     monkeypatch.setattr(cs, "load_xray_config", lambda: {"inbounds": []})
     monkeypatch.setattr(cs, "rename_client_in_config", lambda cfg, old, new: False)
     monkeypatch.setattr(
-        cs, "load_awg_registry", lambda: {"old_name": {"ip": "10.0.0.1"}}
+        cs,
+        "load_awg_registry",
+        lambda: {"old_name": {"ip": "10.0.0.1", "pubkey": "public-key-old"}},
     )
     monkeypatch.setattr(cs, "save_awg_registry", lambda reg: None)
     monkeypatch.setattr(cs, "rename_peer_in_config", lambda old, new: True)
@@ -577,7 +604,7 @@ def test_rename_client_awg_config_returns_false_rolls_back_registry():
     Если AWG registry уже изменён, но awg0.conf не удалось переименовать,
     операция должна завершиться ошибкой и registry должен быть восстановлен.
     """
-    registry = {"old": {"public_key": "key"}}
+    registry = {"old": {"pubkey": "key"}}
 
     with (
         patch("services.client_service.get_all_vless_clients", return_value=[]),
@@ -597,8 +624,8 @@ def test_rename_client_awg_config_returns_false_rolls_back_registry():
 
     # Первый save — новое состояние, второй — rollback исходного.
     assert save_registry.call_count == 2
-    assert save_registry.call_args_list[0].args[0] == {"new": {"public_key": "key"}}
-    assert save_registry.call_args_list[1].args[0] == {"old": {"public_key": "key"}}
+    assert save_registry.call_args_list[0].args[0] == {"new": {"pubkey": "key"}}
+    assert save_registry.call_args_list[1].args[0] == {"old": {"pubkey": "key"}}
 
 
 def test_rename_client_awg_config_rolls_back_after_bindings_failure():
@@ -606,7 +633,7 @@ def test_rename_client_awg_config_rolls_back_after_bindings_failure():
     Если AWG registry и awg0.conf уже изменены, а следующий этап падает,
     оба изменения должны быть откатаны.
     """
-    registry = {"old": {"public_key": "key"}}
+    registry = {"old": {"pubkey": "key"}}
 
     with (
         patch("services.client_service.get_all_vless_clients", return_value=[]),
@@ -636,8 +663,8 @@ def test_rename_client_awg_config_rolls_back_after_bindings_failure():
 
     # AWG registry: новое состояние + rollback.
     assert save_registry.call_count == 2
-    assert save_registry.call_args_list[0].args[0] == {"new": {"public_key": "key"}}
-    assert save_registry.call_args_list[1].args[0] == {"old": {"public_key": "key"}}
+    assert save_registry.call_args_list[0].args[0] == {"new": {"pubkey": "key"}}
+    assert save_registry.call_args_list[1].args[0] == {"old": {"pubkey": "key"}}
 
     # awg0.conf: rename old -> new + rollback new -> old.
     assert rename_peer.call_args_list[0].args == ("old", "new")
@@ -649,7 +676,7 @@ def test_rename_client_awg_rollback_config_failure_is_reported():
     Если основной AWG rename прошёл, но rollback awg0.conf не удался,
     ошибка rollback должна попасть в результат.
     """
-    registry = {"old": {"public_key": "key"}}
+    registry = {"old": {"pubkey": "key"}}
 
     with (
         patch("services.client_service.get_all_vless_clients", return_value=[]),
@@ -1570,7 +1597,7 @@ def test_show_history_action_logs_send_failure(monkeypatch):
 
 def test_rename_awg_client_without_xray_config(monkeypatch):
     """AWG-клиент можно переименовать без установленного Xray."""
-    registry = {"old": {"public_key": "test-key"}}
+    registry = {"old": {"pubkey": "test-key"}}
     saved_registry = []
 
     def missing_xray():
@@ -1596,7 +1623,7 @@ def test_rename_awg_client_without_xray_config(monkeypatch):
     result = cs.rename_client("old", "new")
 
     assert result == []
-    assert saved_registry == [{"new": {"public_key": "test-key"}}]
+    assert saved_registry == [{"new": {"pubkey": "test-key"}}]
 
 
 def test_send_qr_or_conf_vless_config_caption_escapes_username(monkeypatch):
