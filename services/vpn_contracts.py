@@ -143,6 +143,7 @@ class VpnClientCreationResult:
     client: VpnClient | None = None
     credential: VpnSecret | None = field(default=None, repr=False)
     assigned_address: str | None = None
+    client_config: VpnClientConfig | None = field(default=None, repr=False)
 
     def __post_init__(self) -> None:
         if not isinstance(self.operation, VpnOperationResult):
@@ -158,9 +159,24 @@ class VpnClientCreationResult:
             or not self.assigned_address.strip()
         ):
             raise TypeError("assigned_address must be a non-empty str or None")
+        if self.client_config is not None and not isinstance(
+            self.client_config, VpnClientConfig
+        ):
+            raise TypeError("client_config must be a VpnClientConfig or None")
+        if self.client_config is not None and (
+            self.client is None
+            or self.client_config.username != self.client.username
+            or self.client_config.protocol is not self.client.protocol
+        ):
+            raise ValueError("client_config must belong to the created client")
         if self.operation.status is VpnOperationStatus.FAILED and any(
             item is not None
-            for item in (self.client, self.credential, self.assigned_address)
+            for item in (
+                self.client,
+                self.credential,
+                self.assigned_address,
+                self.client_config,
+            )
         ):
             raise ValueError("failed creation cannot include committed client material")
         if (
@@ -185,13 +201,21 @@ class VpnClientCreationResult:
                     ) from exc
         elif self.assigned_address is not None:
             raise ValueError("assigned_address is only valid for AWG clients")
-        if (
-            self.operation.status is VpnOperationStatus.SUCCEEDED
-            and self.client.protocol is not VpnProtocol.AWG
-            and self.credential is None
-        ):
+        if self.client.protocol is VpnProtocol.AWG:
+            if (
+                self.operation.status
+                in {VpnOperationStatus.SUCCEEDED, VpnOperationStatus.PARTIAL}
+                and self.client_config is None
+            ):
+                raise ValueError(
+                    "committed AWG creation must include an immutable client_config snapshot"
+                )
+        elif self.operation.status in {
+            VpnOperationStatus.SUCCEEDED,
+            VpnOperationStatus.PARTIAL,
+        } and self.credential is None:
             raise ValueError(
-                "successful non-AWG creation must include its generated credential"
+                "committed non-AWG creation must include its generated credential"
             )
 
 
@@ -446,6 +470,11 @@ class VpnCredentialRotationResult:
             if self.credential is None and not links:
                 raise ValueError(
                     "successful rotation must include new delivery material"
+                )
+        elif self.operation.status is VpnOperationStatus.PARTIAL:
+            if self.credential is None and not links:
+                raise ValueError(
+                    "partial rotation must retain new delivery material or require recovery"
                 )
         elif self.operation.status is VpnOperationStatus.FAILED:
             if self.client is not None or self.credential is not None or links:
