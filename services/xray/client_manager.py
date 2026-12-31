@@ -69,7 +69,11 @@ def _apply_journaled_create(config: dict, previous: dict, username: str) -> None
         if record is not None:
             try:
                 set_xray_mutation_phase(record["operation_id"], "rolled_back")
-                clear_pending_xray_mutation(record["operation_id"])
+                try:
+                    clear_pending_xray_mutation(record["operation_id"])
+                except Exception:
+                    # The terminal phase is durable; cleanup can be retried.
+                    pass
             except Exception as journal_error:
                 raise NativeRollbackError(
                     "Xray mutation rolled back but its journal could not be closed: "
