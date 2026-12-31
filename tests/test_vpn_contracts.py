@@ -347,6 +347,30 @@ def test_partial_creation_requires_client_identity_for_reconciliation() -> None:
         )
 
 
+def test_partial_awg_creation_requires_valid_address_for_reconciliation() -> None:
+    operation = VpnOperationResult(
+        VpnOperationStatus.RECOVERY_REQUIRED,
+        "AWG runtime peer rollback failed",
+    )
+    client = VpnClient("alice", VpnProtocol.AWG)
+
+    with pytest.raises(ValueError, match="assigned_address"):
+        VpnClientCreationResult(operation, client=client)
+    with pytest.raises(ValueError, match="valid IP address"):
+        VpnClientCreationResult(
+            operation,
+            client=client,
+            assigned_address="not-an-ip",
+        )
+
+    result = VpnClientCreationResult(
+        operation,
+        client=client,
+        assigned_address="10.66.66.8",
+    )
+    assert result.assigned_address == "10.66.66.8"
+
+
 def test_partial_creation_rejects_invalid_client_identity_type() -> None:
     with pytest.raises(TypeError, match="client"):
         VpnClientCreationResult(
