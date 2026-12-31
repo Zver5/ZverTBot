@@ -612,7 +612,7 @@ def get_client_stats_text(username, proto):
         online = get_hysteria_online()
         if online is None:
             status = "⚪ Статус подключения недоступен"
-        elif username in online:
+        elif online.get(username, 0) > 0:
             devices = online[username]
             status = f"✅ Активен · устройств: {devices}"
         else:
