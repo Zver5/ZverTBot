@@ -95,7 +95,7 @@ def test_collect_access_log_traffic_keeps_totals_after_log_truncation(tmp_path):
     assert result["alice"] == {"uplink": 105, "downlink": 215}
 
 
-def test_collect_access_log_traffic_ignores_events_without_user_and_bad_lines(tmp_path):
+def test_collect_access_log_traffic_does_not_advance_past_unattributable_events(tmp_path):
     log = tmp_path / "access.log"
     state = tmp_path / "traffic-state.json"
     log.write_text(
@@ -103,7 +103,9 @@ def test_collect_access_log_traffic_ignores_events_without_user_and_bad_lines(tm
         encoding="utf-8",
     )
 
-    assert collect_access_log_traffic(log, state) == {}
+    with pytest.raises(ValueError, match="Некорректная запись Caddy access log"):
+        collect_access_log_traffic(log, state)
+    assert not state.exists()
 
 
 
@@ -203,3 +205,37 @@ def test_collect_access_log_traffic_rejects_invalid_state_shapes(
         collect_access_log_traffic(log, state)
 
     assert state.read_text(encoding="utf-8") == payload
+
+ 
+@pytest.mark.parametrize(
+    "counter",
+    [None, "100", -1, True, 1.5],
+)
+def test_collect_access_log_traffic_rejects_invalid_persisted_counters(
+    tmp_path,
+    counter,
+):
+    log = tmp_path / "access.log"
+    state = tmp_path / "traffic-state.json"
+    log.write_text(_event("alice", 1, 2) + "\\n", encoding="utf-8")
+    payload = {
+        "files": {},
+        "clients": {"alice": {"uplink": counter, "downlink": 2}},
+    }
+    state.write_text(json.dumps(payload), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="счётчика NaiveProxy traffic"):
+        collect_access_log_traffic(log, state)
+
+    assert json.loads(state.read_text(encoding="utf-8")) == payload
+
+
+def test_collect_access_log_traffic_does_not_advance_without_client_identity(
+    tmp_path,
+):
+    log = tmp_path / "access.log"
+    state = tmp_path / "traffic-state.json"
+    log.write_text(json.dumps({"bytes_read": 100, "size": 200}) + "\\n")
+    with pytest.raises(ValueError, match="отсутствует user_id"):
+        collect_access_log_traffic(log, state)
+    assert not state.exists()
