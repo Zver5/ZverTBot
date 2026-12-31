@@ -1012,3 +1012,14 @@ is not authoritative live-online telemetry.
 AWG runtime counters are server-relative: peer `rx_bytes` is client upload,
 while peer `tx_bytes` is client download. The typed adapter follows the same
 direction mapping as the existing cumulative collector.
+
+
+### Typed NaiveProxy traffic adapter
+
+NaiveProxy counters are cumulative bytes reconstructed from Caddy access-log
+events. The traffic-state file now records a timezone-aware observation time
+whenever the active/rotated logs are successfully scanned. The typed adapter
+consumes pending log events under the shared client-operation lock and returns
+the resulting per-user cumulative counters with that timestamp. Legacy state
+without an observation time, missing clients, or invalid counters are treated
+as unavailable. This is traffic telemetry, not authoritative online presence.
