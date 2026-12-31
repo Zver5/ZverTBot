@@ -49,7 +49,7 @@ def get_xray_clients_from_config(cfg):
     return get_vless_clients(cfg)
 
 
-def get_naiveproxy_raw_stats():
+def get_naiveproxy_raw_stats() -> dict | None:
     """Return cumulative per-user byte counters from Caddy access-log events."""
     from config.paths import NAIVEPROXY_ACCESS_LOG
     try:
@@ -64,7 +64,7 @@ def get_naiveproxy_raw_stats():
         )
     except Exception as exc:
         logger.warning("naiveproxy_traffic.collect_failed | error=%s", exc)
-        return {}
+        return None
 
 
 def sync_and_archive(data):
@@ -520,25 +520,27 @@ def collect():
             )
 
     naiveproxy = get_naiveproxy_raw_stats()
-    for username, stat in naiveproxy.items():
-        history = old_cl.get(username, {})
-        total_up = max(0, int(stat.get("uplink", 0)))
-        total_dn = max(0, int(stat.get("downlink", 0)))
-        previous_up = int(history.get("uplink", 0))
-        previous_dn = int(history.get("downlink", 0))
-        delta = max(0, total_up - previous_up) + max(0, total_dn - previous_dn)
-        new["clients"][username] = {
-            "uplink": total_up,
-            "downlink": total_dn,
-            "total": total_up + total_dn,
-            "_snap_up": total_up,
-            "_snap_down": total_dn,
-            "_delta": delta,
-            "proto": "naiveproxy",
-            "last_seen": ts if delta > 100 else history.get("last_seen", "never"),
-        }
-        log(f"NaiveProxy {username}: delta={delta} total={total_up}/{total_dn}")
-
+    if naiveproxy is None:
+        log("NaiveProxy traffic unavailable; preserving previous snapshots")
+    else:
+        for username, stat in naiveproxy.items():
+            history = old_cl.get(username, {})
+            total_up = max(0, int(stat.get("uplink", 0)))
+            total_dn = max(0, int(stat.get("downlink", 0)))
+            previous_up = int(history.get("uplink", 0))
+            previous_dn = int(history.get("downlink", 0))
+            delta = max(0, total_up - previous_up) + max(0, total_dn - previous_dn)
+            new["clients"][username] = {
+                "uplink": total_up,
+                "downlink": total_dn,
+                "total": total_up + total_dn,
+                "_snap_up": total_up,
+                "_snap_down": total_dn,
+                "_delta": delta,
+                "proto": "naiveproxy",
+                "last_seen": ts if delta > 100 else history.get("last_seen", "never"),
+            }
+            log(f"NaiveProxy {username}: delta={delta} total={total_up}/{total_dn}")
     sync_and_archive(new)
     content = json.dumps(new, indent=2)
     atomic_write(OUT, content)
