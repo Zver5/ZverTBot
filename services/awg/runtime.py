@@ -190,6 +190,7 @@ def get_interface_output(interface: str) -> str | None:
         )
     except (
         FileNotFoundError,
+        subprocess.CalledProcessError,
         subprocess.TimeoutExpired,
     ):
         return None
