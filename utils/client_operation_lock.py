@@ -100,24 +100,22 @@ def client_operation_lock(
                                 "требуется восстановление незавершённого переименования"
                             )
                     if not allow_pending_mutation:
+                        from services.awg_mutation_journal import has_pending_awg_mutation
                         from services.hysteria_mutation_journal import (
                             has_pending_hysteria_mutation,
                         )
+                        from services.xray_mutation_journal import has_pending_xray_mutation
 
                         if has_pending_hysteria_mutation():
                             raise RuntimeError(
                                 "Операции с клиентами временно заблокированы: "
                                 "требуется восстановление незавершённой мутации Hysteria 2"
                             )
-                        from services.xray_mutation_journal import has_pending_xray_mutation
-
                         if has_pending_xray_mutation():
                             raise RuntimeError(
                                 "Операции с клиентами временно заблокированы: "
                                 "требуется восстановление незавершённой мутации Xray"
                             )
-                        from services.awg_mutation_journal import has_pending_awg_mutation
-
                         if has_pending_awg_mutation():
                             raise RuntimeError(
                                 "Операции с клиентами временно заблокированы: "
