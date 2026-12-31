@@ -482,9 +482,15 @@ def test_client_stats_awg_stale_and_never_handshakes_are_offline(monkeypatch):
 
 
 def test_client_stats_awg_missing_handshake_timestamp_is_unknown(monkeypatch):
-    monkeypatch.setattr(st, "load_awg_registry", lambda: {"user": {"ip": "10.0.0.2"}})
     monkeypatch.setattr(
-        st, "get_client_traffic", lambda _username: {"uplink": 1, "downlink": 2, "total": 3}
+        st,
+        "load_awg_registry",
+        lambda: {"user": {"ip": "10.0.0.2"}},
+    )
+    monkeypatch.setattr(
+        st,
+        "get_client_traffic",
+        lambda _username: {"uplink": 1, "downlink": 2, "total": 3},
     )
     peer = Mock(
         public_key="PUBKEY",
