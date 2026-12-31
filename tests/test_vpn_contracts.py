@@ -174,14 +174,54 @@ def test_awg_creation_config_snapshot_must_match_client_identity() -> None:
 
 def test_client_creation_separates_identity_and_credential() -> None:
     client = VpnClient("alice", VpnProtocol.HYSTERIA)
+    link = VpnConnectionLink(
+        VpnSecret(
+            "hysteria2://alice%3Apassword-value@example.invalid:443/"
+            "?obfs=salamander&obfs-password=shared-secret"
+            "&sni=example.invalid&insecure=0"
+        ),
+        VpnProtocol.HYSTERIA,
+        "alice",
+        endpoint_port=443,
+    )
     result = VpnClientCreationResult(
         VpnOperationResult(VpnOperationStatus.SUCCEEDED, "created"),
         client=client,
         credential=VpnSecret("password-value"),
+        connection_links=(link,),
     )
     assert result.client is client
     assert result.credential is not None
     assert "password-value" not in repr(result)
+
+
+def test_successful_non_awg_creation_requires_connection_link_snapshot() -> None:
+    with pytest.raises(ValueError, match="immutable connection-link snapshot"):
+        VpnClientCreationResult(
+            VpnOperationResult(VpnOperationStatus.SUCCEEDED, "created"),
+            client=VpnClient("alice", VpnProtocol.VLESS),
+            credential=VpnSecret("uuid"),
+        )
+
+
+def test_creation_link_must_match_created_client_and_credential() -> None:
+    link = VpnConnectionLink(
+        VpnSecret(
+            "hysteria2://alice%3Aold-password@example.invalid:443/"
+            "?obfs=salamander&obfs-password=shared-secret"
+            "&sni=example.invalid&insecure=0"
+        ),
+        VpnProtocol.HYSTERIA,
+        "alice",
+        endpoint_port=443,
+    )
+    with pytest.raises(ValueError, match="creation credential"):
+        VpnClientCreationResult(
+            VpnOperationResult(VpnOperationStatus.SUCCEEDED, "created"),
+            client=VpnClient("alice", VpnProtocol.HYSTERIA),
+            credential=VpnSecret("new-password"),
+            connection_links=(link,),
+        )
 
 
 def test_failed_client_creation_cannot_return_client_material() -> None:
