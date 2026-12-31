@@ -867,5 +867,6 @@ def test_awg_add_user_reports_uncertain_when_runtime_rollback_fails(monkeypatch)
     assert isinstance(result, NativeMutationResult)
     assert result.state is NativeMutationState.UNCERTAIN
     assert result.uncertain is True
+    assert result.operation_id == "f" * 32
     assert "runtime rollback failed" in result.message
     assert calls[-1][-1] == "remove"
