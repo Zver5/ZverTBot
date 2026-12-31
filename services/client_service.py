@@ -47,13 +47,13 @@ from services.naiveproxy.traffic import (
     rename_naiveproxy_traffic_user,
     save_naiveproxy_traffic_state,
 )
+from services.vpn_adapters import get_vpn_client_list_service
 from services.xray.config_manager import (
     get_all_vless_clients,
     load_xray_config,
     remove_client_from_all_inbounds,
     rename_client_in_config,
 )
-from services.vpn_adapters import get_vpn_client_list_service
 from services.xray.config_transaction import apply_xray_config
 from utils.client_operation_lock import client_operation_lock
 from utils.logger import logger
