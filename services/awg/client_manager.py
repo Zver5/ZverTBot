@@ -51,11 +51,11 @@ def awg_add_user(username: str) -> tuple[bool, str]:
         original_config = load_awg_config()
         ready, problems = get_awg_readiness(original_config)
         if not ready:
-            details = "\\n".join(f"• {problem}" for problem in problems)
+            details = "\n".join(f"• {problem}" for problem in problems)
             return (
                 False,
-                "❌ Конфигурация AWG не готова к созданию клиента.\\n\\n"
-                f"Причина:\\n{details}\\n\\n"
+                "❌ Конфигурация AWG не готова к созданию клиента.\n\n"
+                f"Причина:\n{details}\n\n"
                 "⚙️ Настройте awg0.conf и повторите создание клиента.",
             )
 

@@ -7,7 +7,11 @@ from unittest.mock import Mock
 import pytest
 
 import services.xray.client_manager as cm
-from services.native_mutation import NativeMutationResult, NativeMutationState, NativeRollbackError
+from services.native_mutation import (
+    NativeMutationResult,
+    NativeMutationState,
+    NativeRollbackError,
+)
 
 
 @pytest.fixture(autouse=True)

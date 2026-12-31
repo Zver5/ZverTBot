@@ -758,7 +758,10 @@ def test_awg_del_user_rejects_case_insensitive_duplicate_registry_names(
 
 def test_awg_add_user_exposes_committed_native_outcome(monkeypatch):
     from services.awg import client_manager as cm
-    from services.native_mutation import NativeMutationResult, NativeMutationState
+    from services.native_mutation import (
+        NativeMutationResult,
+        NativeMutationState,
+    )
 
     registry = {}
     monkeypatch.setattr(cm, "is_username_unique_awg", lambda _username: True)
@@ -772,6 +775,7 @@ def test_awg_add_user_exposes_committed_native_outcome(monkeypatch):
             returncode = 0
             stderr = ""
             stdout = "PRIVKEY" if args == ["awg", "genkey"] else "PUBKEY"
+
         return Result()
 
     monkeypatch.setattr(cm.subprocess, "run", fake_run)
@@ -788,7 +792,10 @@ def test_awg_add_user_exposes_committed_native_outcome(monkeypatch):
 
 def test_awg_add_user_reports_uncertain_when_runtime_rollback_fails(monkeypatch):
     from services.awg import client_manager as cm
-    from services.native_mutation import NativeMutationResult, NativeMutationState
+    from services.native_mutation import (
+        NativeMutationResult,
+        NativeMutationState,
+    )
 
     registry = {}
     calls = []
@@ -809,6 +816,7 @@ def test_awg_add_user_reports_uncertain_when_runtime_rollback_fails(monkeypatch)
             returncode = 1 if args[-1] == "remove" else 0
             stderr = "runtime rollback failed" if args[-1] == "remove" else ""
             stdout = "PRIVKEY" if args == ["awg", "genkey"] else "PUBKEY"
+
         return Result()
 
     monkeypatch.setattr(cm.subprocess, "run", fake_run)
