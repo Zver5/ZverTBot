@@ -106,3 +106,39 @@ def test_send_awg_config_not_found(monkeypatch):
 
     with pytest.raises(ValueError, match="Config not found"):
         delivery.send_qr_or_conf(bot, 123, "unknown", "awg")
+
+
+
+def test_send_awg_uses_immutable_config_snapshot_without_rereading_registry(
+    monkeypatch,
+):
+    bot = FakeBot()
+    calls = []
+
+    def unexpected_config_read(_username):
+        raise AssertionError("AWG config snapshot must be used directly")
+
+    monkeypatch.setattr(delivery, "awg_get_config", unexpected_config_read)
+    monkeypatch.setattr(delivery, "get_awg_listen_port", lambda: "51820")
+
+    def fake_run(*args, **kwargs):
+        calls.append(args[0])
+        qr_path = args[0][args[0].index("-o") + 1]
+        with open(qr_path, "wb") as qr_file:
+            qr_file.write(b"fake qr")
+
+    monkeypatch.setattr(delivery.subprocess, "run", fake_run)
+    monkeypatch.setattr(delivery.os.path, "exists", lambda _path: False)
+
+    delivery.send_qr_or_conf(
+        bot,
+        123,
+        "alice",
+        "awg",
+        config_snapshot="IMMUTABLE AWG CONFIG",
+        assigned_address="10.66.66.10",
+    )
+
+    assert "IMMUTABLE AWG CONFIG" in calls[0]
+    assert "10.66.66.10" in bot.photos[0]["caption"]
+    assert bot.documents[0]["caption"] == "📄 Конфигурация AWG: `alice`"
