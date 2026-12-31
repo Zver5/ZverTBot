@@ -281,3 +281,20 @@ def isolate_management_bot(monkeypatch):
     from handlers.admin import management
 
     monkeypatch.setattr(management, "bot", Mock())
+
+
+@pytest.fixture(autouse=True)
+def isolate_awg_mutation_journal(tmp_path, monkeypatch):
+    """Keep the durable AWG recovery journal private to each test."""
+    from services import awg_mutation_journal
+
+    monkeypatch.setattr(
+        awg_mutation_journal,
+        "JOURNAL_PATH",
+        tmp_path / "awg_mutation_journal.json",
+    )
+    monkeypatch.setattr(
+        awg_mutation_journal,
+        "SNAPSHOT_DIR",
+        tmp_path / "awg_mutation_snapshots",
+    )
