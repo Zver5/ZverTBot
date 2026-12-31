@@ -573,6 +573,14 @@ compatibility wrapper around the typed result.
   at the mutation boundary and build the fresh link from that exact credential;
   it must not re-read mutable config later and assume it is still the same
   credential.
+  The current rotation handler also reports that the old settings were
+  preserved whenever the manager returns `False`. That statement is unsafe:
+  the manager catches transaction exceptions into the same boolean result even
+  when its rollback failed. The user can therefore be told the old password is
+  still valid while the server state is uncertain. A typed
+  RECOVERY_REQUIRED outcome must reach the handler, which must explicitly warn
+  that the active credential is unknown and block further mutation until
+  reconciliation; never claim rollback succeeded based on `False`.
 - The current delivery helper regenerates VLESS links and AWG config in
   separate reads for different delivery artifacts. A migration must pass one
   immutable material snapshot through QR, text and document generation.
