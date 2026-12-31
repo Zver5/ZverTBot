@@ -381,6 +381,10 @@ can map it. These are migration blockers, not reasons to guess from message text
   leave an untracked live peer. The manager must surface rollback failure as a
   typed recovery-required outcome and preserve enough identity to reconcile
   runtime, registry and config.
+  The current failure tuple also omits the already allocated IP, so an adapter
+  cannot populate the contract's required `assigned_address` from that return
+  value. The typed outcome must return the IP (or retain a durable reconciliation
+  record) even when the registry entry is removed.
 - `hysteria_add_user` and `naiveproxy_add_user` also convert all exceptions
   into `(False, message)`. Their native apply helpers attempt config and
   service rollback, but explicitly raise when rollback itself fails. The
