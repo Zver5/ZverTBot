@@ -846,3 +846,35 @@ NaiveProxy create. It does not yet wire mutation adapters or change Telegram
 handler delivery. The next step is to verify the complete recovery/test slice,
 then wire adapters without changing the existing handlers' compatibility
 surface.
+
+
+
+## Typed provisioning adapters and Telegram delivery
+
+The protocol adapters now expose typed create outcomes for VLESS, AWG,
+Hysteria and NaiveProxy. Hysteria also exposes typed credential rotation.
+Legacy native two-value return behavior remains available underneath the
+adapters, but the adapter translates typed \`UNCERTAIN\` results only when a
+real durable operation ID is present.
+
+- Successful creates return a client identity plus protocol-appropriate
+  credential/link snapshots. AWG returns the immutable client config snapshot
+  and assigned address.
+- If native creation commits but link/config export fails, the adapter returns
+  \`PARTIAL\` and retains the credential/address where available. Partial AWG
+  export failure does not fabricate a config snapshot.
+- If native state is uncertain, the adapter returns \`RECOVERY_REQUIRED\` with
+  the actual journal ID. AWG also resolves the assigned address from that
+  journal.
+- Successful operation messages are generic. Credentials stay in redacted
+  \`VpnSecret\` values and are also excluded from the native mutation result
+  representation.
+- The admin client-create flow now uses the provision adapter. The AWG
+  first-client setup path uses the same adapter and sends the exact immutable
+  config snapshot. Hysteria credential rotation uses the adapter's immutable
+  connection-link snapshot for QR/text delivery and no longer re-reads mutable
+  config after rotation.
+
+This is the first adapter/handler wiring slice. Delete/rename remain in their
+existing coordinator paths. Additional handler surfaces and fault-injection
+coverage still need to be reviewed before the PR can leave Draft.
