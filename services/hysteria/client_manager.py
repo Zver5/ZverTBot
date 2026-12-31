@@ -149,6 +149,7 @@ def _apply_journaled_credentials(
     *,
     operation: str,
     username: str,
+    start_if_inactive: bool = True,
 ) -> None:
     record = None
 
@@ -162,7 +163,12 @@ def _apply_journaled_credentials(
         )
 
     try:
-        _apply(config, previous, before_apply=prepare)
+        _apply(
+            config,
+            previous,
+            before_apply=prepare,
+            start_if_inactive=start_if_inactive,
+        )
     except NativeRollbackError as exc:
         # Keep the prepared journal. Startup recovery will restore and verify
         # the previous config and service state before allowing more mutations.
@@ -295,6 +301,8 @@ def hysteria_rotate_credentials(username: str) -> tuple[bool, str]:
             previous,
             operation="rotate",
             username=actual,
+            # Rotation must not start a service that was intentionally stopped.
+            start_if_inactive=False,
         )
         return NativeMutationResult(
             True,
