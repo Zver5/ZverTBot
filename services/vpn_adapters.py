@@ -167,7 +167,7 @@ def _connection_links(
     else:
         values = tuple(raw_links)
     links = []
-    for index, value in enumerate(values):
+    for value in values:
         if not isinstance(value, str) or not value:
             raise ValueError("Protocol link generator returned an invalid URI")
         parsed = urlsplit(value)
