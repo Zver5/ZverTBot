@@ -129,7 +129,9 @@ def test_naiveproxy_traffic_recovery_merges_events_after_forward_rename(
         },
     }
     saved = []
-    monkeypatch.setattr(traffic, "collect_access_log_traffic", lambda *_args: None)
+    monkeypatch.setattr(
+        traffic, "collect_access_log_traffic", lambda *_args: None
+    )
     monkeypatch.setattr(traffic, "load_naiveproxy_traffic_state", lambda: state)
     monkeypatch.setattr(
         traffic,
@@ -403,7 +405,7 @@ def test_xray_recovery_restarts_active_service_if_config_is_already_restored(
     apply.assert_not_called()
     restart.assert_called_once_with("xray")
 
- 
+
 def test_naiveproxy_traffic_recovery_rejects_corrupt_counters_without_mutation(
     monkeypatch,
 ):
