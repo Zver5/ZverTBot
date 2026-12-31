@@ -304,7 +304,7 @@ def test_vless_provision_adapter_preserves_configured_inbound_label_order(
     monkeypatch.setattr(
         adapters,
         "xray_get_link",
-        lambda _username: "\\n".join(
+        lambda _username: "\n".join(
             link_template.replace("PORT", str(port))
             for port in (2096, 443)
         ),
