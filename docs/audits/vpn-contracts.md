@@ -306,7 +306,7 @@ suite is required before those operations can move.
 | Protocol | Upload | Download | Status/activity source |
 |---|---|---|---|
 | VLESS/Xray | Xray user uplink | Xray user downlink | last_seen is inferred from traffic delta (currently over 100 bytes), not a live-presence API |
-| AWG | Peer rx_bytes (server receives from client) | Peer tx_bytes (server sends to client) | Numeric latest-handshake timestamp; UI currently applies a 300-second threshold, but telemetry failures are collapsed into offline |
+| AWG | Peer rx_bytes (server receives from client) | Peer tx_bytes (server sends to client) | Current stats path treats every non-"never" human-readable handshake as active, with no freshness threshold; an unavailable runtime read is also rendered as offline |
 | Hysteria 2 | API tx (client upload in server-remote perspective) | API rx | /online returns connected device counts; this is the strongest live-presence source |
 | NaiveProxy | Caddy bytes_read (client to proxy) | Caddy size (proxy to client) | Access-log request time is recent activity, not a live tunnel state; traffic may lag until completed log records |
 
@@ -918,3 +918,19 @@ all four protocol namespaces before writing the durable rename intent; a
 regression test covers the NaiveProxy collision. Case-only renames retain the
 existing behavior because the current account is itself present in each
 relevant namespace.
+
+### AWG status freshness gap
+
+The status audit corrected an inaccurate statement in the earlier telemetry
+notes. `services.stats.get_client_stats_text()` currently marks an AWG client
+active whenever `latest_handshake` is any non-empty value other than
+`never`; it does not calculate the age of the handshake. The same path
+initializes the result as offline and leaves it there when runtime telemetry
+cannot be read. Consequently, stale handshakes can appear online and a failed
+telemetry read can appear as a confirmed offline state.
+
+Do not reuse this behavior for `VpnClientStatus.online`. A status adapter must
+use a timestamp with an explicit freshness window (the intended UI threshold
+is 300 seconds) and preserve unavailable/failed observations as unknown rather
+than offline. Add tests for fresh, stale, never and unavailable runtime states
+before wiring AWG status into handlers.
