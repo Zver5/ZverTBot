@@ -3,10 +3,15 @@
 ## Scope and compatibility boundary
 
 The contracts define the application boundary for VPN client adapters.
-This PR adds validated models, capability-specific interfaces and the first
-read-only client-list adapters. It does not replace protocol managers, the
-Telegram delivery layer, the cross-protocol mutation coordinator, persistent
-stores, journals, or runtime transaction helpers.
+This PR now includes validated models, capability-specific interfaces, four
+protocol client-list adapters, typed provisioning adapters for all four
+protocols, and typed Hysteria credential rotation. The admin create flow and
+AWG first-client setup use the provisioning adapters; Hysteria rotation uses
+the immutable result snapshot. Protocol managers, persistent stores, native
+journals and runtime transaction helpers remain the source of truth underneath.
+The cross-protocol delete/rename coordinator, status and traffic paths remain
+on their established application paths until separate parity and recovery
+gates are complete.
 
 The identifiers in VpnProtocol describe client protocols:
 
@@ -902,3 +907,14 @@ so the existing explicit client-card config action can regenerate a config
 later. The creation handler does not attempt delivery without a snapshot and
 does not repeat the mutation. Only SUCCEEDED carries the immutable config
 snapshot that is reused byte-for-byte for immediate QR and document delivery.
+
+### Rename identity validation follow-up
+
+A final cross-protocol rename review found that the preflight uniqueness check
+covered VLESS, AWG and Hysteria but omitted the existing NaiveProxy validator.
+That allowed a rename to collide with an already provisioned NaiveProxy user
+when the old and new names differed beyond case. The coordinator now checks
+all four protocol namespaces before writing the durable rename intent; a
+regression test covers the NaiveProxy collision. Case-only renames retain the
+existing behavior because the current account is itself present in each
+relevant namespace.
