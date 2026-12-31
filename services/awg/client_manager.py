@@ -17,6 +17,12 @@ from services.awg.config_manager import (
     save_awg_config,
 )
 from services.awg.ip_manager import find_free_awg_ip
+from services.awg_mutation_journal import (
+    clear_pending_awg_mutation,
+    prepare_awg_mutation,
+    remove_awg_runtime_peer,
+    set_awg_mutation_phase,
+)
 from services.native_mutation import (
     NativeMutationResult,
     NativeMutationState,
@@ -37,6 +43,7 @@ def awg_add_user(username: str) -> tuple[bool, str]:
     registry_may_have_changed = False
     runtime_may_have_changed = False
     config_may_have_changed = False
+    journal_record = None
 
     try:
         if not is_username_unique_awg(username):
@@ -85,6 +92,14 @@ def awg_add_user(username: str) -> tuple[bool, str]:
         if not ip:
             return False, "❌ Нет свободных IP (8-99)"
 
+        journal_record = prepare_awg_mutation(
+            username,
+            public_key,
+            ip,
+            original_config,
+            original_registry,
+        )
+
         # Mark each store as potentially changed before invoking it: a failed
         # command/write can still have partially applied its side effect.
         runtime_may_have_changed = True
@@ -111,6 +126,20 @@ def awg_add_user(username: str) -> tuple[bool, str]:
         registry_may_have_changed = True
         save_awg_registry(updated_registry)
 
+        try:
+            set_awg_mutation_phase(journal_record["operation_id"], "committed")
+        except Exception as journal_error:
+            return NativeMutationResult(
+                False,
+                f"❌ Клиент AWG создан, но фиксация журнала не удалась: {journal_error}",
+                NativeMutationState.UNCERTAIN,
+                journal_record["operation_id"],
+            )
+        try:
+            clear_pending_awg_mutation(journal_record["operation_id"])
+        except OSError:
+            pass
+
         logger.info("awg.client.created | username=%s | ip=%s", username, ip)
         return NativeMutationResult(
             True,
@@ -135,21 +164,16 @@ def awg_add_user(username: str) -> tuple[bool, str]:
 
         if runtime_may_have_changed and "public_key" in locals():
             try:
-                rollback = subprocess.run(
-                    ["awg", "set", "awg0", "peer", public_key, "remove"],
-                    capture_output=True,
-                    text=True,
-                )
-                if getattr(rollback, "returncode", 0) != 0:
-                    rollback_errors.append(
-                        "runtime: "
-                        + (
-                            getattr(rollback, "stderr", "")
-                            or "команда удаления peer завершилась с ошибкой"
-                        )
-                    )
+                remove_awg_runtime_peer(public_key)
             except Exception as rollback_error:
                 rollback_errors.append(f"runtime: {rollback_error}")
+
+        if not rollback_errors and journal_record is not None:
+            try:
+                set_awg_mutation_phase(journal_record["operation_id"], "rolled_back")
+                clear_pending_awg_mutation(journal_record["operation_id"])
+            except Exception as journal_error:
+                rollback_errors.append(f"journal: {journal_error}")
 
         logger.error(
             "awg.client.add_failed | username=%s | error=%s | rollback_errors=%s",
@@ -163,6 +187,7 @@ def awg_add_user(username: str) -> tuple[bool, str]:
                 f"❌ Ошибка AWG: {error!s}; ошибки отката: "
                 + "; ".join(rollback_errors),
                 NativeMutationState.UNCERTAIN,
+                journal_record["operation_id"] if journal_record else None,
             )
         return False, f"❌ Ошибка AWG: {error!s}"
 
