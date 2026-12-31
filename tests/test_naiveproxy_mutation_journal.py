@@ -69,7 +69,7 @@ def test_snapshot_is_removed_before_terminal_journal(tmp_path, monkeypatch):
     record = journal.prepare_naiveproxy_mutation(
         "bob", sample_config(), "old Caddyfile", service_was_active=False
     )
-    set_naiveproxy_mutation_phase(record["operation_id"], "committed")
+    journal.set_naiveproxy_mutation_phase(record["operation_id"], "committed")
     snapshot_path = journal.SNAPSHOT_DIR / record["snapshot_file"]
     journal_path = journal.JOURNAL_PATH
     fsync_states = []
@@ -80,7 +80,7 @@ def test_snapshot_is_removed_before_terminal_journal(tmp_path, monkeypatch):
         original_fsync(fd)
 
     monkeypatch.setattr(journal.os, "fsync", observe_fsync)
-    clear_pending_naiveproxy_mutation(record["operation_id"])
+    journal.clear_pending_naiveproxy_mutation(record["operation_id"])
 
     assert fsync_states == [(False, True), (False, False)]
 
