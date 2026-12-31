@@ -241,3 +241,25 @@ def test_collect_access_log_traffic_does_not_advance_without_client_identity(
     with pytest.raises(ValueError, match="отсутствует user_id"):
         collect_access_log_traffic(log, state)
     assert not state.exists()
+
+ 
+@pytest.mark.parametrize(
+    "event",
+    [
+        {"user_id": "alice", "size": 20},
+        {"user_id": "alice", "bytes_read": "10", "size": 20},
+        {"user_id": "alice", "bytes_read": 10, "size": -1},
+    ],
+)
+def test_collect_access_log_traffic_rejects_invalid_event_counters(
+    tmp_path,
+    event,
+):
+    log = tmp_path / "access.log"
+    state = tmp_path / "traffic-state.json"
+    log.write_text(json.dumps(event) + "\\n", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="счётчика NaiveProxy traffic"):
+        collect_access_log_traffic(log, state)
+
+    assert not state.exists()
