@@ -263,3 +263,21 @@ def test_rename_does_not_mutate_stores_when_intent_cannot_be_persisted(
     assert errors and "журнал" in errors[0].lower()
     usage_rename.assert_not_called()
     hysteria_rename.assert_not_called()
+
+def test_rename_rejects_name_already_used_by_naiveproxy(monkeypatch):
+    for name in (
+        "is_username_unique_vless",
+        "is_username_unique_awg",
+        "is_username_unique_hysteria",
+    ):
+        monkeypatch.setattr(f"utils.validators.{name}", lambda _username: True)
+    monkeypatch.setattr(
+        "utils.validators.is_username_unique_naiveproxy",
+        lambda _username: False,
+    )
+
+    errors = client_service.rename_client("alice", "bob")
+
+    assert errors == [
+        "❌ Имя bob уже занято в NaiveProxy (без учёта регистра)"
+    ]
