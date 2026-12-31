@@ -699,11 +699,18 @@ def test_add_user_persists_journal_before_config_and_caddy_mutation(
     ]
 
 
-def test_add_user_uncertain_rollback_returns_real_journal_operation_id(monkeypatch):
+def test_add_user_uncertain_rollback_returns_real_journal_operation_id(
+    monkeypatch,
+    tmp_path,
+):
     from services.native_mutation import NativeMutationState, NativeRollbackError
 
     config = sample_config()
     record = {"operation_id": "a" * 32}
+    caddyfile = tmp_path / "Caddyfile"
+    caddyfile.write_text("old-caddyfile", encoding="utf-8")
+    monkeypatch.setattr(manager, "CADDYFILE", caddyfile)
+    monkeypatch.setattr(manager, "_service_is_active", lambda: True)
     monkeypatch.setattr(manager, "load_naive_config", lambda: deepcopy(config))
     monkeypatch.setattr(
         manager,
