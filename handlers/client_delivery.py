@@ -293,6 +293,58 @@ def send_qr_or_conf(bot, chat_id, username, proto, config_only=False):
             os.remove(qr_path)
 
 
+
+def send_connection_link_snapshot(bot, chat_id, username, connection_link):
+    """Send an already-built Hysteria link without re-reading mutable config."""
+    from services.vpn_contracts import VpnProtocol
+
+    if connection_link.protocol is not VpnProtocol.HYSTERIA:
+        raise ValueError("Snapshot delivery currently supports Hysteria links only")
+    link = connection_link.uri.reveal()
+    parsed = urlsplit(link)
+    port = parsed.port
+    if not port:
+        raise ValueError("Hysteria link snapshot has no endpoint port")
+
+    qr_file = tempfile.NamedTemporaryFile(
+        prefix=f"qr_{username}_",
+        suffix=".png",
+        delete=False,
+    )
+    qr_path = qr_file.name
+    qr_file.close()
+    try:
+        subprocess.run(
+            ["qrencode", "-t", "png", "-o", qr_path, "-l", "L", "-s", "3", link],
+            check=True,
+        )
+        caption = (
+            f"🌊 *Hysteria 2 QR:* \`{escape_md(username)}\`\n"
+            f"🌐 Сервер: \`{parsed.hostname}:{port}\`\n"
+            "🔌 Транспорт: \`UDP\`\n"
+            f"🔹 SNI: \`{parsed.hostname}\`"
+        )
+        with open(qr_path, "rb") as photo:
+            bot.send_photo(
+                chat_id,
+                photo,
+                caption=caption,
+                parse_mode="Markdown",
+            )
+        bot.send_message(
+            chat_id,
+            (
+                f"🔗 *Конфигурация для: {escape_md(username)}*\n"
+                f"*📱 Hysteria 2 · порт: {port}*\n"
+                f"\`\`\`{link}\`\`\`"
+            ),
+            parse_mode="Markdown",
+        )
+    finally:
+        if os.path.exists(qr_path):
+            os.remove(qr_path)
+
+
 def show_history_action(bot, cid, mid=None):
     """Показать последние действия бота."""
     import html
