@@ -42,10 +42,10 @@ def test_awg_show_exception(monkeypatch):
 
     monkeypatch.setattr(
         st,
-        "get_runtime_peers",
+        "get_runtime_peers_snapshot",
         Mock(side_effect=Exception("awg fail")),
     )
 
     text = st.get_client_stats_text("user", "awg")
 
-    assert "Оффлайн" in text
+    assert "недоступен" in text
