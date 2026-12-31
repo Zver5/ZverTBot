@@ -100,10 +100,10 @@ def test_awg_handshake_empty(monkeypatch):
         st, "get_client_traffic", lambda x: {"uplink": 0, "downlink": 0, "total": 0}
     )
 
-    with patch("subprocess.run", return_value=Mock(stdout="")):
+    with patch("subprocess.run", return_value=Mock(stdout="", returncode=0)):
         result = st.get_client_stats_text("user", "awg")
 
-    assert "недоступен" in result
+    assert "Оффлайн" in result
 
 
 def test_awg_command_exception(monkeypatch):
@@ -194,7 +194,7 @@ def test_get_client_stats_text_logs_standardized_awg_error(monkeypatch):
     )
     monkeypatch.setattr(
         st,
-        "get_runtime_peers",
+        "get_runtime_peers_snapshot",
         Mock(side_effect=error),
     )
 
