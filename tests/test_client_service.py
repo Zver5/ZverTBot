@@ -839,6 +839,7 @@ def test_delete_client_vless_commits_metadata_inside_xray_transaction(
         ("prepare", "vless", "client1"),
         ("apply", {"inbounds": []}),
         ("service_policy", "preserve"),
+        ("phase", "protocol_applied"),
         ("metadata", "client1", "vless"),
         ("phase", "metadata_applied"),
         ("phase", "committed"),
@@ -902,6 +903,7 @@ def test_delete_client_awg_commits_metadata_inside_awg_transaction(monkeypatch):
             {"public_key": "PUBLIC_KEY", "ip": "10.66.66.10"},
         ),
         ("awg", "client1"),
+        ("phase", "protocol_applied"),
         ("metadata", "client1", "awg"),
         ("phase", "metadata_applied"),
         ("phase", "committed"),
@@ -1686,6 +1688,7 @@ def test_delete_client_hysteria_commits_metadata_inside_protocol_transaction(
     assert calls == [
         ("prepare", "hysteria", "client1", {}),
         ("hysteria", "client1"),
+        ("phase", "protocol_applied"),
         ("metadata", "client1", "hysteria"),
         ("phase", "metadata_applied"),
         ("phase", "committed"),
@@ -1740,6 +1743,7 @@ def test_delete_client_naiveproxy_commits_metadata_inside_protocol_transaction(
     assert calls == [
         ("prepare", "naiveproxy", "client1", {}),
         ("naiveproxy", "client1"),
+        ("phase", "protocol_applied"),
         ("metadata", "client1", "naiveproxy"),
         ("phase", "metadata_applied"),
         ("phase", "committed"),
