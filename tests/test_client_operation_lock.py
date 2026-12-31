@@ -411,3 +411,69 @@ def test_xray_recovery_lock_bypasses_its_own_journal_only(
     recovery()
 
     assert called == [True]
+
+
+
+def test_lock_blocks_operations_while_awg_mutation_is_pending(
+    tmp_path,
+    monkeypatch,
+):
+    import pytest
+
+    from services import awg_mutation_journal as journal
+
+    monkeypatch.setattr(journal, "JOURNAL_PATH", tmp_path / "awg_mutation.json")
+    monkeypatch.setattr(journal, "SNAPSHOT_DIR", tmp_path / "snapshots")
+    journal.prepare_awg_mutation(
+        "alice",
+        "PUB-ALICE",
+        "10.66.66.8",
+        (
+            "[Interface]\n"
+            "PrivateKey = server-key\n"
+            "Address = 10.66.66.1/24\n"
+            "ListenPort = 58352\n"
+        ),
+        {"alice": {"privkey": "client-key", "pubkey": "PUB-ALICE", "ip": "10.66.66.8"}},
+    )
+    called = []
+
+    @client_operation_lock
+    def operation():
+        called.append(True)
+
+    with pytest.raises(RuntimeError, match="AWG"):
+        operation()
+
+    assert called == []
+
+
+def test_awg_recovery_lock_bypasses_its_own_journal_only(
+    tmp_path,
+    monkeypatch,
+):
+    from services import awg_mutation_journal as journal
+
+    monkeypatch.setattr(journal, "JOURNAL_PATH", tmp_path / "awg_mutation.json")
+    monkeypatch.setattr(journal, "SNAPSHOT_DIR", tmp_path / "snapshots")
+    journal.prepare_awg_mutation(
+        "alice",
+        "PUB-ALICE",
+        "10.66.66.8",
+        (
+            "[Interface]\n"
+            "PrivateKey = server-key\n"
+            "Address = 10.66.66.1/24\n"
+            "ListenPort = 58352\n"
+        ),
+        {"alice": {"privkey": "client-key", "pubkey": "PUB-ALICE", "ip": "10.66.66.8"}},
+    )
+    called = []
+
+    @client_operation_lock(allow_pending_mutation=True)
+    def recovery():
+        called.append(True)
+
+    recovery()
+
+    assert called == [True]
