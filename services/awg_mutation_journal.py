@@ -375,8 +375,6 @@ def recover_pending_awg_mutation() -> bool:
             "автоматическое восстановление остановлено"
         )
 
-
-
     snapshot = load_awg_snapshot(record)
     from data.storage import load_awg_registry, save_awg_registry
     from services.awg.config_manager import load_awg_config, save_awg_config
