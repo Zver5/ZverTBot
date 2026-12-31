@@ -508,6 +508,24 @@ def test_rotation_rejects_link_with_different_rotated_credential() -> None:
         )
 
 
+def test_naiveproxy_rotation_rejects_link_with_old_password() -> None:
+    link = VpnConnectionLink(
+        VpnSecret(
+            "naive+https://alice:old-password@example.invalid:443?padding=true"
+        ),
+        VpnProtocol.NAIVEPROXY,
+        "alice",
+        endpoint_port=443,
+    )
+    with pytest.raises(ValueError, match="does not match rotation credential"):
+        VpnCredentialRotationResult(
+            VpnOperationResult(VpnOperationStatus.SUCCEEDED, "rotated"),
+            client=VpnClient("alice", VpnProtocol.NAIVEPROXY),
+            credential=VpnSecret("new-password"),
+            connection_links=(link,),
+        )
+
+
 def test_vless_rotation_rejects_link_with_old_uuid() -> None:
     link = VpnConnectionLink(
         VpnSecret(
