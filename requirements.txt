@@ -4,7 +4,10 @@
 # Only packages required by the running bot and runtime-side collectors.
 # Development and test tools are listed in requirements-dev.txt.
 
-# Telegram Bot API
+# Telegram Bot API (migration target)
+aiogram~=3.34.0
+
+# Legacy dependency retained only until all TeleBot handlers and helpers are migrated.
 pyTelegramBotAPI~=4.36.1
 
 # HTTP/API clients
