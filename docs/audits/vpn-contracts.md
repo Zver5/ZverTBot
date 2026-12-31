@@ -369,6 +369,15 @@ the native API currently swallows errors. For VpnTrafficStats, measured zero
 is 0; unavailable counters are None. The same distinction must be tested for
 all four protocols.
 
+The AWG read-failure fallback also affects address allocation, not only
+telemetry. `get_used_awg_ips()` catches a runtime-peer enumeration failure and
+sets the live-IP set to empty; `find_free_awg_ip()` can then allocate an IP
+already held by an unregistered/orphan runtime peer. This must fail closed:
+if runtime peer enumeration is unavailable, AWG client creation must stop
+before assigning an address. A valid empty peer list is different from a
+failed `awg show`/parse operation. Add a fault-injection test proving that a
+runtime-list failure never returns a free IP.
+
 The distinction is also required per direction, not only per client. The AWG
 runtime parser initializes absent transfer values to zero and its transfer
 parser returns zero when a unit/format does not match. Hysteria's traffic parser
