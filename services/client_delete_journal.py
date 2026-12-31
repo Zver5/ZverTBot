@@ -314,6 +314,21 @@ def _recover_awg(record: dict) -> None:
                 raise RuntimeError(
                     removed.stderr.strip() or "Не удалось удалить AWG peer из runtime"
                 )
+            verification = subprocess.run(
+                [awg_binary, "show", "awg0"],
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=5,
+            )
+            if verification.returncode != 0:
+                raise RuntimeError(
+                    "Не удалось проверить AWG runtime после удаления peer"
+                )
+            if public_key in _parse_show_output(verification.stdout):
+                raise RuntimeError(
+                    "AWG peer остался в runtime после команды удаления"
+                )
     else:
         service = subprocess.run(
             ["systemctl", "is-active", "--quiet", "awg-quick@awg0.service"],
