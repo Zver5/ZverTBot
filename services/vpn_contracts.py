@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
 from typing import Generic, Protocol, TypeVar, runtime_checkable
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 
 class VpnProtocol(StrEnum):
@@ -299,6 +299,12 @@ class VpnConnectionLink:
             raise ValueError(
                 "connection URI must include a non-empty password for this protocol"
             )
+        if self.protocol in {VpnProtocol.HYSTERIA, VpnProtocol.NAIVEPROXY}:
+            uri_username = unquote(parsed_uri.username or "")
+            if uri_username != self.username:
+                raise ValueError(
+                    "connection URI username does not match link identity"
+                )
         if parsed_port != self.endpoint_port:
             raise ValueError("endpoint_port does not match the connection URI")
         if self.label is not None and (
