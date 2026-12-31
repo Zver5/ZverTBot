@@ -811,3 +811,16 @@ def test_protocols_without_status_or_traffic_capability_are_rejected():
 
     with pytest.raises(ValueError, match="does not support traffic stats"):
         adapters.get_vpn_traffic_stats_service(VpnProtocol.AWG)
+
+def test_hysteria_telemetry_adapters_return_none_when_config_is_missing(
+    monkeypatch,
+):
+    def missing_config():
+        raise FileNotFoundError("missing Hysteria config")
+
+    monkeypatch.setattr(adapters, "load_hysteria_config", missing_config)
+    status = adapters.get_vpn_client_status_service(VpnProtocol.HYSTERIA)
+    traffic = adapters.get_vpn_traffic_stats_service(VpnProtocol.HYSTERIA)
+
+    assert status.get_client_status("alice") is None
+    assert traffic.get_traffic_stats("alice") is None
