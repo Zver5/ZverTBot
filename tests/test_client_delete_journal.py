@@ -170,9 +170,16 @@ def test_awg_recovery_finishes_runtime_config_and_registry_cleanup(
     })
     monkeypatch.setattr(journal.shutil, "which", lambda _name: "/usr/bin/awg")
 
+    show_calls = 0
+
     def fake_run(command, **kwargs):
+        nonlocal show_calls
         calls.append(tuple(command))
-        return SimpleNamespace(returncode=0, stdout="peer output", stderr="")
+        if command[-2:] == ["show", "awg0"]:
+            show_calls += 1
+            output = "peer output" if show_calls == 1 else ""
+            return SimpleNamespace(returncode=0, stdout=output, stderr="")
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
 
     monkeypatch.setattr(journal.subprocess, "run", fake_run)
 
@@ -187,9 +194,67 @@ def test_awg_recovery_finishes_runtime_config_and_registry_cleanup(
     assert calls == [
         ("/usr/bin/awg", "show", "awg0"),
         ("/usr/bin/awg", "set", "awg0", "peer", "PUBLIC_KEY", "remove"),
+        ("/usr/bin/awg", "show", "awg0"),
         ("config", "PUBLIC_KEY"),
     ]
     assert registry == {}
+
+
+def test_awg_recovery_keeps_persistent_state_when_runtime_peer_remains(
+    monkeypatch,
+):
+    from types import SimpleNamespace
+
+    import pytest
+
+    from data import storage
+    from services.awg import config_manager, runtime
+
+    registry = {"alice": {"pubkey": "PUBLIC_KEY", "ip": "10.66.66.10"}}
+    configured_peer = SimpleNamespace(public_key="PUBLIC_KEY")
+    calls = []
+
+    monkeypatch.setattr(storage, "load_awg_registry", lambda: dict(registry))
+    monkeypatch.setattr(
+        storage,
+        "save_awg_registry",
+        lambda updated: (registry.clear(), registry.update(updated)),
+    )
+    monkeypatch.setattr(config_manager, "load_awg_config", lambda: "config")
+    monkeypatch.setattr(
+        config_manager, "parse_awg_peers", lambda _config: [configured_peer]
+    )
+    monkeypatch.setattr(
+        config_manager,
+        "remove_peer_from_config",
+        lambda public_key: calls.append(("config", public_key)) or True,
+    )
+    monkeypatch.setattr(
+        runtime, "_parse_show_output", lambda _output: {"PUBLIC_KEY": object()}
+    )
+    monkeypatch.setattr(journal.shutil, "which", lambda _name: "/usr/bin/awg")
+
+    def fake_run(command, **kwargs):
+        calls.append(tuple(command))
+        return SimpleNamespace(returncode=0, stdout="peer output", stderr="")
+
+    monkeypatch.setattr(journal.subprocess, "run", fake_run)
+
+    with pytest.raises(RuntimeError, match="остался в runtime"):
+        journal._recover_awg(
+            {
+                "username": "alice",
+                "public_key": "PUBLIC_KEY",
+                "ip": "10.66.66.10",
+            }
+        )
+
+    assert registry == {"alice": {"pubkey": "PUBLIC_KEY", "ip": "10.66.66.10"}}
+    assert calls == [
+        ("/usr/bin/awg", "show", "awg0"),
+        ("/usr/bin/awg", "set", "awg0", "peer", "PUBLIC_KEY", "remove"),
+        ("/usr/bin/awg", "show", "awg0"),
+    ]
 
 
 def test_awg_recovery_skips_already_removed_peer(
