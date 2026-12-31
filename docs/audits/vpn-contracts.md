@@ -36,13 +36,18 @@ protocol.
   or inconsistent and a durable recovery record is required. Do not use
   PARTIAL for a mutation whose new credential/config snapshot was lost.
 - VpnClientCreationResult separates client identity, generated credential,
-  assigned address and an optional immutable client-config snapshot. A
-  committed VLESS/Hysteria/NaiveProxy create (SUCCEEDED or PARTIAL) must retain
-  its generated UUID/password. A committed AWG create must retain both its
-  assigned IP and the complete generated client-config snapshot. This is
-  necessary because AWG delivery requires a private-key-bearing config, not
-  only the assigned IP; QR and document must use the exact same snapshot.
-  Delivery failure must never trigger a blind second create.
+  assigned address, immutable connection-link snapshots and an optional
+  immutable client-config snapshot. A committed VLESS/Hysteria/NaiveProxy create
+  (SUCCEEDED or PARTIAL) must retain its generated UUID/password. A successful
+  non-AWG create must also return an immutable connection-link snapshot for
+  immediate QR/text delivery; each link must identify the same client and
+  embed the returned credential. PARTIAL may omit links only when the exact
+  credential is retained so link generation can be retried without repeating
+  the mutation. A committed AWG create must retain both its assigned IP and the
+  complete generated client-config snapshot. This is necessary because AWG
+  delivery requires a private-key-bearing config, not only the assigned IP;
+  QR and document must use the exact same snapshot. Delivery failure must
+  never trigger a blind second create.
 - VpnCredentialRotationResult requires the new secret or a fresh connection
   link for both SUCCEEDED and PARTIAL rotation outcomes. PARTIAL means the
   password change committed but a later delivery step failed; the new
