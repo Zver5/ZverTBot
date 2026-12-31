@@ -912,7 +912,15 @@ def test_awg_first_setup_creates_and_sends_first_client(monkeypatch, tmp_path):
     assert _confirm_awg(bot) is True
 
     assert created == ["AWG"]
-    assert sent == [((bot, 501, "AWG", "awg"), {"config_snapshot": "AWG-CONFIG", "assigned_address": "10.66.66.2"})]
+    assert sent == [
+        (
+            (bot, 501, "AWG", "awg"),
+            {
+                "config_snapshot": "AWG-CONFIG",
+                "assigned_address": "10.66.66.2",
+            },
+        )
+    ]
 
 
 def test_awg_placeholder_with_existing_peer_does_not_create_client(
