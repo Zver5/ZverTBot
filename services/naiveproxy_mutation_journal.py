@@ -24,7 +24,10 @@ _MAX_SNAPSHOT_SIZE = 1024 * 1024
 def _validate_record(record: object) -> dict:
     if not isinstance(record, dict):
         raise RuntimeError("Журнал NaiveProxy mutation имеет некорректный формат")
-    if type(record.get("schema_version")) is not int or record["schema_version"] != _SCHEMA_VERSION:
+    if (
+        type(record.get("schema_version")) is not int
+        or record["schema_version"] != _SCHEMA_VERSION
+    ):
         raise RuntimeError("Неизвестная версия журнала NaiveProxy mutation")
     operation_id = record.get("operation_id")
     try:
@@ -34,7 +37,9 @@ def _validate_record(record: object) -> dict:
         ):
             raise ValueError("invalid id")
     except (ValueError, AttributeError) as exc:
-        raise RuntimeError("Некорректный operation_id в журнале NaiveProxy mutation") from exc
+        raise RuntimeError(
+            "Некорректный operation_id в журнале NaiveProxy mutation"
+        ) from exc
     if record.get("protocol") != "naiveproxy" or record.get("operation") != "create":
         raise RuntimeError("Неизвестная операция в журнале NaiveProxy mutation")
     username = record.get("username")
@@ -48,7 +53,9 @@ def _validate_record(record: object) -> dict:
     if not isinstance(record.get("phase"), str) or record["phase"] not in _PHASES:
         raise RuntimeError("Некорректная фаза журнала NaiveProxy mutation")
     if type(record.get("service_was_active")) is not bool:
-        raise RuntimeError("Некорректное состояние службы в журнале NaiveProxy mutation")
+        raise RuntimeError(
+            "Некорректное состояние службы в журнале NaiveProxy mutation"
+        )
     if record.get("snapshot_file") != f"{operation_id}.json":
         raise RuntimeError("Некорректная ссылка на snapshot NaiveProxy mutation")
     created_at = record.get("created_at")
@@ -57,7 +64,9 @@ def _validate_record(record: object) -> dict:
     try:
         timestamp = datetime.fromisoformat(created_at)
     except ValueError as exc:
-        raise RuntimeError("Некорректный created_at в журнале NaiveProxy mutation") from exc
+        raise RuntimeError(
+            "Некорректный created_at в журнале NaiveProxy mutation"
+        ) from exc
     if timestamp.tzinfo is None or timestamp.utcoffset() is None:
         raise RuntimeError("created_at должен содержать часовой пояс")
     allowed = {
@@ -85,7 +94,9 @@ def _read_private_json(path: Path, *, max_size: int, description: str) -> dict:
     except FileNotFoundError:
         raise
     except OSError as exc:
-        raise RuntimeError(f"Не удалось безопасно открыть {description}: {path}") from exc
+        raise RuntimeError(
+            f"Не удалось безопасно открыть {description}: {path}"
+        ) from exc
     try:
         info = os.fstat(fd)
         if (
@@ -182,7 +193,9 @@ def prepare_naiveproxy_mutation(
 
     valid, problems = validate_naive_config(previous_config)
     if not valid:
-        raise ValueError("Нельзя журналировать некорректный snapshot: " + "; ".join(problems))
+        raise ValueError(
+            "Нельзя журналировать некорректный snapshot: " + "; ".join(problems)
+        )
 
     pending = load_pending_naiveproxy_mutation()
     if pending is not None:
