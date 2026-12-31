@@ -67,6 +67,27 @@ def test_committed_awg_journal_is_safe_to_clear(tmp_path, monkeypatch):
     assert journal.load_pending_awg_mutation() is None
 
 
+def test_snapshot_is_removed_before_terminal_journal(tmp_path, monkeypatch):
+    setup_paths(tmp_path, monkeypatch)
+    record = journal.prepare_awg_mutation(
+        "bob", "PUB-BOB", "10.66.66.10", sample_config(), sample_registry()
+    )
+    set_awg_mutation_phase(record["operation_id"], "committed")
+    snapshot_path = journal.SNAPSHOT_DIR / record["snapshot_file"]
+    journal_path = journal.JOURNAL_PATH
+    fsync_states = []
+    original_fsync = journal.os.fsync
+
+    def observe_fsync(fd):
+        fsync_states.append((snapshot_path.exists(), journal_path.exists()))
+        original_fsync(fd)
+
+    monkeypatch.setattr(journal.os, "fsync", observe_fsync)
+    clear_pending_awg_mutation(record["operation_id"])
+
+    assert fsync_states == [(False, True), (False, False)]
+
+
 def test_recovery_restores_registry_config_and_removes_runtime_peer(
     tmp_path,
     monkeypatch,
