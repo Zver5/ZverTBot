@@ -44,10 +44,12 @@ protocol.
   embed the returned credential. PARTIAL may omit links only when the exact
   credential is retained so link generation can be retried without repeating
   the mutation. A committed AWG create must retain both its assigned IP and the
-  complete generated client-config snapshot. This is necessary because AWG
-  delivery requires a private-key-bearing config, not only the assigned IP;
-  QR and document must use the exact same snapshot. Delivery failure must
-  never trigger a blind second create.
+  complete generated client-config snapshot. The contract checks that it has
+  one Interface with a private key, at least one complete Peer, and an
+  Interface Address matching the returned assigned IP. This is necessary
+  because AWG delivery requires a private-key-bearing config, not only the
+  assigned IP; QR and document must use the exact same snapshot. Delivery
+  failure must never trigger a blind second create.
 - VpnCredentialRotationResult requires a fresh connection-link snapshot
   for SUCCEEDED rotation so the exact new configuration can be delivered.
   PARTIAL means the password change committed but a later delivery step failed;
