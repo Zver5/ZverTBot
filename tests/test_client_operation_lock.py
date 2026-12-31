@@ -263,3 +263,69 @@ def test_rename_recovery_lock_can_run_while_rename_journal_is_pending(
     recovery()
 
     assert called == [True]
+
+
+
+def test_lock_blocks_operations_while_hysteria_mutation_is_pending(
+    tmp_path,
+    monkeypatch,
+):
+    import pytest
+
+    from services import hysteria_mutation_journal as journal
+
+    monkeypatch.setattr(journal, "JOURNAL_PATH", tmp_path / "hysteria_mutation.json")
+    monkeypatch.setattr(journal, "SNAPSHOT_DIR", tmp_path / "snapshots")
+    journal.prepare_hysteria_mutation(
+        "create",
+        "alice",
+        {
+            "listen": "0.0.0.0:26882",
+            "tls": {"cert": "/cert.pem", "key": "/key.pem", "sniGuard": "dns-san"},
+            "auth": {"type": "userpass", "userpass": {"alice": "secret"}},
+            "obfs": {"type": "salamander", "salamander": {"password": "obfs"}},
+            "trafficStats": {"listen": "127.0.0.1:9999", "secret": "stats"},
+        },
+        service_was_active=True,
+    )
+    called = []
+
+    @client_operation_lock
+    def operation():
+        called.append(True)
+
+    with pytest.raises(RuntimeError, match="Hysteria 2"):
+        operation()
+
+    assert called == []
+
+
+def test_hysteria_recovery_lock_bypasses_only_its_own_journal(
+    tmp_path,
+    monkeypatch,
+):
+    from services import hysteria_mutation_journal as journal
+
+    monkeypatch.setattr(journal, "JOURNAL_PATH", tmp_path / "hysteria_mutation.json")
+    monkeypatch.setattr(journal, "SNAPSHOT_DIR", tmp_path / "snapshots")
+    journal.prepare_hysteria_mutation(
+        "create",
+        "alice",
+        {
+            "listen": "0.0.0.0:26882",
+            "tls": {"cert": "/cert.pem", "key": "/key.pem", "sniGuard": "dns-san"},
+            "auth": {"type": "userpass", "userpass": {"alice": "secret"}},
+            "obfs": {"type": "salamander", "salamander": {"password": "obfs"}},
+            "trafficStats": {"listen": "127.0.0.1:9999", "secret": "stats"},
+        },
+        service_was_active=True,
+    )
+    called = []
+
+    @client_operation_lock(allow_pending_mutation=True)
+    def recovery():
+        called.append(True)
+
+    recovery()
+
+    assert called == [True]
