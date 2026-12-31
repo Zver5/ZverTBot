@@ -76,6 +76,24 @@ The current cross-protocol client service is services/client_service.py:
   must preserve the canonical stored username and protocol identity.
 - get_client_protocol(username) resolves names case-insensitively and raises
   if the same name exists in more than one protocol.
+- get_users_list(proto) returns list(set(users)), so its ordering is not
+  deterministic. New adapters should return a stable order (for example by
+  username.casefold() and then the original username) rather than leaking hash
+  iteration order into UI/tests.
+- Xray has two different deduplication identities: get_all_vless_clients()
+  deduplicates by exact username, while get_vless_clients() deduplicates by
+  UUID and records inbound ports. The normal client list and telemetry/status
+  discovery can therefore disagree if a malformed config contains the same
+  email with different UUIDs or the same UUID with different emails. Normal
+  multi-inbound entries with the same UUID must still become one logical
+  client with all inbound ports. Conflicting username/UUID combinations must
+  be detected and surfaced as ambiguous configuration; never silently choose
+  the first identity or merge credentials.
+- The protocol-neutral VpnClient identity currently contains username and
+  protocol, not the native UUID/public key. That is sufficient only after the
+  adapter has proved the username maps to exactly one native identity. Reject
+  duplicate case-folded names within a protocol and across protocols rather
+  than emitting indistinguishable VpnClient records.
 - Username uniqueness is global and case-insensitive. Existing validators
   cross-check VLESS, AWG, Hysteria and NaiveProxy. Do not replace them with
   protocol-local duplicate checks or silently normalize the stored name.
