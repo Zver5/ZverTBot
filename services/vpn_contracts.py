@@ -7,8 +7,8 @@ and rollback semantics.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 import ipaddress
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
