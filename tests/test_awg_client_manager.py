@@ -112,6 +112,20 @@ def test_awg_add_user_rejects_invalid_username_before_side_effects(monkeypatch):
     assert "Некорректное имя клиента" in message
 
 
+def test_awg_config_helpers_reject_invalid_names(monkeypatch):
+    from services.awg import config_manager
+
+    def unexpected_write(*args, **kwargs):
+        raise AssertionError("Invalid names must be rejected before config writes")
+
+    monkeypatch.setattr(config_manager, "load_awg_config", unexpected_write)
+
+    with pytest.raises(ValueError, match="Некорректное имя клиента AWG"):
+        config_manager.add_peer_to_config("alice\n[Peer]", "PUBLIC_KEY", "10.66.66.8")
+
+    assert config_manager.rename_peer_in_config("alice", "bad/name") is False
+
+
 def test_awg_add_user_success(monkeypatch):
     from services.awg import client_manager as cm
 
