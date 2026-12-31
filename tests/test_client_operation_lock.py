@@ -477,3 +477,79 @@ def test_awg_recovery_lock_bypasses_its_own_journal_only(
     recovery()
 
     assert called == [True]
+
+
+
+def test_lock_blocks_operations_while_naiveproxy_mutation_is_pending(
+    tmp_path,
+    monkeypatch,
+):
+    import pytest
+
+    from services import naiveproxy_mutation_journal as journal
+
+    monkeypatch.setattr(
+        journal,
+        "JOURNAL_PATH",
+        tmp_path / "naiveproxy_mutation.json",
+    )
+    monkeypatch.setattr(journal, "SNAPSHOT_DIR", tmp_path / "snapshots")
+    journal.prepare_naiveproxy_mutation(
+        "alice",
+        {
+            "host": "203.0.113.10",
+            "port": 8443,
+            "certificate": "/etc/hysteria/certs/current/fullchain.pem",
+            "private_key": "/etc/hysteria/certs/current/privkey.pem",
+            "web_root": "/var/www/naiveproxy",
+            "users": {"alice": "p" * 32},
+        },
+        "old-caddyfile",
+        service_was_active=True,
+    )
+    called = []
+
+    @client_operation_lock
+    def operation():
+        called.append(True)
+
+    with pytest.raises(RuntimeError, match="NaiveProxy"):
+        operation()
+
+    assert called == []
+
+
+def test_naiveproxy_recovery_lock_bypasses_its_own_journal_only(
+    tmp_path,
+    monkeypatch,
+):
+    from services import naiveproxy_mutation_journal as journal
+
+    monkeypatch.setattr(
+        journal,
+        "JOURNAL_PATH",
+        tmp_path / "naiveproxy_mutation.json",
+    )
+    monkeypatch.setattr(journal, "SNAPSHOT_DIR", tmp_path / "snapshots")
+    journal.prepare_naiveproxy_mutation(
+        "alice",
+        {
+            "host": "203.0.113.10",
+            "port": 8443,
+            "certificate": "/etc/hysteria/certs/current/fullchain.pem",
+            "private_key": "/etc/hysteria/certs/current/privkey.pem",
+            "web_root": "/var/www/naiveproxy",
+            "users": {"alice": "p" * 32},
+        },
+        "old-caddyfile",
+        service_was_active=True,
+    )
+    called = []
+
+    @client_operation_lock(allow_pending_mutation=True)
+    def recovery():
+        called.append(True)
+
+    recovery()
+
+    assert called == [True]
