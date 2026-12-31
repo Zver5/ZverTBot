@@ -24,7 +24,10 @@ _MAX_SNAPSHOT_SIZE = 4 * 1024 * 1024
 def _validate_record(record: object) -> dict:
     if not isinstance(record, dict):
         raise RuntimeError("Журнал Xray mutation имеет некорректный формат")
-    if type(record.get("schema_version")) is not int or record["schema_version"] != _SCHEMA_VERSION:
+    if (
+        type(record.get("schema_version")) is not int
+        or record["schema_version"] != _SCHEMA_VERSION
+    ):
         raise RuntimeError("Неизвестная версия журнала Xray mutation")
     operation_id = record.get("operation_id")
     try:
@@ -85,7 +88,9 @@ def _read_private_json(path: Path, *, max_size: int, description: str) -> dict:
     except FileNotFoundError:
         raise
     except OSError as exc:
-        raise RuntimeError(f"Не удалось безопасно открыть {description}: {path}") from exc
+        raise RuntimeError(
+            f"Не удалось безопасно открыть {description}: {path}"
+        ) from exc
     try:
         info = os.fstat(fd)
         if (
@@ -128,10 +133,14 @@ def has_pending_xray_mutation() -> bool:
 def _snapshot_path(record: dict) -> Path:
     snapshot_dir = Path(SNAPSHOT_DIR)
     if snapshot_dir.is_symlink() or not snapshot_dir.is_dir():
-        raise RuntimeError(f"Небезопасный каталог snapshot Xray mutation: {snapshot_dir}")
+        raise RuntimeError(
+            f"Небезопасный каталог snapshot Xray mutation: {snapshot_dir}"
+        )
     info = snapshot_dir.stat()
     if info.st_uid != os.geteuid() or stat.S_IMODE(info.st_mode) & 0o077:
-        raise RuntimeError(f"Небезопасные права каталога snapshot Xray mutation: {snapshot_dir}")
+        raise RuntimeError(
+            f"Небезопасные права каталога snapshot Xray mutation: {snapshot_dir}"
+        )
     return snapshot_dir / record["snapshot_file"]
 
 
@@ -178,11 +187,15 @@ def prepare_xray_mutation(
     operation_id = uuid.uuid4().hex
     snapshot_dir = Path(SNAPSHOT_DIR)
     if snapshot_dir.is_symlink():
-        raise RuntimeError(f"Каталог snapshot не может быть символьной ссылкой: {snapshot_dir}")
+        raise RuntimeError(
+            f"Каталог snapshot не может быть символьной ссылкой: {snapshot_dir}"
+        )
     snapshot_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
     info = snapshot_dir.stat()
     if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.geteuid():
-        raise RuntimeError(f"Небезопасный каталог snapshot Xray mutation: {snapshot_dir}")
+        raise RuntimeError(
+            f"Небезопасный каталог snapshot Xray mutation: {snapshot_dir}"
+        )
     os.chmod(snapshot_dir, 0o700)
     snapshot_path = snapshot_dir / f"{operation_id}.json"
     atomic_write(
@@ -301,7 +314,10 @@ def recover_pending_xray_mutation() -> bool:
     final_state = get_service_state("xray")
     if record["service_was_active"] and final_state != "active":
         raise RuntimeError("Не удалось восстановить активное состояние Xray")
-    if not record["service_was_active"] and final_state not in {"inactive", "failed", "dead"}:
+    if (
+        not record["service_was_active"]
+        and final_state not in {"inactive", "failed", "dead"}
+    ):
         raise RuntimeError("Не удалось восстановить остановленное состояние Xray")
 
     set_xray_mutation_phase(record["operation_id"], "rolled_back")
