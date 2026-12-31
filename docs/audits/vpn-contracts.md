@@ -30,14 +30,19 @@ protocol.
   config-validation interfaces are optional. A protocol must not be forced to
   invent data or fake a capability.
 - VpnOperationResult distinguishes SUCCEEDED, FAILED, PARTIAL and
-  RECOVERY_REQUIRED. A boolean cannot represent a mutation that committed
-  while delivery failed, or a rollback that requires journal recovery.
-- VpnClientCreationResult separates client identity, a generated credential
-  and an assigned address. Successful VLESS/Hysteria/NaiveProxy creation must
-  return the generated UUID/password; successful AWG creation must return its
-  assigned IP. A successful server-side create is not proof that Telegram
-  delivered a QR/link/document. Delivery failure must never trigger a blind
-  second create.
+  RECOVERY_REQUIRED. FAILED means no mutation remains committed (or rollback
+  completed); PARTIAL means the server-side mutation committed but a
+  post-commit/delivery step failed; RECOVERY_REQUIRED means state is uncertain
+  or inconsistent and a durable recovery record is required. Do not use
+  PARTIAL for a mutation whose new credential/config snapshot was lost.
+- VpnClientCreationResult separates client identity, generated credential,
+  assigned address and an optional immutable client-config snapshot. A
+  committed VLESS/Hysteria/NaiveProxy create (SUCCEEDED or PARTIAL) must retain
+  its generated UUID/password. A committed AWG create must retain both its
+  assigned IP and the complete generated client-config snapshot. This is
+  necessary because AWG delivery requires a private-key-bearing config, not
+  only the assigned IP; QR and document must use the exact same snapshot.
+  Delivery failure must never trigger a blind second create.
 - VpnCredentialRotationResult requires the new secret or a fresh connection
   link when rotation is reported as successful. If the password changed but
   link generation failed, report PARTIAL, not a clean failure or success.
