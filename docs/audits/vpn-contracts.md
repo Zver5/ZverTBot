@@ -45,13 +45,16 @@ protocol.
   immediate QR/text delivery; each link must identify the same client and
   embed the returned credential. PARTIAL may omit links only when the exact
   credential is retained so link generation can be retried without repeating
-  the mutation. A committed AWG create must retain both its assigned IP and the
-  complete generated client-config snapshot. The contract checks that it has
-  one Interface with a private key, at least one complete Peer, and an
-  Interface Address matching the returned assigned IP. This is necessary
-  because AWG delivery requires a private-key-bearing config, not only the
-  assigned IP; QR and document must use the exact same snapshot. Delivery
-  failure must never trigger a blind second create.
+  the mutation. A successful AWG create must retain both its assigned IP and
+  the complete generated client-config snapshot. The contract checks that it
+  has one Interface with a private key, at least one complete Peer, and an
+  Interface Address matching the returned assigned IP. QR and document must
+  use the exact same snapshot. If config export fails after the AWG peer has
+  committed, return PARTIAL with the client identity and assigned IP but no
+  fabricated config snapshot; the card remains available and a later explicit
+  config request can regenerate it from the private registry. The handler must
+  not attempt initial QR/document delivery without a snapshot, and must never
+  repeat client creation to recover from an export failure.
 - VpnCredentialRotationResult requires a fresh connection-link snapshot
   for SUCCEEDED rotation so the exact new configuration can be delivered.
   PARTIAL means the password change committed but a later delivery step failed;
@@ -905,3 +908,12 @@ service state. The journal helper accepts the lifecycle policy as an explicit
 argument, create retains its existing start-if-inactive behavior, and rotation
 passes `start_if_inactive=False`. A regression test verifies that rotating
 credentials does not start a stopped service.
+
+
+AWG's PARTIAL create result is intentionally narrower than SUCCEEDED: the peer
+and registry entry are committed, the assigned IP is retained, but initial
+config export failed. The private key remains in the persistent AWG registry,
+so the existing explicit client-card config action can regenerate a config
+later. The creation handler does not attempt delivery without a snapshot and
+does not repeat the mutation. Only SUCCEEDED carries the immutable config
+snapshot that is reused byte-for-byte for immediate QR and document delivery.
