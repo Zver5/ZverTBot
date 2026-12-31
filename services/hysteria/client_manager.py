@@ -4,12 +4,18 @@ from __future__ import annotations
 
 import secrets
 import subprocess
+from collections.abc import Callable
 from copy import deepcopy
 
 from services.hysteria.config_manager import (
     get_hysteria_users,
     load_hysteria_config,
     save_hysteria_config,
+)
+from services.hysteria_mutation_journal import (
+    clear_pending_hysteria_mutation,
+    prepare_hysteria_mutation,
+    set_hysteria_mutation_phase,
 )
 from services.native_mutation import (
     NativeMutationResult,
@@ -97,10 +103,13 @@ def _apply(
     config: dict,
     previous: dict,
     *,
-    on_commit=None,
+    on_commit: Callable[[], None] | None = None,
+    before_apply: Callable[[bool], None] | None = None,
     start_if_inactive: bool = True,
 ) -> None:
     was_active = _service_is_active()
+    if before_apply is not None:
+        before_apply(was_active)
     try:
         save_hysteria_config(config)
         if was_active:
@@ -134,6 +143,59 @@ def _apply(
         raise
 
 
+def _apply_journaled_credentials(
+    config: dict,
+    previous: dict,
+    *,
+    operation: str,
+    username: str,
+) -> None:
+    record = None
+
+    def prepare(was_active: bool) -> None:
+        nonlocal record
+        record = prepare_hysteria_mutation(
+            operation,
+            username,
+            previous,
+            service_was_active=was_active,
+        )
+
+    try:
+        _apply(config, previous, before_apply=prepare)
+    except NativeRollbackError:
+        # Keep the prepared journal. Startup recovery will restore and verify
+        # the previous config and service state before allowing more mutations.
+        raise
+    except Exception as original_error:
+        if record is not None:
+            try:
+                set_hysteria_mutation_phase(record["operation_id"], "rolled_back")
+                clear_pending_hysteria_mutation(record["operation_id"])
+            except Exception as journal_error:
+                raise NativeRollbackError(
+                    "Hysteria mutation rolled back but its journal could not be "
+                    f"closed: {journal_error}",
+                    (str(journal_error),),
+                ) from original_error
+        raise
+
+    if record is not None:
+        try:
+            set_hysteria_mutation_phase(record["operation_id"], "committed")
+        except Exception as journal_error:
+            raise NativeRollbackError(
+                "Hysteria config was applied but durable commit could not be "
+                f"recorded: {journal_error}",
+                (str(journal_error),),
+            ) from journal_error
+        # A committed journal is safe to leave for startup/next-operation
+        # cleanup if unlinking the snapshot or journal is temporarily blocked.
+        try:
+            clear_pending_hysteria_mutation(record["operation_id"])
+        except OSError:
+            pass
+
 
 def restore_hysteria_service_state(was_active: bool) -> None:
     """Restore the pre-rename systemd active/inactive state."""
@@ -146,7 +208,6 @@ def restore_hysteria_service_state(was_active: bool) -> None:
         _stop_service()
     if _service_is_active() is not was_active:
         raise RuntimeError("Не удалось восстановить состояние службы Hysteria 2")
-
 
 
 def _valid_username(username: str) -> bool:
@@ -173,7 +234,12 @@ def hysteria_add_user(username: str) -> tuple[bool, str]:
             return False, f"Клиент {username} уже существует"
         password = secrets.token_urlsafe(24)
         config["auth"]["userpass"][username] = password
-        _apply(config, previous)
+        _apply_journaled_credentials(
+            config,
+            previous,
+            operation="create",
+            username=username,
+        )
         return NativeMutationResult(
             True,
             password,
@@ -210,7 +276,12 @@ def hysteria_rotate_credentials(username: str) -> tuple[bool, str]:
 
         password = secrets.token_urlsafe(32)
         userpass[actual] = password
-        _apply(config, previous)
+        _apply_journaled_credentials(
+            config,
+            previous,
+            operation="rotate",
+            username=actual,
+        )
         return NativeMutationResult(
             True,
             password,
