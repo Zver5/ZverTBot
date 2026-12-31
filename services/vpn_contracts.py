@@ -718,20 +718,36 @@ class UnsupportedVpnCapabilityError(RuntimeError):
 
 
 @runtime_checkable
-class VpnClientService(Protocol):
-    """Read/provision interface for one protocol adapter.
+class VpnClientListService(Protocol):
+    """Read-only client discovery boundary.
 
-    Deliberately excludes delete/rename. Those are application-level
-    transactions in services.client_service: they coordinate journals,
-    shared metadata, service state and rollback across multiple stores.
-    Do not route handlers directly to protocol-level delete/rename methods.
+    This narrower interface lets the application migrate list/query paths
+    before a protocol's mutation and recovery semantics are ready.
     """
 
     descriptor: VpnProtocolDescriptor
 
     def list_clients(self) -> Sequence[VpnClient]: ...
 
+
+@runtime_checkable
+class VpnClientProvisionService(Protocol):
+    """Client creation boundary, enabled only after typed native outcomes exist."""
+
+    descriptor: VpnProtocolDescriptor
+
     def create_client(self, username: str) -> VpnClientCreationResult: ...
+
+
+@runtime_checkable
+class VpnClientService(VpnClientListService, VpnClientProvisionService, Protocol):
+    """Combined list/create interface for a fully migrated protocol adapter.
+
+    Deliberately excludes delete/rename. Those remain application-level
+    transactions in services.client_service, which owns journals, shared
+    metadata, service state and rollback. Do not route handlers directly to
+    protocol-level delete/rename methods.
+    """
 
 
 @runtime_checkable
