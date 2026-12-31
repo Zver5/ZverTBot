@@ -128,7 +128,7 @@ def test_send_awg_uses_immutable_config_snapshot_without_rereading_registry(
             qr_file.write(b"fake qr")
 
     monkeypatch.setattr(delivery.subprocess, "run", fake_run)
-    monkeypatch.setattr(delivery.os.path, "exists", lambda _path: False)
+    monkeypatch.setattr(delivery.os.path, "exists", lambda _path: True)
 
     delivery.send_qr_or_conf(
         bot,
