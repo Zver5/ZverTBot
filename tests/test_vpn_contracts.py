@@ -280,6 +280,28 @@ def test_connection_link_preserves_port_and_ui_label_metadata() -> None:
         )
 
 
+def test_connection_link_requires_password_for_password_based_protocols() -> None:
+    for protocol, uri in (
+        (VpnProtocol.HYSTERIA, "hysteria2://alice@example.invalid:443"),
+        (VpnProtocol.NAIVEPROXY, "naive+https://alice@example.invalid:443"),
+    ):
+        with pytest.raises(ValueError, match="non-empty password"):
+            VpnConnectionLink(
+                VpnSecret(uri),
+                protocol,
+                "alice",
+                endpoint_port=443,
+            )
+
+
+def test_partial_creation_rejects_invalid_client_identity_type() -> None:
+    with pytest.raises(TypeError, match="client"):
+        VpnClientCreationResult(
+            VpnOperationResult(VpnOperationStatus.PARTIAL, "partially created"),
+            client="alice",
+        )
+
+
 def test_connection_link_service_supports_multiple_inbounds() -> None:
     class MultiLinkAdapter:
         def get_connection_links(self, username: str):
