@@ -127,6 +127,25 @@ def test_successful_non_awg_creation_requires_generated_credential() -> None:
         )
 
 
+def test_successful_awg_creation_retains_exact_config_snapshot() -> None:
+    client = VpnClient("alice", VpnProtocol.AWG)
+    config = VpnClientConfig(
+        VpnProtocol.AWG,
+        "alice",
+        "alice.conf",
+        "text/plain",
+        VpnSecret("[Interface]"),
+    )
+    result = VpnClientCreationResult(
+        VpnOperationResult(VpnOperationStatus.SUCCEEDED, "created"),
+        client=client,
+        assigned_address="10.66.66.8",
+        client_config=config,
+    )
+    assert result.client_config is config
+    assert "Interface" not in repr(result)
+
+
 def test_awg_creation_config_snapshot_must_match_client_identity() -> None:
     config = VpnClientConfig(
         VpnProtocol.AWG,
