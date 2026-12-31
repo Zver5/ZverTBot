@@ -194,6 +194,13 @@ adapter boundary must avoid these split reads:
   must resolve both from the same unique Xray client record. When a rotation
   result includes the new UUID, validate it against the URI userinfo rather
   than comparing that UUID directly with the application username.
+- The current VLESS implementation is VLESS+Reality over TCP. A link is not
+  usable merely because it has a valid `vless://` scheme, host and port. The
+  contract now requires the generator's native `encryption=none`,
+  `security=reality`, `type=tcp`, `fp=chrome`, and exactly one non-empty
+  `sni`, `pbk` and `sid` parameter; an optional Flow must be unambiguous.
+  This prevents incomplete or duplicate-parameter URIs from being reported as
+  valid connection links.
 - Hysteria URI auth is a protocol-specific exception: the current generator
   percent-encodes the complete `username:password` pair into the URI userinfo
   component (`username%3Apassword@host`). `urlsplit().password` is therefore
@@ -205,6 +212,8 @@ adapter boundary must avoid these split reads:
   It also requires the existing Salamander obfuscation password, SNI and
   explicit `insecure=0` verification setting; a syntactically valid but
   incomplete URI would otherwise fail against the deployed Hysteria config.
+  The validator also rejects duplicate `obfs-password` or `sni` values so
+  clients cannot interpret an ambiguous URI differently.
 
 ### Delete and rename are not ordinary CRUD
 
