@@ -506,9 +506,10 @@ class VpnClientConfig:
 class VpnCredentialRotationResult:
     """Rotation outcome plus material needed to deliver the new credentials.
 
-    A successful rotation must return either the new secret or at least one
-    fresh connection link. If the server-side password changed but material
-    could not be produced, report PARTIAL/RECOVERY_REQUIRED, never SUCCEEDED.
+    A successful rotation must return at least one fresh connection link for
+    immediate delivery. If the server-side password changed but the link could
+    not be produced, retain the exact new secret and report PARTIAL; if that
+    secret was also lost, report RECOVERY_REQUIRED.
     """
 
     operation: VpnOperationResult
@@ -562,9 +563,9 @@ class VpnCredentialRotationResult:
                 "non-failed rotation must identify the client for reconciliation"
             )
         if self.operation.status is VpnOperationStatus.SUCCEEDED:
-            if self.credential is None and not links:
+            if not links:
                 raise ValueError(
-                    "successful rotation must include new delivery material"
+                    "successful rotation must include a fresh connection-link snapshot"
                 )
         elif self.operation.status is VpnOperationStatus.PARTIAL:
             if self.credential is None and not links:
