@@ -614,7 +614,7 @@ compatibility wrapper around the typed result.
   delivery result separate from the mutation result; retrying create or
   rotation is unsafe.
 
-### Required pre-adapter changes
+### Required before mutation adapters
 
 1. Add typed mutation/rollback outcomes to the native create and rotation
    boundaries without changing existing handler behavior yet.
@@ -623,9 +623,10 @@ compatibility wrapper around the typed result.
 3. Verify that every recovery-required outcome leaves enough journal or
    reconciliation data to block unsafe follow-up mutations and restore a
    consistent runtime/config/registry state.
-4. Only then implement adapters and map the typed native outcomes to
-   `VpnOperationStatus`; do not infer transaction state from a boolean,
-   localized message or generic exception string.
+4. Only then implement create/rotation adapters and map typed native outcomes
+   to `VpnOperationStatus`; do not infer transaction state from a boolean,
+   localized message or generic exception string. Read-only list adapters do
+   not cross this mutation boundary and can be migrated independently.
 
 ## Required migration gates
 
@@ -634,9 +635,11 @@ adapter is wired into production handlers, complete these gates:
 
 1. Contract compatibility: map every old manager return value and exception
    to the new result, including partial mutation and recovery-required states.
-2. Read-only parity: compare adapter lists, canonical usernames, protocol
-   resolution, status and traffic against the current functions on the same
-   fixtures. No writes in shadow mode.
+2. Read-only parity: compare adapter lists, canonical usernames and protocol
+   resolution against the current functions on the same fixtures. The initial
+   list-adapter slice is implemented in `services/vpn_adapters.py`; status and
+   traffic remain on their existing paths until their own semantics are ready.
+   No writes in shadow mode.
 3. Delivery parity: verify all VLESS inbounds/ports, AWG QR plus document,
    Hysteria URI parameters and NaiveProxy URI escaping byte-for-byte.
 4. Create parity: test success, duplicate names across all four protocols,
@@ -671,6 +674,16 @@ adapter is wired into production handlers, complete these gates:
 
 ## Current decision
 
-PR #122 is a contract-preparation change only. It must remain draft and
-unmerged while the adapter boundary, migration tests and parity plan are
-reviewed. No production handler should import these contracts yet.
+PR #122 now contains the shared contracts plus the first read-only migration
+slice: four protocol list adapters behind `services/vpn_adapters.py`, with
+`services/client_service.get_users_list()` retained as a compatibility facade.
+`get_client_protocol()` holds the existing shared operation lock across all
+four reads. The adapters validate deterministic ordering and native identity
+ambiguity; they do not create, rotate, delete, rename, export credentials or
+change telemetry. No protocol manager or Telegram handler was changed.
+
+This read-only slice is intentionally reversible and does not depend on
+mutation recovery semantics. Create/rotation adapters remain blocked until
+native transaction outcomes and durable recovery records are implemented and
+fault-tested. Delete/rename remain in the existing application coordinator.
+PR #122 must remain Draft until its CI and read-parity tests pass.
