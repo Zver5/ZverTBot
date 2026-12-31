@@ -642,10 +642,12 @@ adapter is wired into production handlers, complete these gates:
 1. Contract compatibility: map every old manager return value and exception
    to the new result, including partial mutation and recovery-required states.
 2. Read-only parity: compare adapter lists, canonical usernames and protocol
-   resolution against the current functions on the same fixtures. The initial
-   list-adapter slice is implemented in `services/vpn_adapters.py`; status and
-   traffic remain on their existing paths until their own semantics are ready.
-   No writes in shadow mode.
+   resolution against the current functions on the same fixtures. The four
+   list adapters and compatibility facade are implemented. Typed status and
+   traffic adapters now exist for the protocols with validated authoritative
+   sources (AWG, Hysteria, VLESS traffic and NaiveProxy traffic); AWG/Hysteria
+   status consumers and VLESS/NaiveProxy traffic collectors still need a
+   complete application-consumer parity pass. No writes in shadow mode.
 3. Delivery parity: verify all VLESS inbounds/ports, AWG QR plus document,
    Hysteria URI parameters and NaiveProxy URI escaping byte-for-byte.
 4. Create parity: test success, duplicate names across all four protocols,
@@ -688,11 +690,18 @@ first-client setup use the provisioning adapters; Hysteria rotation uses the
 typed rotation adapter and an immutable link snapshot. All four create paths
 have protocol-specific durable recovery journals and startup reconciliation.
 
-Delete and rename remain in the existing application coordinator; status and
-traffic remain on their established paths. The migration is deliberately
-staged, and PR #122 must remain Draft until the remaining parity, fault-
-injection and rollout gates are satisfied. CI success is necessary but does
-not by itself authorize merging.
+Delete and rename remain in the existing application coordinator; they are
+not exposed through the new mutation adapters. Typed status and traffic
+adapters are implemented for the available native sources, with AWG/Hysteria
+status and traffic snapshot contracts plus VLESS/NaiveProxy traffic contracts.
+Existing lifetime-usage presentation and collection paths remain authoritative
+where the new raw snapshots are not yet a full replacement; VLESS and
+NaiveProxy do not claim authoritative live presence. The remaining work is
+consumer parity, counter-epoch/reset coverage, malformed telemetry handling,
+cross-protocol fault-injection for delete/rename, and staged rollout review.
+
+PR #122 must remain Draft until those remaining gates are satisfied. CI
+success is necessary but does not by itself authorize merging.
 
 
 ## First native mutation outcome slice
