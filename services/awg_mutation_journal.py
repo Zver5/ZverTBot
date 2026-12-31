@@ -313,7 +313,7 @@ def clear_pending_awg_mutation(operation_id: str) -> None:
 
 @client_operation_lock(allow_pending_mutation=True)
 def remove_awg_runtime_peer(public_key: str) -> None:
-    """Remove a peer from the live AWG interface during rollback."""
+    """Remove a peer from the live AWG interface during rollback, if present."""
     if (
         not isinstance(public_key, str)
         or not public_key
@@ -321,22 +321,61 @@ def remove_awg_runtime_peer(public_key: str) -> None:
         or any(ord(char) < 33 or char.isspace() for char in public_key)
     ):
         raise ValueError("Некорректный PublicKey для удаления из runtime AWG")
-    if shutil.which("awg") is None:
+
+    awg_binary = shutil.which("awg")
+    if awg_binary is None:
         raise RuntimeError("Команда awg недоступна для отката runtime peer")
+
     try:
-        result = subprocess.run(
-            ["awg", "set", "awg0", "peer", public_key, "remove"],
+        show = subprocess.run(
+            [awg_binary, "show", "awg0"],
             capture_output=True,
             text=True,
-            timeout=10,
             check=False,
+            timeout=5,
         )
     except (FileNotFoundError, subprocess.TimeoutExpired) as exc:
-        raise RuntimeError("Не удалось удалить AWG peer из runtime") from exc
-    if result.returncode != 0:
+        raise RuntimeError("Не удалось прочитать AWG runtime при откате") from exc
+
+    if show.returncode == 0:
+        from services.awg.runtime import _parse_show_output
+
+        runtime_peers = _parse_show_output(show.stdout)
+        if public_key not in runtime_peers:
+            return
+        try:
+            removed = subprocess.run(
+                [awg_binary, "set", "awg0", "peer", public_key, "remove"],
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=10,
+            )
+        except (FileNotFoundError, subprocess.TimeoutExpired) as exc:
+            raise RuntimeError("Не удалось удалить AWG peer из runtime") from exc
+        if removed.returncode:
+            raise RuntimeError(
+                removed.stderr.strip()
+                or "Не удалось удалить AWG peer из runtime"
+            )
+        return
+
+    try:
+        service = subprocess.run(
+            ["systemctl", "is-active", "--quiet", "awg-quick@awg0.service"],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=5,
+        )
+    except (FileNotFoundError, subprocess.TimeoutExpired) as exc:
         raise RuntimeError(
-            "Не удалось удалить AWG peer из runtime: "
-            + (result.stderr.strip() or result.stdout.strip() or "unknown error")
+            "Не удалось определить состояние AWG runtime при откате"
+        ) from exc
+    if service.returncode != 3:
+        raise RuntimeError(
+            "Не удалось достоверно определить состояние AWG runtime; "
+            "автоматическое восстановление остановлено"
         )
 
 
