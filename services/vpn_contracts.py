@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
 from typing import Generic, Protocol, TypeVar, runtime_checkable
+from urllib.parse import urlsplit
 
 
 class VpnProtocol(StrEnum):
@@ -152,7 +153,9 @@ class VpnClientCreationResult:
         if self.operation.status is VpnOperationStatus.SUCCEEDED:
             if self.client.protocol is VpnProtocol.AWG:
                 if self.assigned_address is None:
-                    raise ValueError("successful AWG creation must include assigned_address")
+                    raise ValueError(
+                        "successful AWG creation must include assigned_address"
+                    )
             elif self.credential is None:
                 raise ValueError(
                     "successful non-AWG creation must include its generated credential"
@@ -238,6 +241,23 @@ class VpnConnectionLink:
             or not 1 <= self.endpoint_port <= 65535
         ):
             raise ValueError("endpoint_port must be between 1 and 65535 or None")
+        expected_schemes = {
+            VpnProtocol.VLESS: "vless",
+            VpnProtocol.HYSTERIA: "hysteria2",
+            VpnProtocol.NAIVEPROXY: "naive+https",
+        }
+        expected_scheme = expected_schemes.get(self.protocol)
+        if expected_scheme is None:
+            raise ValueError("AWG uses a client config, not a connection URI")
+        try:
+            parsed_uri = urlsplit(self.uri.reveal())
+            parsed_port = parsed_uri.port
+        except ValueError as exc:
+            raise ValueError("connection URI is malformed") from exc
+        if parsed_uri.scheme != expected_scheme:
+            raise ValueError("connection URI scheme does not match protocol")
+        if self.endpoint_port is not None and parsed_port != self.endpoint_port:
+            raise ValueError("endpoint_port does not match the connection URI")
         if self.label is not None and (
             not isinstance(self.label, str) or not self.label.strip()
         ):

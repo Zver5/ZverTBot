@@ -120,6 +120,9 @@ adapter boundary must avoid these split reads:
 - If Telegram rejects a send after creation/rotation committed, report
   delivery failure separately from mutation failure. Tell the operator that
   the client/password already changed; do not retry create/rotation blindly.
+- Validate that each URI scheme and declared endpoint_port match its protocol
+  and the actual URI. Keep the port/label outside the secret URI so the UI does
+  not need to parse or log credential-bearing material.
 
 ### Delete and rename are not ordinary CRUD
 

@@ -254,6 +254,28 @@ def test_connection_link_preserves_port_and_ui_label_metadata() -> None:
             endpoint_port=70000,
         )
 
+    with pytest.raises(ValueError, match="does not match"):
+        VpnConnectionLink(
+            VpnSecret("vless://secret@example.invalid:443"),
+            VpnProtocol.VLESS,
+            "alice",
+            endpoint_port=2096,
+        )
+
+    with pytest.raises(ValueError, match="scheme"):
+        VpnConnectionLink(
+            VpnSecret("vless://secret@example.invalid"),
+            VpnProtocol.HYSTERIA,
+            "alice",
+        )
+
+    with pytest.raises(ValueError, match="AWG uses"):
+        VpnConnectionLink(
+            VpnSecret("awg://secret@example.invalid"),
+            VpnProtocol.AWG,
+            "alice",
+        )
+
 
 def test_connection_link_service_supports_multiple_inbounds() -> None:
     class MultiLinkAdapter:
