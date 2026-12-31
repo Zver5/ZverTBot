@@ -309,7 +309,6 @@ def recover_pending_naiveproxy_mutation() -> bool:
         CADDYFILE,
         _restart_service,
         _service_is_active,
-        _start_service,
         _stop_service,
     )
     from services.naiveproxy.config_manager import load_naive_config, save_naive_config
