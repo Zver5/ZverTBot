@@ -4,11 +4,13 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable
 from datetime import datetime, timezone
+import time
 from typing import ClassVar
 from urllib.parse import urlsplit
 from uuid import UUID
 
 from data.storage import load_awg_registry
+from services.awg.runtime import get_latest_handshakes, get_runtime_peers_snapshot
 from services.awg.client_manager import awg_add_user
 from services.awg.config_generator import awg_get_config
 from services.awg_mutation_journal import (
@@ -368,7 +370,12 @@ class VlessClientListAdapter(_BaseVpnClientListAdapter):
 class AwgClientListAdapter(_BaseVpnClientListAdapter):
     protocol = VpnProtocol.AWG
     capabilities = frozenset(
-        {VpnCapability.CLIENT_LIST, VpnCapability.CLIENT_CREATE}
+        {
+            VpnCapability.CLIENT_LIST,
+            VpnCapability.CLIENT_CREATE,
+            VpnCapability.CLIENT_STATUS,
+            VpnCapability.TRAFFIC_STATS,
+        }
     )
 
     def _load_usernames(self) -> Iterable[str]:
@@ -393,6 +400,76 @@ class AwgClientListAdapter(_BaseVpnClientListAdapter):
                 )
             public_keys[public_key] = username
         return registry.keys()
+
+    @client_operation_lock
+    def get_client_status(self, username: str) -> VpnClientStatus | None:
+        """Return AWG handshake freshness; unavailable runtime remains unknown."""
+        registry = load_awg_registry()
+        record = registry.get(username)
+        if not isinstance(record, dict):
+            return None
+        public_key = record.get("pubkey")
+        if not isinstance(public_key, str) or not public_key.strip():
+            return VpnClientStatus(
+                VpnClient(username, self.protocol),
+                observed_at=datetime.now(timezone.utc),
+            )
+
+        observed_at = datetime.now(timezone.utc)
+        peers = get_runtime_peers_snapshot()
+        client = VpnClient(username, self.protocol)
+        if peers is None:
+            return VpnClientStatus(client, observed_at=observed_at)
+        peer = peers.get(public_key)
+        if peer is None:
+            return VpnClientStatus(client, online=False, observed_at=observed_at)
+
+        handshakes = get_latest_handshakes()
+        timestamp = handshakes.get(public_key)
+        if type(timestamp) is not int or timestamp < 0:
+            return VpnClientStatus(client, observed_at=observed_at)
+        if timestamp == 0:
+            return VpnClientStatus(client, online=False, observed_at=observed_at)
+
+        age = time.time() - timestamp
+        if age < 0:
+            return VpnClientStatus(client, observed_at=observed_at)
+        last_activity = datetime.fromtimestamp(timestamp, timezone.utc)
+        return VpnClientStatus(
+            client,
+            online=age <= 300,
+            last_activity_at=last_activity,
+            observed_at=observed_at,
+        )
+
+    @client_operation_lock
+    def get_traffic_stats(self, username: str) -> VpnTrafficStats | None:
+        """Return the AWG interface's per-peer raw counters in bytes."""
+        registry = load_awg_registry()
+        record = registry.get(username)
+        if not isinstance(record, dict):
+            return None
+        public_key = record.get("pubkey")
+        if not isinstance(public_key, str) or not public_key.strip():
+            return None
+        peers = get_runtime_peers_snapshot()
+        if peers is None:
+            return None
+        peer = peers.get(public_key)
+        if peer is None:
+            return None
+        if (
+            type(peer.tx_bytes) is not int
+            or peer.tx_bytes < 0
+            or type(peer.rx_bytes) is not int
+            or peer.rx_bytes < 0
+        ):
+            return None
+        return VpnTrafficStats(
+            upload_bytes=peer.tx_bytes,
+            download_bytes=peer.rx_bytes,
+            observed_at=datetime.now(timezone.utc),
+        )
 
     @client_operation_lock
     def create_client(self, username: str) -> VpnClientCreationResult:
