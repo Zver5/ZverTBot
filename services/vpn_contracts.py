@@ -131,6 +131,8 @@ class VpnClientStatus:
 
     client: VpnClient
     online: bool | None = None
+    active_connections: int | None = None
+    last_activity_at: datetime | None = None
     observed_at: datetime | None = None
 
     def __post_init__(self) -> None:
@@ -138,6 +140,12 @@ class VpnClientStatus:
             raise TypeError("client must be a VpnClient")
         if self.online is not None and type(self.online) is not bool:
             raise TypeError("online must be bool or None")
+        if self.active_connections is not None and (
+            type(self.active_connections) is not int
+            or self.active_connections < 0
+        ):
+            raise ValueError("active_connections must be a non-negative int or None")
+        _validate_observed_at(self.last_activity_at)
         _validate_observed_at(self.observed_at)
 
 
@@ -286,7 +294,7 @@ class VpnTrafficStatsService(Protocol):
 class VpnConnectionLinkService(Protocol):
     """Optional interface for protocols that can generate connection URIs."""
 
-    def get_connection_link(self, username: str) -> VpnConnectionLink | None: ...
+    def get_connection_links(self, username: str) -> Sequence[VpnConnectionLink]: ...
 
 
 @runtime_checkable

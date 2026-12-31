@@ -16,6 +16,7 @@ from services.vpn_contracts import (
     VpnConfigService,
     VpnConfigValidation,
     VpnConnectionLink,
+    VpnConnectionLinkService,
     VpnOperationResult,
     VpnProtocol,
     VpnProtocolDescriptor,
@@ -87,10 +88,27 @@ def test_client_status_can_represent_unknown_online_state() -> None:
     assert status.online is None
 
 
-def test_client_status_requires_timezone_aware_timestamp() -> None:
+def test_client_status_preserves_device_count_and_last_activity() -> None:
+    observed_at = datetime(2026, 12, 31, tzinfo=timezone.utc)
+    status = VpnClientStatus(
+        VpnClient("alice", VpnProtocol.HYSTERIA),
+        online=True,
+        active_connections=2,
+        last_activity_at=observed_at,
+        observed_at=observed_at,
+    )
+    assert status.active_connections == 2
+    assert status.last_activity_at is observed_at
+
+
+def test_client_status_requires_valid_counts_and_timezone_aware_timestamps() -> None:
     client = VpnClient("alice", VpnProtocol.VLESS)
+    with pytest.raises(ValueError, match="active_connections"):
+        VpnClientStatus(client, active_connections=-1)
     with pytest.raises(ValueError, match="timezone-aware"):
         VpnClientStatus(client, observed_at=datetime(2026, 12, 31))
+    with pytest.raises(ValueError, match="timezone-aware"):
+        VpnClientStatus(client, last_activity_at=datetime(2026, 12, 31))
 
 
 def test_traffic_counters_are_non_negative_integers() -> None:
@@ -150,6 +168,27 @@ def test_connection_link_redacts_uri_from_repr() -> None:
     )
     assert link.uri.reveal().startswith("vless://")
     assert "secret" not in repr(link)
+
+
+def test_connection_link_service_supports_multiple_inbounds() -> None:
+    class MultiLinkAdapter:
+        def get_connection_links(self, username: str):
+            return (
+                VpnConnectionLink(
+                    VpnSecret("vless://first-secret@example.invalid"),
+                    VpnProtocol.VLESS,
+                    username,
+                ),
+                VpnConnectionLink(
+                    VpnSecret("vless://second-secret@example.invalid"),
+                    VpnProtocol.VLESS,
+                    username,
+                ),
+            )
+
+    adapter = MultiLinkAdapter()
+    assert isinstance(adapter, VpnConnectionLinkService)
+    assert len(adapter.get_connection_links("alice")) == 2
 
 
 def test_client_config_redacts_exported_content_from_repr() -> None:

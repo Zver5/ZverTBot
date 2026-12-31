@@ -32,8 +32,13 @@ over Xray outbounds and routing, not a client protocol.
   `VpnSecret` wrapper and is revealed only at an explicit delivery boundary.
 - `VpnClient` contains only normalized identity. An unknown enabled state is
   `None`, not an invented `True`; protocol-specific metadata stays in adapters.
+- `VpnClientStatus` keeps live online state, active device count, last activity
+  time and observation time separate. This prevents a recent log entry or stale
+  handshake from being mistaken for a live connection.
 - `VpnConnectionLink.uri` and `VpnClientConfig.content` use `VpnSecret`.
   Connection URIs, private keys and passwords must never appear in repr/logs.
+  A connection-link service returns a sequence because VLESS can expose
+  multiple inbound links for one client.
 - Traffic counters are integer bytes. `None` means unavailable; zero means a
   measured zero. Observation timestamps are timezone-aware datetimes.
 - `VpnConfigService[ConfigT]` is generic because native config formats differ.
@@ -94,10 +99,12 @@ implemented by adapters. The first adapter pass must preserve these distinctions
 Important interpretation notes:
 
 - AWG's current status screen treats a peer with a recorded handshake as active;
-  it does not apply a recency threshold. Do not copy that behavior into a
-  normalized online boolean without explicitly defining and testing the threshold.
+  it does not apply a recency threshold. Preserve the handshake as last activity;
+  do not copy that behavior into a normalized online boolean without explicitly
+  defining and testing the threshold.
 - Hysteria's /online endpoint reports connected device counts and is the
-  strongest current source for an online-state capability.
+  strongest current source for an online-state capability. Preserve the count
+  as active connections instead of reducing it to a boolean.
 - NaiveProxy access-log activity is not a live tunnel state. Traffic totals are
   accounted from completed log records and can lag until a CONNECT session ends.
 - VLESS last-seen is inferred from traffic deltas; it is not an authoritative
