@@ -2,9 +2,10 @@
 
 ## Scope and compatibility boundary
 
-The contracts define a future application boundary for VPN client adapters.
-This PR adds models and interfaces only. It does not replace protocol managers,
-the Telegram delivery layer, the cross-protocol client coordinator, persistent
+The contracts define the application boundary for VPN client adapters.
+This PR adds validated models, capability-specific interfaces and the first
+read-only client-list adapters. It does not replace protocol managers, the
+Telegram delivery layer, the cross-protocol mutation coordinator, persistent
 stores, journals, or runtime transaction helpers.
 
 The identifiers in VpnProtocol describe client protocols:
@@ -23,9 +24,10 @@ protocol.
 
 - VpnProtocolDescriptor declares only capabilities implemented by one
   concrete protocol adapter.
-- VpnClientService intentionally contains only list/create. It does not
-  expose delete or rename: those are application-level transactions currently
-  coordinated by services.client_service.
+- VpnClientListService and VpnClientProvisionService separate read and create
+  capabilities so they can be migrated independently. VpnClientService is the
+  combined list/create contract. None exposes delete or rename: those remain
+  application-level transactions coordinated by services.client_service.
 - Status, traffic, connection-link, config-export, credential-rotation and
   config-validation interfaces are optional. A protocol must not be forced to
   invent data or fake a capability.
@@ -105,14 +107,14 @@ protocol.
 
 The current cross-protocol client service is services/client_service.py:
 
-- get_users_list(proto) returns names, not rich client records. The adapter
-  must preserve the canonical stored username and protocol identity.
+- get_users_list(proto) remains a compatibility facade returning names, not
+  rich client records. The first adapter stage preserves canonical stored
+  usernames and protocol identity.
 - get_client_protocol(username) resolves names case-insensitively and raises
   if the same name exists in more than one protocol.
-- get_users_list(proto) returns list(set(users)), so its ordering is not
-  deterministic. New adapters should return a stable order (for example by
-  username.casefold() and then the original username) rather than leaking hash
-  iteration order into UI/tests.
+- The legacy list implementation used list(set(users)), so its ordering was
+  nondeterministic. The new adapters return a stable order by username.casefold()
+  and then the original username.
 - Xray has two different deduplication identities: get_all_vless_clients()
   deduplicates by exact username, while get_vless_clients() deduplicates by
   UUID and records inbound ports. The normal client list and telemetry/status
@@ -266,14 +268,11 @@ suite is required before those operations can move.
   async event loop.
 - Existing managers and config helpers already use the re-entrant lock.
   Preserve the same lock boundary; do not move a write outside it.
-- The current get_users_list() and get_client_protocol() read helpers are not
-  themselves guarded by client_operation_lock. A four-protocol list or
-  case-insensitive identity resolution can therefore straddle a concurrent
-  create/rename transaction and combine pre-mutation and post-mutation stores.
-  The adapter migration must define a consistent read snapshot: acquire the
-  existing shared lock around the complete cross-protocol discovery/identity
-  operation, not separately around each protocol read. Do not introduce a new
-  lock with a different ordering.
+- The first read-only adapter stage now guards list_clients(),
+  get_users_list() and get_client_protocol() with the existing re-entrant
+  client_operation_lock. Cross-protocol identity resolution holds one outer
+  lock across all four protocol reads; nested adapter/facade calls reuse that
+  same lock. Do not introduce another lock or change lock ordering.
 - Xray create and rename currently use apply_xray_config's default restart
   policy; delete explicitly uses service_policy="preserve". The transaction
   includes stale-config detection, backup, atomic write, listener checks,
@@ -291,7 +290,7 @@ suite is required before those operations can move.
   with the Admin API disabled. Preserve this migration and rollback behavior.
 - Therefore a generic apply_config(config) without native lifecycle policy
   is unsafe. Keep config application in existing protocol transaction helpers;
-  only read-only validation is common at this stage.
+  read-only identity discovery and config validation may be shared.
 - The sync contract is intentional. The separate asyncio/aiogram migration
   must not silently convert these blocking managers into async methods or
   bypass their locks/journals.
