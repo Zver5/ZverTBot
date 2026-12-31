@@ -420,3 +420,43 @@ def test_hysteria_rotation_uncertain_result_keeps_legacy_unpacking(monkeypatch):
     assert "rollback incomplete" in message
     assert result.state is NativeMutationState.UNCERTAIN
     assert state["config"]["auth"]["userpass"]["alice"] == "secret"
+
+
+
+def test_hysteria_create_writes_prepare_journal_before_config_mutation(monkeypatch):
+    state = setup_manager(monkeypatch)
+    phases_seen_by_save = []
+    original_save = manager.save_hysteria_config
+
+    def save(config):
+        if state["journal"] is not None:
+            phases_seen_by_save.append(state["journal"]["phase"])
+        original_save(config)
+
+    monkeypatch.setattr(manager, "save_hysteria_config", save)
+
+    result = manager.hysteria_add_user("bob")
+
+    assert result.state is NativeMutationState.COMMITTED
+    assert phases_seen_by_save == ["prepared"]
+    assert state["journal"] is None
+
+
+def test_hysteria_rotation_leaves_prepared_journal_when_rollback_is_uncertain(
+    monkeypatch,
+):
+    state = setup_manager(monkeypatch)
+
+    def fail_apply(*_args, **_kwargs):
+        raise NativeRollbackError(
+            "rollback incomplete",
+            ("config restore failed",),
+        )
+
+    monkeypatch.setattr(manager, "_apply", fail_apply)
+
+    result = manager.hysteria_rotate_credentials("alice")
+
+    assert result.state is NativeMutationState.UNCERTAIN
+    assert state["journal"]["phase"] == "prepared"
+    assert state["journal"]["operation"] == "rotate"
