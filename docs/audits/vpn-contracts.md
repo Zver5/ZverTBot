@@ -357,6 +357,12 @@ boolean decisions into VpnClientStatus.online:
   the current UI falls back to the same traffic-delta heuristic when /online
   is unavailable. That fallback must not be used by the new contract: return
   online=None when the API is unavailable, not true or false based on traffic.
+  The native `get_hysteria_online()` parser also skips malformed username
+  or device-count entries and returns the remaining mapping as if it were a
+  complete response. A malformed row for one client must not be interpreted
+  as that client being offline. Validate the response shape atomically or
+  expose per-client unknown/error state; add tests for malformed counts and
+  non-string usernames.
 - NaiveProxy currently marks a client online when an access-log request is no
   more than 300 seconds old. This proves recent request activity only, not a
   live proxy connection. The adapter must expose online=None and preserve the
@@ -426,6 +432,17 @@ the state is repaired. Add tests for malformed upload/download values,
 negative values and malformed file offsets, proving no persisted bytes are
 silently discarded.
 
+The NaiveProxy access-log collector has a related ingestion-loss path:
+malformed JSON lines, non-object events, events without a usable username and
+invalid `bytes_read`/`size` values are skipped or converted to zero, but the
+file offset is still advanced to EOF and persisted. Those bytes are then
+permanently lost from cumulative traffic. The collector must distinguish an
+incomplete trailing line (leave its offset for retry) from a permanently
+malformed record (surface an explicit data-quality error/counter), and must
+not report the resulting totals as complete without indicating dropped
+records. Add fault tests proving malformed/truncated log events do not silently
+advance the offset and erase traffic.
+ 
 This is a pre-adapter telemetry blocker. Native read boundaries must expose
 success-with-data, success-empty and unavailable/error distinctly (for example
 with a typed snapshot/result), without turning an unavailable counter into
