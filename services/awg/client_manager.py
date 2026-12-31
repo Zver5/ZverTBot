@@ -32,6 +32,7 @@ from utils.logger import logger
 from utils.validators import (
     is_username_unique_awg,
     is_username_unique_vless,
+    validate_username,
 )
 
 
@@ -46,6 +47,8 @@ def awg_add_user(username: str) -> tuple[bool, str]:
     journal_record = None
 
     try:
+        if not validate_username(username):
+            return False, "❌ Некорректное имя клиента"
         if not is_username_unique_awg(username):
             return False, "❌ Уже существует (без учёта регистра)"
         if not is_username_unique_vless(username):
