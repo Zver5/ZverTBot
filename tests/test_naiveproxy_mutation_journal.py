@@ -101,7 +101,7 @@ def test_recovery_restores_json_caddyfile_and_active_service_state(
     )
     monkeypatch.setattr(client_manager, "_service_is_active", lambda: state["active"])
 
-    def atomic_write(path, value):
+    def atomic_write(path, value, *, mode=None):
         path.write_text(value, encoding="utf-8")
         state["caddyfile"] = value
 
