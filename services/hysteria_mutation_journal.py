@@ -24,7 +24,7 @@ _MAX_SNAPSHOT_SIZE = 1024 * 1024
 def _validate_record(record: object) -> dict:
     if not isinstance(record, dict):
         raise RuntimeError("Журнал Hysteria mutation имеет некорректный формат")
-    if record.get("schema_version") != _SCHEMA_VERSION:
+    if type(record.get("schema_version")) is not int or record["schema_version"] != _SCHEMA_VERSION:
         raise RuntimeError("Неизвестная версия журнала Hysteria mutation")
     if record.get("protocol") != "hysteria":
         raise RuntimeError("Неизвестный протокол в журнале Hysteria mutation")
@@ -32,7 +32,10 @@ def _validate_record(record: object) -> dict:
         raise RuntimeError("Неизвестная операция в журнале Hysteria mutation")
     operation_id = record.get("operation_id")
     try:
-        if not isinstance(operation_id, str) or uuid.UUID(hex=operation_id).hex != operation_id:
+        if (
+            not isinstance(operation_id, str)
+            or uuid.UUID(hex=operation_id).hex != operation_id
+        ):
             raise ValueError("invalid id")
     except (ValueError, AttributeError) as exc:
         raise RuntimeError("Некорректный operation_id в журнале Hysteria mutation") from exc
@@ -44,7 +47,7 @@ def _validate_record(record: object) -> dict:
         or any(ord(char) < 32 for char in username)
     ):
         raise RuntimeError("Некорректное имя клиента в журнале Hysteria mutation")
-    if record.get("phase") not in _PHASES:
+    if not isinstance(record.get("phase"), str) or record["phase"] not in _PHASES:
         raise RuntimeError("Некорректная фаза журнала Hysteria mutation")
     if type(record.get("service_was_active")) is not bool:
         raise RuntimeError("Некорректное состояние службы в журнале Hysteria mutation")
@@ -127,7 +130,16 @@ def has_pending_hysteria_mutation() -> bool:
 
 def load_hysteria_snapshot(record: dict) -> dict:
     record = _validate_record(record)
-    path = Path(SNAPSHOT_DIR) / record["snapshot_file"]
+    snapshot_dir = Path(SNAPSHOT_DIR)
+    if snapshot_dir.is_symlink() or not snapshot_dir.is_dir():
+        raise RuntimeError(f"Небезопасный каталог snapshot Hysteria mutation: {snapshot_dir}")
+    directory_info = snapshot_dir.stat()
+    if (
+        directory_info.st_uid != os.geteuid()
+        or stat.S_IMODE(directory_info.st_mode) & 0o077
+    ):
+        raise RuntimeError(f"Небезопасные права каталога snapshot Hysteria mutation: {snapshot_dir}")
+    path = snapshot_dir / record["snapshot_file"]
     snapshot = _read_private_json(
         path,
         max_size=_MAX_SNAPSHOT_SIZE,
@@ -175,7 +187,12 @@ def prepare_hysteria_mutation(
 
     operation_id = uuid.uuid4().hex
     snapshot_dir = Path(SNAPSHOT_DIR)
+    if snapshot_dir.is_symlink():
+        raise RuntimeError(f"Каталог snapshot не может быть символьной ссылкой: {snapshot_dir}")
     snapshot_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+    directory_info = snapshot_dir.stat()
+    if not stat.S_ISDIR(directory_info.st_mode) or directory_info.st_uid != os.geteuid():
+        raise RuntimeError(f"Небезопасный каталог snapshot Hysteria mutation: {snapshot_dir}")
     os.chmod(snapshot_dir, 0o700)
     snapshot_path = snapshot_dir / f"{operation_id}.json"
     atomic_write(
@@ -235,8 +252,18 @@ def clear_pending_hysteria_mutation(operation_id: str) -> None:
         os.fsync(directory_fd)
     finally:
         os.close(directory_fd)
-    snapshot_path = Path(SNAPSHOT_DIR) / record["snapshot_file"]
+    snapshot_dir = Path(SNAPSHOT_DIR)
+    snapshot_path = snapshot_dir / record["snapshot_file"]
     snapshot_path.unlink(missing_ok=True)
+    if snapshot_dir.is_dir() and not snapshot_dir.is_symlink():
+        snapshot_fd = os.open(
+            snapshot_dir,
+            os.O_RDONLY | getattr(os, "O_DIRECTORY", 0),
+        )
+        try:
+            os.fsync(snapshot_fd)
+        finally:
+            os.close(snapshot_fd)
 
 
 @client_operation_lock(allow_pending_mutation=True)
