@@ -11,6 +11,8 @@ from services.vpn_contracts import (
     VpnClient,
     VpnClientConfig,
     VpnClientCreationResult,
+    VpnClientListService,
+    VpnClientProvisionService,
     VpnClientService,
     VpnClientStatus,
     VpnConfigValidation,
@@ -1103,3 +1105,36 @@ def test_capability_check_rejects_invalid_arguments() -> None:
         ensure_capability(object(), VpnCapability.TRAFFIC_STATS)
     with pytest.raises(TypeError, match="capability"):
         ensure_capability(descriptor, "traffic_stats")
+
+
+
+def test_client_list_and_provision_contracts_can_be_migrated_independently() -> None:
+    class ReadOnlyAdapter:
+        descriptor = VpnProtocolDescriptor(
+            VpnProtocol.VLESS,
+            frozenset({VpnCapability.CLIENT_LIST}),
+        )
+
+        def list_clients(self):
+            return (VpnClient("alice", VpnProtocol.VLESS),)
+
+    class ProvisionOnlyAdapter:
+        descriptor = VpnProtocolDescriptor(
+            VpnProtocol.HYSTERIA,
+            frozenset({VpnCapability.CLIENT_CREATE}),
+        )
+
+        def create_client(self, username):
+            return VpnClientCreationResult(
+                VpnOperationResult(VpnOperationStatus.FAILED, "not provisioned"),
+            )
+
+    reader = ReadOnlyAdapter()
+    provisioner = ProvisionOnlyAdapter()
+
+    assert isinstance(reader, VpnClientListService)
+    assert not isinstance(reader, VpnClientProvisionService)
+    assert not isinstance(reader, VpnClientService)
+    assert isinstance(provisioner, VpnClientProvisionService)
+    assert not isinstance(provisioner, VpnClientListService)
+    assert not isinstance(provisioner, VpnClientService)
