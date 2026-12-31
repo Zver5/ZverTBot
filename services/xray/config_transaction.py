@@ -51,6 +51,7 @@ def apply_xray_config(
     on_commit: Callable[[], None] | None = None,
     before_apply: Callable[[dict | None, str], None] | None = None,
     cascade_operation_id: str | None = None,
+    force_apply: bool = False,
 ) -> dict:
     """Apply Xray config with stale checks, backup, service verification and rollback.
 
@@ -124,7 +125,7 @@ def apply_xray_config(
             f"Xray сейчас не активен (state={old_state}). Изменения не применены."
         )
 
-    if current is not None and candidate == current:
+    if current is not None and candidate == current and not force_apply:
         return {"changed": False, "backup": None}
 
     if before_apply is not None:
