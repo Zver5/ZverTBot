@@ -316,16 +316,27 @@ def send_qr_or_conf(
 
 
 def send_connection_link_snapshot(bot, chat_id, username, connection_link):
-    """Send an already-built Hysteria link without re-reading mutable config."""
+    """Send an immutable protocol link snapshot without re-reading mutable config."""
+    from urllib.parse import parse_qs
+
     from services.vpn_contracts import VpnProtocol
 
-    if connection_link.protocol is not VpnProtocol.HYSTERIA:
-        raise ValueError("Snapshot delivery currently supports Hysteria links only")
+    labels = {
+        VpnProtocol.VLESS: ("VLESS (Reality)", "TCP"),
+        VpnProtocol.HYSTERIA: ("Hysteria 2", "UDP"),
+        VpnProtocol.NAIVEPROXY: ("NaiveProxy", "TCP"),
+    }
+    details = labels.get(connection_link.protocol)
+    if details is None:
+        raise ValueError("Unsupported protocol for connection-link snapshot delivery")
+
     link = connection_link.uri.reveal()
     parsed = urlsplit(link)
     port = parsed.port
-    if not port:
-        raise ValueError("Hysteria link snapshot has no endpoint port")
+    if not parsed.hostname or not port:
+        raise ValueError("Connection link snapshot has no endpoint host or port")
+    label, transport = details
+    sni = parse_qs(parsed.query).get("sni", [parsed.hostname])[0]
 
     qr_file = tempfile.NamedTemporaryFile(
         prefix=f"qr_{username}_",
@@ -340,10 +351,10 @@ def send_connection_link_snapshot(bot, chat_id, username, connection_link):
             check=True,
         )
         caption = (
-            f"🌊 *Hysteria 2 QR:* `{escape_md(username)}`\n"
+            f"🔐 *{label} QR:* `{escape_md(username)}`\n"
             f"🌐 Сервер: `{parsed.hostname}:{port}`\n"
-            "🔌 Транспорт: `UDP`\n"
-            f"🔹 SNI: `{parsed.hostname}`"
+            f"🔌 Транспорт: `{transport}`\n"
+            f"🔹 SNI: `{sni}`"
         )
         with open(qr_path, "rb") as photo:
             bot.send_photo(
@@ -356,7 +367,7 @@ def send_connection_link_snapshot(bot, chat_id, username, connection_link):
             chat_id,
             (
                 f"🔗 *Конфигурация для: {escape_md(username)}*\n"
-                f"*📱 Hysteria 2 · порт: {port}*\n"
+                f"*📱 {label} · порт: {port}*\n"
                 f"```{link}```"
             ),
             parse_mode="Markdown",
