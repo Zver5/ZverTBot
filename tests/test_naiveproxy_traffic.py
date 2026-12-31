@@ -73,6 +73,8 @@ def test_collect_access_log_traffic_is_incremental_and_cumulative(tmp_path):
 
     first = collect_access_log_traffic(log, state)
     assert first["alice"] == {"uplink": 100, "downlink": 250}
+    stored = json.loads(state.read_text(encoding="utf-8"))
+    assert stored["observed_at"].endswith("+00:00")
 
     with log.open("a", encoding="utf-8") as stream:
         stream.write(_event("alice", 30, 70) + "\n")
