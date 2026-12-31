@@ -48,10 +48,11 @@ protocol.
   delivery requires a private-key-bearing config, not only the assigned IP;
   QR and document must use the exact same snapshot. Delivery failure must
   never trigger a blind second create.
-- VpnCredentialRotationResult requires the new secret or a fresh connection
-  link for both SUCCEEDED and PARTIAL rotation outcomes. PARTIAL means the
-  password change committed but a later delivery step failed; the new
-  credential must still be retained. If the new secret/link was lost after
+- VpnCredentialRotationResult requires a fresh connection-link snapshot
+  for SUCCEEDED rotation so the exact new configuration can be delivered.
+  PARTIAL means the password change committed but a later delivery step failed;
+  the exact new credential must still be retained so link generation/delivery
+  can be retried without rotating again. If the new credential was lost after
   commit, report RECOVERY_REQUIRED and reference a durable recovery record,
   not PARTIAL with no material.
 - PARTIAL and RECOVERY_REQUIRED create/rotation results must retain the
