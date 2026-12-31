@@ -878,3 +878,25 @@ real durable operation ID is present.
 This is the first adapter/handler wiring slice. Delete/rename remain in their
 existing coordinator paths. Additional handler surfaces and fault-injection
 coverage still need to be reviewed before the PR can leave Draft.
+
+
+
+## Latest adapter audit corrections
+
+The post-wiring audit found and corrected two compatibility/safety gaps:
+
+- VLESS link generation can skip an inbound whose Reality settings are
+  unavailable. The adapter now compares the ordered ports returned by
+  `xray_get_ports()` with the ports in the generated immutable link snapshot.
+  A non-empty subset is reported as `PARTIAL`, retaining the exact generated
+  UUID; it is never marked as a successful complete configuration.
+- VLESS link snapshots now retain the legacy first/second inbound labels, and
+  snapshot delivery renders that label instead of replacing all inbounds with
+  one generic title.
+- Adapter-level link/config export and recovery exceptions are no longer
+  copied verbatim into public operation messages. This avoids exposing
+  exception text that may contain configuration or credential material.
+
+The regression suite now covers an incomplete multi-inbound VLESS snapshot and
+checks the preserved first-inbound label. CI for the latest branch head remains
+the acceptance gate; this does not change the staged migration boundary.
