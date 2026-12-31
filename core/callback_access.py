@@ -47,9 +47,9 @@ def authorize(
             if not username:
                 return False
 
-            from ui.client_menu import get_client_list
+            from services.bindings import get_client_bindings
 
-            return username in get_client_list(chat_id)
+            return username in get_client_bindings(str(chat_id))
 
         return True
 
@@ -71,9 +71,9 @@ def authorize(
             if not username:
                 return False
 
-            from ui.client_menu import get_client_list
+            from services.bindings import get_client_bindings
 
-            return username in get_client_list(chat_id)
+            return username in get_client_bindings(str(chat_id))
 
         return True
 

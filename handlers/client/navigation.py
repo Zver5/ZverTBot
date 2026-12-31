@@ -81,9 +81,9 @@ def _get_account_username(data):
 
 def _is_client_account_owned(cid, username):
     """Проверить, принадлежит ли аккаунт указанному клиенту."""
-    from ui.client_menu import get_client_list
+    from services.bindings import get_client_bindings
 
-    return username in get_client_list(cid)
+    return username in get_client_bindings(str(cid))
 
 
 def _open_account(bot, cid, message_id, username):

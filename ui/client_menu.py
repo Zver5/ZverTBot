@@ -2,8 +2,9 @@ from core.callback_prefixes import (
     CLIENT_ACCOUNT_PREFIX,
     CLIENT_STATS_PREFIX,
 )
-from data.storage import load_client_bindings
-from services.client_service import get_client_protocol, get_users_list
+from services.bindings import get_client_bindings
+from services.client_queries import get_client_menu_snapshot
+from services.client_service import get_client_protocol
 from ui.keyboards import client_account_kb, client_accounts_kb
 from utils.helpers import escape_md
 
@@ -18,44 +19,30 @@ __all__ = [
 
 
 def get_client_list(chat_id):
-    bindings = load_client_bindings()
-    client_list = bindings.get(str(chat_id), [])
-
-    if not isinstance(client_list, list):
-        client_list = [client_list] if client_list else []
-
-    return client_list
+    return get_client_bindings(str(chat_id))
 
 
 def get_client_menu(chat_id):
-    """
-    Единый renderer главного экрана клиента.
-    """
-    client_list = get_client_list(chat_id)
+    """Render the client home screen from one service-layer data snapshot."""
+    snapshot = get_client_menu_snapshot(chat_id)
+    client_list = list(snapshot.client_names)
 
-    users_vless = get_users_list("vless")
-    users_awg = get_users_list("awg")
-    users_hysteria = get_users_list("hysteria")
-    users_naiveproxy = get_users_list("naiveproxy")
-
-    if len(client_list) == 1:
+    if len(client_list) == 1 and snapshot.single_client_protocol is not None:
         username = client_list[0]
-        proto = get_client_protocol(username)
-
-        if proto is not None:
-            return (
-                client_account_kb(username, proto),
-                f"👋 Привет, *{escape_md(username)}*!\nВыберите действие:",
-                True,
-            )
+        proto = snapshot.single_client_protocol
+        return (
+            client_account_kb(username, proto),
+            f"👋 Привет, *{escape_md(username)}*!\nВыберите действие:",
+            True,
+        )
 
     return (
         client_accounts_kb(
             client_list,
-            users_vless,
-            users_awg,
-            users_hysteria,
-            users_naiveproxy,
+            list(snapshot.vless_users),
+            list(snapshot.awg_users),
+            list(snapshot.hysteria_users),
+            list(snapshot.naiveproxy_users),
         ),
         "👋 Привет! Выберите аккаунт:",
         False,
