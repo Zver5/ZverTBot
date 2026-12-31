@@ -277,74 +277,37 @@ def clear_pending_awg_mutation(operation_id: str) -> None:
     if record is None:
         return
     if record["operation_id"] != operation_id:
-        raise RuntimeError("Отказ от очистки чужого журнала AWG mutation")
+        raise RuntimeError("Отказ от очистки чужого журнала mutation")
     if record["phase"] not in {"committed", "rolled_back"}:
-        raise RuntimeError("Нельзя очистить незавершённый журнал AWG mutation")
+        raise RuntimeError("Нельзя очистить незавершённый журнал mutation")
+
+    # Remove the secret-bearing snapshot first. If the process stops here,
+    # the terminal journal remains and the next startup can retry cleanup.
+    snapshot_dir = Path(SNAPSHOT_DIR)
+    if snapshot_dir.is_symlink():
+        raise RuntimeError(f"Каталог snapshot не может быть символьной ссылкой: {snapshot_dir}")
+    if snapshot_dir.exists():
+        snapshot_path = _snapshot_path(record)
+        snapshot_path.unlink(missing_ok=True)
+        snapshot_fd = os.open(
+            snapshot_dir,
+            os.O_RDONLY | getattr(os, "O_DIRECTORY", 0),
+        )
+        try:
+            os.fsync(snapshot_fd)
+        finally:
+            os.close(snapshot_fd)
+
     path = Path(JOURNAL_PATH)
-    directory_fd = os.open(path.parent, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+    directory_fd = os.open(
+        path.parent,
+        os.O_RDONLY | getattr(os, "O_DIRECTORY", 0),
+    )
     try:
         path.unlink()
         os.fsync(directory_fd)
     finally:
         os.close(directory_fd)
-    _snapshot_path(record).unlink(missing_ok=True)
-
-
-def _runtime_peers_or_stopped() -> dict | None:
-    binary = shutil.which("awg")
-    if binary is None:
-        raise RuntimeError("Команда awg недоступна для восстановления")
-    result = subprocess.run(
-        [binary, "show", "awg0"],
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=5,
-    )
-    if result.returncode == 0:
-        output = result.stdout
-        lowered = output.lower()
-        if "interface: awg0" not in lowered or "listening port:" not in lowered:
-            raise RuntimeError("Не удалось проверить структуру AWG runtime output")
-        from services.awg.runtime import _parse_show_output
-
-        return _parse_show_output(output)
-
-    service = subprocess.run(
-        ["systemctl", "is-active", "--quiet", "awg-quick@awg0.service"],
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=5,
-    )
-    if service.returncode == 3:
-        return None
-    raise RuntimeError(
-        "Не удалось достоверно определить состояние AWG runtime; "
-        "автоматическое восстановление остановлено"
-    )
-
-
-def remove_awg_runtime_peer(public_key: str) -> None:
-    """Remove a peer if present and verify that it is absent from runtime."""
-    peers = _runtime_peers_or_stopped()
-    if peers is None or public_key not in peers:
-        return
-    binary = shutil.which("awg")
-    result = subprocess.run(
-        [binary, "set", "awg0", "peer", public_key, "remove"],
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=10,
-    )
-    verified = _runtime_peers_or_stopped()
-    if verified is not None and public_key in verified:
-        raise RuntimeError(
-            result.stderr.strip()
-            or "AWG peer остался в runtime после команды удаления"
-        )
-
 
 @client_operation_lock(allow_pending_mutation=True)
 def recover_pending_awg_mutation() -> bool:
