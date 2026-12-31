@@ -17,6 +17,10 @@ from services.awg.config_manager import (
     save_awg_config,
 )
 from services.awg.ip_manager import find_free_awg_ip
+from services.native_mutation import (
+    NativeMutationResult,
+    NativeMutationState,
+)
 from utils.client_operation_lock import client_operation_lock
 from utils.logger import logger
 from utils.validators import (
@@ -27,129 +31,140 @@ from utils.validators import (
 
 @client_operation_lock
 def awg_add_user(username: str) -> tuple[bool, str]:
-    """
-    Создаёт нового клиента AmneziaWG.
+    """Create an AWG peer across runtime, persistent config and registry."""
+    original_registry = None
+    original_config = None
+    registry_may_have_changed = False
+    runtime_may_have_changed = False
+    config_may_have_changed = False
 
-    Процесс:
-    1. Проверка уникальности имени (case-insensitive)
-    2. Генерация приватного и публичного ключей (awg genkey/pubkey)
-    3. Поиск свободного IP (10.66.66.8-99)
-    4. Добавление в реестр awg_users.json
-    5. Добавление в running config (awg set)
-    6. Добавление в awg0.conf (для персистентности)
-
-    Args:
-        username: Имя клиента (латиница, цифры, _ -)
-
-    Returns:
-        (success, message): Кортеж (True, IP) или (False, ошибка)
-    """
     try:
-        # Проверка уникальности
         if not is_username_unique_awg(username):
             return False, "❌ Уже существует (без учёта регистра)"
-
         if not is_username_unique_vless(username):
             return False, "❌ Уже существует (без учёта регистра)"
-
         if shutil.which("awg") is None:
             return False, "❌ AWG не установлен"
-
         if not AWG_CONF.is_file():
             return False, f"❌ Путь AWG не найден: {AWG_CONF}"
 
-        config = load_awg_config()
-        ready, problems = get_awg_readiness(config)
+        original_config = load_awg_config()
+        ready, problems = get_awg_readiness(original_config)
         if not ready:
-            details = "\n".join(f"• {problem}" for problem in problems)
+            details = "\\n".join(f"• {problem}" for problem in problems)
             return (
                 False,
-                "❌ Конфигурация AWG не готова к созданию клиента.\n\n"
-                f"Причина:\n{details}\n\n"
+                "❌ Конфигурация AWG не готова к созданию клиента.\\n\\n"
+                f"Причина:\\n{details}\\n\\n"
                 "⚙️ Настройте awg0.conf и повторите создание клиента.",
             )
 
-        # Генерация ключей
-        priv = subprocess.run(
+        original_registry = load_awg_registry()
+        if not isinstance(original_registry, dict):
+            raise ValueError("Некорректный реестр клиентов AWG")
+        if any(
+            isinstance(name, str) and name.casefold() == username.casefold()
+            for name in original_registry
+        ):
+            return False, "❌ Уже существует (без учёта регистра)"
+
+        private_key = subprocess.run(
             ["awg", "genkey"], capture_output=True, text=True, check=True
         ).stdout.strip()
-
-        pub = subprocess.run(
-            ["awg", "pubkey"], input=priv, capture_output=True, text=True, check=True
+        public_key = subprocess.run(
+            ["awg", "pubkey"],
+            input=private_key,
+            capture_output=True,
+            text=True,
+            check=True,
         ).stdout.strip()
+        if not private_key or not public_key:
+            raise RuntimeError("AWG не сгенерировал ключи клиента")
 
-        # Поиск свободного IP
         ip = find_free_awg_ip()
         if not ip:
             return False, "❌ Нет свободных IP (8-99)"
 
-        # Добавление в реестр
-        reg = load_awg_registry()
-        reg[username] = {"privkey": priv, "pubkey": pub, "ip": ip}
-        save_awg_registry(reg)
-
-        # Добавление в running config (без перезапуска службы)
-        result = subprocess.run(
-            ["awg", "set", "awg0", "peer", pub, "allowed-ips", f"{ip}/32"],
+        # Mark each store as potentially changed before invoking it: a failed
+        # command/write can still have partially applied its side effect.
+        runtime_may_have_changed = True
+        runtime_result = subprocess.run(
+            ["awg", "set", "awg0", "peer", public_key, "allowed-ips", f"{ip}/32"],
             capture_output=True,
             text=True,
         )
-
-        if getattr(result, "returncode", 0) != 0:
-            logger.error(
-                "awg.runtime.add_failed | username=%s | ip=%s | error=%s",
-                username,
-                ip,
-                getattr(result, "stderr", ""),
-            )
-            del reg[username]
-            save_awg_registry(reg)
-            return False, f"❌ Ошибка AWG runtime: {getattr(result, 'stderr', '')}"
-
-        # Добавление в awg0.conf (для персистентности после перезагрузки)
-        try:
-            add_peer_to_config(username, pub, ip)
-        except Exception as e:
-            logger.error(
-                "awg.config.add_failed | username=%s | ip=%s | error=%s",
-                username,
-                ip,
-                e,
+        if getattr(runtime_result, "returncode", 0) != 0:
+            raise RuntimeError(
+                "Ошибка AWG runtime: "
+                f"{getattr(runtime_result, 'stderr', '')}"
             )
 
-            rollback = subprocess.run(
-                ["awg", "set", "awg0", "peer", pub, "remove"],
-                capture_output=True,
-                text=True,
-            )
+        config_may_have_changed = True
+        add_peer_to_config(username, public_key, ip)
 
-            if getattr(rollback, "returncode", 0) != 0:
-                logger.error(
-                    "awg.runtime.rollback_failed | username=%s | ip=%s | error=%s",
-                    username,
-                    ip,
-                    getattr(rollback, "stderr", ""),
-                )
+        updated_registry = dict(original_registry)
+        updated_registry[username] = {
+            "privkey": private_key,
+            "pubkey": public_key,
+            "ip": ip,
+        }
+        registry_may_have_changed = True
+        save_awg_registry(updated_registry)
 
-            reg.pop(username, None)
-            save_awg_registry(reg)
-
-            return False, f"❌ Ошибка AWG: {e!s}"
-
-        logger.info(
-            "awg.client.created | username=%s | ip=%s",
-            username,
+        logger.info("awg.client.created | username=%s | ip=%s", username, ip)
+        return NativeMutationResult(
+            True,
             ip,
+            NativeMutationState.COMMITTED,
         )
-        return True, ip
 
-    except Exception as e:
+    except Exception as error:
+        rollback_errors: list[str] = []
+
+        if registry_may_have_changed and original_registry is not None:
+            try:
+                save_awg_registry(original_registry)
+            except Exception as rollback_error:
+                rollback_errors.append(f"реестр: {rollback_error}")
+
+        if config_may_have_changed and original_config is not None:
+            try:
+                save_awg_config(original_config)
+            except Exception as rollback_error:
+                rollback_errors.append(f"awg0.conf: {rollback_error}")
+
+        if runtime_may_have_changed and "public_key" in locals():
+            try:
+                rollback = subprocess.run(
+                    ["awg", "set", "awg0", "peer", public_key, "remove"],
+                    capture_output=True,
+                    text=True,
+                )
+                if getattr(rollback, "returncode", 0) != 0:
+                    rollback_errors.append(
+                        "runtime: "
+                        + (
+                            getattr(rollback, "stderr", "")
+                            or "команда удаления peer завершилась с ошибкой"
+                        )
+                    )
+            except Exception as rollback_error:
+                rollback_errors.append(f"runtime: {rollback_error}")
+
         logger.error(
-            "awg.client.add_failed | username=%s | error=%s",
+            "awg.client.add_failed | username=%s | error=%s | rollback_errors=%s",
             username,
-            e,
+            error,
+            rollback_errors,
         )
-        return False, f"❌ Ошибка AWG: {e!s}"
+        if rollback_errors:
+            return NativeMutationResult(
+                False,
+                f"❌ Ошибка AWG: {error!s}; ошибки отката: "
+                + "; ".join(rollback_errors),
+                NativeMutationState.UNCERTAIN,
+            )
+        return False, f"❌ Ошибка AWG: {error!s}"
 
 
 @client_operation_lock

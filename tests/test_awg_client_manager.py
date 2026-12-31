@@ -753,3 +753,70 @@ def test_awg_del_user_rejects_case_insensitive_duplicate_registry_names(
 
     assert ok is False
     assert "несколько клиентов" in message
+
+
+
+def test_awg_add_user_exposes_committed_native_outcome(monkeypatch):
+    from services.awg import client_manager as cm
+    from services.native_mutation import NativeMutationResult, NativeMutationState
+
+    registry = {}
+    monkeypatch.setattr(cm, "is_username_unique_awg", lambda _username: True)
+    monkeypatch.setattr(cm, "find_free_awg_ip", lambda: "10.66.66.10")
+    monkeypatch.setattr(cm, "load_awg_registry", lambda: registry)
+    monkeypatch.setattr(cm, "save_awg_registry", lambda data: registry.update(data))
+    monkeypatch.setattr(cm, "add_peer_to_config", lambda *_args: None)
+
+    def fake_run(args, **kwargs):
+        class Result:
+            returncode = 0
+            stderr = ""
+            stdout = "PRIVKEY" if args == ["awg", "genkey"] else "PUBKEY"
+        return Result()
+
+    monkeypatch.setattr(cm.subprocess, "run", fake_run)
+
+    result = cm.awg_add_user("testuser")
+
+    assert isinstance(result, NativeMutationResult)
+    assert result.state is NativeMutationState.COMMITTED
+    ok, ip = result
+    assert ok is True
+    assert ip == "10.66.66.10"
+    assert registry["testuser"]["pubkey"] == "PUBKEY"
+
+
+def test_awg_add_user_reports_uncertain_when_runtime_rollback_fails(monkeypatch):
+    from services.awg import client_manager as cm
+    from services.native_mutation import NativeMutationResult, NativeMutationState
+
+    registry = {}
+    calls = []
+
+    monkeypatch.setattr(cm, "is_username_unique_awg", lambda _username: True)
+    monkeypatch.setattr(cm, "find_free_awg_ip", lambda: "10.66.66.10")
+    monkeypatch.setattr(cm, "load_awg_registry", lambda: registry)
+    monkeypatch.setattr(cm, "save_awg_registry", lambda data: registry.update(data))
+    monkeypatch.setattr(
+        cm,
+        "add_peer_to_config",
+        lambda *_args: (_ for _ in ()).throw(OSError("config write failed")),
+    )
+
+    def fake_run(args, **kwargs):
+        calls.append(args)
+        class Result:
+            returncode = 1 if args[-1] == "remove" else 0
+            stderr = "runtime rollback failed" if args[-1] == "remove" else ""
+            stdout = "PRIVKEY" if args == ["awg", "genkey"] else "PUBKEY"
+        return Result()
+
+    monkeypatch.setattr(cm.subprocess, "run", fake_run)
+
+    result = cm.awg_add_user("testuser")
+
+    assert isinstance(result, NativeMutationResult)
+    assert result.state is NativeMutationState.UNCERTAIN
+    assert result.uncertain is True
+    assert "runtime rollback failed" in result.message
+    assert calls[-1][-1] == "remove"

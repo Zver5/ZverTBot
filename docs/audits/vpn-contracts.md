@@ -704,3 +704,22 @@ preserving the legacy two-item return contract:
   produce a `RECOVERY_REQUIRED` contract result or enable mutation adapters.
   A write-ahead recovery journal and startup reconciliation are still required
   before that boundary is exposed.
+
+
+## Native mutation outcomes across the four protocols
+
+The existing native create paths now expose a shared typed transaction outcome
+while preserving legacy two-value unpacking for current application callers:
+
+- Xray and Hysteria distinguish a verified rollback from a rollback failure.
+- Hysteria credential rotation returns the newly generated password instead
+  of discarding it behind a generic success message.
+- AWG creation now applies runtime peer, persistent config and registry as one
+  compensated sequence; each store is restored on failure and failed
+  compensation is reported as `UNCERTAIN`.
+- NaiveProxy, Xray, Hysteria and AWG successful create paths expose
+  `COMMITTED`; rollback failures expose `UNCERTAIN`.
+
+This does not yet make uncertain operations restart-recoverable. The durable
+write-ahead journal and startup reconciliation are still the gate before
+mutation adapters can translate uncertainty into `RECOVERY_REQUIRED`.
