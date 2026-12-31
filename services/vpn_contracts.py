@@ -82,6 +82,13 @@ class VpnOperationResult:
             raise ValueError(
                 "recovery-required operation must include a durable reconciliation_id"
             )
+        if (
+            self.status is not VpnOperationStatus.RECOVERY_REQUIRED
+            and self.reconciliation_id is not None
+        ):
+            raise ValueError(
+                "reconciliation_id is only valid for recovery-required operations"
+            )
         if isinstance(self.details, str):
             raise TypeError("details must be a sequence of strings")
         details = tuple(self.details)
@@ -258,6 +265,10 @@ class VpnClientStatus:
         _validate_observed_at(self.last_activity_at, "last_activity_at")
         _validate_observed_at(self.observed_at, "observed_at")
         if self.active_devices is not None:
+            if self.client.protocol is not VpnProtocol.HYSTERIA:
+                raise ValueError(
+                    "active_devices is only available from Hysteria online telemetry"
+                )
             if self.online is None:
                 raise ValueError(
                     "active_devices requires an authoritative online state"
