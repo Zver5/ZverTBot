@@ -256,7 +256,8 @@ class VpnClientCreationResult:
                 and self.client_config is None
             ):
                 raise ValueError(
-                    "committed AWG creation must include an immutable client_config snapshot"
+                    "committed AWG creation must include an immutable "
+                    "client_config snapshot"
                 )
         elif self.operation.status in {
             VpnOperationStatus.SUCCEEDED,
@@ -271,7 +272,8 @@ class VpnClientCreationResult:
                 and not links
             ):
                 raise ValueError(
-                    "successful non-AWG creation must include an immutable connection-link snapshot"
+                    "successful non-AWG creation must include an immutable "
+                    "connection-link snapshot"
                 )
 
 
@@ -419,12 +421,14 @@ class VpnConnectionLink:
                 for key in ("sni", "pbk", "sid")
             ):
                 raise ValueError(
-                    "VLESS Reality URI must include one non-empty SNI, public key and short ID"
+                    "VLESS Reality URI must include one non-empty SNI, "
+                    "public key and short ID"
                 )
             if "flow" in query and (
                 len(query["flow"]) != 1 or not query["flow"][0]
             ):
-                raise ValueError("VLESS URI flow parameter must be a single non-empty value")
+                raise ValueError("VLESS URI flow parameter must be a single "
+                    "non-empty value")
         elif self.protocol is VpnProtocol.HYSTERIA:
             # The existing Hysteria generator percent-encodes the complete
             # "username:password" auth field, so urlsplit().password is None.
@@ -565,7 +569,8 @@ class VpnCredentialRotationResult:
         elif self.operation.status is VpnOperationStatus.PARTIAL:
             if self.credential is None and not links:
                 raise ValueError(
-                    "partial rotation must retain new delivery material or require recovery"
+                    "partial rotation must retain new delivery material "
+                    "or require recovery"
                 )
         elif self.operation.status is VpnOperationStatus.FAILED:
             if self.client is not None or self.credential is not None or links:
