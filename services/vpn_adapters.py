@@ -25,9 +25,9 @@ from services.vpn_contracts import (
     VpnCapability,
     VpnClient,
     VpnClientConfig,
+    VpnClientCreationResult,
     VpnClientListService,
     VpnClientProvisionService,
-    VpnClientCreationResult,
     VpnConnectionLink,
     VpnCredentialRotationResult,
     VpnCredentialRotationService,
@@ -48,7 +48,10 @@ def _native_operation(result: object) -> tuple[VpnOperationResult, str | None]:
     if isinstance(result, NativeMutationResult):
         if result.state is NativeMutationState.COMMITTED:
             return (
-                VpnOperationResult(VpnOperationStatus.SUCCEEDED, "VPN mutation committed"),
+                VpnOperationResult(
+                    VpnOperationStatus.SUCCEEDED,
+                    "VPN mutation committed",
+                ),
                 result.message,
             )
         if result.state is NativeMutationState.UNCERTAIN:
@@ -237,7 +240,9 @@ class VlessClientListAdapter(_BaseVpnClientListAdapter):
             links = ()
             delivery_error = str(exc)
         else:
-            delivery_error = "Xray committed the client but no connection link was generated"
+            delivery_error = (
+                "Xray committed the client but no connection link was generated"
+            )
         if not links:
             return VpnClientCreationResult(
                 VpnOperationResult(
@@ -401,7 +406,8 @@ class HysteriaClientListAdapter(_BaseVpnClientListAdapter):
             delivery_error = str(exc)
         else:
             delivery_error = (
-                "Hysteria credentials rotated but no fresh connection link was generated"
+                "Hysteria credentials rotated but no fresh connection "
+                "link was generated"
             )
         if not links:
             return VpnCredentialRotationResult(
