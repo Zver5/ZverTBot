@@ -103,6 +103,7 @@ def test_recovery_only_clears_metadata_applied_operation(
     path = tmp_path / "client_delete_journal.json"
     monkeypatch.setattr(journal, "JOURNAL_PATH", path)
     record = journal.prepare_delete("vless", "alice")
+    journal.set_delete_phase(record["operation_id"], "protocol_applied")
     journal.set_delete_phase(record["operation_id"], "metadata_applied")
 
     def unexpected_recovery(_record):
