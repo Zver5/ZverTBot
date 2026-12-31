@@ -219,7 +219,11 @@ def test_runtime_peer_rollback_removes_existing_peer(monkeypatch):
 
     def run(command, **_kwargs):
         commands.append(command)
-        return type("Result", (), {"returncode": 0, "stdout": "Peer: PUB-BOB", "stderr": ""})()
+        return type(
+            "Result",
+            (),
+            {"returncode": 0, "stdout": "Peer: PUB-BOB", "stderr": ""},
+        )()
 
     monkeypatch.setattr(journal.subprocess, "run", run)
 
