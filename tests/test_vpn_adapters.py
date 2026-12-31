@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 from unittest.mock import Mock
 
 import pytest
@@ -423,6 +424,86 @@ def test_hysteria_create_and_rotation_use_fresh_credential_links(monkeypatch):
     assert rotated.operation.status is VpnOperationStatus.SUCCEEDED
     assert rotated.credential.reveal() == password
     assert rotated.connection_links[0].uri.reveal() == uri
+
+
+def test_hysteria_rotation_serializes_mutation_and_link_snapshot(monkeypatch):
+    from services.native_mutation import NativeMutationResult, NativeMutationState
+
+    first_link_entered = threading.Event()
+    release_first_link = threading.Event()
+    second_attempted = threading.Event()
+    second_rotation_entered = threading.Event()
+    state = {"password": None, "rotate_calls": 0}
+    results = {}
+    errors = []
+
+    def rotate(_username):
+        state["rotate_calls"] += 1
+        password = f"password-{state['rotate_calls']}"
+        state["password"] = password
+        if state["rotate_calls"] == 2:
+            second_rotation_entered.set()
+        return NativeMutationResult(
+            True,
+            password,
+            NativeMutationState.COMMITTED,
+        )
+
+    def get_link(_username):
+        if state["password"] == "password-1":
+            first_link_entered.set()
+            if not release_first_link.wait(timeout=5):
+                raise TimeoutError("first link snapshot was not released")
+        password = state["password"]
+        return (
+            f"hysteria2://alice%3A{password}@example.invalid:443/"
+            "?obfs=salamander&obfs-password=shared-secret"
+            "&sni=example.invalid&insecure=0#alice"
+        )
+
+    monkeypatch.setattr(adapters, "hysteria_rotate_credentials", rotate)
+    monkeypatch.setattr(adapters, "hysteria_get_link", get_link)
+    service = adapters.get_vpn_credential_rotation_service("hysteria")
+
+    def run_rotation(key, before_call=None):
+        try:
+            if before_call is not None:
+                before_call.set()
+            results[key] = service.rotate_credentials("alice")
+        except Exception as exc:
+            errors.append(exc)
+
+    first = threading.Thread(target=run_rotation, args=("first",))
+    second = threading.Thread(
+        target=run_rotation,
+        args=("second", second_attempted),
+    )
+    first.start()
+    assert first_link_entered.wait(timeout=5)
+    second.start()
+    assert second_attempted.wait(timeout=5)
+
+    # The first adapter call still owns the shared client-operation lock while
+    # it builds its immutable link snapshot. The second native rotation cannot
+    # change the password underneath that snapshot.
+    assert not second_rotation_entered.wait(timeout=0.5)
+    release_first_link.set()
+    first.join(timeout=5)
+    second.join(timeout=5)
+
+    assert not first.is_alive()
+    assert not second.is_alive()
+    assert errors == []
+    assert state["rotate_calls"] == 2
+    assert results["first"].credential.reveal() == "password-1"
+    assert results["first"].connection_links[0].uri.reveal().find(
+        "alice%3Apassword-1@"
+    ) >= 0
+    assert results["second"].credential.reveal() == "password-2"
+    assert results["second"].connection_links[0].uri.reveal().find(
+        "alice%3Apassword-2@"
+    ) >= 0
+
 
 
 def test_native_uncertain_outcome_maps_to_recovery_required(monkeypatch):
