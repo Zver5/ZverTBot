@@ -792,3 +792,30 @@ write:
 This slice covers Xray/VLESS creation only. It does not change delete/rename,
 cascade transactions, or Telegram delivery. AWG and NaiveProxy still need
 their own durable recovery boundaries before mutation adapters are wired.
+
+
+
+## AWG create write-ahead recovery
+
+AWG peer creation now writes a durable intent before the first runtime change:
+
+- The snapshot contains the previous \`awg0.conf\` and complete AWG registry,
+  including client private keys. It is stored in a mode-0600 file under a
+  mode-0700 directory. The metadata-only journal is also mode 0600 and records
+  the new peer's PublicKey and assigned IP.
+- Startup recovery restores the registry and persistent config, then removes
+  the journaled PublicKey from runtime. Runtime removal is verified by reading
+  \`awg show awg0\` again; malformed output or an unavailable active interface
+  fails closed and leaves the journal in place.
+- If the AWG interface is confirmed stopped, runtime removal is already
+  satisfied. Otherwise an unsuccessful removal command is accepted only if a
+  follow-up runtime read proves that the peer is absent.
+- The prepared journal blocks further client operations. Recovery refuses to
+  proceed if a delete, rename, Hysteria or Xray journal is also pending.
+- An uncertain create result carries the actual journal operation ID; the
+  durable record also retains the assigned IP and PublicKey needed for later
+  adapter reconciliation.
+
+This covers AWG peer creation only. AWG delete/rename remain in their existing
+coordinator paths, and no mutation adapter or Telegram delivery path has been
+switched yet.
