@@ -147,6 +147,18 @@ def test_successful_awg_creation_retains_exact_config_snapshot() -> None:
             "[Interface]\n"
             "PrivateKey = client-private-key\n"
             "Address = 10.66.66.8/24\n"
+            "Jc = 5\n"
+            "Jmin = 10\n"
+            "Jmax = 50\n"
+            "S1 = 1\n"
+            "S2 = 2\n"
+            "S3 = 3\n"
+            "S4 = 4\n"
+            "H1 = 1\n"
+            "H2 = 2\n"
+            "H3 = 3\n"
+            "H4 = 4\n"
+
             "[Peer]\n"
             "PublicKey = server-public-key\n"
             "Endpoint = example.invalid:51820\n"
@@ -180,6 +192,29 @@ def test_awg_creation_rejects_incomplete_client_config() -> None:
         )
 
 
+def test_awg_creation_rejects_missing_amnezia_parameters() -> None:
+    config = VpnClientConfig(
+        VpnProtocol.AWG,
+        "alice",
+        "alice.conf",
+        "text/plain",
+        VpnSecret(
+            "[Interface]\nPrivateKey = client-private-key\n"
+            "Address = 10.66.66.8/24\n[Peer]\n"
+            "PublicKey = server-public-key\n"
+            "Endpoint = example.invalid:51820\n"
+            "AllowedIPs = 0.0.0.0/0"
+        ),
+    )
+    with pytest.raises(ValueError, match="required AmneziaWG Interface fields"):
+        VpnClientCreationResult(
+            VpnOperationResult(VpnOperationStatus.SUCCEEDED, "created"),
+            client=VpnClient("alice", VpnProtocol.AWG),
+            assigned_address="10.66.66.8",
+            client_config=config,
+        )
+
+
 def test_awg_creation_rejects_config_with_different_assigned_ip() -> None:
     config = VpnClientConfig(
         VpnProtocol.AWG,
@@ -188,7 +223,19 @@ def test_awg_creation_rejects_config_with_different_assigned_ip() -> None:
         "text/plain",
         VpnSecret(
             "[Interface]\nPrivateKey = client-private-key\n"
-            "Address = 10.66.66.9/24\n[Peer]\n"
+            "Address = 10.66.66.9/24\n"
+            "Jc = 5\n"
+            "Jmin = 10\n"
+            "Jmax = 50\n"
+            "S1 = 1\n"
+            "S2 = 2\n"
+            "S3 = 3\n"
+            "S4 = 4\n"
+            "H1 = 1\n"
+            "H2 = 2\n"
+            "H3 = 3\n"
+            "H4 = 4\n"
+            "[Peer]\n"
             "PublicKey = server-public-key\n"
             "Endpoint = example.invalid:51820\n"
             "AllowedIPs = 0.0.0.0/0"
@@ -213,6 +260,18 @@ def test_awg_creation_config_snapshot_must_match_client_identity() -> None:
             "[Interface]\n"
             "PrivateKey = client-private-key\n"
             "Address = 10.66.66.8/24\n"
+            "Jc = 5\n"
+            "Jmin = 10\n"
+            "Jmax = 50\n"
+            "S1 = 1\n"
+            "S2 = 2\n"
+            "S3 = 3\n"
+            "S4 = 4\n"
+            "H1 = 1\n"
+            "H2 = 2\n"
+            "H3 = 3\n"
+            "H4 = 4\n"
+
             "[Peer]\n"
             "PublicKey = server-public-key\n"
             "Endpoint = example.invalid:51820\n"
@@ -971,6 +1030,18 @@ def test_client_protocol_does_not_force_optional_telemetry() -> None:
                         "[Interface]\n"
                         "PrivateKey = client-private-key\n"
                         "Address = 10.66.66.8/24\n"
+            "Jc = 5\n"
+            "Jmin = 10\n"
+            "Jmax = 50\n"
+            "S1 = 1\n"
+            "S2 = 2\n"
+            "S3 = 3\n"
+            "S4 = 4\n"
+            "H1 = 1\n"
+            "H2 = 2\n"
+            "H3 = 3\n"
+            "H4 = 4\n"
+
                         "[Peer]\n"
                         "PublicKey = server-public-key\n"
                         "Endpoint = example.invalid:51820\n"
