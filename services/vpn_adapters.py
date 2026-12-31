@@ -675,3 +675,30 @@ def get_vpn_credential_rotation_service(
     if not isinstance(adapter, VpnCredentialRotationService):
         raise ValueError(f"{normalized.value} does not support credential rotation")
     return adapter
+
+def get_vpn_client_status_service(
+    protocol: VpnProtocol | str,
+) -> VpnClientStatusService:
+    """Resolve an optional typed live-status adapter."""
+    try:
+        normalized = VpnProtocol(protocol)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"Unknown VPN client protocol: {protocol!r}") from exc
+    adapter = VPN_CLIENT_LIST_SERVICES[normalized]
+    if not isinstance(adapter, VpnClientStatusService):
+        raise ValueError(f"{normalized.value} does not support client status")
+    return adapter
+
+
+def get_vpn_traffic_stats_service(
+    protocol: VpnProtocol | str,
+) -> VpnTrafficStatsService:
+    """Resolve an optional typed traffic-counter adapter."""
+    try:
+        normalized = VpnProtocol(protocol)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"Unknown VPN client protocol: {protocol!r}") from exc
+    adapter = VPN_CLIENT_LIST_SERVICES[normalized]
+    if not isinstance(adapter, VpnTrafficStatsService):
+        raise ValueError(f"{normalized.value} does not support traffic stats")
+    return adapter
