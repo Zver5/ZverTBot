@@ -45,3 +45,15 @@ def test_native_rollback_error_carries_reconciliation_id():
 
     assert error.operation_id == "b" * 32
     assert error.rollback_errors == ("restore config failed",)
+
+
+
+def test_native_mutation_repr_redacts_success_credential():
+    result = NativeMutationResult(
+        True,
+        "highly-sensitive-password",
+        NativeMutationState.COMMITTED,
+    )
+
+    assert "highly-sensitive-password" not in repr(result)
+    assert "<redacted>" in repr(result)
