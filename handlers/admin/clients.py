@@ -259,7 +259,10 @@ def handle_hysteria_rotate_callback(bot, cid, call, data):
                     bot.edit_message_text(
                         "⚠️ Не удалось достоверно определить итог ротации. "
                         "Не повторяйте операцию до восстановления.\n"
-                        f"ID восстановления: <code>{html.escape(reconciliation_id)}</code>",
+                        (
+                            "ID восстановления: "
+                            f"<code>{html.escape(reconciliation_id)}</code>"
+                        ),
                         cid,
                         call.message.message_id,
                         parse_mode="HTML",
@@ -267,7 +270,10 @@ def handle_hysteria_rotate_callback(bot, cid, call, data):
                     return
 
                 rotation_applied = True
-                if status is VpnOperationStatus.PARTIAL or not rotation.connection_links:
+                if (
+                    status is VpnOperationStatus.PARTIAL
+                    or not rotation.connection_links
+                ):
                     log_action(
                         "HYSTERIA ROTATION",
                         username,
@@ -694,7 +700,8 @@ def handle_add_input(message, add_type):
                     )
         except Exception as exc:
             logger.warning(
-                "admin_clients.create.delivery_failed | protocol=%s | username=%s | error=%s",
+                "admin_clients.create.delivery_failed | protocol=%s | "
+                "username=%s | error=%s",
                 proto,
                 username,
                 exc,
