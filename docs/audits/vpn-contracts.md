@@ -33,9 +33,11 @@ protocol.
   RECOVERY_REQUIRED. A boolean cannot represent a mutation that committed
   while delivery failed, or a rollback that requires journal recovery.
 - VpnClientCreationResult separates client identity, a generated credential
-  and an assigned address. A successful server-side create is not proof that
-  Telegram delivered a QR/link/document. Delivery failure must never trigger a
-  blind second create.
+  and an assigned address. Successful VLESS/Hysteria/NaiveProxy creation must
+  return the generated UUID/password; successful AWG creation must return its
+  assigned IP. A successful server-side create is not proof that Telegram
+  delivered a QR/link/document. Delivery failure must never trigger a blind
+  second create.
 - VpnCredentialRotationResult requires the new secret or a fresh connection
   link when rotation is reported as successful. If the password changed but
   link generation failed, report PARTIAL, not a clean failure or success.
@@ -89,7 +91,7 @@ The current Telegram delivery boundary is handlers/client_delivery.py:
 
 | Protocol | Existing delivery behavior | Adapter requirement |
 |---|---|---|
-| VLESS | One or more VLESS URIs; multiple inbounds trigger port selection and QR delivery; text config sends every link | Return a sequence, preserve inbound/port identity and ordering; never collapse links into one URI |
+| VLESS | One or more VLESS URIs; multiple inbounds trigger port selection and QR delivery; text config sends every link | Return a sequence, preserve inbound/port identity, endpoint_port, labels and ordering; never collapse links into one URI |
 | AWG | Generates a complete AmneziaWG client config, sends QR and a separate .conf document | Export the full text config; assigned IP alone is not a deliverable |
 | Hysteria 2 | Generates a hysteria2:// URI including per-user password, shared Salamander obfuscation password, SNI and UDP port | Preserve all URI parameters and encode credentials exactly as today |
 | NaiveProxy | Generates a naive+https:// URI with escaped username/password, host and port | Preserve URI scheme, escaping, TLS host and port |
@@ -98,6 +100,26 @@ The client-card flow does not necessarily send credentials immediately. The user
 may request QR/config later. Link/config retrieval therefore remains a
 first-class adapter capability, not a side effect that can be discarded after
 creation.
+
+### Delivery snapshot consistency
+
+The current Telegram delivery path can read the same material more than once:
+VLESS links are generated separately for QR and text delivery; AWG config is
+generated once for the QR and again for the document; Hysteria rotation checks
+one freshly generated link and then the QR helper generates another. The
+adapter boundary must avoid these split reads:
+
+- Fetch VLESS links once as an ordered snapshot and reuse that same snapshot
+  for port selection, QR generation and text output. Carry the inbound port
+  and presentation label as metadata instead of forcing handlers to infer
+  everything from a secret URI.
+- Export AWG config once and use the exact same bytes for both QR and document.
+- A successful Hysteria rotation returns the new link/secret in its result.
+  The Telegram layer must send that exact material rather than regenerating it
+  from storage after the password has changed.
+- If Telegram rejects a send after creation/rotation committed, report
+  delivery failure separately from mutation failure. Tell the operator that
+  the client/password already changed; do not retry create/rotation blindly.
 
 ### Delete and rename are not ordinary CRUD
 

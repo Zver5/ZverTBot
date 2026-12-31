@@ -86,6 +86,22 @@ def test_secret_is_redacted_until_explicitly_revealed() -> None:
         VpnSecret("")
 
 
+def test_successful_awg_creation_requires_assigned_address() -> None:
+    with pytest.raises(ValueError, match="assigned_address"):
+        VpnClientCreationResult(
+            VpnOperationResult(VpnOperationStatus.SUCCEEDED, "created"),
+            client=VpnClient("alice", VpnProtocol.AWG),
+        )
+
+
+def test_successful_non_awg_creation_requires_generated_credential() -> None:
+    with pytest.raises(ValueError, match="generated credential"):
+        VpnClientCreationResult(
+            VpnOperationResult(VpnOperationStatus.SUCCEEDED, "created"),
+            client=VpnClient("alice", VpnProtocol.VLESS),
+        )
+
+
 def test_client_creation_separates_identity_and_credential() -> None:
     client = VpnClient("alice", VpnProtocol.HYSTERIA)
     result = VpnClientCreationResult(
@@ -219,6 +235,26 @@ def test_connection_link_redacts_uri_from_repr() -> None:
     assert "secret" not in repr(link)
 
 
+def test_connection_link_preserves_port_and_ui_label_metadata() -> None:
+    link = VpnConnectionLink(
+        VpnSecret("vless://secret@example.invalid:443"),
+        VpnProtocol.VLESS,
+        "alice",
+        endpoint_port=443,
+        label="VLESS 443",
+    )
+    assert link.endpoint_port == 443
+    assert link.label == "VLESS 443"
+
+    with pytest.raises(ValueError, match="endpoint_port"):
+        VpnConnectionLink(
+            VpnSecret("vless://secret@example.invalid"),
+            VpnProtocol.VLESS,
+            "alice",
+            endpoint_port=70000,
+        )
+
+
 def test_connection_link_service_supports_multiple_inbounds() -> None:
     class MultiLinkAdapter:
         def get_connection_links(self, username: str):
@@ -249,6 +285,15 @@ def test_client_config_redacts_exported_content_from_repr() -> None:
     )
     assert "PrivateKey = secret" not in repr(config)
     assert "alice.conf" in repr(config)
+
+    with pytest.raises(ValueError, match="safe basename"):
+        VpnClientConfig(
+            VpnProtocol.AWG,
+            "alice",
+            "../alice.conf",
+            "text/plain",
+            VpnSecret("private config"),
+        )
 
 
 def test_rotation_success_requires_fresh_delivery_material() -> None:
@@ -312,6 +357,7 @@ def test_client_protocol_does_not_force_optional_telemetry() -> None:
             return VpnClientCreationResult(
                 VpnOperationResult(VpnOperationStatus.SUCCEEDED, "created"),
                 client=VpnClient(username, VpnProtocol.AWG),
+                assigned_address="10.66.66.8",
             )
 
     adapter = MinimalClientAdapter()
@@ -334,6 +380,7 @@ def test_client_service_does_not_expose_delete_or_rename_bypassing_coordinator(
             return VpnClientCreationResult(
                 VpnOperationResult(VpnOperationStatus.SUCCEEDED, "created"),
                 client=VpnClient(username, VpnProtocol.AWG),
+                assigned_address="10.66.66.8",
             )
 
     adapter = MinimalClientAdapter()

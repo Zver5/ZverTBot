@@ -149,6 +149,14 @@ class VpnClientCreationResult:
             or not self.assigned_address.strip()
         ):
             raise TypeError("assigned_address must be a non-empty str or None")
+        if self.operation.status is VpnOperationStatus.SUCCEEDED:
+            if self.client.protocol is VpnProtocol.AWG:
+                if self.assigned_address is None:
+                    raise ValueError("successful AWG creation must include assigned_address")
+            elif self.credential is None:
+                raise ValueError(
+                    "successful non-AWG creation must include its generated credential"
+                )
 
 
 def _validate_observed_at(value: datetime | None, field_name: str) -> None:
@@ -215,6 +223,8 @@ class VpnConnectionLink:
     uri: VpnSecret = field(repr=False)
     protocol: VpnProtocol
     username: str
+    endpoint_port: int | None = None
+    label: str | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.uri, VpnSecret):
@@ -223,6 +233,15 @@ class VpnConnectionLink:
             raise TypeError("protocol must be a VpnProtocol")
         if not isinstance(self.username, str) or not self.username.strip():
             raise ValueError("username must be a non-empty string")
+        if self.endpoint_port is not None and (
+            type(self.endpoint_port) is not int
+            or not 1 <= self.endpoint_port <= 65535
+        ):
+            raise ValueError("endpoint_port must be between 1 and 65535 or None")
+        if self.label is not None and (
+            not isinstance(self.label, str) or not self.label.strip()
+        ):
+            raise ValueError("label must be a non-empty string or None")
 
 
 @dataclass(frozen=True, slots=True)
@@ -242,6 +261,13 @@ class VpnClientConfig:
             value = getattr(self, name)
             if not isinstance(value, str) or not value.strip():
                 raise ValueError(f"{name} must be a non-empty string")
+        if (
+            self.filename in {".", ".."}
+            or "/" in self.filename
+            or "\\" in self.filename
+            or "\x00" in self.filename
+        ):
+            raise ValueError("filename must be a safe basename, not a path")
         if not isinstance(self.content, VpnSecret):
             raise TypeError("content must be a VpnSecret")
 
