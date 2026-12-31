@@ -41,6 +41,10 @@ protocol.
 - VpnCredentialRotationResult requires the new secret or a fresh connection
   link when rotation is reported as successful. If the password changed but
   link generation failed, report PARTIAL, not a clean failure or success.
+- PARTIAL and RECOVERY_REQUIRED create/rotation results must retain the
+  affected VpnClient identity so recovery and reconciliation know exactly
+  which account is uncertain. FAILED results must not carry committed client
+  material.
 - VpnClient contains normalized identity only. Unknown enabled state is
   None; protocol-specific metadata remains in the adapter.
 - VpnClientStatus.online means live presence only. Last activity and
