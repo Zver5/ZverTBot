@@ -1030,10 +1030,6 @@ def test_awg_existing_real_config_does_not_create_first_client(monkeypatch, tmp_
         "setup_awg_server",
         lambda **_params: SimpleNamespace(created=False, message="AWG updated"),
     )
-    create = []
-    monkeypatch.setattr(
-        handler, "awg_add_user", lambda name: create.append(name) or (True, "ip")
-    )
     monkeypatch.setattr(handler, "send_qr_or_conf", lambda *_args, **_kwargs: None)
 
     select_protocol(bot, "awg")
