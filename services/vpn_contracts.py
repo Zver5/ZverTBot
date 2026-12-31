@@ -186,8 +186,10 @@ class VpnClientCreationResult:
             or self.client_config.protocol is not self.client.protocol
         ):
             raise ValueError("client_config must belong to the created client")
-        if isinstance(self.connection_links, (str, bytes)):
-            raise TypeError("connection_links must be a sequence of links")
+        if isinstance(self.connection_links, (str, bytes)) or not isinstance(
+            self.connection_links, Sequence
+        ):
+            raise TypeError("connection_links must be an ordered sequence of links")
         links = tuple(self.connection_links)
         if any(not isinstance(link, VpnConnectionLink) for link in links):
             raise TypeError("connection_links must contain VpnConnectionLink values")
@@ -526,8 +528,10 @@ class VpnCredentialRotationResult:
             self.credential, VpnSecret
         ):
             raise TypeError("credential must be a VpnSecret or None")
-        if isinstance(self.connection_links, (str, bytes)):
-            raise TypeError("connection_links must be a sequence of links")
+        if isinstance(self.connection_links, (str, bytes)) or not isinstance(
+            self.connection_links, Sequence
+        ):
+            raise TypeError("connection_links must be an ordered sequence of links")
         links = tuple(self.connection_links)
         if any(not isinstance(link, VpnConnectionLink) for link in links):
             raise TypeError("connection_links must contain VpnConnectionLink values")
