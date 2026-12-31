@@ -71,6 +71,15 @@ def test_recovery_required_operation_requires_durable_reconciliation_id() -> Non
     assert result.reconciliation_id == "recovery-123"
 
 
+def test_reconciliation_id_is_only_valid_for_recovery_required() -> None:
+    with pytest.raises(ValueError, match="only valid"):
+        VpnOperationResult(
+            VpnOperationStatus.PARTIAL,
+            "delivery failed",
+            reconciliation_id="not-a-recovery-record",
+        )
+
+
 def test_operation_result_freezes_details_and_rejects_string_details() -> None:
     details = ["one"]
     result = VpnOperationResult(
@@ -225,6 +234,16 @@ def test_client_status_can_represent_authoritative_awg_presence_without_count() 
     )
     assert status.online is True
     assert status.active_devices is None
+
+
+def test_active_device_count_is_hysteria_only() -> None:
+    with pytest.raises(ValueError, match="only available from Hysteria"):
+        VpnClientStatus(
+            client=VpnClient("alice", VpnProtocol.AWG),
+            online=True,
+            active_devices=1,
+            observed_at=datetime.now(timezone.utc),
+        )
 
 
 def test_client_status_preserves_device_count_and_last_activity() -> None:
