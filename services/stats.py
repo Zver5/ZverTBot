@@ -6,6 +6,7 @@ services/stats.py
 
 
 import json
+import time
 
 from config import (
     BOT_NAME,
@@ -44,7 +45,7 @@ from core.navigation import NAV_BACK_CALLBACK, NAV_HOME_CALLBACK
 from data.storage import load_awg_registry, load_stats
 from data.traffic import get_client_traffic, load_usage
 from services.awg.network import get_default_route_interface
-from services.awg.runtime import get_runtime_peers
+from services.awg.runtime import get_latest_handshakes, get_runtime_peers
 from services.hysteria.stats import get_hysteria_online
 from services.vps_status_source import load_prepared_vps_payload
 from utils.helpers import escape_md, fmt_traffic
@@ -535,41 +536,51 @@ def get_client_stats_text(username, proto):
             return "❌ Нет IP"
         traffic = get_client_traffic(username)
         up, down, total = traffic["uplink"], traffic["downlink"], traffic["total"]
-        handshake = "Не в сети"
-        is_online = False
+        status = "⚪ Статус подключения недоступен"
+        handshake = None
         try:
             runtime_peers = get_runtime_peers()
-            for peer in runtime_peers.values():
-                if peer.allowed_ip == ip:
-                    if peer.latest_handshake and peer.latest_handshake != "never":
-                        handshake = peer.latest_handshake
-                        is_online = True
-                    break
+            matching_peer = next(
+                (
+                    peer
+                    for peer in runtime_peers.values()
+                    if peer.allowed_ip == ip
+                ),
+                None,
+            )
+            if matching_peer is not None:
+                handshakes = get_latest_handshakes()
+                timestamp = handshakes.get(matching_peer.public_key)
+                if timestamp is not None:
+                    if timestamp == 0:
+                        status = "⚫ Оффлайн"
+                    else:
+                        age = time.time() - timestamp
+                        if 0 <= age <= 300:
+                            status = "✅ Активен"
+                            handshake = matching_peer.latest_handshake
+                        elif age > 300:
+                            status = "⚫ Оффлайн"
         except Exception as e:
             logger.exception(
                 "stats.client.awg_status_failed | username=%s | error=%s",
                 username,
                 e,
             )
-        if is_online:
-            return (
-                f"📊 *Статистика: {escape_md(username)}*{NL}"
-                f"🔹 Статус: ✅ Активен{NL}"
-                f"🔹 IP: {BT}{ip}{BT}{NL}"
-                f"🔹 Рукопожатие: {BT}{handshake}{BT}{NL}"
-                f"⬇️ Получено: {BT}{fmt_traffic(down)}{BT}{NL}"
-                f"⬆️ Отправлено: {BT}{fmt_traffic(up)}{BT}{NL}"
-                f"🔹 Итого: {BT}{fmt_traffic(total)}{BT}"
-            )
-        else:
-            return (
-                f"📊 *Статистика: {escape_md(username)}*{NL}"
-                f"🔹 Статус: ⚫ Оффлайн{NL}"
-                f"🔹 IP: {BT}{ip}{BT}{NL}"
-                f"⬇️ Получено: {BT}{fmt_traffic(down)}{BT}{NL}"
-                f"⬆️ Отправлено: {BT}{fmt_traffic(up)}{BT}{NL}"
-                f"🔹 Итого: {BT}{fmt_traffic(total)}{BT}"
-            )
+        handshake_line = (
+            f"🔹 Рукопожатие: {BT}{handshake}{BT}{NL}"
+            if handshake is not None
+            else ""
+        )
+        return (
+            f"📊 *Статистика: {escape_md(username)}*{NL}"
+            f"🔹 Статус: {status}{NL}"
+            f"🔹 IP: {BT}{ip}{BT}{NL}"
+            f"{handshake_line}"
+            f"⬇️ Получено: {BT}{fmt_traffic(down)}{BT}{NL}"
+            f"⬆️ Отправлено: {BT}{fmt_traffic(up)}{BT}{NL}"
+            f"🔹 Итого: {BT}{fmt_traffic(total)}{BT}"
+        )
     elif proto == "vless":
         data = load_usage()
         if not data:
