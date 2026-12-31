@@ -279,6 +279,49 @@ def test_vless_provision_adapter_returns_credential_and_immutable_link(monkeypat
     assert result.connection_links[0].label == "MTS/Мегафон/Tele2"
 
 
+def test_vless_provision_adapter_preserves_configured_inbound_label_order(
+    monkeypatch,
+):
+    from services.native_mutation import NativeMutationResult, NativeMutationState
+    from services.vpn_contracts import VpnOperationStatus
+
+    uuid = "123e4567-e89b-12d3-a456-426614174000"
+    link_template = (
+        f"vless://{uuid}@example.invalid:PORT"
+        "?encryption=none&security=reality&type=tcp"
+        "&sni=example.invalid&fp=chrome&pbk=public-key&sid=short-id#alice"
+    )
+    monkeypatch.setattr(
+        adapters,
+        "xray_add_user",
+        lambda _username: NativeMutationResult(
+            True,
+            uuid,
+            NativeMutationState.COMMITTED,
+        ),
+    )
+    # The legacy UI labels are tied to inbound order, not hard-coded ports.
+    monkeypatch.setattr(
+        adapters,
+        "xray_get_link",
+        lambda _username: "\\n".join(
+            link_template.replace("PORT", str(port))
+            for port in (2096, 443)
+        ),
+    )
+    monkeypatch.setattr(adapters, "xray_get_ports", lambda _username: [2096, 443])
+
+    result = adapters.get_vpn_client_provision_service("vless").create_client("alice")
+
+    assert result.operation.status is VpnOperationStatus.SUCCEEDED
+    assert [link.endpoint_port for link in result.connection_links] == [2096, 443]
+    assert [link.label for link in result.connection_links] == [
+        "MTS/Мегафон/Tele2",
+        "Билайн",
+    ]
+
+
+
 def test_vless_provision_adapter_reports_partial_when_link_snapshot_fails(
     monkeypatch,
 ):
