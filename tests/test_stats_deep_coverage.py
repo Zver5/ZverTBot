@@ -93,37 +93,33 @@ def test_awg_registry_without_ip(monkeypatch):
 
 
 def test_awg_handshake_empty(monkeypatch):
-
     monkeypatch.setattr(st, "load_awg_registry", lambda: {"user": {"ip": "10.0.0.2"}})
-
     monkeypatch.setattr(
         st, "get_client_traffic", lambda x: {"uplink": 0, "downlink": 0, "total": 0}
     )
+    service = Mock()
+    service.get_client_status.return_value = Mock(
+        online=False,
+        last_activity_at=None,
+    )
+    monkeypatch.setattr(st, "get_vpn_client_status_service", lambda _proto: service)
 
-    with patch("subprocess.run", return_value=Mock(stdout="", returncode=0)):
-        result = st.get_client_stats_text("user", "awg")
+    result = st.get_client_stats_text("user", "awg")
 
     assert "Оффлайн" in result
 
-
 def test_awg_command_exception(monkeypatch):
-
     monkeypatch.setattr(st, "load_awg_registry", lambda: {"user": {"ip": "10.0.0.3"}})
-
     monkeypatch.setattr(
         st, "get_client_traffic", lambda x: {"uplink": 1, "downlink": 2, "total": 3}
     )
+    service = Mock()
+    service.get_client_status.side_effect = Exception("awg fail")
+    monkeypatch.setattr(st, "get_vpn_client_status_service", lambda _proto: service)
 
-    with patch("subprocess.run", side_effect=Exception("awg fail")):
-        result = st.get_client_stats_text("user", "awg")
+    result = st.get_client_stats_text("user", "awg")
 
     assert "недоступен" in result
-
-
-# ---------------------------------------------------------
-# VLESS
-# ---------------------------------------------------------
-
 
 def test_vless_client_missing_fields(monkeypatch):
 
@@ -177,7 +173,6 @@ def test_get_bot_stats_text_logs_standardized_error(monkeypatch):
 
 def test_get_client_stats_text_logs_standardized_awg_error(monkeypatch):
     error = RuntimeError("awg status failed")
-
     monkeypatch.setattr(
         st,
         "load_awg_registry",
@@ -186,17 +181,11 @@ def test_get_client_stats_text_logs_standardized_awg_error(monkeypatch):
     monkeypatch.setattr(
         st,
         "get_client_traffic",
-        lambda username: {
-            "uplink": 0,
-            "downlink": 0,
-            "total": 0,
-        },
+        lambda username: {"uplink": 0, "downlink": 0, "total": 0},
     )
-    monkeypatch.setattr(
-        st,
-        "get_runtime_peers_snapshot",
-        Mock(side_effect=error),
-    )
+    service = Mock()
+    service.get_client_status.side_effect = error
+    monkeypatch.setattr(st, "get_vpn_client_status_service", lambda _proto: service)
 
     with patch("services.stats.logger.exception") as mock_exception:
         result = st.get_client_stats_text("user", "awg")
@@ -207,3 +196,4 @@ def test_get_client_stats_text_logs_standardized_awg_error(monkeypatch):
         "user",
         error,
     )
+
