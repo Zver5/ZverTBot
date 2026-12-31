@@ -362,7 +362,7 @@ def test_password_based_connection_link_must_match_client_identity() -> None:
 
 def test_password_based_connection_link_accepts_percent_encoded_identity() -> None:
     link = VpnConnectionLink(
-        VpnSecret("hysteria2://alice:secret@example.invalid:443"),
+        VpnSecret("hysteria2://%61lice:secret@example.invalid:443"),
         VpnProtocol.HYSTERIA,
         "alice",
         endpoint_port=443,
@@ -468,6 +468,38 @@ def test_rotation_success_requires_fresh_delivery_material() -> None:
     assert result.operation.success is True
     assert len(result.connection_links) == 1
     assert "new-password" not in repr(result)
+
+
+def test_rotation_rejects_link_with_different_rotated_credential() -> None:
+    link = VpnConnectionLink(
+        VpnSecret("hysteria2://alice:old-password@example.invalid:443"),
+        VpnProtocol.HYSTERIA,
+        "alice",
+        endpoint_port=443,
+    )
+    with pytest.raises(ValueError, match="does not match rotation credential"):
+        VpnCredentialRotationResult(
+            VpnOperationResult(VpnOperationStatus.SUCCEEDED, "rotated"),
+            client=VpnClient("alice", VpnProtocol.HYSTERIA),
+            credential=VpnSecret("new-password"),
+            connection_links=(link,),
+        )
+
+
+def test_rotation_accepts_matching_credential_and_connection_link() -> None:
+    link = VpnConnectionLink(
+        VpnSecret("hysteria2://alice:new-password@example.invalid:443"),
+        VpnProtocol.HYSTERIA,
+        "alice",
+        endpoint_port=443,
+    )
+    result = VpnCredentialRotationResult(
+        VpnOperationResult(VpnOperationStatus.SUCCEEDED, "rotated"),
+        client=VpnClient("alice", VpnProtocol.HYSTERIA),
+        credential=VpnSecret("new-password"),
+        connection_links=(link,),
+    )
+    assert result.operation.status is VpnOperationStatus.SUCCEEDED
 
 
 def test_rotation_cannot_claim_success_without_new_credential_or_link() -> None:
