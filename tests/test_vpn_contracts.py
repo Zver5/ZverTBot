@@ -143,7 +143,15 @@ def test_successful_awg_creation_retains_exact_config_snapshot() -> None:
         "alice",
         "alice.conf",
         "text/plain",
-        VpnSecret("[Interface]\\nPrivateKey = client-private-key\\nAddress = 10.66.66.8/24\\n[Peer]\\nPublicKey = server-public-key\\nEndpoint = example.invalid:51820\\nAllowedIPs = 0.0.0.0/0, ::/0"),
+        VpnSecret(
+            "[Interface]\\n"
+            "PrivateKey = client-private-key\\n"
+            "Address = 10.66.66.8/24\\n"
+            "[Peer]\\n"
+            "PublicKey = server-public-key\\n"
+            "Endpoint = example.invalid:51820\\n"
+            "AllowedIPs = 0.0.0.0/0, ::/0"
+        ),
     )
     result = VpnClientCreationResult(
         VpnOperationResult(VpnOperationStatus.SUCCEEDED, "created"),
@@ -184,7 +192,15 @@ def test_awg_creation_config_snapshot_must_match_client_identity() -> None:
         "bob",
         "alice.conf",
         "text/plain",
-        VpnSecret("[Interface]\\nPrivateKey = client-private-key\\nAddress = 10.66.66.8/24\\n[Peer]\\nPublicKey = server-public-key\\nEndpoint = example.invalid:51820\\nAllowedIPs = 0.0.0.0/0, ::/0"),
+        VpnSecret(
+            "[Interface]\\n"
+            "PrivateKey = client-private-key\\n"
+            "Address = 10.66.66.8/24\\n"
+            "[Peer]\\n"
+            "PublicKey = server-public-key\\n"
+            "Endpoint = example.invalid:51820\\n"
+            "AllowedIPs = 0.0.0.0/0, ::/0"
+        ),
     )
     with pytest.raises(ValueError, match="belong to the created client"):
         VpnClientCreationResult(
@@ -934,7 +950,15 @@ def test_client_protocol_does_not_force_optional_telemetry() -> None:
                     username,
                     f"{username}.conf",
                     "text/plain",
-                    VpnSecret("[Interface]\\nPrivateKey = client-private-key\\nAddress = 10.66.66.8/24\\n[Peer]\\nPublicKey = server-public-key\\nEndpoint = example.invalid:51820\\nAllowedIPs = 0.0.0.0/0, ::/0"),
+                    VpnSecret(
+            "[Interface]\\n"
+            "PrivateKey = client-private-key\\n"
+            "Address = 10.66.66.8/24\\n"
+            "[Peer]\\n"
+            "PublicKey = server-public-key\\n"
+            "Endpoint = example.invalid:51820\\n"
+            "AllowedIPs = 0.0.0.0/0, ::/0"
+        ),
                 ),
             )
 
