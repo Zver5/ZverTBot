@@ -423,6 +423,16 @@ before assigning an address. A valid empty peer list is different from a
 failed `awg show`/parse operation. Add a fault-injection test proving that a
 runtime-list failure never returns a free IP.
 
+There is also a parser-level ambiguity: `get_runtime_peers()` returns an empty
+mapping when `awg show awg0` exits unsuccessfully, and
+`_parse_show_output()` returns an empty mapping for any output that contains
+no recognized `peer:` blocks, including empty or malformed output. A valid
+interface with zero peers must be distinguished from output that does not
+contain a valid AWG interface header/shape. Validate the interface-level
+records before accepting an empty peer set; add tests for valid zero-peer
+output, empty stdout and malformed/unrecognized output. The latter two must
+raise/report unavailable and must never permit IP allocation.
+ 
 The allocator also omits peers found only in persistent `awg0.conf`: it reads
 registry plus runtime, but never calls `get_awg_peers()`/`parse_awg_peers()`.
 If the registry is missing/stale and the interface is down or a peer is not
