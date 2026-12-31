@@ -386,6 +386,19 @@ Telemetry APIs also use inconsistent failure sentinels today:
 - NaiveProxy's get_naiveproxy_raw_stats() catches collector/state errors and
   returns an empty mapping, which is also a valid no-events result.
 
+NaiveProxy has an additional persisted-counter integrity issue:
+`services/naiveproxy/traffic.py::_counter()` converts malformed, missing,
+negative or non-numeric counter values to zero. The incremental collector
+normalizes the persisted per-client upload/download counters through this
+helper before processing new log events, and the rename path uses it while
+merging records. A corrupt counter can therefore be silently reset and
+permanently undercounted rather than reported as unavailable/corrupt state.
+Separate legacy-missing-field migration from invalid stored values; reject or
+quarantine malformed counters and block traffic-state rename/collection until
+the state is repaired. Add tests for malformed upload/download values,
+negative values and malformed file offsets, proving no persisted bytes are
+silently discarded.
+
 This is a pre-adapter telemetry blocker. Native read boundaries must expose
 success-with-data, success-empty and unavailable/error distinctly (for example
 with a typed snapshot/result), without turning an unavailable counter into
