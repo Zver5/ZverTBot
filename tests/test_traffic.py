@@ -442,6 +442,7 @@ def test_collect_deduplicates_xray_client_across_inbounds(monkeypatch, tmp_path)
                         "total": 1000,
                         "_snap_up": 1000,
                         "_snap_down": 2000,
+                        "_source_observed_at": "2026-12-30T10:00:00+00:00",
                         "proto": "vless",
                     }
                 }
@@ -508,6 +509,7 @@ def test_collect_deduplicates_xray_client_across_inbounds(monkeypatch, tmp_path)
     assert client["uplink"] == 600
     assert client["downlink"] == 700
     assert client["total"] == 1300
+    assert client["_source_observed_at"].endswith("+00:00")
 
 
 def test_collect_preserves_xray_snapshot_on_query_failure(monkeypatch, tmp_path):
@@ -587,6 +589,7 @@ def test_collect_preserves_xray_snapshot_on_query_failure(monkeypatch, tmp_path)
     assert client["_snap_up"] == 1100
     assert client["_snap_down"] == 2000
     assert client["_delta"] == 100
+    assert client["_source_observed_at"] == "2026-12-30T10:00:00+00:00"
 
 
 def test_collect_awg_only_creates_and_updates_usage_without_xray(
