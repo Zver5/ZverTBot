@@ -65,6 +65,27 @@ def test_committed_xray_journal_is_not_pending_and_can_be_cleared(
     assert journal.load_pending_xray_mutation() is None
 
 
+def test_snapshot_is_removed_before_terminal_journal(tmp_path, monkeypatch):
+    setup_paths(tmp_path, monkeypatch)
+    record = journal.prepare_xray_mutation(
+        "bob", sample_config(), service_was_active=False
+    )
+    set_xray_mutation_phase(record["operation_id"], "committed")
+    snapshot_path = journal.SNAPSHOT_DIR / record["snapshot_file"]
+    journal_path = journal.JOURNAL_PATH
+    fsync_states = []
+    original_fsync = journal.os.fsync
+
+    def observe_fsync(fd):
+        fsync_states.append((snapshot_path.exists(), journal_path.exists()))
+        original_fsync(fd)
+
+    monkeypatch.setattr(journal.os, "fsync", observe_fsync)
+    clear_pending_xray_mutation(record["operation_id"])
+
+    assert fsync_states == [(False, True), (False, False)]
+
+
 def test_recovery_restores_xray_config_and_active_service_state(
     tmp_path,
     monkeypatch,
