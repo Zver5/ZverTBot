@@ -7,11 +7,10 @@ and rollback semantics.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
-from types import MappingProxyType
 from typing import Generic, Protocol, TypeVar, runtime_checkable
 
 
@@ -33,6 +32,7 @@ class VpnCapability(StrEnum):
     CLIENT_STATUS = "client_status"
     TRAFFIC_STATS = "traffic_stats"
     CONNECTION_LINK = "connection_link"
+    CLIENT_CONFIG_EXPORT = "client_config_export"
     CONFIG_VALIDATE = "config_validate"
     CONFIG_APPLY = "config_apply"
 
@@ -56,43 +56,24 @@ class VpnOperationResult:
 
 @dataclass(frozen=True, slots=True)
 class VpnClient:
-    """Protocol-neutral client identity; never store credentials here."""
+    """Minimal protocol-neutral identity; unknown enabled state stays unknown."""
 
     username: str
     protocol: VpnProtocol
-    enabled: bool = True
-    metadata: Mapping[str, str] = field(default_factory=dict)
+    enabled: bool | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.username, str) or not self.username.strip():
             raise ValueError("username must be a non-empty string")
         if not isinstance(self.protocol, VpnProtocol):
             raise TypeError("protocol must be a VpnProtocol")
-        if type(self.enabled) is not bool:
-            raise TypeError("enabled must be bool")
-        if not isinstance(self.metadata, Mapping):
-            raise TypeError("metadata must be a mapping")
-        copied = dict(self.metadata)
-        if any(
-            not isinstance(key, str) or not isinstance(value, str)
-            for key, value in copied.items()
-        ):
-            raise TypeError("metadata keys and values must be strings")
-        object.__setattr__(self, "metadata", MappingProxyType(copied))
-
-
-def _validate_observed_at(value: datetime | None) -> None:
-    if value is not None and (
-        not isinstance(value, datetime)
-        or value.tzinfo is None
-        or value.utcoffset() is None
-    ):
-        raise ValueError("observed_at must be a timezone-aware datetime")
+        if self.enabled is not None and type(self.enabled) is not bool:
+            raise TypeError("enabled must be bool or None")
 
 
 @dataclass(frozen=True, slots=True)
 class VpnSecret:
-    """Credential material that is redacted from normal object representations."""
+    """Credential/config material redacted from normal object representations."""
 
     _value: str = field(repr=False)
 
@@ -125,12 +106,23 @@ class VpnClientCreationResult:
             for item in (self.client, self.credential, self.assigned_address)
         ):
             raise ValueError("failed creation cannot include client material")
-        if self.credential is not None and not isinstance(self.credential, VpnSecret):
+        if self.credential is not None and not isinstance(
+            self.credential, VpnSecret
+        ):
             raise TypeError("credential must be a VpnSecret or None")
         if self.assigned_address is not None and not isinstance(
             self.assigned_address, str
         ):
             raise TypeError("assigned_address must be str or None")
+
+
+def _validate_observed_at(value: datetime | None) -> None:
+    if value is not None and (
+        not isinstance(value, datetime)
+        or value.tzinfo is None
+        or value.utcoffset() is None
+    ):
+        raise ValueError("observed_at must be a timezone-aware datetime")
 
 
 @dataclass(frozen=True, slots=True)
@@ -169,19 +161,40 @@ class VpnTrafficStats:
 
 @dataclass(frozen=True, slots=True)
 class VpnConnectionLink:
-    """Connection URI; it may contain credentials and is therefore redacted."""
+    """Connection URI; it contains credential material and is redacted."""
 
-    uri: str = field(repr=False)
+    uri: VpnSecret = field(repr=False)
     protocol: VpnProtocol
     username: str
 
     def __post_init__(self) -> None:
-        if not isinstance(self.uri, str) or not self.uri:
-            raise ValueError("uri must be a non-empty string")
+        if not isinstance(self.uri, VpnSecret):
+            raise TypeError("uri must be a VpnSecret")
         if not isinstance(self.protocol, VpnProtocol):
             raise TypeError("protocol must be a VpnProtocol")
         if not isinstance(self.username, str) or not self.username.strip():
             raise ValueError("username must be a non-empty string")
+
+
+@dataclass(frozen=True, slots=True)
+class VpnClientConfig:
+    """Exportable client config; content may contain private keys or passwords."""
+
+    protocol: VpnProtocol
+    username: str
+    filename: str
+    media_type: str
+    content: VpnSecret = field(repr=False)
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.protocol, VpnProtocol):
+            raise TypeError("protocol must be a VpnProtocol")
+        for name in ("username", "filename", "media_type"):
+            value = getattr(self, name)
+            if not isinstance(value, str) or not value.strip():
+                raise ValueError(f"{name} must be a non-empty string")
+        if not isinstance(self.content, VpnSecret):
+            raise TypeError("content must be a VpnSecret")
 
 
 @dataclass(frozen=True, slots=True)
@@ -271,9 +284,16 @@ class VpnTrafficStatsService(Protocol):
 
 @runtime_checkable
 class VpnConnectionLinkService(Protocol):
-    """Optional interface for protocols that can generate client links."""
+    """Optional interface for protocols that can generate connection URIs."""
 
     def get_connection_link(self, username: str) -> VpnConnectionLink | None: ...
+
+
+@runtime_checkable
+class VpnClientConfigExportService(Protocol):
+    """Optional interface for protocols that export client configuration files."""
+
+    def export_client_config(self, username: str) -> VpnClientConfig | None: ...
 
 
 @runtime_checkable

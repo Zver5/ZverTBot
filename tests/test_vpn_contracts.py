@@ -9,6 +9,7 @@ from services.vpn_contracts import (
     UnsupportedVpnCapabilityError,
     VpnCapability,
     VpnClient,
+    VpnClientConfig,
     VpnClientCreationResult,
     VpnClientService,
     VpnClientStatus,
@@ -44,6 +45,8 @@ def test_secret_is_redacted_until_explicitly_revealed() -> None:
     secret = VpnSecret("generated-secret")
     assert secret.reveal() == "generated-secret"
     assert "generated-secret" not in repr(secret)
+    with pytest.raises(ValueError, match="non-empty"):
+        VpnSecret("")
 
 
 def test_client_creation_separates_identity_and_credential() -> None:
@@ -67,22 +70,16 @@ def test_failed_client_creation_cannot_return_client_material() -> None:
         )
 
 
-def test_client_metadata_is_copied_and_read_only() -> None:
-    source = {"region": "de"}
-    client = VpnClient("alice", VpnProtocol.VLESS, metadata=source)
-
-    source["region"] = "us"
-
-    assert client.metadata["region"] == "de"
-    with pytest.raises(TypeError):
-        client.metadata["region"] = "us"
+def test_client_identity_does_not_invent_enabled_state() -> None:
+    client = VpnClient("alice", VpnProtocol.AWG)
+    assert client.enabled is None
 
 
-def test_client_rejects_empty_username_and_invalid_metadata() -> None:
+def test_client_rejects_empty_username_and_invalid_enabled_state() -> None:
     with pytest.raises(ValueError, match="username"):
         VpnClient(" ", VpnProtocol.AWG)
-    with pytest.raises(TypeError, match="strings"):
-        VpnClient("alice", VpnProtocol.AWG, metadata={"port": 443})
+    with pytest.raises(TypeError, match="enabled"):
+        VpnClient("alice", VpnProtocol.AWG, enabled=1)
 
 
 def test_client_status_can_represent_unknown_online_state() -> None:
@@ -147,12 +144,24 @@ def test_config_service_accepts_native_non_mapping_config_types() -> None:
 
 def test_connection_link_redacts_uri_from_repr() -> None:
     link = VpnConnectionLink(
-        "vless://secret@example.invalid",
+        VpnSecret("vless://secret@example.invalid"),
         VpnProtocol.VLESS,
         "alice",
     )
-    assert link.uri.startswith("vless://")
+    assert link.uri.reveal().startswith("vless://")
     assert "secret" not in repr(link)
+
+
+def test_client_config_redacts_exported_content_from_repr() -> None:
+    config = VpnClientConfig(
+        VpnProtocol.AWG,
+        "alice",
+        "alice.conf",
+        "text/plain",
+        VpnSecret("[Interface]\nPrivateKey = secret"),
+    )
+    assert "PrivateKey = secret" not in repr(config)
+    assert "alice.conf" in repr(config)
 
 
 def test_descriptor_is_immutable_and_normalizes_capabilities() -> None:

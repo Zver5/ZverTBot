@@ -23,17 +23,17 @@ over Xray outbounds and routing, not a client protocol.
 - `VpnProtocolDescriptor` declares only capabilities verified for a concrete
   adapter. A method existing on an object does not imply that it is supported.
 - `VpnClientService` contains the core list/create/delete/rename operations.
-- Status, traffic, connection-link and credential-rotation interfaces are
-  separate optional protocols. This avoids requiring every adapter to implement
-  methods that its protocol cannot support.
+- Status, traffic, connection-link, config-export and credential-rotation
+  interfaces are separate optional protocols. This avoids requiring every
+  adapter to implement methods that its protocol cannot support.
 - `VpnOperationResult` carries only a stable success/message/code envelope.
   Created-client identity and delivery material are represented separately by
   `VpnClientCreationResult`; credential material uses the redacted
   `VpnSecret` wrapper and is revealed only at an explicit delivery boundary.
-- `VpnClient.metadata` is copied into an immutable mapping and must contain
-  non-secret descriptive strings only.
-- `VpnConnectionLink.uri` is hidden from repr: connection URIs may embed
-  credentials and must be treated as secrets.
+- `VpnClient` contains only normalized identity. An unknown enabled state is
+  `None`, not an invented `True`; protocol-specific metadata stays in adapters.
+- `VpnConnectionLink.uri` and `VpnClientConfig.content` use `VpnSecret`.
+  Connection URIs, private keys and passwords must never appear in repr/logs.
 - Traffic counters are integer bytes. `None` means unavailable; zero means a
   measured zero. Observation timestamps are timezone-aware datetimes.
 - `VpnConfigService[ConfigT]` is generic because native config formats differ.
@@ -49,8 +49,9 @@ over Xray outbounds and routing, not a client protocol.
    must not silently substitute zero values, empty data or fake success.
 4. `validate_config` is read-only. `apply_config` owns the native validation,
    persistence, reload/restart, transaction and rollback sequence.
-5. Generic client metadata and logs must never contain passwords, private keys,
-   UUID credentials, tokens or complete connection URIs.
+5. Generic client models and logs must never contain passwords, private keys,
+   UUID credentials, tokens or complete connection URIs. Never serialize or log
+   a secret after explicitly revealing it for client delivery.
 6. Protocol adapters must preserve the existing client-operation lock and
    crash-recovery guarantees. The contract layer must not introduce a second,
    weaker transaction mechanism.
@@ -75,8 +76,7 @@ client service. Their behavior is not uniform:
 
 The first adapter pass must map these existing behaviors without changing
 credential formats, username rules, URI formats, service lifecycle, storage or
-routing. In particular, do not move secrets into `VpnClient` or generic
-metadata.
+routing. In particular, do not move secrets into generic client identity.
 
 ## Verified current feature map
 
