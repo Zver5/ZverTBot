@@ -163,6 +163,23 @@ def test_successful_awg_creation_retains_exact_config_snapshot() -> None:
     assert "Interface" not in repr(result)
 
 
+def test_awg_creation_rejects_incomplete_client_config() -> None:
+    config = VpnClientConfig(
+        VpnProtocol.AWG,
+        "alice",
+        "alice.conf",
+        "text/plain",
+        VpnSecret("[Interface]\nPrivateKey = client-private-key"),
+    )
+    with pytest.raises(ValueError, match="one Interface and at least one Peer"):
+        VpnClientCreationResult(
+            VpnOperationResult(VpnOperationStatus.SUCCEEDED, "created"),
+            client=VpnClient("alice", VpnProtocol.AWG),
+            assigned_address="10.66.66.8",
+            client_config=config,
+        )
+
+
 def test_awg_creation_rejects_config_with_different_assigned_ip() -> None:
     config = VpnClientConfig(
         VpnProtocol.AWG,
