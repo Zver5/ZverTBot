@@ -961,20 +961,43 @@ class TestHysteriaCredentialRotation:
         assert any("back" in callback.lower() for callback in callbacks)
 
     def test_confirm_rotation_success(self, mock_bot, mock_call):
-        from unittest.mock import patch
+        from services.vpn_contracts import (
+            VpnClient,
+            VpnConnectionLink,
+            VpnCredentialRotationResult,
+            VpnOperationResult,
+            VpnOperationStatus,
+            VpnProtocol,
+            VpnSecret,
+        )
+
+        link = VpnConnectionLink(
+            VpnSecret(
+                "hysteria2://alice%3ANEW_SECRET@example.com:53743/"
+                "?obfs=salamander&obfs-password=shared-secret"
+                "&sni=example.com&insecure=0"
+            ),
+            VpnProtocol.HYSTERIA,
+            "alice",
+            endpoint_port=53743,
+        )
+        rotation = VpnCredentialRotationResult(
+            VpnOperationResult(VpnOperationStatus.SUCCEEDED, "rotated"),
+            client=VpnClient("alice", VpnProtocol.HYSTERIA),
+            credential=VpnSecret("NEW_SECRET"),
+            connection_links=(link,),
+        )
+        service = Mock()
+        service.rotate_credentials.return_value = rotation
 
         with (
             patch(
-                "handlers.admin.clients.hysteria_rotate_credentials",
-                return_value=(True, "updated"),
-            ) as rotate,
-            patch(
-                "handlers.admin.clients.hysteria_get_link",
-                return_value="hysteria2://alice:NEW_SECRET@example.com:53743/",
+                "handlers.admin.clients.get_vpn_credential_rotation_service",
+                return_value=service,
             ),
             patch(
-                "handlers.admin.clients.send_qr_or_conf",
-            ) as send_qr,
+                "handlers.admin.clients.send_connection_link_snapshot",
+            ) as send_snapshot,
             patch(
                 "handlers.admin.clients.submit_background_task",
                 side_effect=_run_background_task_inline,
@@ -989,25 +1012,23 @@ class TestHysteriaCredentialRotation:
             )
 
         assert result.text == "⏳ Обновляю пароль и ссылку..."
-        rotate.assert_called_once_with("alice")
-        send_qr.assert_called_once_with(
-            mock_bot,
-            111222,
-            "alice",
-            "hysteria",
-        )
+        service.rotate_credentials.assert_called_once_with("alice")
+        send_snapshot.assert_called_once_with(mock_bot, 111222, "alice", link)
         assert "QR-код" in mock_bot.send_message.call_args.args[1]
         log_action.assert_called_once()
 
     def test_confirm_rotation_failure_does_not_send_link(self, mock_bot, mock_call):
-        from unittest.mock import patch
+        from services.vpn_contracts import VpnCredentialRotationResult, VpnOperationResult, VpnOperationStatus
 
+        service = Mock()
+        service.rotate_credentials.return_value = VpnCredentialRotationResult(
+            VpnOperationResult(VpnOperationStatus.FAILED, "internal error")
+        )
         with (
             patch(
-                "handlers.admin.clients.hysteria_rotate_credentials",
-                return_value=(False, "internal error"),
+                "handlers.admin.clients.get_vpn_credential_rotation_service",
+                return_value=service,
             ),
-            patch("handlers.admin.clients.hysteria_get_link") as get_link,
             patch(
                 "handlers.admin.clients.submit_background_task",
                 side_effect=_run_background_task_inline,
@@ -1021,23 +1042,32 @@ class TestHysteriaCredentialRotation:
                 "confirm_rotate_hysteria:alice",
             )
 
-        get_link.assert_not_called()
+        service.rotate_credentials.assert_called_once_with("alice")
         mock_bot.send_message.assert_not_called()
         error_text = mock_bot.edit_message_text.call_args.args[0]
         assert "Не удалось обновить данные" in error_text
         assert "internal error" not in error_text
 
     def test_link_generation_failure_shows_generic_error(self, mock_bot, mock_call):
-        from unittest.mock import patch
+        from services.vpn_contracts import (
+            VpnClient,
+            VpnCredentialRotationResult,
+            VpnOperationResult,
+            VpnOperationStatus,
+            VpnProtocol,
+            VpnSecret,
+        )
 
+        service = Mock()
+        service.rotate_credentials.return_value = VpnCredentialRotationResult(
+            VpnOperationResult(VpnOperationStatus.PARTIAL, "link unavailable"),
+            client=VpnClient("alice", VpnProtocol.HYSTERIA),
+            credential=VpnSecret("new-password"),
+        )
         with (
             patch(
-                "handlers.admin.clients.hysteria_rotate_credentials",
-                return_value=(True, "updated"),
-            ),
-            patch(
-                "handlers.admin.clients.hysteria_get_link",
-                side_effect=RuntimeError("private secret must not leak"),
+                "handlers.admin.clients.get_vpn_credential_rotation_service",
+                return_value=service,
             ),
             patch(
                 "handlers.admin.clients.submit_background_task",
@@ -1056,7 +1086,6 @@ class TestHysteriaCredentialRotation:
         error_text = mock_bot.edit_message_text.call_args.args[0]
         assert "Пароль клиента уже обновлён" in error_text
         assert "Старая ссылка больше не работает" in error_text
-        assert "private secret" not in error_text
 
     def test_invalid_rotation_username(self, mock_bot, mock_call):
         result = handle_hysteria_rotate_callback(
