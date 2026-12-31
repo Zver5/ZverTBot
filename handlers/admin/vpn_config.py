@@ -1037,7 +1037,10 @@ def handle_vpn_config_callback(bot, cid, call, data):
             else:
                 client_result = creation.operation.message
 
-            if creation is None or creation.operation.status is VpnOperationStatus.FAILED:
+            if (
+                creation is None
+                or creation.operation.status is VpnOperationStatus.FAILED
+            ):
                 bot.send_message(
                     cid,
                     "⚠️ Первый клиент AWG не создан автоматически. "
@@ -1050,7 +1053,10 @@ def handle_vpn_config_callback(bot, cid, call, data):
                     cid,
                     "⚠️ Итог создания первого клиента AWG не подтверждён. "
                     "Не создавайте его повторно до восстановления. "
-                    f"ID восстановления: {escape(creation.operation.reconciliation_id)}",
+                    (
+                        "ID восстановления: "
+                        f"{escape(creation.operation.reconciliation_id)}"
+                    ),
                 )
             elif creation.operation.status is VpnOperationStatus.PARTIAL:
                 bot.send_message(
