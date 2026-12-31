@@ -84,9 +84,9 @@ def _native_operation(
                     record = load_journal()
                 except Exception as journal_error:
                     record = None
-                    recovery_message = (
-                        f"recovery journal could not be read: {journal_error}"
-                    )
+                    # Journal exceptions may include serialized config or
+                    # credential material. Keep the public contract message safe.
+                    recovery_message = "recovery journal could not be read"
                 if (
                     record is not None
                     and record.get("operation_id") == result.operation_id
@@ -103,8 +103,10 @@ def _native_operation(
                     if phase == "prepared" and recover is not None:
                         try:
                             recovered = recover()
-                        except Exception as recovery_error:
-                            recovery_message = str(recovery_error)
+                        except Exception:
+                            # Native recovery exceptions are not safe to expose:
+                            # they may contain config fragments or credentials.
+                            recovery_message = "automatic recovery failed"
                         else:
                             if recovered:
                                 return (
@@ -128,7 +130,7 @@ def _native_operation(
             return (
                 VpnOperationResult(
                     VpnOperationStatus.RECOVERY_REQUIRED,
-                    f"{result.message}; recovery: {recovery_message}",
+                    f"Native mutation outcome is uncertain; recovery: {recovery_message}",
                     reconciliation_id=result.operation_id,
                 ),
                 None,
@@ -308,7 +310,7 @@ class VlessClientListAdapter(_BaseVpnClientListAdapter):
             links = _connection_links(self.protocol, username, xray_get_link(username))
         except Exception as exc:
             links = ()
-            delivery_error = str(exc)
+            delivery_error = "Client committed, but connection-link generation failed"
         else:
             delivery_error = (
                 "Xray committed the client but no connection link was generated"
@@ -400,7 +402,7 @@ class AwgClientListAdapter(_BaseVpnClientListAdapter):
             return VpnClientCreationResult(
                 VpnOperationResult(
                     VpnOperationStatus.PARTIAL,
-                    f"AWG client committed but config export failed: {exc}",
+                    "AWG client committed, but config export failed",
                 ),
                 client=client,
                 assigned_address=assigned_address,
