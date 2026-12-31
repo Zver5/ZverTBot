@@ -191,8 +191,12 @@ def collect_access_log_traffic(
                     current["uplink"] += _counter(event.get("bytes_read"))
                     current["downlink"] += _counter(event.get("size"))
                 file_offsets[inode] = stream.tell()
-        except OSError:
+        except FileNotFoundError:
             continue
+        except OSError as exc:
+            raise ValueError(
+                f"Не удалось прочитать Caddy access log: {current_file}"
+            ) from exc
 
     if not seen_inodes:
         return clients
