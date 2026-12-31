@@ -992,3 +992,23 @@ The AWG adapter now implements the shared status and traffic interfaces:
   persistent lifetime usage.
 - The adapter does not replace the existing Telegram statistics formatter;
   application-consumer migration and cross-source parity remain separate gates.
+
+
+### Typed VLESS traffic adapter
+
+VLESS traffic counters originate from Xray StatsService and are accumulated by
+the existing traffic collector. The collector now records a per-client,
+timezone-aware `_source_observed_at` only when both raw uplink and downlink
+queries succeed. Failed or partial queries preserve the previous observation
+time. The typed adapter exposes the last successful raw source snapshot from
+`_snap_up` / `_snap_down`; it does not mistake lifetime totals in
+`usage.json` for raw daemon counters. A missing, malformed, or legacy
+snapshot without an observation timestamp is unavailable. VLESS live presence
+is intentionally not advertised: the current last-seen/traffic-delta heuristic
+is not authoritative live-online telemetry.
+
+### AWG traffic direction
+
+AWG runtime counters are server-relative: peer `rx_bytes` is client upload,
+while peer `tx_bytes` is client download. The typed adapter follows the same
+direction mapping as the existing cumulative collector.
