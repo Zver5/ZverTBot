@@ -819,3 +819,30 @@ AWG peer creation now writes a durable intent before the first runtime change:
 This covers AWG peer creation only. AWG delete/rename remain in their existing
 coordinator paths, and no mutation adapter or Telegram delivery path has been
 switched yet.
+
+
+
+## NaiveProxy create write-ahead recovery
+
+NaiveProxy account creation now persists the previous JSON config, exact
+Caddyfile contents and service active/inactive state before either config file
+is changed:
+
+- The snapshot and metadata journal are mode 0600 under a mode-0700 directory.
+  The snapshot contains credentials and is never copied into journal metadata.
+- If startup finds a prepared journal, recovery restores both config files,
+  restarts the service when it was previously active (or keeps it stopped when
+  it was inactive), and verifies the files and service state before clearing
+  the journal.
+- A committed phase preserves the new account and permits stale journal cleanup.
+  Uncertain results carry the actual operation ID.
+- The shared operation lock blocks normal client mutations while the
+  NaiveProxy journal is prepared. Recovery rejects overlap with delete, rename,
+  Hysteria, Xray or AWG pending journals.
+
+This completes the first durable create/rotation recovery boundary across all
+four VPN protocols: Hysteria create/rotation, Xray create, AWG create and
+NaiveProxy create. It does not yet wire mutation adapters or change Telegram
+handler delivery. The next step is to verify the complete recovery/test slice,
+then wire adapters without changing the existing handlers' compatibility
+surface.
