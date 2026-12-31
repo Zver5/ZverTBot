@@ -657,7 +657,11 @@ def test_add_user_persists_journal_before_config_and_caddy_mutation(
     monkeypatch.setattr(manager, "CADDYFILE", caddyfile)
     monkeypatch.setattr(manager, "load_naive_config", lambda: deepcopy(config))
     monkeypatch.setattr(manager, "_service_is_active", lambda: True)
-    monkeypatch.setattr(manager, "save_naive_config", lambda _config: events.append("config"))
+    monkeypatch.setattr(
+        manager,
+        "save_naive_config",
+        lambda _config: events.append("config"),
+    )
     monkeypatch.setattr(manager, "build_caddyfile", lambda _config: "new-caddyfile")
     monkeypatch.setattr(
         manager,
