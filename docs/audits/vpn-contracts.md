@@ -421,30 +421,30 @@ Telemetry APIs also use inconsistent failure sentinels today:
 - NaiveProxy's get_naiveproxy_raw_stats() catches collector/state errors and
   returns an empty mapping, which is also a valid no-events result.
 
-NaiveProxy has an additional persisted-counter integrity issue:
-`services/naiveproxy/traffic.py::_counter()` converts malformed, missing,
-negative or non-numeric counter values to zero. The incremental collector
-normalizes the persisted per-client upload/download counters through this
-helper before processing new log events, and the rename path uses it while
-merging records. A corrupt counter can therefore be silently reset and
-permanently undercounted rather than reported as unavailable/corrupt state.
-Separate legacy-missing-field migration from invalid stored values; reject or
-quarantine malformed counters and block traffic-state rename/collection until
-the state is repaired. Add tests for malformed upload/download values,
-negative values and malformed file offsets, proving no persisted bytes are
-silently discarded.
+The NaiveProxy persisted-counter and access-log ingestion hazards were
+hardened in the current migration branch:
 
-The NaiveProxy access-log collector has a related ingestion-loss path:
-malformed JSON lines, non-object events, events without a usable username and
-invalid `bytes_read`/`size` values are skipped or converted to zero, but the
-file offset is still advanced to EOF and persisted. Those bytes are then
-permanently lost from cumulative traffic. The collector must distinguish an
-incomplete trailing line (leave its offset for retry) from a permanently
-malformed record (surface an explicit data-quality error/counter), and must
-not report the resulting totals as complete without indicating dropped
-records. Add fault tests proving malformed/truncated log events do not silently
-advance the offset and erase traffic.
- 
+- `_counter()` now accepts only non-negative JSON integers. Invalid, missing,
+  negative, boolean, floating-point or string counters fail closed instead of
+  being converted to zero. Persisted client counters and file offsets are
+  validated before collection or rename.
+- Malformed JSON, non-object events, events without a usable username and
+  invalid/missing `bytes_read` or `size` values now raise a data-quality
+  error. The collector writes updated offsets and totals only after the
+  complete log scan succeeds, so a failed scan does not advance the offset or
+  persist a partial total.
+- Rename and rename-recovery merge both counter directions before mutating the
+  in-memory state. Corrupt values leave the original state and durable rename
+  journal intact for repair and retry.
+- The Home Assistant traffic exporter now distinguishes unavailable telemetry
+  from a valid empty result. On collection failure it preserves the previous
+  NaiveProxy snapshots instead of replacing them with an empty mapping.
+
+A permanently malformed record and an incomplete trailing record currently
+both stop collection at the same offset; operator repair or log rotation is
+required before collection can resume. A separate quarantine/diagnostic
+workflow for permanently malformed records remains future work.
+
 This is a pre-adapter telemetry blocker. Native read boundaries must expose
 success-with-data, success-empty and unavailable/error distinctly (for example
 with a typed snapshot/result), without turning an unavailable counter into
