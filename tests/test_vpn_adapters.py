@@ -267,6 +267,7 @@ def test_vless_provision_adapter_returns_credential_and_immutable_link(monkeypat
             "&sni=example.invalid&fp=chrome&pbk=public-key&sid=short-id#alice"
         ),
     )
+    monkeypatch.setattr(adapters, "xray_get_ports", lambda _username: [443])
 
     result = adapters.get_vpn_client_provision_service("vless").create_client("alice")
 
@@ -294,6 +295,7 @@ def test_vless_provision_adapter_reports_partial_when_link_snapshot_fails(
         ),
     )
     monkeypatch.setattr(adapters, "xray_get_link", lambda _username: "")
+    monkeypatch.setattr(adapters, "xray_get_ports", lambda _username: [443])
 
     result = adapters.get_vpn_client_provision_service("vless").create_client("alice")
 
@@ -301,6 +303,45 @@ def test_vless_provision_adapter_reports_partial_when_link_snapshot_fails(
     assert result.client.username == "alice"
     assert result.credential.reveal() == uuid
     assert result.connection_links == ()
+
+
+def test_vless_provision_adapter_rejects_incomplete_multi_inbound_snapshot(
+    monkeypatch,
+):
+    from services.native_mutation import NativeMutationResult, NativeMutationState
+    from services.vpn_contracts import VpnOperationStatus
+
+    uuid = "123e4567-e89b-12d3-a456-426614174000"
+    monkeypatch.setattr(
+        adapters,
+        "xray_add_user",
+        lambda _username: NativeMutationResult(
+            True,
+            uuid,
+            NativeMutationState.COMMITTED,
+        ),
+    )
+    monkeypatch.setattr(
+        adapters,
+        "xray_get_link",
+        lambda _username: (
+            f"vless://{uuid}@example.invalid:443"
+            "?encryption=none&security=reality&type=tcp"
+            "&sni=example.invalid&fp=chrome&pbk=public-key&sid=short-id#alice"
+        ),
+    )
+    monkeypatch.setattr(
+        adapters,
+        "xray_get_ports",
+        lambda _username: [443, 2096],
+    )
+
+    result = adapters.get_vpn_client_provision_service("vless").create_client("alice")
+
+    assert result.operation.status is VpnOperationStatus.PARTIAL
+    assert result.credential.reveal() == uuid
+    assert result.connection_links == ()
+
 
 
 def test_hysteria_create_and_rotation_use_fresh_credential_links(monkeypatch):
