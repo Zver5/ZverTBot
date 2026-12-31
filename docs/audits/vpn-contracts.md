@@ -722,6 +722,8 @@ The existing native create paths now expose a shared typed transaction outcome
 while preserving legacy two-value unpacking for current application callers:
 
 - Xray and Hysteria distinguish a verified rollback from a rollback failure.
+- Xray create and Hysteria create/rotation now write protocol-specific
+  write-ahead journals and secure snapshots before native config mutation.
 - Hysteria credential rotation returns the newly generated password instead
   of discarding it behind a generic success message.
 - AWG creation now applies runtime peer, persistent config and registry as one
@@ -730,9 +732,10 @@ while preserving legacy two-value unpacking for current application callers:
 - NaiveProxy, Xray, Hysteria and AWG successful create paths expose
   `COMMITTED`; rollback failures expose `UNCERTAIN`.
 
-This does not yet make uncertain operations restart-recoverable. The durable
-write-ahead journal and startup reconciliation are still the gate before
-mutation adapters can translate uncertainty into `RECOVERY_REQUIRED`.
+Xray create and Hysteria create/rotation now have durable write-ahead journals
+and startup reconciliation. AWG and NaiveProxy still need equivalent
+restart-recoverable transaction records before mutation adapters can translate
+uncertainty into `RECOVERY_REQUIRED`.
 
 
 
@@ -760,3 +763,32 @@ separate from the delete and rename journals:
 This slice covers Hysteria create and password rotation only. It does not
 change delete/rename transactions and does not yet wire a mutation adapter or
 change Telegram delivery behavior.
+
+
+
+## Xray create write-ahead recovery
+
+VLESS client creation now records the previous Xray config and the service's
+active/inactive state before the native config transaction performs its first
+write:
+
+- The snapshot and metadata journal use private 0600 files in a 0700 snapshot
+  directory. The journal stores no config secrets.
+- The transaction's pre-write hook runs only after stale-config and service
+  state checks. If the prior service state cannot be classified as active or
+  inactive, creation fails before the config is changed.
+- A prepared journal is rolled back at startup: the previous config is
+  validated and restored, Xray is restarted when it was previously active, or
+  left stopped when it was previously inactive. Config and service state are
+  verified before the journal is cleared.
+- A durable committed phase preserves the created client and only needs
+  journal cleanup. An uncertain native result carries the actual journal
+  operation ID.
+- The shared operation lock blocks other client operations while either the
+  Xray or Hysteria mutation journal is prepared. Their recovery functions
+  reject overlapping pending journals rather than guessing which snapshot
+  should win.
+
+This slice covers Xray/VLESS creation only. It does not change delete/rename,
+cascade transactions, or Telegram delivery. AWG and NaiveProxy still need
+their own durable recovery boundaries before mutation adapters are wired.
