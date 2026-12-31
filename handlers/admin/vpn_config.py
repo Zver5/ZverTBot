@@ -1053,7 +1053,7 @@ def handle_vpn_config_callback(bot, cid, call, data):
                     cid,
                     "⚠️ Итог создания первого клиента AWG не подтверждён. "
                     "Не создавайте его повторно до восстановления. "
-                    (
+                    + (
                         "ID восстановления: "
                         f"{escape(creation.operation.reconciliation_id)}"
                     ),
