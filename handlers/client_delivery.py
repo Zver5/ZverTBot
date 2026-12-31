@@ -254,7 +254,25 @@ def send_qr_or_conf(
                 check=True,
             )
 
-            listen_port = get_awg_listen_port() or "N/A"
+            endpoint = None
+            if config_snapshot is not None:
+                endpoint = next(
+                    (
+                        line.split("=", 1)[1].strip()
+                        for line in conf.splitlines()
+                        if line.strip().lower().startswith("endpoint")
+                        and "=" in line
+                    ),
+                    None,
+                )
+            listen_port = (
+                endpoint.rsplit(":", 1)[-1]
+                if endpoint
+                else get_awg_listen_port() or "N/A"
+            )
+            server_label = (
+                endpoint if endpoint else f"{SERVER_IP}:{listen_port}"
+            )
 
             client_ip = (
                 assigned_address
@@ -264,7 +282,7 @@ def send_qr_or_conf(
 
             caption = (
                 f"📤 *AWG QR + Конфиг:* `{username}`\n"
-                f"🔹 Сервер: `{SERVER_IP}:{listen_port}`\n"
+                f"🔹 Сервер: `{server_label}`\n"
                 f"📍 Ваш IP: `{client_ip}`\n"
                 "Amnezia VPN: Импорт QR"
             )
