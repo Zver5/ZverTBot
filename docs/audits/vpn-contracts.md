@@ -435,6 +435,12 @@ compatibility wrapper around the typed result.
 
 ### Credential rotation and delivery
 
+- Capability parity is intentionally uneven today: the only native manager
+  rotation operation is Hysteria 2 (`hysteria_rotate_credentials`). Xray,
+  AWG and NaiveProxy do not expose an equivalent credential-rotation method.
+  Their descriptors must not advertise `CREDENTIAL_ROTATE` merely because the
+  shared interface supports it; capability is declared per concrete adapter.
+
 - `hysteria_rotate_credentials` currently returns only a boolean and a
   localized message after committing the new password. It does not return the
   new password or link. A future adapter must capture the generated password
