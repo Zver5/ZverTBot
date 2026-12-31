@@ -14,6 +14,7 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Generic, Protocol, TypeVar, runtime_checkable
 from urllib.parse import parse_qs, unquote, urlsplit
+from uuid import UUID
 
 
 class VpnProtocol(StrEnum):
@@ -396,6 +397,12 @@ class VpnConnectionLink:
         if not parsed_uri.hostname or not parsed_uri.username or parsed_port is None:
             raise ValueError("connection URI must include credentials, host and port")
         if self.protocol is VpnProtocol.VLESS:
+            if parsed_uri.password is not None:
+                raise ValueError("VLESS URI userinfo must contain only its UUID")
+            try:
+                UUID(unquote(parsed_uri.username or ""))
+            except ValueError as exc:
+                raise ValueError("VLESS URI userinfo must be a valid UUID") from exc
             query = parse_qs(parsed_uri.query, keep_blank_values=True)
             required_values = {
                 "encryption": ["none"],
