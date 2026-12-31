@@ -103,6 +103,27 @@ def test_rotate_credentials_changes_only_selected_user_password(monkeypatch):
     assert state["restarts"] == 1
 
 
+def test_rotate_credentials_keeps_inactive_service_stopped(monkeypatch):
+    state = setup_manager(monkeypatch)
+    service = {"active": False, "starts": 0}
+    monkeypatch.setattr(manager, "_service_is_active", lambda: service["active"])
+
+    def start_service():
+        service["starts"] += 1
+        service["active"] = True
+
+    monkeypatch.setattr(manager, "_start_service", start_service)
+
+    ok, password = manager.hysteria_rotate_credentials("alice")
+
+    assert ok
+    assert password == state["config"]["auth"]["userpass"]["alice"]
+    assert service == {"active": False, "starts": 0}
+    assert state["restarts"] == 0
+    assert state["journal"] is None
+
+
+
 def test_rotate_credentials_preserves_other_users_password_and_link(monkeypatch):
     state = setup_manager(monkeypatch)
     state["config"]["auth"]["userpass"]["bob"] = "bob-secret"
