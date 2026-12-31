@@ -45,6 +45,11 @@ protocol.
   affected VpnClient identity so recovery and reconciliation know exactly
   which account is uncertain. FAILED results must not carry committed client
   material.
+- For AWG create, username alone is not enough if the manager removes the
+  registry entry after a failed runtime rollback. Every non-failed AWG
+  creation result must retain the assigned IP as a valid IP address so the
+  orphan runtime peer can be found and reconciled. A clean FAILED result must
+  not claim that address as committed material.
 - VpnClient contains normalized identity only. Unknown enabled state is
   None; protocol-specific metadata remains in the adapter.
 - VpnClientStatus.online means live presence only. Last activity and
