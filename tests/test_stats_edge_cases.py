@@ -35,17 +35,14 @@ def test_awg_without_ip(monkeypatch):
 
 def test_awg_show_exception(monkeypatch):
     monkeypatch.setattr(st, "load_awg_registry", lambda: {"user": {"ip": "10.0.0.5"}})
-
     monkeypatch.setattr(
         st, "get_client_traffic", lambda x: {"uplink": 0, "downlink": 0, "total": 0}
     )
-
-    monkeypatch.setattr(
-        st,
-        "get_runtime_peers_snapshot",
-        Mock(side_effect=Exception("awg fail")),
-    )
+    service = Mock()
+    service.get_client_status.side_effect = Exception("awg fail")
+    monkeypatch.setattr(st, "get_vpn_client_status_service", lambda _proto: service)
 
     text = st.get_client_stats_text("user", "awg")
 
     assert "недоступен" in text
+
