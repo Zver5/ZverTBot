@@ -48,7 +48,6 @@ class VpnOperationResult:
 
     success: bool
     message: str
-    value: str | None = field(default=None, repr=False)
     code: str | None = None
 
     def __post_init__(self) -> None:
@@ -56,8 +55,6 @@ class VpnOperationResult:
             raise TypeError("success must be bool")
         if not isinstance(self.message, str):
             raise TypeError("message must be str")
-        if self.value is not None and not isinstance(self.value, str):
-            raise TypeError("value must be str or None")
         if self.code is not None and not isinstance(self.code, str):
             raise TypeError("code must be str or None")
 
@@ -96,6 +93,49 @@ def _validate_observed_at(value: datetime | None) -> None:
         or value.utcoffset() is None
     ):
         raise ValueError("observed_at must be a timezone-aware datetime")
+
+
+@dataclass(frozen=True, slots=True)
+class VpnSecret:
+    """Credential material that is redacted from normal object representations."""
+
+    _value: str = field(repr=False)
+
+    def __post_init__(self) -> None:
+        if not isinstance(self._value, str) or not self._value:
+            raise ValueError("secret must be a non-empty string")
+
+    def reveal(self) -> str:
+        """Return the secret only at an explicit delivery/use boundary."""
+        return self._value
+
+
+@dataclass(frozen=True, slots=True)
+class VpnClientCreationResult:
+    """Created client plus protocol-specific delivery material."""
+
+    operation: VpnOperationResult
+    client: VpnClient | None = None
+    credential: VpnSecret | None = field(default=None, repr=False)
+    assigned_address: str | None = None
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.operation, VpnOperationResult):
+            raise TypeError("operation must be a VpnOperationResult")
+        if self.operation.success:
+            if not isinstance(self.client, VpnClient):
+                raise ValueError("successful creation must include a client")
+        elif any(
+            item is not None
+            for item in (self.client, self.credential, self.assigned_address)
+        ):
+            raise ValueError("failed creation cannot include client material")
+        if self.credential is not None and not isinstance(self.credential, VpnSecret):
+            raise TypeError("credential must be a VpnSecret or None")
+        if self.assigned_address is not None and not isinstance(
+            self.assigned_address, str
+        ):
+            raise TypeError("assigned_address must be str or None")
 
 
 @dataclass(frozen=True, slots=True)
@@ -207,7 +247,7 @@ class VpnClientService(Protocol):
 
     def list_clients(self) -> Sequence[VpnClient]: ...
 
-    def create_client(self, username: str) -> VpnOperationResult: ...
+    def create_client(self, username: str) -> VpnClientCreationResult: ...
 
     def delete_client(self, username: str) -> VpnOperationResult: ...
 

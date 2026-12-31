@@ -9,6 +9,7 @@ from services.vpn_contracts import (
     UnsupportedVpnCapabilityError,
     VpnCapability,
     VpnClient,
+    VpnClientCreationResult,
     VpnClientService,
     VpnClientStatus,
     VpnConfigValidation,
@@ -31,11 +32,37 @@ def test_protocol_values_match_application_protocol_names() -> None:
     }
 
 
-def test_operation_result_redacts_generated_values_from_repr() -> None:
-    result = VpnOperationResult(True, "created", value="generated-secret")
+def test_operation_result_contains_no_untyped_secret_payload() -> None:
+    result = VpnOperationResult(True, "created", code="created")
     assert result.success is True
-    assert result.value == "generated-secret"
-    assert "generated-secret" not in repr(result)
+    assert result.code == "created"
+
+
+def test_secret_is_redacted_until_explicitly_revealed() -> None:
+    secret = VpnSecret("generated-secret")
+    assert secret.reveal() == "generated-secret"
+    assert "generated-secret" not in repr(secret)
+
+
+def test_client_creation_separates_identity_and_credential() -> None:
+    client = VpnClient("alice", VpnProtocol.HYSTERIA)
+    result = VpnClientCreationResult(
+        VpnOperationResult(True, "created"),
+        client=client,
+        credential=VpnSecret("password-value"),
+    )
+    assert result.client is client
+    assert result.credential is not None
+    assert "password-value" not in repr(result)
+
+
+def test_failed_client_creation_cannot_return_client_material() -> None:
+    client = VpnClient("alice", VpnProtocol.VLESS)
+    with pytest.raises(ValueError, match="failed creation"):
+        VpnClientCreationResult(
+            VpnOperationResult(False, "failed"),
+            client=client,
+        )
 
 
 def test_client_metadata_is_copied_and_read_only() -> None:
@@ -126,7 +153,10 @@ def test_core_client_protocol_does_not_require_optional_telemetry() -> None:
             return ()
 
         def create_client(self, username):
-            return VpnOperationResult(True, "created")
+            return VpnClientCreationResult(
+                VpnOperationResult(True, "created"),
+                client=VpnClient(username, VpnProtocol.AWG),
+            )
 
         def delete_client(self, username):
             return VpnOperationResult(True, "deleted")
