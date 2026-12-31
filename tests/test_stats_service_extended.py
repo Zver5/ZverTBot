@@ -505,3 +505,21 @@ def test_client_stats_awg_missing_handshake_timestamp_is_unknown(monkeypatch):
 
     assert "недоступен" in result
     assert "Оффлайн" not in result
+
+def test_client_stats_hysteria_zero_devices_are_offline(monkeypatch):
+    monkeypatch.setattr(
+        st,
+        "load_usage",
+        lambda: {
+            "clients": {
+                "alice": {"uplink": 10, "downlink": 20, "total": 30}
+            }
+        },
+    )
+    monkeypatch.setattr(st, "get_hysteria_online", lambda: {"alice": 0})
+    monkeypatch.setattr(st, "fmt_traffic", lambda value: str(value))
+
+    result = st.get_client_stats_text("alice", "hysteria")
+
+    assert "Оффлайн" in result
+    assert "Активен" not in result
