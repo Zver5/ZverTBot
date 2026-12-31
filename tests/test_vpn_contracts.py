@@ -891,8 +891,8 @@ def test_rotation_accepts_matching_credential_and_connection_link() -> None:
     assert result.operation.status is VpnOperationStatus.SUCCEEDED
 
 
-def test_rotation_cannot_claim_success_without_new_credential_or_link() -> None:
-    with pytest.raises(ValueError, match="delivery material"):
+def test_rotation_cannot_claim_success_without_fresh_connection_link() -> None:
+    with pytest.raises(ValueError, match="fresh connection-link snapshot"):
         VpnCredentialRotationResult(
             VpnOperationResult(VpnOperationStatus.SUCCEEDED, "rotated"),
             client=VpnClient("alice", VpnProtocol.HYSTERIA),
