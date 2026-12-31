@@ -61,6 +61,27 @@ def test_committed_journal_is_safe_to_clear_and_not_pending(tmp_path, monkeypatc
     assert not (journal.SNAPSHOT_DIR / record["snapshot_file"]).exists()
 
 
+def test_snapshot_is_removed_before_terminal_journal(tmp_path, monkeypatch):
+    setup_paths(tmp_path, monkeypatch)
+    record = journal.prepare_hysteria_mutation(
+        "create", "bob", sample_config(), service_was_active=False
+    )
+    set_hysteria_mutation_phase(record["operation_id"], "committed")
+    snapshot_path = journal.SNAPSHOT_DIR / record["snapshot_file"]
+    journal_path = journal.JOURNAL_PATH
+    fsync_states = []
+    original_fsync = journal.os.fsync
+
+    def observe_fsync(fd):
+        fsync_states.append((snapshot_path.exists(), journal_path.exists()))
+        original_fsync(fd)
+
+    monkeypatch.setattr(journal.os, "fsync", observe_fsync)
+    clear_pending_hysteria_mutation(record["operation_id"])
+
+    assert fsync_states == [(False, True), (False, False)]
+
+
 def test_recovery_restores_snapshot_and_original_active_state(
     tmp_path,
     monkeypatch,
