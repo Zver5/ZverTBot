@@ -45,11 +45,19 @@ protocol.
   affected VpnClient identity so recovery and reconciliation know exactly
   which account is uncertain. FAILED results must not carry committed client
   material.
-- For AWG create, username alone is not enough if the manager removes the
-  registry entry after a failed runtime rollback. Every non-failed AWG
-  creation result must retain the assigned IP as a valid IP address so the
-  orphan runtime peer can be found and reconciled. A clean FAILED result must
-  not claim that address as committed material.
+- RECOVERY_REQUIRED now also requires a non-empty `reconciliation_id` on
+  VpnOperationResult. This must reference a durable, validated recovery record,
+  not merely be a log correlation ID. The record must preserve the operation,
+  protocol, client identity, native identifiers, pre/post state and exact
+  recovery steps. Do not return RECOVERY_REQUIRED until that record is durable.
+- For AWG create, username and assigned IP alone are not sufficient to
+  reconcile an orphan peer safely: the native public key is the authoritative
+  peer identity, and it may no longer be present in the registry after a
+  failed cleanup write. Every non-failed AWG creation result must retain the
+  assigned IP as a valid IP address, while a durable recovery record referenced
+  by `reconciliation_id` must preserve the public key and the necessary
+  registry/config/runtime state. A clean FAILED result must not claim committed
+  client material.
 - VpnClient contains normalized identity only. Unknown enabled state is
   None; protocol-specific metadata remains in the adapter.
 - VpnClientStatus.online means live presence only. Last activity and
