@@ -258,7 +258,9 @@ def clear_pending_xray_mutation(operation_id: str) -> None:
     # the terminal journal remains and the next startup can retry cleanup.
     snapshot_dir = Path(SNAPSHOT_DIR)
     if snapshot_dir.is_symlink():
-        raise RuntimeError(f"Каталог snapshot не может быть символьной ссылкой: {snapshot_dir}")
+        raise RuntimeError(
+            f"Каталог snapshot не может быть символьной ссылкой: {snapshot_dir}"
+        )
     if snapshot_dir.exists():
         snapshot_path = _snapshot_path(record)
         snapshot_path.unlink(missing_ok=True)
