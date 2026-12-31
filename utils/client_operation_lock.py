@@ -100,19 +100,24 @@ def client_operation_lock(
                                 "требуется восстановление незавершённого переименования"
                             )
                     if not allow_pending_mutation:
-                        from services.awg_mutation_journal import has_pending_awg_mutation
+                        from services.awg_mutation_journal import (
+                            has_pending_awg_mutation,
+                        )
                         from services.hysteria_mutation_journal import (
                             has_pending_hysteria_mutation,
                         )
                         from services.naiveproxy_mutation_journal import (
                             has_pending_naiveproxy_mutation,
                         )
-                        from services.xray_mutation_journal import has_pending_xray_mutation
+                        from services.xray_mutation_journal import (
+                            has_pending_xray_mutation,
+                        )
 
                         if has_pending_hysteria_mutation():
                             raise RuntimeError(
                                 "Операции с клиентами временно заблокированы: "
-                                "требуется восстановление незавершённой мутации Hysteria 2"
+                                "требуется восстановление незавершённой "
+                                "мутации Hysteria 2"
                             )
                         if has_pending_xray_mutation():
                             raise RuntimeError(
@@ -127,7 +132,8 @@ def client_operation_lock(
                         if has_pending_naiveproxy_mutation():
                             raise RuntimeError(
                                 "Операции с клиентами временно заблокированы: "
-                                "требуется восстановление незавершённой мутации NaiveProxy"
+                                "требуется восстановление незавершённой "
+                                "мутации NaiveProxy"
                             )
                     return target(*args, **kwargs)
                 finally:
