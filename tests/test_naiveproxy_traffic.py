@@ -95,7 +95,9 @@ def test_collect_access_log_traffic_keeps_totals_after_log_truncation(tmp_path):
     assert result["alice"] == {"uplink": 105, "downlink": 215}
 
 
-def test_collect_access_log_traffic_does_not_advance_past_unattributable_events(tmp_path):
+def test_collect_access_log_traffic_does_not_advance_past_unattributable_events(
+    tmp_path,
+):
     log = tmp_path / "access.log"
     state = tmp_path / "traffic-state.json"
     log.write_text(
