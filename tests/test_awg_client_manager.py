@@ -19,6 +19,44 @@ def allow_vless_username(monkeypatch, tmp_path):
     monkeypatch.setattr(cm.shutil, "which", lambda name: "/usr/bin/awg")
     monkeypatch.setattr(cm, "get_awg_readiness", lambda config: (True, []))
 
+    journal = {"record": None}
+
+    def prepare_journal(username, public_key, ip, previous_config, previous_registry):
+        record = {
+            "operation_id": "f" * 32,
+            "username": username,
+            "public_key": public_key,
+            "ip": ip,
+            "config": previous_config,
+            "registry": previous_registry,
+            "phase": "prepared",
+        }
+        journal["record"] = record
+        return record
+
+    def set_journal_phase(operation_id, phase):
+        assert journal["record"]["operation_id"] == operation_id
+        journal["record"]["phase"] = phase
+
+    def clear_journal(operation_id):
+        assert journal["record"]["operation_id"] == operation_id
+        assert journal["record"]["phase"] in {"committed", "rolled_back"}
+        journal["record"] = None
+
+    def remove_runtime(public_key):
+        result = cm.subprocess.run(
+            ["awg", "set", "awg0", "peer", public_key, "remove"],
+            capture_output=True,
+            text=True,
+        )
+        if getattr(result, "returncode", 0) != 0:
+            raise RuntimeError(getattr(result, "stderr", "") or "runtime rollback failed")
+
+    monkeypatch.setattr(cm, "prepare_awg_mutation", prepare_journal)
+    monkeypatch.setattr(cm, "set_awg_mutation_phase", set_journal_phase)
+    monkeypatch.setattr(cm, "clear_pending_awg_mutation", clear_journal)
+    monkeypatch.setattr(cm, "remove_awg_runtime_peer", remove_runtime)
+
 
 def test_awg_add_user_not_ready(monkeypatch):
     from services.awg import client_manager as cm
