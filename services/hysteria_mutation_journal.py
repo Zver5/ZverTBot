@@ -303,6 +303,10 @@ def recover_pending_hysteria_mutation() -> bool:
     if record is None:
         return False
 
+    if record["phase"] in {"committed", "rolled_back"}:
+        clear_pending_hysteria_mutation(record["operation_id"])
+        return True
+
     from services.awg_mutation_journal import has_pending_awg_mutation
     from services.client_delete_journal import has_pending_delete
     from services.client_rename_journal import has_pending_client_rename
@@ -321,12 +325,7 @@ def recover_pending_hysteria_mutation() -> bool:
             "автоматическое восстановление остановлено"
         )
 
-    if record["phase"] == "committed":
-        clear_pending_hysteria_mutation(record["operation_id"])
-        return True
-    if record["phase"] == "rolled_back":
-        clear_pending_hysteria_mutation(record["operation_id"])
-        return True
+
 
     snapshot = load_hysteria_snapshot(record)
     from services.hysteria.client_manager import (
