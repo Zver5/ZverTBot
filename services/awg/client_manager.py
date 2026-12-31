@@ -131,7 +131,8 @@ def awg_add_user(username: str) -> tuple[bool, str]:
         except Exception as journal_error:
             return NativeMutationResult(
                 False,
-                f"❌ Клиент AWG создан, но фиксация журнала не удалась: {journal_error}",
+                "❌ Клиент AWG создан, но фиксация журнала не удалась: "
+                f"{journal_error}",
                 NativeMutationState.UNCERTAIN,
                 journal_record["operation_id"],
             )
