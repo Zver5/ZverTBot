@@ -254,7 +254,7 @@ def test_handle_add_input_vless_creation_error_result(monkeypatch):
     clients.bot.send_message = send_message
 
     monkeypatch.setattr(
-        "services.xray.client_manager.xray_add_user",
+        "services.vpn_adapters.xray_add_user",
         lambda username: (False, "VLESS error"),
     )
     monkeypatch.setattr(
@@ -307,7 +307,7 @@ def test_handle_add_input_success_deletes_input_message(monkeypatch):
         lambda proto, username: "KB",
     )
     monkeypatch.setattr(
-        "services.xray.client_manager.xray_add_user",
+        "services.vpn_adapters.xray_add_user",
         lambda username: (True, "OK"),
     )
 
@@ -350,7 +350,7 @@ def test_handle_add_input_success_vless(monkeypatch):
     clients.bot.clear_step_handler_by_chat_id = lambda cid: None
 
     monkeypatch.setattr(
-        "services.xray.client_manager.xray_add_user",
+        "services.vpn_adapters.xray_add_user",
         lambda username: (True, "created"),
     )
     monkeypatch.setattr(clients, "safe_delete", lambda *args: None)
@@ -676,7 +676,7 @@ def test_handle_add_input_clear_step_handler_error(monkeypatch):
     clients.bot.clear_step_handler_by_chat_id = clear_step_handler_by_chat_id
 
     monkeypatch.setattr(
-        "services.xray.client_manager.xray_add_user",
+        "services.vpn_adapters.xray_add_user",
         lambda username: (True, "created"),
     )
     monkeypatch.setattr(clients, "safe_delete", lambda *args: None)
