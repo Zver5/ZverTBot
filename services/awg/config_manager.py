@@ -14,6 +14,7 @@ from utils.atomic import atomic_write
 from utils.client_operation_lock import client_operation_lock
 from utils.logger import logger
 from utils.perf import profile
+from utils.validators import validate_username
 
 
 def get_awg_readiness(content: str) -> tuple[bool, list[str]]:
@@ -183,6 +184,8 @@ def add_peer_to_config(username: str, pub: str, ip: str) -> None:
         pub: PublicKey клиента
         ip: IP-адрес клиента (например: 10.66.66.12)
     """
+    if not validate_username(username):
+        raise ValueError("Некорректное имя клиента AWG")
     peer_block = (
         f"\n# Name: {username}\n[Peer]\nPublicKey = {pub}\nAllowedIPs = {ip}/32\n"
     )
@@ -290,6 +293,8 @@ def rename_peer_in_config(old_name: str, new_name: str) -> bool:
         bool: True если клиент найден и переименован, False иначе
     """
     try:
+        if not validate_username(new_name):
+            return False
         content = load_awg_config()
         old_comment = f"# Name: {old_name}"
         new_comment = f"# Name: {new_name}"
