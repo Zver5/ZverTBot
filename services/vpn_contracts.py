@@ -310,7 +310,8 @@ class VpnConnectionLink:
                 or query.get("insecure") != ["0"]
             ):
                 raise ValueError(
-                    "Hysteria URI must preserve Salamander, SNI and TLS verification parameters"
+                    "Hysteria URI must preserve Salamander, SNI and "
+                    "TLS verification parameters"
                 )
         elif self.protocol is VpnProtocol.NAIVEPROXY:
             uri_username = unquote(parsed_uri.username or "")
