@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -220,6 +221,13 @@ def collect_access_log_traffic(
     }
     atomic_write(
         state_file,
-        json.dumps({"files": file_offsets, "clients": clients}, indent=2),
+        json.dumps(
+            {
+                "files": file_offsets,
+                "clients": clients,
+                "observed_at": datetime.now(timezone.utc).isoformat(),
+            },
+            indent=2,
+        ),
     )
     return clients
