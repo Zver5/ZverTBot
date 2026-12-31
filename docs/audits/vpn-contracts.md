@@ -261,6 +261,24 @@ versus unavailable telemetry. Existing tests that assert offline after an AWG
 command error encode the current ambiguity and must be revised during the
 status migration.
 
+Telemetry APIs also use inconsistent failure sentinels today:
+
+- Xray's per-counter query and Hysteria's traffic API return None on transport
+  failure, while Hysteria's valid empty mapping means no reported counters.
+- AWG get_runtime_peers(), get_latest_handshakes() and the traffic collector
+  collapse command/parse failures into empty mappings. A successful empty
+  result and an unavailable interface therefore cannot be distinguished.
+- NaiveProxy's get_naiveproxy_raw_stats() catches collector/state errors and
+  returns an empty mapping, which is also a valid no-events result.
+
+This is a pre-adapter telemetry blocker. Native read boundaries must expose
+success-with-data, success-empty and unavailable/error distinctly (for example
+with a typed snapshot/result), without turning an unavailable counter into
+zero. A protocol adapter must not infer a healthy empty result from {} where
+the native API currently swallows errors. For VpnTrafficStats, measured zero
+is 0; unavailable counters are None. The same distinction must be tested for
+all four protocols.
+
 ## Configuration and service identity
 
 - VpnProtocol.VLESS is correct for a client identity; get_installed_protocols,
