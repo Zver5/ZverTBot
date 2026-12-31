@@ -170,7 +170,7 @@ def _connection_links(
     else:
         values = tuple(raw_links)
     links = []
-    for value in values:
+    for index, value in enumerate(values):
         if not isinstance(value, str) or not value:
             raise ValueError("Protocol link generator returned an invalid URI")
         parsed = urlsplit(value)
@@ -179,11 +179,14 @@ def _connection_links(
             raise ValueError("Protocol link generator returned a URI without a port")
         label = None
         if protocol is VpnProtocol.VLESS:
-            # Preserve the existing carrier labels for the known inbound ports.
-            label = {
-                443: "MTS/Мегафон/Tele2",
-                2096: "Билайн",
-            }.get(port, f"VLESS {port}")
+            # Preserve the legacy labels, which follow configured inbound order.
+            label = (
+                "MTS/Мегафон/Tele2"
+                if index == 0
+                else "Билайн"
+                if index == 1
+                else f"VLESS {port}"
+            )
         links.append(
             VpnConnectionLink(
                 VpnSecret(value),
