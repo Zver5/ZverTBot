@@ -561,20 +561,17 @@ can map it. These are migration blockers, not reasons to guess from message text
   tests for registry cleanup write failure after both failure paths; preserve
   the public key, private key, username and assigned IP in a recovery record,
   and classify the outcome as recovery-required rather than a clean failure.
-- `naiveproxy_add_user` still converts all exceptions into
-  `(False, message)`, including failures where its native rollback is
-  incomplete. Its transaction outcome and durable recovery journal remain
-  blockers for a create adapter.
-- Hysteria create and credential rotation now preserve the distinction:
-  verified rollback remains a legacy failure tuple, while rollback or durable
-  commit-record failure returns a tuple-compatible `NativeMutationResult`
-  marked `UNCERTAIN` and carrying the actual journal operation ID.
+- Historical note: the NaiveProxy manager initially collapsed rollback
+  failures into ordinary failure tuples. This was subsequently replaced by
+  tuple-compatible `NativeMutationResult` outcomes and a durable
+  create-recovery journal. The current adapter maps an uncertain result with a
+  real operation ID to `RECOVERY_REQUIRED`.
 
-Before wiring create adapters, introduce a typed native outcome or a narrow
-exception hierarchy that distinguishes: rejected before mutation, committed,
-rolled back completely, partial mutation, and recovery required. Preserve the
-existing public tuple API until all callers are migrated or provide a
-compatibility wrapper around the typed result.
+The original mutation-boundary requirement is now implemented for create
+operations across all four protocols. Native outcomes distinguish committed,
+verified not-committed and uncertain states; adapters map uncertain outcomes
+to recovery-required results only when a matching durable operation ID exists.
+The legacy two-item unpacking contract remains available to existing callers.
 
 ### Credential rotation and delivery
 
@@ -584,10 +581,10 @@ compatibility wrapper around the typed result.
   Their descriptors must not advertise `CREDENTIAL_ROTATE` merely because the
   shared interface supports it; capability is declared per concrete adapter.
 
-- `hysteria_rotate_credentials` now returns the exact newly generated
-  password in its tuple-compatible typed success result. A future adapter must
-  build the fresh link from that exact credential; it must not re-read mutable
-  config later and assume it is still the same credential.
+- `hysteria_rotate_credentials` returns the exact newly generated password
+  in its tuple-compatible typed success result. The adapter passes that exact
+  password into the link generator; it does not re-read the credential from
+  mutable config when building the delivery snapshot.
 - Hysteria create and rotation now write a private snapshot (0600) and a
   metadata-only write-ahead journal (0600) before the config mutation. Startup
   recovery restores and verifies the previous config and service active state
@@ -600,14 +597,11 @@ compatibility wrapper around the typed result.
   intentionally stopped service remains stopped. This preserves the pre-
   operation service state and avoids an unrelated availability change.
   Regression coverage verifies the inactive case.
-  The current rotation handler also reports that the old settings were
-  preserved whenever the manager returns `False`. That statement is unsafe:
-  the manager catches transaction exceptions into the same boolean result even
-  when its rollback failed. The user can therefore be told the old password is
-  still valid while the server state is uncertain. A typed
-  RECOVERY_REQUIRED outcome must reach the handler, which must explicitly warn
-  that the active credential is unknown and block further mutation until
-  reconciliation; never claim rollback succeeded based on `False`.
+  The rotation handler now distinguishes `FAILED`, `PARTIAL` and
+  `RECOVERY_REQUIRED`. It claims the previous settings were preserved only
+  for a verified failure; an uncertain result instead displays the recovery
+  ID and tells the administrator not to repeat the operation before
+  reconciliation.
 - The current delivery helper regenerates VLESS links and AWG config in
   separate reads for different delivery artifacts. A migration must pass one
   immutable material snapshot through QR, text and document generation.
@@ -677,19 +671,19 @@ adapter is wired into production handlers, complete these gates:
 
 ## Current decision
 
-PR #122 now contains the shared contracts plus the first read-only migration
-slice: four protocol list adapters behind `services/vpn_adapters.py`, with
-`services/client_service.get_users_list()` retained as a compatibility facade.
-`get_client_protocol()` holds the existing shared operation lock across all
-four reads. The adapters validate deterministic ordering and native identity
-ambiguity; they do not create, rotate, delete, rename, export credentials or
-change telemetry. No protocol manager or Telegram handler was changed.
+PR #122 now contains the shared contracts and four protocol list adapters,
+with `services/client_service.get_users_list()` retained as a compatibility
+facade. It also contains typed create adapters for VLESS, AWG, Hysteria and
+NaiveProxy, plus Hysteria credential rotation. The admin create flow and AWG
+first-client setup use the provisioning adapters; Hysteria rotation uses the
+typed rotation adapter and an immutable link snapshot. All four create paths
+have protocol-specific durable recovery journals and startup reconciliation.
 
-This read-only slice is intentionally reversible and does not depend on
-mutation recovery semantics. Create/rotation adapters remain blocked until
-native transaction outcomes and durable recovery records are implemented and
-fault-tested. Delete/rename remain in the existing application coordinator.
-PR #122 must remain Draft until its CI and read-parity tests pass.
+Delete and rename remain in the existing application coordinator; status and
+traffic remain on their established paths. The migration is deliberately
+staged, and PR #122 must remain Draft until the remaining parity, fault-
+injection and rollout gates are satisfied. CI success is necessary but does
+not by itself authorize merging.
 
 
 ## First native mutation outcome slice
@@ -704,10 +698,10 @@ preserving the legacy two-item return contract:
   marked `UNCERTAIN` instead of an indistinguishable ordinary failure.
 - Existing handlers and coordinator code can continue unpacking
   `success, message`; new adapters can inspect the explicit state.
-- This is transaction classification, not durable recovery. It does not yet
-  produce a `RECOVERY_REQUIRED` contract result or enable mutation adapters.
-  A write-ahead recovery journal and startup reconciliation are still required
-  before that boundary is exposed.
+- Historical note: this first NaiveProxy change classified native transaction
+  outcomes before the write-ahead journal and typed provisioning adapter were
+  added. The current implementation also has restart recovery and exposes the
+  adapter result through the existing two-value native compatibility surface.
 
 
 ## Native mutation outcomes across the four protocols
@@ -726,10 +720,9 @@ while preserving legacy two-value unpacking for current application callers:
 - NaiveProxy, Xray, Hysteria and AWG successful create paths expose
   `COMMITTED`; rollback failures expose `UNCERTAIN`.
 
-Xray create and Hysteria create/rotation now have durable write-ahead journals
-and startup reconciliation. AWG and NaiveProxy still need equivalent
-restart-recoverable transaction records before mutation adapters can translate
-uncertainty into `RECOVERY_REQUIRED`.
+All four create paths now have durable write-ahead journals and startup
+reconciliation. The typed provisioning adapters translate uncertain outcomes
+to `RECOVERY_REQUIRED` using the matching operation ID.
 
 
 
@@ -754,9 +747,10 @@ separate from the delete and rename journals:
   result carries the actual operation ID. The journal remains available for
   startup reconciliation; no synthetic reconciliation ID is generated.
 
-This slice covers Hysteria create and password rotation only. It does not
-change delete/rename transactions and does not yet wire a mutation adapter or
-change Telegram delivery behavior.
+This slice covers Hysteria create and password rotation. Delete/rename remain
+on their existing coordinator paths. The typed adapter and Telegram rotation
+handler now consume the returned credential and immutable connection-link
+snapshot.
 
 
 
@@ -783,9 +777,9 @@ write:
   reject overlapping pending journals rather than guessing which snapshot
   should win.
 
-This slice covers Xray/VLESS creation only. It does not change delete/rename,
-cascade transactions, or Telegram delivery. AWG and NaiveProxy still need
-their own durable recovery boundaries before mutation adapters are wired.
+This slice covers Xray/VLESS creation only. It does not change delete/rename
+or cascade transactions. The VLESS provisioning adapter uses this journal and
+returns a complete immutable link snapshot or a `PARTIAL` result.
 
 
 
@@ -811,8 +805,8 @@ AWG peer creation now writes a durable intent before the first runtime change:
   adapter reconciliation.
 
 This covers AWG peer creation only. AWG delete/rename remain in their existing
-coordinator paths, and no mutation adapter or Telegram delivery path has been
-switched yet.
+coordinator paths. The AWG provisioning adapter returns the exact generated
+config snapshot and assigned address, or a `PARTIAL` result when export fails.
 
 
 
@@ -835,11 +829,9 @@ is changed:
   Hysteria, Xray or AWG pending journals.
 
 This completes the first durable create/rotation recovery boundary across all
-four VPN protocols: Hysteria create/rotation, Xray create, AWG create and
-NaiveProxy create. It does not yet wire mutation adapters or change Telegram
-handler delivery. The next step is to verify the complete recovery/test slice,
-then wire adapters without changing the existing handlers' compatibility
-surface.
+four VPN protocols. The typed provisioning adapters and corresponding admin
+create flows are now wired. Delete/rename remain on their existing
+application-level coordinator and are not part of this migration slice.
 
 
 
@@ -865,9 +857,9 @@ real durable operation ID is present.
   representation.
 - The admin client-create flow now uses the provision adapter. The AWG
   first-client setup path uses the same adapter and sends the exact immutable
-  config snapshot. Hysteria credential rotation uses the adapter's immutable
-  connection-link snapshot for QR/text delivery and no longer re-reads mutable
-  config after rotation.
+  config snapshot. Hysteria credential rotation passes the exact generated
+  password into the link generator and uses the resulting immutable
+  connection-link snapshot for QR/text delivery.
 
 This is the first adapter/handler wiring slice. Delete/rename remain in their
 existing coordinator paths. Additional handler surfaces and fault-injection
