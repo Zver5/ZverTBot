@@ -973,3 +973,22 @@ devices. Traffic returns a typed cumulative tx/rx snapshot; API failure remains
 protocols that have not declared the corresponding capability. This is the
 first protocol implementation of the status/traffic contracts; other protocol
 adapters and application consumer migration remain outstanding.
+
+
+### Typed AWG telemetry adapter
+
+The AWG adapter now implements the shared status and traffic interfaces:
+
+- Client identity is resolved through the AWG registry's PublicKey, then matched
+  against the live `awg show` peer snapshot. A readable snapshot without the
+  peer confirms offline; an unavailable runtime snapshot remains unknown.
+- Presence uses the numeric latest-handshake timestamp and the existing
+  300-second freshness window. Timestamp zero or a stale handshake confirms
+  offline; a missing/unreadable timestamp remains unknown. Future timestamps
+  are treated as unknown rather than incorrectly marking a client online.
+- Traffic uses the peer's raw runtime tx/rx byte counters. Missing runtime
+  telemetry or a peer absent from the live snapshot returns no snapshot, not
+  fabricated zero totals. These counters remain source snapshots, not
+  persistent lifetime usage.
+- The adapter does not replace the existing Telegram statistics formatter;
+  application-consumer migration and cross-source parity remain separate gates.
