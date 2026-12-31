@@ -103,7 +103,7 @@ class VlessClientListAdapter(_BaseVpnClientListAdapter):
                 ):
                     raise ValueError("Xray VLESS client is missing its username or UUID")
                 try:
-                    UUID(client_id)
+                    normalized_client_id = str(UUID(client_id))
                 except ValueError as exc:
                     raise ValueError(
                         f"Xray VLESS client {username!r} has an invalid UUID"
@@ -111,18 +111,21 @@ class VlessClientListAdapter(_BaseVpnClientListAdapter):
 
                 folded_name = username.casefold()
                 existing_id = identity_by_name.get(folded_name)
-                if existing_id is not None and existing_id != client_id:
+                if (
+                    existing_id is not None
+                    and existing_id != normalized_client_id
+                ):
                     raise ValueError(
                         f"Xray VLESS username {username!r} maps to multiple UUIDs"
                     )
-                existing_name = names_by_identity.get(client_id)
+                existing_name = names_by_identity.get(normalized_client_id)
                 if existing_name is not None and existing_name != username:
                     raise ValueError(
                         f"Xray VLESS UUID is shared by conflicting usernames "
                         f"{existing_name!r} and {username!r}"
                     )
-                identity_by_name[folded_name] = client_id
-                names_by_identity[client_id] = username
+                identity_by_name[folded_name] = normalized_client_id
+                names_by_identity[normalized_client_id] = username
 
         return tuple(names_by_identity.values())
 
