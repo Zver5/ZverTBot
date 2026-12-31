@@ -24,7 +24,10 @@ _MAX_SNAPSHOT_SIZE = 1024 * 1024
 def _validate_record(record: object) -> dict:
     if not isinstance(record, dict):
         raise RuntimeError("Журнал Hysteria mutation имеет некорректный формат")
-    if type(record.get("schema_version")) is not int or record["schema_version"] != _SCHEMA_VERSION:
+    if (
+        type(record.get("schema_version")) is not int
+        or record["schema_version"] != _SCHEMA_VERSION
+    ):
         raise RuntimeError("Неизвестная версия журнала Hysteria mutation")
     if record.get("protocol") != "hysteria":
         raise RuntimeError("Неизвестный протокол в журнале Hysteria mutation")
@@ -38,7 +41,9 @@ def _validate_record(record: object) -> dict:
         ):
             raise ValueError("invalid id")
     except (ValueError, AttributeError) as exc:
-        raise RuntimeError("Некорректный operation_id в журнале Hysteria mutation") from exc
+        raise RuntimeError(
+            "Некорректный operation_id в журнале Hysteria mutation"
+        ) from exc
     username = record.get("username")
     if (
         not isinstance(username, str)
@@ -59,7 +64,9 @@ def _validate_record(record: object) -> dict:
     try:
         timestamp = datetime.fromisoformat(created_at)
     except ValueError as exc:
-        raise RuntimeError("Некорректный created_at в журнале Hysteria mutation") from exc
+        raise RuntimeError(
+            "Некорректный created_at в журнале Hysteria mutation"
+        ) from exc
     if timestamp.tzinfo is None or timestamp.utcoffset() is None:
         raise RuntimeError("created_at должен содержать часовой пояс")
     allowed = {
@@ -87,7 +94,9 @@ def _read_private_json(path: Path, *, max_size: int, description: str) -> dict:
     except FileNotFoundError:
         raise
     except OSError as exc:
-        raise RuntimeError(f"Не удалось безопасно открыть {description}: {path}") from exc
+        raise RuntimeError(
+            f"Не удалось безопасно открыть {description}: {path}"
+        ) from exc
     try:
         info = os.fstat(fd)
         if (
@@ -132,13 +141,17 @@ def load_hysteria_snapshot(record: dict) -> dict:
     record = _validate_record(record)
     snapshot_dir = Path(SNAPSHOT_DIR)
     if snapshot_dir.is_symlink() or not snapshot_dir.is_dir():
-        raise RuntimeError(f"Небезопасный каталог snapshot Hysteria mutation: {snapshot_dir}")
+        raise RuntimeError(
+            f"Небезопасный каталог snapshot Hysteria mutation: {snapshot_dir}"
+        )
     directory_info = snapshot_dir.stat()
     if (
         directory_info.st_uid != os.geteuid()
         or stat.S_IMODE(directory_info.st_mode) & 0o077
     ):
-        raise RuntimeError(f"Небезопасные права каталога snapshot Hysteria mutation: {snapshot_dir}")
+        raise RuntimeError(
+            f"Небезопасные права каталога snapshot Hysteria mutation: {snapshot_dir}"
+        )
     path = snapshot_dir / record["snapshot_file"]
     snapshot = _read_private_json(
         path,
@@ -177,7 +190,9 @@ def prepare_hysteria_mutation(
 
     valid, problems = validate_hysteria_config(previous_config, require_tls_files=False)
     if not valid:
-        raise ValueError("Нельзя журналировать некорректный snapshot: " + "; ".join(problems))
+        raise ValueError(
+            "Нельзя журналировать некорректный snapshot: " + "; ".join(problems)
+        )
     pending = load_pending_hysteria_mutation()
     if pending is not None:
         if pending["phase"] in {"committed", "rolled_back"}:
@@ -188,11 +203,18 @@ def prepare_hysteria_mutation(
     operation_id = uuid.uuid4().hex
     snapshot_dir = Path(SNAPSHOT_DIR)
     if snapshot_dir.is_symlink():
-        raise RuntimeError(f"Каталог snapshot не может быть символьной ссылкой: {snapshot_dir}")
+        raise RuntimeError(
+            f"Каталог snapshot не может быть символьной ссылкой: {snapshot_dir}"
+        )
     snapshot_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
     directory_info = snapshot_dir.stat()
-    if not stat.S_ISDIR(directory_info.st_mode) or directory_info.st_uid != os.geteuid():
-        raise RuntimeError(f"Небезопасный каталог snapshot Hysteria mutation: {snapshot_dir}")
+    if (
+        not stat.S_ISDIR(directory_info.st_mode)
+        or directory_info.st_uid != os.geteuid()
+    ):
+        raise RuntimeError(
+            f"Небезопасный каталог snapshot Hysteria mutation: {snapshot_dir}"
+        )
     os.chmod(snapshot_dir, 0o700)
     snapshot_path = snapshot_dir / f"{operation_id}.json"
     atomic_write(
@@ -312,7 +334,10 @@ def recover_pending_hysteria_mutation() -> bool:
         _service_is_active,
         restore_hysteria_service_state,
     )
-    from services.hysteria.config_manager import load_hysteria_config, save_hysteria_config
+    from services.hysteria.config_manager import (
+        load_hysteria_config,
+        save_hysteria_config,
+    )
 
     save_hysteria_config(snapshot)
     if record["service_was_active"]:
