@@ -565,6 +565,8 @@ def test_restore_naiveproxy_service_state_matches_pre_operation_state(monkeypatc
 
 
 def test_add_user_preserves_uncertain_rollback_as_typed_legacy_result(monkeypatch):
+    import pytest
+
     from services.native_mutation import (
         NativeMutationResult,
         NativeMutationState,
