@@ -7,6 +7,11 @@ import subprocess
 from copy import deepcopy
 
 from config.paths import XRAY_CONF
+from services.xray_mutation_journal import (
+    clear_pending_xray_mutation,
+    prepare_xray_mutation,
+    set_xray_mutation_phase,
+)
 from services.native_mutation import (
     NativeMutationResult,
     NativeMutationState,
@@ -25,6 +30,63 @@ from utils.validators import (
     is_username_unique_vless,
     validate_username,
 )
+
+
+def _apply_journaled_create(config: dict, previous: dict, username: str) -> None:
+    record = None
+
+    def prepare(current: dict | None, service_state: str) -> None:
+        nonlocal record
+        if current is None:
+            raise RuntimeError("Нельзя журналировать создание без исходной конфигурации Xray")
+        record = prepare_xray_mutation(
+            username,
+            current,
+            service_was_active=service_state == "active",
+        )
+
+    try:
+        apply_xray_config(
+            config,
+            expected_config=previous,
+            before_apply=prepare,
+        )
+    except NativeRollbackError as exc:
+        if record is not None and exc.operation_id is None:
+            raise NativeRollbackError(
+                str(exc),
+                exc.rollback_errors,
+                operation_id=record["operation_id"],
+            ) from exc
+        raise
+    except Exception as original_error:
+        if record is not None:
+            try:
+                set_xray_mutation_phase(record["operation_id"], "rolled_back")
+                clear_pending_xray_mutation(record["operation_id"])
+            except Exception as journal_error:
+                raise NativeRollbackError(
+                    "Xray mutation rolled back but its journal could not be closed: "
+                    f"{journal_error}",
+                    (str(journal_error),),
+                    operation_id=record["operation_id"],
+                ) from original_error
+        raise
+
+    if record is not None:
+        try:
+            set_xray_mutation_phase(record["operation_id"], "committed")
+        except Exception as journal_error:
+            raise NativeRollbackError(
+                "Xray config was applied but durable commit could not be recorded: "
+                f"{journal_error}",
+                (str(journal_error),),
+                operation_id=record["operation_id"],
+            ) from journal_error
+        try:
+            clear_pending_xray_mutation(record["operation_id"])
+        except OSError:
+            pass
 
 
 @client_operation_lock
@@ -81,7 +143,7 @@ def xray_add_user(username: str) -> tuple[bool, str]:
 
         # Общая транзакция проверяет candidate, сохраняет конфиг и
         # откатывает его, если Xray не поднимается после перезапуска.
-        apply_xray_config(config, expected_config=original_config)
+        _apply_journaled_create(config, original_config, username)
 
         return NativeMutationResult(
             True,
@@ -99,6 +161,7 @@ def xray_add_user(username: str) -> tuple[bool, str]:
             False,
             f"❌ Ошибка Xray: {e}",
             NativeMutationState.UNCERTAIN,
+            e.operation_id,
         )
     except Exception as e:
         logger.error(
