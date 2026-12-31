@@ -105,6 +105,9 @@ def client_operation_lock(
                             has_pending_hysteria_mutation,
                         )
                         from services.xray_mutation_journal import has_pending_xray_mutation
+                        from services.naiveproxy_mutation_journal import (
+                            has_pending_naiveproxy_mutation,
+                        )
 
                         if has_pending_hysteria_mutation():
                             raise RuntimeError(
@@ -120,6 +123,11 @@ def client_operation_lock(
                             raise RuntimeError(
                                 "Операции с клиентами временно заблокированы: "
                                 "требуется восстановление незавершённой мутации AWG"
+                            )
+                        if has_pending_naiveproxy_mutation():
+                            raise RuntimeError(
+                                "Операции с клиентами временно заблокированы: "
+                                "требуется восстановление незавершённой мутации NaiveProxy"
                             )
                     return target(*args, **kwargs)
                 finally:
