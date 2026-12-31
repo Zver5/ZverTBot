@@ -39,58 +39,24 @@ def _isolate_durable_rename_journal(monkeypatch, request):
 # ==========================================================
 
 
-def test_get_users_list_vless(monkeypatch, tmp_path):
-    """Список VLESS клиентов из конфига"""
-    monkeypatch.setattr(cs, "load_xray_config", lambda: {"inbounds": []})
-    monkeypatch.setattr(cs, "get_all_vless_clients", lambda cfg: ["user1", "user2"])
-
-    result = cs.get_users_list("vless")
-
-    # Порядок не гарантирован из-за set(), сравниваем как множества
-    assert sorted(result) == ["user1", "user2"]
-
-
-def test_get_users_list_vless_without_xray_config(monkeypatch):
-    """Отсутствие конфига Xray не должно ломать список клиентов."""
-
-    def missing_config():
-        raise FileNotFoundError("Xray config not found")
-
-    monkeypatch.setattr(cs, "load_xray_config", missing_config)
-
-    assert cs.get_users_list("vless") == []
-
-
-def test_get_users_list_awg(monkeypatch):
-    """Список AWG клиентов из реестра"""
-    monkeypatch.setattr(
-        cs,
-        "load_awg_registry",
-        lambda: {"awg_user1": {}, "awg_user2": {}},
+def test_get_users_list_delegates_to_protocol_adapter(monkeypatch):
+    adapter = SimpleNamespace(
+        list_clients=lambda: (
+            SimpleNamespace(username="alice"),
+            SimpleNamespace(username="bob"),
+        )
     )
+    monkeypatch.setattr(cs, "get_vpn_client_list_service", lambda _proto: adapter)
 
-    result = cs.get_users_list("awg")
-
-    assert sorted(result) == ["awg_user1", "awg_user2"]
-
-
-def test_get_users_list_awg_uses_storage_loader(monkeypatch):
-    monkeypatch.setattr(
-        cs,
-        "load_awg_registry",
-        lambda: {"awg_user1": {}, "awg_user2": {}},
-    )
-
-    result = cs.get_users_list("awg")
-
-    assert sorted(result) == ["awg_user1", "awg_user2"]
+    assert cs.get_users_list("vless") == ["alice", "bob"]
 
 
 def test_get_users_list_unknown_proto(monkeypatch):
-    """Неизвестный протокол — пустой список"""
-    result = cs.get_users_list("unknown")
+    def unknown(_protocol):
+        raise ValueError("unknown protocol")
 
-    assert result == []
+    monkeypatch.setattr(cs, "get_vpn_client_list_service", unknown)
+    assert cs.get_users_list("unknown") == []
 
 
 # ==========================================================
