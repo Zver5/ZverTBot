@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+from unittest.mock import Mock
 
 import services.vpn_adapters as adapters
 from services.vpn_contracts import VpnProtocol
