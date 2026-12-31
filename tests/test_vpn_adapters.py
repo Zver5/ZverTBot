@@ -276,6 +276,7 @@ def test_vless_provision_adapter_returns_credential_and_immutable_link(monkeypat
     assert len(result.connection_links) == 1
     assert "123e4567" not in repr(result)
     assert result.connection_links[0].endpoint_port == 443
+    assert result.connection_links[0].label == "MTS/Мегафон/Tele2"
 
 
 def test_vless_provision_adapter_reports_partial_when_link_snapshot_fails(
