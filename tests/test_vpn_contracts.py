@@ -224,6 +224,16 @@ def test_creation_link_must_match_created_client_and_credential() -> None:
         )
 
 
+def test_creation_links_must_be_an_ordered_sequence() -> None:
+    with pytest.raises(TypeError, match="ordered sequence"):
+        VpnClientCreationResult(
+            VpnOperationResult(VpnOperationStatus.PARTIAL, "delivery pending"),
+            client=VpnClient("alice", VpnProtocol.VLESS),
+            credential=VpnSecret("uuid"),
+            connection_links={"unordered"},
+        )
+
+
 def test_failed_client_creation_cannot_return_client_material() -> None:
     client = VpnClient("alice", VpnProtocol.VLESS)
     with pytest.raises(ValueError, match="failed creation"):
@@ -812,6 +822,16 @@ def test_rotation_cannot_claim_success_without_new_credential_or_link() -> None:
         VpnCredentialRotationResult(
             VpnOperationResult(VpnOperationStatus.SUCCEEDED, "rotated"),
             client=VpnClient("alice", VpnProtocol.HYSTERIA),
+        )
+
+
+def test_rotation_links_must_be_an_ordered_sequence() -> None:
+    with pytest.raises(TypeError, match="ordered sequence"):
+        VpnCredentialRotationResult(
+            VpnOperationResult(VpnOperationStatus.PARTIAL, "delivery pending"),
+            client=VpnClient("alice", VpnProtocol.HYSTERIA),
+            credential=VpnSecret("new-password"),
+            connection_links={"unordered"},
         )
 
 
