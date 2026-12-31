@@ -921,16 +921,16 @@ relevant namespace.
 
 ### AWG status freshness gap
 
-The status audit corrected an inaccurate statement in the earlier telemetry
-notes. `services.stats.get_client_stats_text()` currently marks an AWG client
-active whenever `latest_handshake` is any non-empty value other than
-`never`; it does not calculate the age of the handshake. The same path
-initializes the result as offline and leaves it there when runtime telemetry
-cannot be read. Consequently, stale handshakes can appear online and a failed
-telemetry read can appear as a confirmed offline state.
+The status audit found that `services.stats.get_client_stats_text()`
+previously marked an AWG client active whenever `latest_handshake` was any
+non-empty value other than `never`, without calculating its age. It also
+rendered unavailable runtime telemetry as offline. This path is now corrected:
+it uses the numeric timestamp from `awg show awg0 latest-handshakes`, applies
+the 300-second freshness window, treats timestamp zero or stale handshakes as
+offline, and preserves missing/unavailable telemetry as unknown. Regression
+tests cover fresh, stale, never, missing timestamp and failed runtime reads.
 
-Do not reuse this behavior for `VpnClientStatus.online`. A status adapter must
-use a timestamp with an explicit freshness window (the intended UI threshold
-is 300 seconds) and preserve unavailable/failed observations as unknown rather
-than offline. Add tests for fresh, stale, never and unavailable runtime states
-before wiring AWG status into handlers.
+Do not regress these semantics when wiring `VpnClientStatus.online`: status
+adapters must preserve the distinction between confirmed offline and unknown.
+The AWG status formatter is corrected, but a protocol-neutral status adapter
+and the other protocols' status parity remain outstanding.
