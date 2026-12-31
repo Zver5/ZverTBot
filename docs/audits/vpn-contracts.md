@@ -243,7 +243,7 @@ boolean decisions into VpnClientStatus.online:
   exceeds 100 bytes. This is recent activity, not proof of a live tunnel.
   Adapters must expose online=None and keep last_activity_at separate.
 - Hysteria 2 has an authoritative /online device-count API. When it responds,
-  online is count > 0 and active_connections can carry the count. However,
+  online is count > 0 and active_devices can carry the count. However,
   the current UI falls back to the same traffic-delta heuristic when /online
   is unavailable. That fallback must not be used by the new contract: return
   online=None when the API is unavailable, not true or false based on traffic.
@@ -268,7 +268,7 @@ protocol-specific authoritative live source was successfully observed;
 None when no live source exists or the observation failed. last_activity_at
 may be populated from traffic/access logs/handshakes independently. observed_at
 must identify when the source was actually queried, not when a cached value was
-rendered. Do not synthesize active_connections for protocols without a real
+rendered. Do not synthesize active_devices for protocols without a real
 connection count.
 
 Required status tests must cover: Hysteria /online success with positive and
