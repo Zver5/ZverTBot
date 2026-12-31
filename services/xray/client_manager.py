@@ -91,7 +91,8 @@ def _apply_journaled_create(config: dict, previous: dict, username: str) -> None
             ) from journal_error
         try:
             clear_pending_xray_mutation(record["operation_id"])
-        except OSError:
+        except Exception:
+            # The durable committed phase is authoritative; cleanup can be retried.
             pass
 
 
