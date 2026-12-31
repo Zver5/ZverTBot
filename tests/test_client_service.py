@@ -1630,3 +1630,116 @@ def test_send_qr_or_conf_naiveproxy_caption_uses_real_line_breaks(monkeypatch):
     assert "NaiveProxy QR:* `user`\n" in caption
     assert "Сервер: `1.2.3.4`\n" in caption
     assert r"\n" not in caption
+
+
+def test_delete_client_hysteria_commits_metadata_inside_protocol_transaction(
+    monkeypatch,
+):
+    from services.hysteria import config_manager
+
+    calls = []
+    record = {"operation_id": "operation-hysteria"}
+    monkeypatch.setattr(
+        config_manager,
+        "load_hysteria_config",
+        lambda: {"auth": {"userpass": {"client1": "password"}}},
+    )
+    monkeypatch.setattr(
+        config_manager,
+        "get_hysteria_users",
+        lambda _config: {"client1": "password"},
+    )
+    monkeypatch.setattr(
+        cs,
+        "prepare_delete",
+        lambda proto, username, **kwargs: (
+            calls.append(("prepare", proto, username, kwargs)) or record
+        ),
+    )
+    monkeypatch.setattr(
+        cs,
+        "set_delete_phase",
+        lambda operation_id, phase: calls.append(("phase", phase)),
+    )
+    monkeypatch.setattr(
+        cs,
+        "clear_pending_delete",
+        lambda operation_id: calls.append(("clear", operation_id)),
+    )
+    monkeypatch.setattr(
+        cs,
+        "_remove_client_metadata",
+        lambda username, proto=None: calls.append(("metadata", username, proto)),
+    )
+
+    def fake_delete(username, *, on_commit=None):
+        calls.append(("hysteria", username))
+        on_commit()
+        return True, "Удалён"
+
+    monkeypatch.setattr(cs, "hysteria_delete_user", fake_delete)
+
+    cs.delete_client("client1", "hysteria")
+
+    assert calls == [
+        ("prepare", "hysteria", "client1", {}),
+        ("hysteria", "client1"),
+        ("metadata", "client1", "hysteria"),
+        ("phase", "metadata_applied"),
+        ("phase", "committed"),
+        ("clear", "operation-hysteria"),
+    ]
+
+
+def test_delete_client_naiveproxy_commits_metadata_inside_protocol_transaction(
+    monkeypatch,
+):
+    from services.naiveproxy import config_manager
+
+    calls = []
+    record = {"operation_id": "operation-naiveproxy"}
+    monkeypatch.setattr(
+        config_manager,
+        "load_naive_config",
+        lambda: {"users": {"client1": "password", "client2": "password2"}},
+    )
+    monkeypatch.setattr(
+        cs,
+        "prepare_delete",
+        lambda proto, username, **kwargs: (
+            calls.append(("prepare", proto, username, kwargs)) or record
+        ),
+    )
+    monkeypatch.setattr(
+        cs,
+        "set_delete_phase",
+        lambda operation_id, phase: calls.append(("phase", phase)),
+    )
+    monkeypatch.setattr(
+        cs,
+        "clear_pending_delete",
+        lambda operation_id: calls.append(("clear", operation_id)),
+    )
+    monkeypatch.setattr(
+        cs,
+        "_remove_client_metadata",
+        lambda username, proto=None: calls.append(("metadata", username, proto)),
+    )
+
+    def fake_delete(username, *, on_commit=None):
+        calls.append(("naiveproxy", username))
+        on_commit()
+        return True, "Удалён"
+
+    monkeypatch.setattr(cs, "naiveproxy_delete_user", fake_delete)
+
+    cs.delete_client("client1", "naiveproxy")
+
+    assert calls == [
+        ("prepare", "naiveproxy", "client1", {}),
+        ("naiveproxy", "client1"),
+        ("metadata", "client1", "naiveproxy"),
+        ("phase", "metadata_applied"),
+        ("phase", "committed"),
+        ("clear", "operation-naiveproxy"),
+    ]
