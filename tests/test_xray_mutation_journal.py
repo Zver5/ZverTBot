@@ -163,7 +163,9 @@ def test_recovery_failure_keeps_xray_journal_for_retry(tmp_path, monkeypatch):
     monkeypatch.setattr(config_manager, "XRAY_CONF", config_path)
     monkeypatch.setattr(config_manager, "load_xray_config", sample_config)
     monkeypatch.setattr(config_manager, "save_xray_config", lambda _value: None)
-    monkeypatch.setattr(config_transaction, "load_pending_cascade_recovery", lambda: None)
+    monkeypatch.setattr(
+        config_transaction, "load_pending_cascade_recovery", lambda: None
+    )
     monkeypatch.setattr(
         config_transaction,
         "create_config_backup",
