@@ -353,6 +353,10 @@ def recover_pending_awg_mutation() -> bool:
     if record is None:
         return False
 
+    if record["phase"] in {"committed", "rolled_back"}:
+        clear_pending_awg_mutation(record["operation_id"])
+        return True
+
     from services.client_delete_journal import has_pending_delete
     from services.client_rename_journal import has_pending_client_rename
     from services.hysteria_mutation_journal import has_pending_hysteria_mutation
@@ -371,9 +375,7 @@ def recover_pending_awg_mutation() -> bool:
             "автоматическое восстановление остановлено"
         )
 
-    if record["phase"] in {"committed", "rolled_back"}:
-        clear_pending_awg_mutation(record["operation_id"])
-        return True
+
 
     snapshot = load_awg_snapshot(record)
     from data.storage import load_awg_registry, save_awg_registry
