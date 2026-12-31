@@ -118,8 +118,11 @@ def test_adapter_descriptors_advertise_supported_create_and_rotation_capabilitie
         assert adapter.descriptor.protocol is protocol
         assert adapter.descriptor.supports(adapters.VpnCapability.CLIENT_LIST)
         assert adapter.descriptor.supports(adapters.VpnCapability.CLIENT_CREATE)
-        assert adapter.descriptor.supports(adapters.VpnCapability.CREDENTIAL_ROTATE) is (
-            protocol is VpnProtocol.HYSTERIA
+        assert (
+            adapter.descriptor.supports(adapters.VpnCapability.CREDENTIAL_ROTATE)
+            is (
+                protocol is VpnProtocol.HYSTERIA
+            )
         )
 
 
@@ -324,9 +327,8 @@ def test_hysteria_create_and_rotation_use_fresh_credential_links(monkeypatch):
 
     adapter = adapters.get_vpn_client_provision_service("hysteria")
     created = adapter.create_client("alice")
-    rotated = adapters.get_vpn_credential_rotation_service("hysteria").rotate_credentials(
-        "alice"
-    )
+    rotation_service = adapters.get_vpn_credential_rotation_service("hysteria")
+    rotated = rotation_service.rotate_credentials("alice")
 
     assert created.operation.status is VpnOperationStatus.SUCCEEDED
     assert created.credential.reveal() == password
@@ -351,7 +353,8 @@ def test_native_uncertain_outcome_maps_to_recovery_required(monkeypatch):
         ),
     )
 
-    result = adapters.get_vpn_client_provision_service("hysteria").create_client("alice")
+    provision_service = adapters.get_vpn_client_provision_service("hysteria")
+    result = provision_service.create_client("alice")
 
     assert result.operation.status is VpnOperationStatus.RECOVERY_REQUIRED
     assert result.operation.reconciliation_id == "a" * 32
@@ -462,7 +465,9 @@ def test_naiveproxy_provision_adapter_returns_fresh_link(monkeypatch):
         adapters,
         "naiveproxy_get_link",
         lambda _username: (
-            "naive+https://alice:" + password + "@example.invalid:443?padding=true#NaiveProxy"
+            "naive+https://alice:"
+            + password
+            + "@example.invalid:443?padding=true#NaiveProxy"
         ),
     )
 
@@ -481,6 +486,7 @@ def test_provision_service_resolution_rejects_unknown_protocol():
 
 
 def test_rotation_service_is_available_only_for_hysteria():
-    assert adapters.get_vpn_credential_rotation_service("hysteria").descriptor.protocol is VpnProtocol.HYSTERIA
+    rotation_service = adapters.get_vpn_credential_rotation_service("hysteria")
+    assert rotation_service.descriptor.protocol is VpnProtocol.HYSTERIA
     with pytest.raises(ValueError, match="does not support credential rotation"):
         adapters.get_vpn_credential_rotation_service("vless")
