@@ -1,3 +1,4 @@
+import json
 import stat
 from copy import deepcopy
 
@@ -83,9 +84,14 @@ def test_recovery_restores_xray_config_and_active_service_state(
         }
     )
     state = {"config": current, "service": "inactive"}
-    from services.xray import config_manager
+    from services.xray import config_manager, config_transaction
     from utils import service_control
 
+    config_path = tmp_path / "config.json"
+    config_path.write_text(json.dumps(current), encoding="utf-8")
+    backup_path = tmp_path / "config.backup"
+    backup_path.write_text(json.dumps(current), encoding="utf-8")
+    monkeypatch.setattr(config_manager, "XRAY_CONF", config_path)
     monkeypatch.setattr(
         config_manager,
         "load_xray_config",
@@ -96,16 +102,40 @@ def test_recovery_restores_xray_config_and_active_service_state(
         "save_xray_config",
         lambda candidate: state.update(config=deepcopy(candidate)),
     )
+    monkeypatch.setattr(config_transaction, "load_pending_cascade_recovery", lambda: None)
+    monkeypatch.setattr(
+        config_transaction,
+        "create_config_backup",
+        lambda _path: backup_path,
+    )
+    monkeypatch.setattr(
+        config_transaction,
+        "get_service_state",
+        lambda _service: state["service"],
+    )
+    monkeypatch.setattr(
+        config_transaction,
+        "restart_service",
+        lambda _service: state.update(service="active"),
+    )
+    monkeypatch.setattr(
+        config_transaction,
+        "run_systemctl",
+        lambda action, _service, **_kwargs: (
+            state.update(service="inactive") if action == "stop" else None
+        ),
+    )
     monkeypatch.setattr(
         service_control,
         "get_service_state",
         lambda _service: state["service"],
     )
-
     monkeypatch.setattr(
         service_control,
-        "restart_service",
-        lambda _service: state.update(service="active"),
+        "run_systemctl",
+        lambda action, _service, **_kwargs: (
+            state.update(service="inactive") if action == "stop" else None
+        ),
     )
 
     assert journal.recover_pending_xray_mutation() is True
@@ -122,18 +152,28 @@ def test_recovery_failure_keeps_xray_journal_for_retry(tmp_path, monkeypatch):
         sample_config(),
         service_was_active=True,
     )
-    from services.xray import config_manager
-    from utils import service_control
+    from services.xray import config_manager, config_transaction
 
+    config_path = tmp_path / "config.json"
+    config_path.write_text(json.dumps(sample_config()), encoding="utf-8")
+    backup_path = tmp_path / "config.backup"
+    backup_path.write_text(json.dumps(sample_config()), encoding="utf-8")
+    monkeypatch.setattr(config_manager, "XRAY_CONF", config_path)
     monkeypatch.setattr(config_manager, "load_xray_config", sample_config)
     monkeypatch.setattr(config_manager, "save_xray_config", lambda _value: None)
+    monkeypatch.setattr(config_transaction, "load_pending_cascade_recovery", lambda: None)
     monkeypatch.setattr(
-        service_control,
+        config_transaction,
+        "create_config_backup",
+        lambda _path: backup_path,
+    )
+    monkeypatch.setattr(
+        config_transaction,
         "get_service_state",
         lambda _service: "inactive",
     )
     monkeypatch.setattr(
-        service_control,
+        config_transaction,
         "restart_service",
         lambda *_args, **_kwargs: (_ for _ in ()).throw(
             RuntimeError("restart unavailable")
