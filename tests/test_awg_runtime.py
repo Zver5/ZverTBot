@@ -189,3 +189,10 @@ def test_is_awg_installed_without_systemd_template(monkeypatch):
     monkeypatch.setattr(awg_runtime.subprocess, "run", lambda *args, **kwargs: Result())
 
     assert awg_runtime.is_awg_installed() is False
+
+def test_get_runtime_peers_snapshot_distinguishes_empty_from_unavailable(monkeypatch):
+    monkeypatch.setattr(awg_runtime, "get_interface_output", lambda _interface: "")
+    assert awg_runtime.get_runtime_peers_snapshot() == {}
+
+    monkeypatch.setattr(awg_runtime, "get_interface_output", lambda _interface: None)
+    assert awg_runtime.get_runtime_peers_snapshot() is None
