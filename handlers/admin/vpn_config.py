@@ -11,17 +11,18 @@ from core.navigation import navigation
 from data.storage import load_awg_registry
 from handlers.admin.menu_keyboards import build_vpn_config_menu_keyboard
 from handlers.client_delivery import send_qr_or_conf
-from services.awg.client_manager import awg_add_user
 from services.awg.config_manager import (
     get_awg_interface_params,
     get_awg_peers,
     load_awg_config,
     parse_awg_interface,
 )
+from services.vpn_adapters import get_vpn_client_provision_service
 from services.vpn_config_status import (
     get_configurable_protocols,
     protocol_config_exists,
 )
+from services.vpn_contracts import VpnOperationStatus
 from services.vpn_protocols import protocol_label
 from services.vpn_server_setup import (
     AWG_DEFAULT_ADDRESS,
@@ -1029,10 +1030,14 @@ def handle_vpn_config_callback(bot, cid, call, data):
                 )
         elif first_awg_setup:
             try:
-                client_created, client_result = awg_add_user("AWG")
+                creation = get_vpn_client_provision_service("awg").create_client("AWG")
             except Exception as exc:
-                client_created, client_result = False, str(exc)
-            if not client_created:
+                creation = None
+                client_result = str(exc)
+            else:
+                client_result = creation.operation.message
+
+            if creation is None or creation.operation.status is VpnOperationStatus.FAILED:
                 bot.send_message(
                     cid,
                     "⚠️ Первый клиент AWG не создан автоматически. "
@@ -1040,9 +1045,30 @@ def handle_vpn_config_callback(bot, cid, call, data):
                     "Клиенты → Создать → AWG. "
                     f"Причина: {escape(str(client_result))}",
                 )
+            elif creation.operation.status is VpnOperationStatus.RECOVERY_REQUIRED:
+                bot.send_message(
+                    cid,
+                    "⚠️ Итог создания первого клиента AWG не подтверждён. "
+                    "Не создавайте его повторно до восстановления. "
+                    f"ID восстановления: {escape(creation.operation.reconciliation_id)}",
+                )
+            elif creation.operation.status is VpnOperationStatus.PARTIAL:
+                bot.send_message(
+                    cid,
+                    "⚠️ Клиент AWG создан, но конфигурацию не удалось сформировать. "
+                    "Выдайте её после проверки состояния через меню Клиенты → AWG. "
+                    f"Причина: {escape(str(creation.operation.message))}",
+                )
             else:
                 try:
-                    send_qr_or_conf(bot, cid, "AWG", "awg")
+                    send_qr_or_conf(
+                        bot,
+                        cid,
+                        "AWG",
+                        "awg",
+                        config_snapshot=creation.client_config.content.reveal(),
+                        assigned_address=creation.assigned_address,
+                    )
                 except Exception as exc:
                     bot.send_message(
                         cid,
