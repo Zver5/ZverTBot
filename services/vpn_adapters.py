@@ -50,7 +50,7 @@ from services.vpn_contracts import (
 )
 from services.xray.client_manager import xray_add_user
 from services.xray.config_manager import get_vless_inbounds, load_xray_config
-from services.xray.link_generator import xray_get_link
+from services.xray.link_generator import xray_get_link, xray_get_ports
 from services.xray_mutation_journal import (
     load_pending_xray_mutation,
     recover_pending_xray_mutation,
@@ -307,13 +307,26 @@ class VlessClientListAdapter(_BaseVpnClientListAdapter):
         if result.status is VpnOperationStatus.RECOVERY_REQUIRED:
             return VpnClientCreationResult(result, client=client)
         try:
-            links = _connection_links(self.protocol, username, xray_get_link(username))
+            expected_ports = tuple(xray_get_ports(username))
+            links = _connection_links(
+                self.protocol,
+                username,
+                xray_get_link(username),
+            )
+            actual_ports = tuple(link.endpoint_port for link in links)
+            if not expected_ports or actual_ports != expected_ports:
+                # xray_get_link() deliberately skips an inbound whose Reality
+                # settings cannot be read. A non-empty subset is not a
+                # deliverable client snapshot: require every configured
+                # client inbound, in its original order.
+                links = ()
         except Exception:
             links = ()
             delivery_error = "Client committed, but connection-link generation failed"
         else:
             delivery_error = (
-                "Xray committed the client but no connection link was generated"
+                "Xray committed the client but its complete connection-link "
+                "snapshot could not be generated"
             )
         if not links:
             return VpnClientCreationResult(
