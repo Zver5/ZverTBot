@@ -810,6 +810,13 @@ def test_client_protocol_does_not_force_optional_telemetry() -> None:
                 VpnOperationResult(VpnOperationStatus.SUCCEEDED, "created"),
                 client=VpnClient(username, VpnProtocol.AWG),
                 assigned_address="10.66.66.8",
+                client_config=VpnClientConfig(
+                    VpnProtocol.AWG,
+                    username,
+                    f"{username}.conf",
+                    "text/plain",
+                    VpnSecret("[Interface]"),
+                ),
             )
 
     adapter = MinimalClientAdapter()
