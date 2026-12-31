@@ -535,6 +535,7 @@ def test_collect_preserves_xray_snapshot_on_query_failure(monkeypatch, tmp_path)
                         "total": 1200,
                         "_snap_up": 1000,
                         "_snap_down": 2000,
+                        "_source_observed_at": "2026-12-30T10:00:00+00:00",
                         "proto": "vless",
                     }
                 }
