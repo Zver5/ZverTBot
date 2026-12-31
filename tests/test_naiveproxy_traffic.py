@@ -286,11 +286,15 @@ def test_rename_naiveproxy_traffic_user_rejects_corrupt_counters_without_mutatio
     }
     monkeypatch.setattr(traffic, "collect_access_log_traffic", lambda *_args: None)
     monkeypatch.setattr(traffic, "load_naiveproxy_traffic_state", lambda: state)
-    save = Mock()
-    monkeypatch.setattr(traffic, "save_naiveproxy_traffic_state", save)
+    saved = []
+    monkeypatch.setattr(
+        traffic,
+        "save_naiveproxy_traffic_state",
+        lambda current: saved.append(current.copy()),
+    )
 
     with pytest.raises(ValueError, match="счётчика NaiveProxy traffic"):
         traffic.rename_naiveproxy_traffic_user("alice", "bob")
 
     assert state == original
-    save.assert_not_called()
+    assert saved == []
