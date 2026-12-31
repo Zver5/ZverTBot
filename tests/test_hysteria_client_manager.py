@@ -461,3 +461,4 @@ def test_hysteria_rotation_leaves_prepared_journal_when_rollback_is_uncertain(
     assert result.state is NativeMutationState.UNCERTAIN
     assert state["journal"]["phase"] == "prepared"
     assert state["journal"]["operation"] == "rotate"
+    assert result.operation_id == state["journal"]["operation_id"]
