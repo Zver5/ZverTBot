@@ -140,12 +140,15 @@ def test_awg_add_user_runtime_failure_rolls_back_registry(monkeypatch):
 
     monkeypatch.setattr(cm, "save_awg_registry", lambda data: registry.update(data))
 
-    class Result:
-        stdout = "KEY123\\n"
-        returncode = 1
-        stderr = "runtime failure"
+    def fake_run(args, **kwargs):
+        class Result:
+            stdout = "KEY123\\n"
+            returncode = 1 if "allowed-ips" in args else 0
+            stderr = "runtime failure" if returncode else ""
 
-    monkeypatch.setattr(cm.subprocess, "run", lambda *args, **kwargs: Result())
+        return Result()
+
+    monkeypatch.setattr(cm.subprocess, "run", fake_run)
 
     ok, result = cm.awg_add_user("testuser")
 
