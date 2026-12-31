@@ -469,7 +469,10 @@ class HysteriaClientListAdapter(_BaseVpnClientListAdapter):
     @client_operation_lock
     def get_client_status(self, username: str) -> VpnClientStatus | None:
         """Return authoritative Hysteria presence, or unknown on API failure."""
-        users = get_hysteria_users(load_hysteria_config())
+        try:
+            users = get_hysteria_users(load_hysteria_config())
+        except FileNotFoundError:
+            return None
         if username not in users:
             return None
         client = VpnClient(username, self.protocol)
@@ -488,7 +491,10 @@ class HysteriaClientListAdapter(_BaseVpnClientListAdapter):
     @client_operation_lock
     def get_traffic_stats(self, username: str) -> VpnTrafficStats | None:
         """Return Hysteria's cumulative tx/rx counters without inventing zero."""
-        users = get_hysteria_users(load_hysteria_config())
+        try:
+            users = get_hysteria_users(load_hysteria_config())
+        except FileNotFoundError:
+            return None
         if username not in users:
             return None
         counters = get_hysteria_traffic()
