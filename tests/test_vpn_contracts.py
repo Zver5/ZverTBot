@@ -153,6 +153,17 @@ def test_client_status_can_represent_unknown_online_state() -> None:
     assert status.online is None
 
 
+def test_client_status_can_represent_authoritative_awg_presence_without_count() -> None:
+    observed_at = datetime(2026, 12, 31, tzinfo=timezone.utc)
+    status = VpnClientStatus(
+        VpnClient("alice", VpnProtocol.AWG),
+        online=True,
+        observed_at=observed_at,
+    )
+    assert status.online is True
+    assert status.active_devices is None
+
+
 def test_client_status_preserves_device_count_and_last_activity() -> None:
     observed_at = datetime(2026, 12, 31, tzinfo=timezone.utc)
     status = VpnClientStatus(
