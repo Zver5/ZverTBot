@@ -148,7 +148,7 @@ def load_naiveproxy_snapshot(record: dict) -> dict:
     )
     if not isinstance(snapshot.get("config"), dict):
         raise RuntimeError("Snapshot NaiveProxy не содержит исходную JSON-конфигурацию")
-    if not isinstance(snapshot.get("caddyfile"), str) or not snapshot["caddyfile"]:
+    if not isinstance(snapshot.get("caddyfile"), str):
         raise RuntimeError("Snapshot NaiveProxy не содержит исходный Caddyfile")
     from services.naiveproxy.config_manager import validate_naive_config
 
@@ -176,7 +176,7 @@ def prepare_naiveproxy_mutation(
         raise ValueError("Некорректное имя клиента")
     if type(service_was_active) is not bool:
         raise ValueError("service_was_active должен быть bool")
-    if not isinstance(previous_caddyfile, str) or not previous_caddyfile:
+    if not isinstance(previous_caddyfile, str):
         raise ValueError("Некорректный исходный Caddyfile")
     from services.naiveproxy.config_manager import validate_naive_config
 
