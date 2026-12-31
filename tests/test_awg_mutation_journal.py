@@ -13,7 +13,13 @@ def sample_config():
 
 
 def sample_registry():
-    return {"alice": {"privkey": "client-private", "pubkey": "PUB-ALICE", "ip": "10.66.66.8"}}
+    return {
+        "alice": {
+            "privkey": "client-private",
+            "pubkey": "PUB-ALICE",
+            "ip": "10.66.66.8",
+        }
+    }
 
 
 def setup_paths(tmp_path, monkeypatch):
@@ -76,7 +82,11 @@ def test_recovery_restores_registry_config_and_removes_runtime_peer(
         original_registry,
     )
     state = {
-        "config": original_config + "\n# Name: bob\n[Peer]\nPublicKey = PUB-BOB\nAllowedIPs = 10.66.66.10/32\n",
+        "config": (
+            original_config
+            + "\n# Name: bob\n[Peer]\nPublicKey = PUB-BOB\n"
+            "AllowedIPs = 10.66.66.10/32\n"
+        ),
         "registry": {
             **original_registry,
             "bob": {"privkey": "bob-private", "pubkey": "PUB-BOB", "ip": "10.66.66.10"},
