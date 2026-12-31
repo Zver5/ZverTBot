@@ -328,22 +328,6 @@ class VlessClientListAdapter(_BaseVpnClientListAdapter):
                 # deliverable client snapshot: require every configured
                 # client inbound, in its original order.
                 links = ()
-            else:
-                inbound_labels = ("MTS/Мегафон/Tele2", "Билайн")
-                links = tuple(
-                    VpnConnectionLink(
-                        link.uri,
-                        link.protocol,
-                        link.username,
-                        endpoint_port=link.endpoint_port,
-                        label=(
-                            inbound_labels[index]
-                            if index < len(inbound_labels)
-                            else "VLESS"
-                        ),
-                    )
-                    for index, link in enumerate(links)
-                )
         except Exception:
             links = ()
             delivery_error = "Client committed, but connection-link generation failed"
