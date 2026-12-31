@@ -47,12 +47,28 @@ def test_operation_result_distinguishes_complete_partial_and_recovery_states() -
     recovery = VpnOperationResult(
         VpnOperationStatus.RECOVERY_REQUIRED,
         "journal recovery required",
+        reconciliation_id="recovery-123",
     )
 
     assert success.success is True
     assert partial.success is False
     assert recovery.recovery_required is True
     assert partial.details == ("new link could not be generated",)
+
+
+def test_recovery_required_operation_requires_durable_reconciliation_id() -> None:
+    with pytest.raises(ValueError, match="reconciliation_id"):
+        VpnOperationResult(
+            VpnOperationStatus.RECOVERY_REQUIRED,
+            "journal recovery required",
+        )
+
+    result = VpnOperationResult(
+        VpnOperationStatus.RECOVERY_REQUIRED,
+        "journal recovery required",
+        reconciliation_id="recovery-123",
+    )
+    assert result.reconciliation_id == "recovery-123"
 
 
 def test_operation_result_freezes_details_and_rejects_string_details() -> None:
