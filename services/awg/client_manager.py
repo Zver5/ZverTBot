@@ -173,7 +173,11 @@ def awg_add_user(username: str) -> tuple[bool, str]:
         if not rollback_errors and journal_record is not None:
             try:
                 set_awg_mutation_phase(journal_record["operation_id"], "rolled_back")
-                clear_pending_awg_mutation(journal_record["operation_id"])
+                try:
+                    clear_pending_awg_mutation(journal_record["operation_id"])
+                except Exception:
+                    # The terminal phase is durable; cleanup can be retried.
+                    pass
             except Exception as journal_error:
                 rollback_errors.append(f"journal: {journal_error}")
 
