@@ -133,14 +133,8 @@ class VpnClientCreationResult:
     def __post_init__(self) -> None:
         if not isinstance(self.operation, VpnOperationResult):
             raise TypeError("operation must be a VpnOperationResult")
-        if self.operation.status is VpnOperationStatus.SUCCEEDED:
-            if not isinstance(self.client, VpnClient):
-                raise ValueError("successful creation must include a client")
-        elif self.operation.status is VpnOperationStatus.FAILED and any(
-            item is not None
-            for item in (self.client, self.credential, self.assigned_address)
-        ):
-            raise ValueError("failed creation cannot include committed client material")
+        if self.client is not None and not isinstance(self.client, VpnClient):
+            raise TypeError("client must be a VpnClient or None")
         if self.credential is not None and not isinstance(
             self.credential, VpnSecret
         ):
@@ -150,7 +144,14 @@ class VpnClientCreationResult:
             or not self.assigned_address.strip()
         ):
             raise TypeError("assigned_address must be a non-empty str or None")
+        if self.operation.status is VpnOperationStatus.FAILED and any(
+            item is not None
+            for item in (self.client, self.credential, self.assigned_address)
+        ):
+            raise ValueError("failed creation cannot include committed client material")
         if self.operation.status is VpnOperationStatus.SUCCEEDED:
+            if self.client is None:
+                raise ValueError("successful creation must include a client")
             if self.client.protocol is VpnProtocol.AWG:
                 if self.assigned_address is None:
                     raise ValueError(
@@ -255,6 +256,12 @@ class VpnConnectionLink:
             raise ValueError("connection URI scheme does not match protocol")
         if not parsed_uri.hostname or not parsed_uri.username or parsed_port is None:
             raise ValueError("connection URI must include credentials, host and port")
+        if self.protocol in {VpnProtocol.HYSTERIA, VpnProtocol.NAIVEPROXY} and (
+            not parsed_uri.password
+        ):
+            raise ValueError(
+                "connection URI must include a non-empty password for this protocol"
+            )
         if parsed_port != self.endpoint_port:
             raise ValueError("endpoint_port does not match the connection URI")
         if self.label is not None and (
