@@ -64,3 +64,34 @@ def test_api_settings_rejects_missing_secret(tmp_path, monkeypatch):
     monkeypatch.setattr(stats, "HYSTERIA_CONF", config_path)
 
     assert stats._api_settings() is None
+
+def test_api_settings_rejects_non_object_config(tmp_path, monkeypatch):
+    config_path = tmp_path / "hysteria.json"
+    config_path.write_text("[]", encoding="utf-8")
+    monkeypatch.setattr(stats, "HYSTERIA_CONF", config_path)
+
+    assert stats._api_settings() is None
+
+
+def test_get_hysteria_traffic_skips_incomplete_and_negative_counters(monkeypatch):
+    monkeypatch.setattr(
+        stats,
+        "_get_api",
+        lambda _path: {
+            "missing_rx": {"tx": 100},
+            "negative": {"tx": -1, "rx": 20},
+            "valid": {"tx": "200", "rx": "300"},
+        },
+    )
+
+    assert stats.get_hysteria_traffic() == {"valid": {"tx": 200, "rx": 300}}
+
+
+def test_get_hysteria_online_skips_negative_device_counts(monkeypatch):
+    monkeypatch.setattr(
+        stats,
+        "_get_api",
+        lambda _path: {"negative": -1, "valid": "2"},
+    )
+
+    assert stats.get_hysteria_online() == {"valid": 2}
