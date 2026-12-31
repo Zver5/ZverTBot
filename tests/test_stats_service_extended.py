@@ -337,6 +337,7 @@ def test_client_stats_awg_online(monkeypatch):
     )
 
     peer = Mock(
+        public_key="PUBKEY",
         allowed_ip="10.0.0.2",
         latest_handshake="today",
     )
@@ -345,6 +346,8 @@ def test_client_stats_awg_online(monkeypatch):
         "get_runtime_peers",
         lambda: {"PUBKEY": peer},
     )
+    monkeypatch.setattr(st, "get_latest_handshakes", lambda: {"PUBKEY": 900})
+    monkeypatch.setattr(st.time, "time", lambda: 1000)
 
     monkeypatch.setattr(st, "fmt_traffic", lambda x: str(x))
 
