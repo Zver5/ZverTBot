@@ -86,7 +86,11 @@ def test_recovery_restores_xray_config_and_active_service_state(
     from services.xray import config_manager
     from utils import service_control
 
-    monkeypatch.setattr(config_manager, "load_xray_config", lambda: deepcopy(state["config"]))
+    monkeypatch.setattr(
+        config_manager,
+        "load_xray_config",
+        lambda: deepcopy(state["config"]),
+    )
     monkeypatch.setattr(
         config_manager,
         "save_xray_config",
@@ -123,11 +127,17 @@ def test_recovery_failure_keeps_xray_journal_for_retry(tmp_path, monkeypatch):
 
     monkeypatch.setattr(config_manager, "load_xray_config", sample_config)
     monkeypatch.setattr(config_manager, "save_xray_config", lambda _value: None)
-    monkeypatch.setattr(service_control, "get_service_state", lambda _service: "inactive")
+    monkeypatch.setattr(
+        service_control,
+        "get_service_state",
+        lambda _service: "inactive",
+    )
     monkeypatch.setattr(
         service_control,
         "restart_service",
-        lambda *_args, **_kwargs: (_ for _ in ()).throw(RuntimeError("restart unavailable")),
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(
+            RuntimeError("restart unavailable")
+        ),
     )
 
     import pytest
