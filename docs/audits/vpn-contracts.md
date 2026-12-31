@@ -565,11 +565,14 @@ can map it. These are migration blockers, not reasons to guess from message text
   tests for registry cleanup write failure after both failure paths; preserve
   the public key, private key, username and assigned IP in a recovery record,
   and classify the outcome as recovery-required rather than a clean failure.
-- `hysteria_add_user` and `naiveproxy_add_user` also convert all exceptions
-  into `(False, message)`. Their native apply helpers attempt config and
-  service rollback, but explicitly raise when rollback itself fails. The
-  outer create methods erase that distinction. Adapters must not classify
-  these cases by parsing localized exception strings.
+- `naiveproxy_add_user` still converts all exceptions into
+  `(False, message)`, including failures where its native rollback is
+  incomplete. Its transaction outcome and durable recovery journal remain
+  blockers for a create adapter.
+- Hysteria create and credential rotation now preserve the distinction:
+  verified rollback remains a legacy failure tuple, while rollback or durable
+  commit-record failure returns a tuple-compatible `NativeMutationResult`
+  marked `UNCERTAIN` and carrying the actual journal operation ID.
 
 Before wiring create adapters, introduce a typed native outcome or a narrow
 exception hierarchy that distinguishes: rejected before mutation, committed,
@@ -585,12 +588,17 @@ compatibility wrapper around the typed result.
   Their descriptors must not advertise `CREDENTIAL_ROTATE` merely because the
   shared interface supports it; capability is declared per concrete adapter.
 
-- `hysteria_rotate_credentials` currently returns only a boolean and a
-  localized message after committing the new password. It does not return the
-  new password or link. A future adapter must capture the generated password
-  at the mutation boundary and build the fresh link from that exact credential;
-  it must not re-read mutable config later and assume it is still the same
-  credential.
+- `hysteria_rotate_credentials` now returns the exact newly generated
+  password in its tuple-compatible typed success result. A future adapter must
+  build the fresh link from that exact credential; it must not re-read mutable
+  config later and assume it is still the same credential.
+- Hysteria create and rotation now write a private snapshot (0600) and a
+  metadata-only write-ahead journal (0600) before the config mutation. Startup
+  recovery restores and verifies the previous config and service active state
+  when the journal is still `prepared`; a `committed` journal is retained as
+  committed and safely cleaned. A pending prepared journal blocks further
+  client operations. This is the first protocol-specific durable recovery
+  slice; it does not yet enable adapters or cover delete/rename.
   The rotation path also calls `_apply()` with its default
   `start_if_inactive=True`; rotating a password while Hysteria is intentionally
   stopped starts the service. This side effect must be an explicit policy, not
@@ -615,10 +623,12 @@ compatibility wrapper around the typed result.
 
 ### Required before mutation adapters
 
-1. Add typed mutation/rollback outcomes to the native create and rotation
-   boundaries without changing existing handler behavior yet.
+1. Complete typed mutation/rollback outcomes and durable recovery journals
+   for Xray, AWG and NaiveProxy; Hysteria create/rotation now have a first
+   write-ahead journal slice.
 2. Add fault-injection tests for AWG runtime-removal failure after config-write
-   failure, and for rollback failure in Xray, Hysteria and NaiveProxy.
+   failure, and for rollback failure in Xray and NaiveProxy; Hysteria journal
+   recovery, service-state restoration and operation-ID propagation are covered.
 3. Verify that every recovery-required outcome leaves enough journal or
    reconciliation data to block unsafe follow-up mutations and restore a
    consistent runtime/config/registry state.
@@ -723,3 +733,30 @@ while preserving legacy two-value unpacking for current application callers:
 This does not yet make uncertain operations restart-recoverable. The durable
 write-ahead journal and startup reconciliation are still the gate before
 mutation adapters can translate uncertainty into `RECOVERY_REQUIRED`.
+
+
+
+## Hysteria create/rotation write-ahead recovery
+
+Hysteria credential creation and rotation now use a dedicated recovery journal,
+separate from the delete and rename journals:
+
+- The previous Hysteria config is stored in a private snapshot file with mode
+  0600. The journal contains only operation metadata and the snapshot filename,
+  also with mode 0600; the snapshot directory is restricted to 0700.
+- The journal is written in phase \`prepared\` before the first config write.
+  A crash at any point before the durable \`committed\` phase causes startup
+  recovery to restore the previous config and the service's original
+  active/inactive state, then verify both before clearing the journal.
+- Once \`committed\` is durable, recovery keeps the new credential and only
+  clears stale journal/snapshot files.
+- A prepared journal blocks all normal client operations under the shared
+  process lock. Recovery bypasses only its own journal guard and refuses to
+  proceed if a delete or rename journal is also pending.
+- If rollback or durable commit recording is uncertain, the typed native
+  result carries the actual operation ID. The journal remains available for
+  startup reconciliation; no synthetic reconciliation ID is generated.
+
+This slice covers Hysteria create and password rotation only. It does not
+change delete/rename transactions and does not yet wire a mutation adapter or
+change Telegram delivery behavior.
