@@ -218,13 +218,16 @@ class VpnTrafficStats:
 
     These are not necessarily lifetime totals. Daemon restarts may reset Xray,
     AWG or Hysteria counters; consumers must retain a baseline, add deltas and
-    treat a decreasing counter as a source reset. None means unavailable, not
-    zero. Do not overwrite persistent usage totals with this snapshot.
+    treat a decreasing counter as a source reset. Prefer counter_epoch to
+    detect a source restart even when its new counter has already exceeded the
+    previous snapshot. None means unavailable, not zero. Do not overwrite
+    persistent usage totals with this snapshot.
     """
 
     upload_bytes: int | None = None
     download_bytes: int | None = None
     observed_at: datetime | None = None
+    counter_epoch: str | None = None
 
     def __post_init__(self) -> None:
         for name in ("upload_bytes", "download_bytes"):
@@ -234,6 +237,10 @@ class VpnTrafficStats:
             if value is not None and value < 0:
                 raise ValueError(f"{name} must be non-negative")
         _validate_observed_at(self.observed_at, "observed_at")
+        if self.counter_epoch is not None and (
+            not isinstance(self.counter_epoch, str) or not self.counter_epoch.strip()
+        ):
+            raise ValueError("counter_epoch must be a non-empty string or None")
 
 
 @dataclass(frozen=True, slots=True)
