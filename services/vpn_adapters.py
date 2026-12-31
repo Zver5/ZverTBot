@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable
-from datetime import datetime, timezone
 import time
+from datetime import datetime, timezone
 from typing import ClassVar
 from urllib.parse import urlsplit
 from uuid import UUID
