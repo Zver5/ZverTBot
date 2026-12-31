@@ -49,6 +49,7 @@ def apply_xray_config(
     verify_ports: Iterable[int] = (),
     listener_check: Callable[[int], bool] | None = None,
     on_commit: Callable[[], None] | None = None,
+    before_apply: Callable[[dict | None, str], None] | None = None,
     cascade_operation_id: str | None = None,
 ) -> dict:
     """Apply Xray config with stale checks, backup, service verification and rollback.
@@ -125,6 +126,9 @@ def apply_xray_config(
 
     if current is not None and candidate == current:
         return {"changed": False, "backup": None}
+
+    if before_apply is not None:
+        before_apply(current, old_state)
 
     backup = None
     write_attempted = False
