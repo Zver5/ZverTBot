@@ -73,7 +73,7 @@ def test_api_settings_rejects_non_object_config(tmp_path, monkeypatch):
     assert stats._api_settings() is None
 
 
-def test_get_hysteria_traffic_skips_incomplete_and_negative_counters(monkeypatch):
+def test_get_hysteria_traffic_rejects_incomplete_and_negative_counters(monkeypatch):
     monkeypatch.setattr(
         stats,
         "_get_api",
@@ -84,14 +84,33 @@ def test_get_hysteria_traffic_skips_incomplete_and_negative_counters(monkeypatch
         },
     )
 
-    assert stats.get_hysteria_traffic() == {"valid": {"tx": 200, "rx": 300}}
+    assert stats.get_hysteria_traffic() is None
 
 
-def test_get_hysteria_online_skips_negative_device_counts(monkeypatch):
+def test_get_hysteria_online_rejects_negative_device_counts(monkeypatch):
     monkeypatch.setattr(
         stats,
         "_get_api",
         lambda _path: {"negative": -1, "valid": "2"},
     )
 
-    assert stats.get_hysteria_online() == {"valid": 2}
+    assert stats.get_hysteria_online() is None
+
+def test_get_hysteria_traffic_rejects_boolean_counters(monkeypatch):
+    monkeypatch.setattr(
+        stats,
+        "_get_api",
+        lambda _path: {"alice": {"tx": True, "rx": 100}},
+    )
+
+    assert stats.get_hysteria_traffic() is None
+
+
+def test_get_hysteria_online_rejects_boolean_device_count(monkeypatch):
+    monkeypatch.setattr(
+        stats,
+        "_get_api",
+        lambda _path: {"alice": True},
+    )
+
+    assert stats.get_hysteria_online() is None
