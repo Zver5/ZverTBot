@@ -6,7 +6,6 @@ services/stats.py
 
 
 import json
-import time
 
 from config import (
     BOT_NAME,
@@ -45,9 +44,8 @@ from core.navigation import NAV_BACK_CALLBACK, NAV_HOME_CALLBACK
 from data.storage import load_awg_registry, load_stats
 from data.traffic import get_client_traffic, load_usage
 from services.awg.network import get_default_route_interface
-from services.awg.runtime import get_latest_handshakes, get_runtime_peers_snapshot
-from services.hysteria.stats import get_hysteria_online
 from services.vps_status_source import load_prepared_vps_payload
+from services.vpn_adapters import get_vpn_client_status_service
 from utils.helpers import escape_md, fmt_traffic
 from utils.logger import logger
 
@@ -539,30 +537,18 @@ def get_client_stats_text(username, proto):
         status = "⚪ Статус подключения недоступен"
         handshake = None
         try:
-            runtime_peers = get_runtime_peers_snapshot()
-            matching_peer = next(
-                (
-                    peer
-                    for peer in (runtime_peers or {}).values()
-                    if peer.allowed_ip == ip
-                ),
-                None,
+            client_status = get_vpn_client_status_service("awg").get_client_status(
+                username
             )
-            if runtime_peers is not None and matching_peer is None:
-                status = "⚫ Оффлайн"
-            elif matching_peer is not None:
-                handshakes = get_latest_handshakes()
-                timestamp = handshakes.get(matching_peer.public_key)
-                if timestamp is not None:
-                    if timestamp == 0:
-                        status = "⚫ Оффлайн"
-                    else:
-                        age = time.time() - timestamp
-                        if 0 <= age <= 300:
-                            status = "✅ Активен"
-                            handshake = matching_peer.latest_handshake
-                        elif age > 300:
-                            status = "⚫ Оффлайн"
+            if client_status is not None:
+                if client_status.online is True:
+                    status = "✅ Активен"
+                elif client_status.online is False:
+                    status = "⚫ Оффлайн"
+                if client_status.last_activity_at is not None:
+                    handshake = client_status.last_activity_at.strftime(
+                        "%Y-%m-%d %H:%M:%S UTC"
+                    )
         except Exception as e:
             logger.exception(
                 "stats.client.awg_status_failed | username=%s | error=%s",
@@ -609,12 +595,26 @@ def get_client_stats_text(username, proto):
         up = client.get("uplink", 0)
         down = client.get("downlink", 0)
         total = client.get("total", 0)
-        online = get_hysteria_online()
-        if online is None:
+        try:
+            client_status = get_vpn_client_status_service(
+                "hysteria"
+            ).get_client_status(username)
+        except Exception as e:
+            logger.exception(
+                "stats.client.hysteria_status_failed | username=%s | error=%s",
+                username,
+                e,
+            )
+            client_status = None
+        if client_status is None or client_status.online is None:
             status = "⚪ Статус подключения недоступен"
-        elif online.get(username, 0) > 0:
-            devices = online[username]
-            status = f"✅ Активен · устройств: {devices}"
+        elif client_status.online:
+            devices = client_status.active_devices
+            status = (
+                f"✅ Активен · устройств: {devices}"
+                if devices is not None
+                else "✅ Активен"
+            )
         else:
             status = "⚫ Оффлайн"
         return (
