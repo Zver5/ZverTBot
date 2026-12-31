@@ -744,3 +744,62 @@ def test_query_xray_stat_keeps_real_grpc_errors_visible(monkeypatch):
         assert module.query_xray_stat("user>>>alice>>>traffic>>>uplink") is None
 
     warning.assert_called_once()
+
+def test_naiveproxy_source_counter_reset_preserves_lifetime_usage(
+    monkeypatch, tmp_path
+):
+    import importlib.util
+    from pathlib import Path
+
+    collector_path = (
+        Path(__file__).resolve().parents[1]
+        / "hass/traffic/xray-traffic-collect.py"
+    )
+    spec = importlib.util.spec_from_file_location(
+        "naiveproxy_counter_reset_collector",
+        collector_path,
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    old_usage = {
+        "clients": {
+            "alice": {
+                "uplink": 1000,
+                "downlink": 2000,
+                "total": 3000,
+                "_snap_up": 1000,
+                "_snap_down": 2000,
+                "proto": "naiveproxy",
+            }
+        }
+    }
+    writes = {}
+    monkeypatch.setattr(module, "OUT", tmp_path / "usage.json")
+    monkeypatch.setattr(module, "load_usage_strict", lambda _path: old_usage)
+    monkeypatch.setattr(module, "get_xray_last_ips", lambda: {})
+    monkeypatch.setattr(module, "load_xray_config", lambda: {"inbounds": []})
+    monkeypatch.setattr(module, "get_vless_clients", lambda _config: [])
+    monkeypatch.setattr(module, "get_awg_raw_stats", lambda: {})
+    monkeypatch.setattr(module, "get_hysteria_raw_stats", lambda: None)
+    monkeypatch.setattr(
+        module,
+        "get_naiveproxy_raw_stats",
+        lambda: {"alice": {"uplink": 50, "downlink": 25}},
+    )
+    monkeypatch.setattr(module, "sync_and_archive", lambda _data: None)
+    monkeypatch.setattr(
+        module,
+        "atomic_write",
+        lambda _path, content: writes.update(content=content),
+    )
+
+    module.collect()
+
+    client = json.loads(writes["content"])["clients"]["alice"]
+    assert client["uplink"] == 1050
+    assert client["downlink"] == 2025
+    assert client["total"] == 3075
+    assert client["_snap_up"] == 50
+    assert client["_snap_down"] == 25
+    assert client["_delta"] == 75
