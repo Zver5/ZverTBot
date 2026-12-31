@@ -542,8 +542,26 @@ def _validate_awg_client_config(
             "AWG client config must contain one Interface and at least one Peer"
         )
     interface = interfaces[0]
-    if not interface.get("privatekey"):
-        raise ValueError("AWG client config is missing Interface PrivateKey")
+    required_interface_fields = {
+        "privatekey",
+        "address",
+        "jc",
+        "jmin",
+        "jmax",
+        "s1",
+        "s2",
+        "s3",
+        "s4",
+        "h1",
+        "h2",
+        "h3",
+        "h4",
+    }
+    missing_fields = required_interface_fields - interface.keys()
+    if missing_fields:
+        raise ValueError(
+            "AWG client config is missing required AmneziaWG Interface fields"
+        )
     addresses = interface.get("address", "").split(",")
     try:
         configured_addresses = {
