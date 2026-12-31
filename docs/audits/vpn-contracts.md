@@ -284,10 +284,10 @@ suite is required before those operations can move.
   writes. They do not share the Xray/Hysteria/NaiveProxy restart model and
   assume the AWG interface is available; a generic service restart is not
   equivalent.
-- Hysteria create and credential rotation use _apply with its default
-  start_if_inactive=True. Delete and rename explicitly use False. The helper
-  snapshots service state, writes config, verifies the transition and rolls
-  back.
+- Hysteria create uses the default start_if_inactive=True; credential
+  rotation explicitly uses False so it cannot start an intentionally stopped
+  service. Delete and rename also use False. The helper snapshots service
+  state, writes config, verifies the transition and rolls back.
 - NaiveProxy create uses the default start_if_inactive=True; delete and rename
   use False. Its _apply may also need a controlled restart for legacy Caddyfiles
   with the Admin API disabled. Preserve this migration and rollback behavior.
