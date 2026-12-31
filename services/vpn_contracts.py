@@ -376,6 +376,17 @@ class VpnCredentialRotationResult:
             for link in links
         ):
             raise ValueError("connection links must belong to the rotated client")
+        if self.credential is not None:
+            for link in links:
+                parsed_uri = urlsplit(link.uri.reveal())
+                if link.protocol is VpnProtocol.VLESS:
+                    link_credential = unquote(parsed_uri.username or "")
+                else:
+                    link_credential = unquote(parsed_uri.password or "")
+                if link_credential != self.credential.reveal():
+                    raise ValueError(
+                        "connection link credential does not match rotation credential"
+                    )
         object.__setattr__(self, "connection_links", links)
 
         if (
