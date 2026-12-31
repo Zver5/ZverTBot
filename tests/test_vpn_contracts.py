@@ -1138,3 +1138,19 @@ def test_client_list_and_provision_contracts_can_be_migrated_independently() -> 
     assert isinstance(provisioner, VpnClientProvisionService)
     assert not isinstance(provisioner, VpnClientListService)
     assert not isinstance(provisioner, VpnClientService)
+
+
+
+def test_partial_awg_creation_can_retain_identity_when_config_export_fails() -> None:
+    result = VpnClientCreationResult(
+        VpnOperationResult(
+            VpnOperationStatus.PARTIAL,
+            "AWG client committed but config export failed",
+        ),
+        client=VpnClient("alice", VpnProtocol.AWG),
+        assigned_address="10.66.66.8",
+    )
+
+    assert result.client.username == "alice"
+    assert result.assigned_address == "10.66.66.8"
+    assert result.client_config is None
