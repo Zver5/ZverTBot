@@ -144,6 +144,17 @@ adapter boundary must avoid these split reads:
 - A successful Hysteria rotation returns the new link/secret in its result.
   The Telegram layer must send that exact material rather than regenerating it
   from storage after the password has changed.
+- The current rotation handler performs a link preflight with
+  `hysteria_get_link()` and discards that value; `send_qr_or_conf()` then reads
+  the config and generates the link again. The manager lock is released before
+  either read. Two concurrent rotations can therefore interleave: the first
+  rotation commits password A, the second commits password B, and the first
+  handler can deliver B while reporting its own operation as successful. The
+  adapter must return the exact secret/link snapshot created inside the
+  mutation boundary, and delivery helpers must accept that snapshot instead of
+  reading mutable config again. Add a concurrency regression test that pauses
+  the first delivery after commit, performs a second rotation, then verifies
+  each operation only delivers its own generated credential.
 - If Telegram rejects a send after creation/rotation committed, report
   delivery failure separately from mutation failure. Tell the operator that
   the client/password already changed; do not retry create/rotation blindly.
