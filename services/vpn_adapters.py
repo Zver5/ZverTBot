@@ -474,7 +474,7 @@ class HysteriaClientListAdapter(_BaseVpnClientListAdapter):
             links = _connection_links(
                 self.protocol,
                 username,
-                hysteria_get_link(username),
+                hysteria_get_link(username, password=credential),
             )
         except Exception:
             links = ()
@@ -510,7 +510,7 @@ class HysteriaClientListAdapter(_BaseVpnClientListAdapter):
             links = _connection_links(
                 self.protocol,
                 username,
-                hysteria_get_link(username),
+                hysteria_get_link(username, password=credential),
             )
         except Exception:
             links = ()
