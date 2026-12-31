@@ -555,7 +555,8 @@ def test_committed_journal_is_not_misreported_as_rolled_back(monkeypatch):
     )
     monkeypatch.setattr(adapters, "recover_pending_hysteria_mutation", recover)
 
-    result = adapters.get_vpn_client_provision_service("hysteria").create_client("alice")
+    provision_service = adapters.get_vpn_client_provision_service("hysteria")
+    result = provision_service.create_client("alice")
 
     assert result.operation.status is VpnOperationStatus.RECOVERY_REQUIRED
     assert result.operation.reconciliation_id == "d" * 32
