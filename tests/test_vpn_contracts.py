@@ -176,6 +176,34 @@ def test_client_status_requires_valid_counts_and_timezone_aware_timestamps() -> 
         VpnClientStatus(client, last_activity_at=datetime(2026, 12, 31))
 
 
+def test_client_status_rejects_live_state_without_observation_time() -> None:
+    client = VpnClient("alice", VpnProtocol.AWG)
+    with pytest.raises(ValueError, match="observed_at"):
+        VpnClientStatus(client, online=False)
+
+
+def test_client_status_requires_authoritative_count_and_online_consistency() -> None:
+    client = VpnClient("alice", VpnProtocol.HYSTERIA)
+    observed_at = datetime(2026, 12, 31, tzinfo=timezone.utc)
+
+    with pytest.raises(ValueError, match="authoritative online state"):
+        VpnClientStatus(client, active_connections=1, observed_at=observed_at)
+    with pytest.raises(ValueError, match="agree"):
+        VpnClientStatus(
+            client,
+            online=False,
+            active_connections=1,
+            observed_at=observed_at,
+        )
+    with pytest.raises(ValueError, match="agree"):
+        VpnClientStatus(
+            client,
+            online=True,
+            active_connections=0,
+            observed_at=observed_at,
+        )
+
+
 def test_traffic_counters_are_non_negative_integers() -> None:
     assert VpnTrafficStats(upload_bytes=1, download_bytes=2)
     with pytest.raises(ValueError, match="upload_bytes"):
