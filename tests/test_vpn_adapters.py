@@ -810,7 +810,7 @@ def test_protocols_without_status_or_traffic_capability_are_rejected():
         adapters.get_vpn_client_status_service(VpnProtocol.NAIVEPROXY)
 
     with pytest.raises(ValueError, match="does not support traffic stats"):
-        adapters.get_vpn_traffic_stats_service(VpnProtocol.NAIVEPROXY)
+        adapters.get_vpn_traffic_stats_service(VpnProtocol.UNKNOWN)
 
 def test_hysteria_telemetry_adapters_return_none_when_config_is_missing(
     monkeypatch,
@@ -985,3 +985,55 @@ def test_vless_traffic_adapter_rejects_missing_or_invalid_snapshot(monkeypatch):
             .get_traffic_stats("alice")
             is None
         )
+
+
+
+def test_naiveproxy_traffic_adapter_reads_cumulative_access_log_counters(monkeypatch):
+    from services.vpn_contracts import VpnTrafficStatsService
+
+    monkeypatch.setattr(
+        adapters,
+        "load_naive_config",
+        lambda: {"users": {"alice": "secret"}},
+    )
+    counters = {"alice": {"uplink": 2048, "downlink": 4096}}
+    monkeypatch.setattr(
+        adapters,
+        "collect_access_log_traffic",
+        lambda *_args: counters,
+    )
+    monkeypatch.setattr(
+        adapters,
+        "load_naiveproxy_traffic_state",
+        lambda *_args: {"observed_at": "2026-12-31T18:10:00+00:00"},
+    )
+    service = adapters.get_vpn_traffic_stats_service(VpnProtocol.NAIVEPROXY)
+    assert isinstance(service, VpnTrafficStatsService)
+    snapshot = service.get_traffic_stats("alice")
+    assert snapshot is not None
+    assert snapshot.upload_bytes == 2048
+    assert snapshot.download_bytes == 4096
+    assert snapshot.observed_at.isoformat() == "2026-12-31T18:10:00+00:00"
+
+
+def test_naiveproxy_traffic_adapter_returns_none_without_observed_snapshot(monkeypatch):
+    monkeypatch.setattr(
+        adapters,
+        "load_naive_config",
+        lambda: {"users": {"alice": "secret"}},
+    )
+    monkeypatch.setattr(
+        adapters,
+        "collect_access_log_traffic",
+        lambda *_args: {"alice": {"uplink": 0, "downlink": 0}},
+    )
+    monkeypatch.setattr(
+        adapters,
+        "load_naiveproxy_traffic_state",
+        lambda *_args: {"clients": {"alice": {"uplink": 0, "downlink": 0}}},
+    )
+    assert (
+        adapters.get_vpn_traffic_stats_service(VpnProtocol.NAIVEPROXY)
+        .get_traffic_stats("alice")
+        is None
+    )
