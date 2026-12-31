@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 import pytest
 
 from services.vpn_contracts import (
+    UnsupportedVpnCapabilityError,
     VpnCapability,
     VpnClient,
     VpnClientService,
@@ -17,7 +18,6 @@ from services.vpn_contracts import (
     VpnProtocolDescriptor,
     VpnTrafficStats,
     VpnTrafficStatsService,
-    UnsupportedVpnCapabilityError,
     ensure_capability,
 )
 
