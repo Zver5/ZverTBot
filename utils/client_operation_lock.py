@@ -104,10 +104,10 @@ def client_operation_lock(
                         from services.hysteria_mutation_journal import (
                             has_pending_hysteria_mutation,
                         )
-                        from services.xray_mutation_journal import has_pending_xray_mutation
                         from services.naiveproxy_mutation_journal import (
                             has_pending_naiveproxy_mutation,
                         )
+                        from services.xray_mutation_journal import has_pending_xray_mutation
 
                         if has_pending_hysteria_mutation():
                             raise RuntimeError(
