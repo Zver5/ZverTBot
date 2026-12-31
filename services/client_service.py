@@ -133,6 +133,7 @@ def rename_client(old_name, new_name):
             from utils.validators import (
                 is_username_unique_awg,
                 is_username_unique_hysteria,
+                is_username_unique_naiveproxy,
                 is_username_unique_vless,
             )
 
@@ -145,6 +146,11 @@ def rename_client(old_name, new_name):
             if not is_username_unique_hysteria(new_name):
                 return [
                     f"❌ Имя {new_name} уже занято в Hysteria 2 (без учёта регистра)"
+                ]
+
+            if not is_username_unique_naiveproxy(new_name):
+                return [
+                    f"❌ Имя {new_name} уже занято в NaiveProxy (без учёта регистра)"
                 ]
 
         except Exception as e:
