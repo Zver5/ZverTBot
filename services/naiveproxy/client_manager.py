@@ -14,6 +14,11 @@ from services.naiveproxy.config_manager import (
     save_naive_config,
 )
 from services.naiveproxy.runtime import BINARY
+from services.native_mutation import (
+    NativeMutationResult,
+    NativeMutationState,
+    NativeRollbackError,
+)
 from utils.atomic import atomic_write
 from utils.client_operation_lock import client_operation_lock
 from utils.validators import (
@@ -200,8 +205,9 @@ def _apply(
                 )
 
         if rollback_errors:
-            raise RuntimeError(
-                f"{original_error}; ошибки отката: {'; '.join(rollback_errors)}"
+            raise NativeRollbackError(
+                f"{original_error}; ошибки отката: {'; '.join(rollback_errors)}",
+                rollback_errors,
             ) from original_error
         raise
 
@@ -250,6 +256,12 @@ def naiveproxy_add_user(username: str) -> tuple[bool, str]:
         config["users"][username] = password
         _apply(config, previous)
         return True, password
+    except NativeRollbackError as exc:
+        return NativeMutationResult(
+            False,
+            str(exc),
+            state=NativeMutationState.UNCERTAIN,
+        )
     except Exception as exc:
         return False, str(exc)
 
@@ -286,6 +298,12 @@ def naiveproxy_delete_user(
             start_if_inactive=False,
         )
         return True, "Клиент удалён"
+    except NativeRollbackError as exc:
+        return NativeMutationResult(
+            False,
+            str(exc),
+            state=NativeMutationState.UNCERTAIN,
+        )
     except Exception as exc:
         return False, str(exc)
 
@@ -377,5 +395,11 @@ def naiveproxy_rename_user(old_name: str, new_name: str) -> tuple[bool, str]:
         config["users"][new_name] = config["users"].pop(actual)
         _apply(config, previous, start_if_inactive=False)
         return True, "Клиент переименован"
+    except NativeRollbackError as exc:
+        return NativeMutationResult(
+            False,
+            str(exc),
+            state=NativeMutationState.UNCERTAIN,
+        )
     except Exception as exc:
         return False, str(exc)

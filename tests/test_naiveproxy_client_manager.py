@@ -561,3 +561,52 @@ def test_restore_naiveproxy_service_state_matches_pre_operation_state(monkeypatc
 
     manager.restore_naiveproxy_service_state(True)
     assert state["active"] is True
+
+
+
+def test_add_user_preserves_uncertain_rollback_as_typed_legacy_result(monkeypatch):
+    from services.native_mutation import (
+        NativeMutationResult,
+        NativeMutationState,
+        NativeRollbackError,
+    )
+
+    config = sample_config()
+    monkeypatch.setattr(manager, "load_naive_config", lambda: deepcopy(config))
+    monkeypatch.setattr(
+        manager,
+        "_apply",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(
+            NativeRollbackError(
+                "NaiveProxy rollback incomplete",
+                ("config restore failed",),
+            )
+        ),
+    )
+    allow_cross_protocol_names(monkeypatch)
+
+    result = manager.naiveproxy_add_user("alice")
+
+    assert isinstance(result, NativeMutationResult)
+    assert result == (False, "NaiveProxy rollback incomplete")
+    ok, message = result
+    assert ok is False
+    assert message == "NaiveProxy rollback incomplete"
+    assert result.state is NativeMutationState.UNCERTAIN
+    assert result.uncertain is True
+
+
+def test_native_mutation_result_rejects_inconsistent_state():
+    import pytest
+
+    from services.native_mutation import (
+        NativeMutationResult,
+        NativeMutationState,
+    )
+
+    with pytest.raises(ValueError, match="inconsistent"):
+        NativeMutationResult(
+            False,
+            "failed",
+            state=NativeMutationState.COMMITTED,
+        )
