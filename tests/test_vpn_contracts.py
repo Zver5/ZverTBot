@@ -508,6 +508,24 @@ def test_rotation_rejects_link_with_different_rotated_credential() -> None:
         )
 
 
+def test_vless_rotation_rejects_link_with_old_uuid() -> None:
+    link = VpnConnectionLink(
+        VpnSecret(
+            "vless://old-uuid@example.invalid:443?type=tcp&security=reality"
+        ),
+        VpnProtocol.VLESS,
+        "alice",
+        endpoint_port=443,
+    )
+    with pytest.raises(ValueError, match="does not match rotation credential"):
+        VpnCredentialRotationResult(
+            VpnOperationResult(VpnOperationStatus.SUCCEEDED, "rotated"),
+            client=VpnClient("alice", VpnProtocol.VLESS),
+            credential=VpnSecret("new-uuid"),
+            connection_links=(link,),
+        )
+
+
 def test_rotation_accepts_matching_credential_and_connection_link() -> None:
     link = VpnConnectionLink(
         VpnSecret("hysteria2://alice%3Anew-password@example.invalid:443/?obfs=salamander&obfs-password=shared-secret&sni=example.invalid&insecure=0"),
