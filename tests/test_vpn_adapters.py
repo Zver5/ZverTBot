@@ -201,6 +201,8 @@ def test_naiveproxy_adapter_returns_protocol_clients(monkeypatch):
         lambda: {"users": {"zeta": "password-z", "Alice": "password-a"}},
     )
 
-    clients = adapters.get_vpn_client_list_service(VpnProtocol.NAIVEPROXY).list_clients()
+    clients = adapters.get_vpn_client_list_service(
+        VpnProtocol.NAIVEPROXY
+    ).list_clients()
 
     assert [client.username for client in clients] == ["Alice", "zeta"]
