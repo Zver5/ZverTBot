@@ -599,13 +599,11 @@ compatibility wrapper around the typed result.
   committed and safely cleaned. A pending prepared journal blocks further
   client operations. This is the first protocol-specific durable recovery
   slice; it does not yet enable adapters or cover delete/rename.
-  The rotation path also calls `_apply()` with its default
-  `start_if_inactive=True`; rotating a password while Hysteria is intentionally
-  stopped starts the service. This side effect must be an explicit policy, not
-  an accidental consequence of a shared helper default. Decide whether
-  rotation preserves the pre-operation service state or deliberately starts
-  Hysteria, document that policy, and test both active and inactive starting
-  states. Do not silently change this behavior during adapter migration.
+  Credential rotation now explicitly uses `start_if_inactive=False`:
+  an active Hysteria service is restarted to apply the new password, while an
+  intentionally stopped service remains stopped. This preserves the pre-
+  operation service state and avoids an unrelated availability change.
+  Regression coverage verifies the inactive case.
   The current rotation handler also reports that the old settings were
   preserved whenever the manager returns `False`. That statement is unsafe:
   the manager catches transaction exceptions into the same boolean result even
@@ -900,3 +898,10 @@ The post-wiring audit found and corrected two compatibility/safety gaps:
 The regression suite now covers an incomplete multi-inbound VLESS snapshot and
 checks the preserved first-inbound label. CI for the latest branch head remains
 the acceptance gate; this does not change the staged migration boundary.
+
+
+The Hysteria rotation policy is now explicit: rotation preserves the prior
+service state. The journal helper accepts the lifecycle policy as an explicit
+argument, create retains its existing start-if-inactive behavior, and rotation
+passes `start_if_inactive=False`. A regression test verifies that rotating
+credentials does not start a stopped service.
