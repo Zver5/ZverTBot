@@ -311,6 +311,7 @@ def test_hysteria_create_and_rotation_use_fresh_credential_links(monkeypatch):
         "?obfs=salamander&obfs-password=shared-secret"
         "&sni=example.invalid&insecure=0#alice"
     )
+    monkeypatch.setattr(adapters, "recover_pending_hysteria_mutation", lambda: False)
     monkeypatch.setattr(
         adapters,
         "hysteria_add_user",
@@ -398,6 +399,7 @@ def test_awg_provision_adapter_exports_config_and_reconciles_uncertain_ip(
     assert result.client_config.content.reveal() == config
 
     operation_id = "b" * 32
+    monkeypatch.setattr(adapters, "recover_pending_awg_mutation", lambda: False)
     monkeypatch.setattr(
         adapters,
         "awg_add_user",
@@ -490,3 +492,29 @@ def test_rotation_service_is_available_only_for_hysteria():
     assert rotation_service.descriptor.protocol is VpnProtocol.HYSTERIA
     with pytest.raises(ValueError, match="does not support credential rotation"):
         adapters.get_vpn_credential_rotation_service("vless")
+
+
+
+def test_uncertain_mutation_that_recovers_immediately_is_reported_as_failed(
+    monkeypatch,
+):
+    from services.native_mutation import NativeMutationResult, NativeMutationState
+    from services.vpn_contracts import VpnOperationStatus
+
+    monkeypatch.setattr(
+        adapters,
+        "hysteria_add_user",
+        lambda _username: NativeMutationResult(
+            False,
+            "rollback incomplete",
+            NativeMutationState.UNCERTAIN,
+            "c" * 32,
+        ),
+    )
+    monkeypatch.setattr(adapters, "recover_pending_hysteria_mutation", lambda: True)
+
+    result = adapters.get_vpn_client_provision_service("hysteria").create_client("alice")
+
+    assert result.operation.status is VpnOperationStatus.FAILED
+    assert result.client is None
+    assert "rolled back during recovery" in result.operation.message
