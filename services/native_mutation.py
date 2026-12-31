@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Iterator, overload
 
@@ -20,7 +20,7 @@ class NativeMutationResult:
     """Immutable two-item result that preserves legacy unpacking semantics."""
 
     success: bool
-    message: str
+    message: str = field(repr=False)
     state: NativeMutationState
     operation_id: str | None = None
 
@@ -37,6 +37,13 @@ class NativeMutationResult:
             not isinstance(self.operation_id, str) or not self.operation_id
         ):
             raise ValueError("operation_id must be a non-empty string or None")
+
+    def __repr__(self) -> str:
+        return (
+            "NativeMutationResult("
+            f"success={self.success!r}, message=<redacted>, "
+            f"state={self.state!r}, operation_id={self.operation_id!r})"
+        )
 
     def __iter__(self) -> Iterator[bool | str]:
         yield self.success
