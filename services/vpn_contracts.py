@@ -201,7 +201,7 @@ class VpnClientCreationResult:
                     ) from exc
         elif self.assigned_address is not None:
             raise ValueError("assigned_address is only valid for AWG clients")
-        if self.client.protocol is VpnProtocol.AWG:
+        if self.client is not None and self.client.protocol is VpnProtocol.AWG:
             if (
                 self.operation.status
                 in {VpnOperationStatus.SUCCEEDED, VpnOperationStatus.PARTIAL}
