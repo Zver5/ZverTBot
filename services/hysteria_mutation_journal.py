@@ -281,9 +281,9 @@ def recover_pending_hysteria_mutation() -> bool:
     if record is None:
         return False
 
+    from services.awg_mutation_journal import has_pending_awg_mutation
     from services.client_delete_journal import has_pending_delete
     from services.client_rename_journal import has_pending_client_rename
-    from services.awg_mutation_journal import has_pending_awg_mutation
     from services.xray_mutation_journal import has_pending_xray_mutation
 
     if (
