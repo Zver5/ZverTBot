@@ -178,3 +178,29 @@ def test_awg_adapter_rejects_duplicate_native_public_key(monkeypatch):
 
     with pytest.raises(ValueError, match="PublicKey is assigned to multiple clients"):
         adapters.get_vpn_client_list_service(VpnProtocol.AWG).list_clients()
+
+
+
+def test_hysteria_adapter_returns_protocol_clients(monkeypatch):
+    monkeypatch.setattr(adapters, "load_hysteria_config", lambda: {"auth": {}})
+    monkeypatch.setattr(
+        adapters,
+        "get_hysteria_users",
+        lambda _config: {"zeta": "password-z", "Alice": "password-a"},
+    )
+
+    clients = adapters.get_vpn_client_list_service(VpnProtocol.HYSTERIA).list_clients()
+
+    assert [client.username for client in clients] == ["Alice", "zeta"]
+
+
+def test_naiveproxy_adapter_returns_protocol_clients(monkeypatch):
+    monkeypatch.setattr(
+        adapters,
+        "load_naive_config",
+        lambda: {"users": {"zeta": "password-z", "Alice": "password-a"}},
+    )
+
+    clients = adapters.get_vpn_client_list_service(VpnProtocol.NAIVEPROXY).list_clients()
+
+    assert [client.username for client in clients] == ["Alice", "zeta"]
