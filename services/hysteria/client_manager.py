@@ -177,7 +177,11 @@ def _apply_journaled_credentials(
         if record is not None:
             try:
                 set_hysteria_mutation_phase(record["operation_id"], "rolled_back")
-                clear_pending_hysteria_mutation(record["operation_id"])
+                try:
+                    clear_pending_hysteria_mutation(record["operation_id"])
+                except Exception:
+                    # The terminal phase is durable; cleanup can be retried.
+                    pass
             except Exception as journal_error:
                 raise NativeRollbackError(
                     "Hysteria mutation rolled back but its journal could not be "
