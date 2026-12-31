@@ -189,6 +189,7 @@ def test_collect_access_log_traffic_rejects_corrupt_state_without_overwriting(
         "[]",
         '{"clients": []}',
         '{"files": []}',
+        '{"files": {"123": "invalid"}}',
         '{"clients": {"alice": "invalid"}}',
     ],
 )
