@@ -364,6 +364,10 @@ may be populated from traffic/access logs/handshakes independently. observed_at
 must identify when the source was actually queried, not when a cached value was
 rendered. Do not synthesize active_devices for protocols without a real
 connection count.
+The contract now enforces this protocol boundary: `active_devices` is accepted
+only for Hysteria, whose `/online` API supplies the count. It rejects counts
+attached to AWG/VLESS/NaiveProxy statuses rather than relying only on adapter
+discipline.
 
 Timestamp compatibility also needs an explicit migration. The current traffic
 collector persists `last_seen` using naive `datetime.now().isoformat()` for
