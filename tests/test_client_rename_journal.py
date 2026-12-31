@@ -402,3 +402,40 @@ def test_xray_recovery_restarts_active_service_if_config_is_already_restored(
 
     apply.assert_not_called()
     restart.assert_called_once_with("xray")
+
+ 
+def test_naiveproxy_traffic_recovery_rejects_corrupt_counters_without_mutation(
+    monkeypatch,
+):
+    from services.naiveproxy import traffic
+
+    state = {
+        "files": {"123": 789},
+        "clients": {
+            "alice": {"uplink": "100", "downlink": 250},
+            "bob": {"uplink": 5, "downlink": 10},
+        },
+    }
+    original = {
+        "files": {"123": 789},
+        "clients": {
+            "alice": {"uplink": "100", "downlink": 250},
+            "bob": {"uplink": 5, "downlink": 10},
+        },
+    }
+    monkeypatch.setattr(traffic, "collect_access_log_traffic", lambda *_args: None)
+    monkeypatch.setattr(traffic, "load_naiveproxy_traffic_state", lambda: state)
+    save = Mock()
+    monkeypatch.setattr(traffic, "save_naiveproxy_traffic_state", save)
+
+    with pytest.raises(ValueError, match="счётчика NaiveProxy traffic"):
+        journal._restore_naiveproxy_traffic(
+            {
+                "old_name": "alice",
+                "new_name": "bob",
+                "targets": {"naiveproxy_traffic": True},
+            }
+        )
+
+    assert state == original
+    save.assert_not_called()
