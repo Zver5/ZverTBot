@@ -1036,11 +1036,14 @@ def test_naiveproxy_traffic_adapter_returns_none_without_observed_snapshot(monke
         is None
     )
 
+
 def test_native_failure_messages_are_redacted_from_contract_results():
     from services.native_mutation import NativeMutationResult, NativeMutationState
     from services.vpn_contracts import VpnOperationStatus
 
-    secret_message = "rollback failed: private_key=client-secret password=token-secret"
+    secret_message = (
+        "rollback failed: private_key=client-secret password=token-secret"
+    )
 
     typed_result, credential = adapters._native_operation(
         NativeMutationResult(
