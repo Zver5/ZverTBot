@@ -306,7 +306,7 @@ suite is required before those operations can move.
 | Protocol | Upload | Download | Status/activity source |
 |---|---|---|---|
 | VLESS/Xray | Xray user uplink | Xray user downlink | last_seen is inferred from traffic delta (currently over 100 bytes), not a live-presence API |
-| AWG | Peer rx_bytes (server receives from client) | Peer tx_bytes (server sends to client) | Current stats path treats every non-"never" human-readable handshake as active, with no freshness threshold; an unavailable runtime read is also rendered as offline |
+| AWG | Peer rx_bytes (server receives from client) | Peer tx_bytes (server sends to client) | Numeric latest-handshake timestamp with a 300-second freshness window; unavailable runtime reads remain unknown |
 | Hysteria 2 | API tx (client upload in server-remote perspective) | API rx | /online returns connected device counts; this is the strongest live-presence source |
 | NaiveProxy | Caddy bytes_read (client to proxy) | Caddy size (proxy to client) | Access-log request time is recent activity, not a live tunnel state; traffic may lag until completed log records |
 
@@ -934,3 +934,8 @@ Do not regress these semantics when wiring `VpnClientStatus.online`: status
 adapters must preserve the distinction between confirmed offline and unknown.
 The AWG status formatter is corrected, but a protocol-neutral status adapter
 and the other protocols' status parity remain outstanding.
+
+Hysteria status also requires a positive connected-device count: an API entry
+with count zero is offline, not active with zero devices. The stats formatter
+now follows this rule, with a regression test. An unavailable `/online` API
+continues to produce an unknown status.
