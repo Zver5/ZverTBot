@@ -1,0 +1,233 @@
+"""Durable write-ahead recovery journal for Hysteria credential mutations."""
+
+from __future__ import annotations
+
+import json
+import os
+import stat
+import uuid
+from datetime import datetime, timezone
+from pathlib import Path
+
+from config.paths import DATA_DIR
+from utils.atomic import atomic_write
+
+JOURNAL_PATH = DATA_DIR / "hysteria_mutation_journal.json"
+SNAPSHOT_DIR = DATA_DIR / "hysteria_mutation_snapshots"
+_SCHEMA_VERSION = 1
+_PHASES = {"prepared", "committed", "rolled_back"}
+_MAX_JOURNAL_SIZE = 16 * 1024
+_MAX_SNAPSHOT_SIZE = 1024 * 1024
+
+
+def _validate_record(record: object) -> dict:
+    if not isinstance(record, dict):
+        raise RuntimeError("Журнал Hysteria mutation имеет некорректный формат")
+    if record.get("schema_version") != _SCHEMA_VERSION:
+        raise RuntimeError("Неизвестная версия журнала Hysteria mutation")
+    if record.get("protocol") != "hysteria":
+        raise RuntimeError("Неизвестный протокол в журнале Hysteria mutation")
+    if record.get("operation") not in {"create", "rotate"}:
+        raise RuntimeError("Неизвестная операция в журнале Hysteria mutation")
+    operation_id = record.get("operation_id")
+    try:
+        if not isinstance(operation_id, str) or uuid.UUID(hex=operation_id).hex != operation_id:
+            raise ValueError("invalid id")
+    except (ValueError, AttributeError) as exc:
+        raise RuntimeError("Некорректный operation_id в журнале Hysteria mutation") from exc
+    username = record.get("username")
+    if (
+        not isinstance(username, str)
+        or not username
+        or len(username) > 256
+        or any(ord(char) < 32 for char in username)
+    ):
+        raise RuntimeError("Некорректное имя клиента в журнале Hysteria mutation")
+    if record.get("phase") not in _PHASES:
+        raise RuntimeError("Некорректная фаза журнала Hysteria mutation")
+    if type(record.get("service_was_active")) is not bool:
+        raise RuntimeError("Некорректное состояние службы в журнале Hysteria mutation")
+    if record.get("snapshot_file") != f"{operation_id}.json":
+        raise RuntimeError("Некорректная ссылка на snapshot Hysteria mutation")
+    created_at = record.get("created_at")
+    if not isinstance(created_at, str):
+        raise RuntimeError("В журнале Hysteria mutation отсутствует created_at")
+    try:
+        timestamp = datetime.fromisoformat(created_at)
+    except ValueError as exc:
+        raise RuntimeError("Некорректный created_at в журнале Hysteria mutation") from exc
+    if timestamp.tzinfo is None or timestamp.utcoffset() is None:
+        raise RuntimeError("created_at должен содержать часовой пояс")
+    allowed = {
+        "schema_version",
+        "operation_id",
+        "protocol",
+        "operation",
+        "username",
+        "phase",
+        "service_was_active",
+        "snapshot_file",
+        "created_at",
+    }
+    if set(record) != allowed:
+        raise RuntimeError("В журнале Hysteria mutation отсутствуют или лишние поля")
+    return record
+
+
+def _read_private_json(path: Path, *, max_size: int, description: str) -> dict:
+    if path.is_symlink():
+        raise RuntimeError(f"{description} не может быть символьной ссылкой: {path}")
+    flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
+    try:
+        fd = os.open(path, flags)
+    except FileNotFoundError:
+        raise
+    except OSError as exc:
+        raise RuntimeError(f"Не удалось безопасно открыть {description}: {path}") from exc
+    try:
+        info = os.fstat(fd)
+        if (
+            not stat.S_ISREG(info.st_mode)
+            or info.st_uid != os.geteuid()
+            or stat.S_IMODE(info.st_mode) & 0o077
+            or info.st_size > max_size
+        ):
+            raise RuntimeError(f"Небезопасный файл {description}: {path}")
+        with os.fdopen(fd, "r", encoding="utf-8") as file:
+            fd = -1
+            value = json.load(file)
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise RuntimeError(f"Не удалось прочитать {description}: {path}") from exc
+    finally:
+        if fd >= 0:
+            os.close(fd)
+    if not isinstance(value, dict):
+        raise RuntimeError(f"{description} должен содержать JSON object")
+    return value
+
+
+def load_pending_hysteria_mutation() -> dict | None:
+    path = Path(JOURNAL_PATH)
+    try:
+        record = _read_private_json(
+            path,
+            max_size=_MAX_JOURNAL_SIZE,
+            description="журнал Hysteria mutation",
+        )
+    except FileNotFoundError:
+        return None
+    return _validate_record(record)
+
+
+def has_pending_hysteria_mutation() -> bool:
+    return load_pending_hysteria_mutation() is not None
+
+
+def load_hysteria_snapshot(record: dict) -> dict:
+    record = _validate_record(record)
+    path = Path(SNAPSHOT_DIR) / record["snapshot_file"]
+    snapshot = _read_private_json(
+        path,
+        max_size=_MAX_SNAPSHOT_SIZE,
+        description="snapshot Hysteria mutation",
+    )
+    from services.hysteria.config_manager import validate_hysteria_config
+
+    valid, problems = validate_hysteria_config(snapshot, require_tls_files=False)
+    if not valid:
+        raise RuntimeError(
+            "Snapshot Hysteria mutation не прошёл проверку: " + "; ".join(problems)
+        )
+    return snapshot
+
+
+def prepare_hysteria_mutation(
+    operation: str,
+    username: str,
+    previous_config: dict,
+    *,
+    service_was_active: bool,
+) -> dict:
+    if operation not in {"create", "rotate"}:
+        raise ValueError("Поддерживаются только create и rotate")
+    if (
+        not isinstance(username, str)
+        or not username
+        or len(username) > 256
+        or any(ord(char) < 32 for char in username)
+    ):
+        raise ValueError("Некорректное имя клиента")
+    if type(service_was_active) is not bool:
+        raise ValueError("service_was_active должен быть bool")
+    from services.hysteria.config_manager import validate_hysteria_config
+
+    valid, problems = validate_hysteria_config(previous_config, require_tls_files=False)
+    if not valid:
+        raise ValueError("Нельзя журналировать некорректный snapshot: " + "; ".join(problems))
+    if load_pending_hysteria_mutation() is not None:
+        raise RuntimeError("Есть незавершённая мутация Hysteria 2")
+
+    operation_id = uuid.uuid4().hex
+    snapshot_dir = Path(SNAPSHOT_DIR)
+    snapshot_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+    os.chmod(snapshot_dir, 0o700)
+    snapshot_path = snapshot_dir / f"{operation_id}.json"
+    atomic_write(
+        snapshot_path,
+        json.dumps(previous_config, indent=2, ensure_ascii=False) + "\n",
+        mode=0o600,
+    )
+    record = {
+        "schema_version": _SCHEMA_VERSION,
+        "operation_id": operation_id,
+        "protocol": "hysteria",
+        "operation": operation,
+        "username": username,
+        "phase": "prepared",
+        "service_was_active": service_was_active,
+        "snapshot_file": snapshot_path.name,
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    }
+    _validate_record(record)
+    path = Path(JOURNAL_PATH)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    atomic_write(path, json.dumps(record, indent=2, ensure_ascii=False) + "\n", mode=0o600)
+    return record
+
+
+def set_hysteria_mutation_phase(operation_id: str, phase: str) -> None:
+    if phase not in _PHASES:
+        raise ValueError(f"Неизвестная фаза Hysteria mutation: {phase}")
+    record = load_pending_hysteria_mutation()
+    if record is None or record["operation_id"] != operation_id:
+        raise RuntimeError("Журнал Hysteria mutation изменился во время операции")
+    if record["phase"] != "prepared" and record["phase"] != phase:
+        raise RuntimeError("Недопустимый переход фазы Hysteria mutation")
+    record["phase"] = phase
+    atomic_write(
+        Path(JOURNAL_PATH),
+        json.dumps(record, indent=2, ensure_ascii=False) + "\n",
+        mode=0o600,
+    )
+
+
+def clear_pending_hysteria_mutation(operation_id: str) -> None:
+    record = load_pending_hysteria_mutation()
+    if record is None:
+        return
+    if record["operation_id"] != operation_id:
+        raise RuntimeError("Отказ от очистки чужого журнала Hysteria mutation")
+    if record["phase"] not in {"committed", "rolled_back"}:
+        raise RuntimeError("Нельзя очистить незавершённый журнал Hysteria mutation")
+    path = Path(JOURNAL_PATH)
+    directory_fd = os.open(
+        path.parent,
+        os.O_RDONLY | getattr(os, "O_DIRECTORY", 0),
+    )
+    try:
+        path.unlink()
+        os.fsync(directory_fd)
+    finally:
+        os.close(directory_fd)
+    snapshot_path = Path(SNAPSHOT_DIR) / record["snapshot_file"]
+    snapshot_path.unlink(missing_ok=True)
