@@ -162,6 +162,11 @@ adapter boundary must avoid these split reads:
   scheme and endpoint_port match the protocol and actual URI. Keep the
   port/label outside the secret URI so the UI does not need to parse or log
   credential-bearing material.
+- VLESS URI userinfo is the native UUID, not the Telegram/client username.
+  `VpnConnectionLink.username` must remain the application identity; an adapter
+  must resolve both from the same unique Xray client record. When a rotation
+  result includes the new UUID, validate it against the URI userinfo rather
+  than comparing that UUID directly with the application username.
 - Hysteria URI auth is a protocol-specific exception: the current generator
   percent-encodes the complete `username:password` pair into the URI userinfo
   component (`username%3Apassword@host`). `urlsplit().password` is therefore
