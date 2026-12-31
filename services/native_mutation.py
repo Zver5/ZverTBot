@@ -22,6 +22,7 @@ class NativeMutationResult:
     success: bool
     message: str
     state: NativeMutationState
+    operation_id: str | None = None
 
     def __post_init__(self) -> None:
         if type(self.success) is not bool:
@@ -32,6 +33,10 @@ class NativeMutationResult:
             raise TypeError("state must be NativeMutationState")
         if self.success != (self.state is NativeMutationState.COMMITTED):
             raise ValueError("success and native mutation state are inconsistent")
+        if self.operation_id is not None and (
+            not isinstance(self.operation_id, str) or not self.operation_id
+        ):
+            raise ValueError("operation_id must be a non-empty string or None")
 
     def __iter__(self) -> Iterator[bool | str]:
         yield self.success
@@ -55,13 +60,13 @@ class NativeMutationResult:
                 self.success == other.success
                 and self.message == other.message
                 and self.state is other.state
+                and self.operation_id == other.operation_id
             )
         if isinstance(other, tuple):
             return (self.success, self.message) == other
         return NotImplemented
 
-    def __hash__(self) -> int:
-        return hash((self.success, self.message, self.state))
+    __hash__ = None
 
     @property
     def uncertain(self) -> bool:
@@ -71,11 +76,22 @@ class NativeMutationResult:
 class NativeRollbackError(RuntimeError):
     """Native transaction failed and at least one compensating step also failed."""
 
-    def __init__(self, message: str, rollback_errors: tuple[str, ...] | list[str]):
+    def __init__(
+        self,
+        message: str,
+        rollback_errors: tuple[str, ...] | list[str],
+        *,
+        operation_id: str | None = None,
+    ):
         if not isinstance(message, str) or not message:
             raise ValueError("message must be a non-empty string")
         errors = tuple(rollback_errors)
         if not errors or any(not isinstance(error, str) for error in errors):
             raise ValueError("rollback_errors must contain at least one string")
+        if operation_id is not None and (
+            not isinstance(operation_id, str) or not operation_id
+        ):
+            raise ValueError("operation_id must be a non-empty string or None")
         self.rollback_errors = errors
+        self.operation_id = operation_id
         super().__init__(message)
