@@ -201,7 +201,8 @@ def _apply_journaled_credentials(
         # cleanup if unlinking the snapshot or journal is temporarily blocked.
         try:
             clear_pending_hysteria_mutation(record["operation_id"])
-        except OSError:
+        except Exception:
+            # The durable committed phase is authoritative; cleanup can be retried.
             pass
 
 
