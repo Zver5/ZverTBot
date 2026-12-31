@@ -149,9 +149,11 @@ class VpnClientCreationResult:
             for item in (self.client, self.credential, self.assigned_address)
         ):
             raise ValueError("failed creation cannot include committed client material")
+        if self.operation.status is not VpnOperationStatus.FAILED and self.client is None:
+            raise ValueError(
+                "non-failed creation must identify the client for reconciliation"
+            )
         if self.operation.status is VpnOperationStatus.SUCCEEDED:
-            if self.client is None:
-                raise ValueError("successful creation must include a client")
             if self.client.protocol is VpnProtocol.AWG:
                 if self.assigned_address is None:
                     raise ValueError(
@@ -335,9 +337,11 @@ class VpnCredentialRotationResult:
             raise ValueError("connection links must belong to the rotated client")
         object.__setattr__(self, "connection_links", links)
 
+        if self.operation.status is not VpnOperationStatus.FAILED and self.client is None:
+            raise ValueError(
+                "non-failed rotation must identify the client for reconciliation"
+            )
         if self.operation.status is VpnOperationStatus.SUCCEEDED:
-            if self.client is None:
-                raise ValueError("successful rotation must identify the client")
             if self.credential is None and not links:
                 raise ValueError(
                     "successful rotation must include new delivery material"
