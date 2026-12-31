@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable
+from datetime import datetime, timezone
 from typing import ClassVar
 from urllib.parse import urlsplit
 from uuid import UUID
@@ -20,6 +21,7 @@ from services.hysteria.client_manager import (
 )
 from services.hysteria.config_manager import get_hysteria_users, load_hysteria_config
 from services.hysteria.link_generator import hysteria_get_link
+from services.hysteria.stats import get_hysteria_online, get_hysteria_traffic
 from services.hysteria_mutation_journal import (
     load_pending_hysteria_mutation,
     recover_pending_hysteria_mutation,
@@ -39,6 +41,8 @@ from services.vpn_contracts import (
     VpnClientCreationResult,
     VpnClientListService,
     VpnClientProvisionService,
+    VpnClientStatus,
+    VpnClientStatusService,
     VpnConnectionLink,
     VpnCredentialRotationResult,
     VpnCredentialRotationService,
@@ -47,6 +51,8 @@ from services.vpn_contracts import (
     VpnProtocol,
     VpnProtocolDescriptor,
     VpnSecret,
+    VpnTrafficStats,
+    VpnTrafficStatsService,
 )
 from services.xray.client_manager import xray_add_user
 from services.xray.config_manager import get_vless_inbounds, load_xray_config
@@ -449,6 +455,8 @@ class HysteriaClientListAdapter(_BaseVpnClientListAdapter):
             VpnCapability.CLIENT_LIST,
             VpnCapability.CLIENT_CREATE,
             VpnCapability.CREDENTIAL_ROTATE,
+            VpnCapability.CLIENT_STATUS,
+            VpnCapability.TRAFFIC_STATS,
         }
     )
 
@@ -457,6 +465,41 @@ class HysteriaClientListAdapter(_BaseVpnClientListAdapter):
             return get_hysteria_users(load_hysteria_config()).keys()
         except FileNotFoundError:
             return ()
+
+    @client_operation_lock
+    def get_client_status(self, username: str) -> VpnClientStatus | None:
+        """Return authoritative Hysteria presence, or unknown on API failure."""
+        users = get_hysteria_users(load_hysteria_config())
+        if username not in users:
+            return None
+        client = VpnClient(username, self.protocol)
+        observed_at = datetime.now(timezone.utc)
+        online = get_hysteria_online()
+        if online is None:
+            return VpnClientStatus(client, observed_at=observed_at)
+        devices = online.get(username, 0)
+        return VpnClientStatus(
+            client,
+            online=devices > 0,
+            active_devices=devices,
+            observed_at=observed_at,
+        )
+
+    @client_operation_lock
+    def get_traffic_stats(self, username: str) -> VpnTrafficStats | None:
+        """Return Hysteria's cumulative tx/rx counters without inventing zero."""
+        users = get_hysteria_users(load_hysteria_config())
+        if username not in users:
+            return None
+        counters = get_hysteria_traffic()
+        if counters is None:
+            return None
+        client_counters = counters.get(username, {"tx": 0, "rx": 0})
+        return VpnTrafficStats(
+            upload_bytes=client_counters["tx"],
+            download_bytes=client_counters["rx"],
+            observed_at=datetime.now(timezone.utc),
+        )
 
     @client_operation_lock
     def create_client(self, username: str) -> VpnClientCreationResult:
