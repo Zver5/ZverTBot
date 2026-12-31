@@ -736,3 +736,78 @@ def test_committed_journal_is_not_misreported_as_rolled_back(monkeypatch):
     assert result.operation.status is VpnOperationStatus.RECOVERY_REQUIRED
     assert result.operation.reconciliation_id == "d" * 32
     recover.assert_not_called()
+
+def test_hysteria_status_adapter_preserves_unknown_and_offline_states(monkeypatch):
+    from services.vpn_contracts import VpnClientStatusService
+
+    monkeypatch.setattr(
+        adapters,
+        "load_hysteria_config",
+        lambda: {"auth": {"userpass": {"alice": "secret"}}},
+    )
+    adapter = adapters.get_vpn_client_status_service(VpnProtocol.HYSTERIA)
+    assert isinstance(adapter, VpnClientStatusService)
+
+    monkeypatch.setattr(adapters, "get_hysteria_online", lambda: None)
+    unknown = adapter.get_client_status("alice")
+    assert unknown is not None
+    assert unknown.online is None
+    assert unknown.observed_at is not None
+
+    monkeypatch.setattr(adapters, "get_hysteria_online", lambda: {})
+    offline = adapter.get_client_status("alice")
+    assert offline is not None
+    assert offline.online is False
+    assert offline.active_devices == 0
+
+    assert adapter.get_client_status("missing") is None
+
+
+def test_hysteria_traffic_adapter_returns_typed_cumulative_snapshot(monkeypatch):
+    from services.vpn_contracts import VpnTrafficStatsService
+
+    monkeypatch.setattr(
+        adapters,
+        "load_hysteria_config",
+        lambda: {"auth": {"userpass": {"alice": "secret"}}},
+    )
+    monkeypatch.setattr(
+        adapters,
+        "get_hysteria_traffic",
+        lambda: {"alice": {"tx": 300, "rx": 100}},
+    )
+    adapter = adapters.get_vpn_traffic_stats_service(VpnProtocol.HYSTERIA)
+    assert isinstance(adapter, VpnTrafficStatsService)
+
+    snapshot = adapter.get_traffic_stats("alice")
+
+    assert snapshot is not None
+    assert snapshot.upload_bytes == 300
+    assert snapshot.download_bytes == 100
+    assert snapshot.observed_at is not None
+    assert adapter.get_traffic_stats("missing") is None
+
+
+def test_hysteria_traffic_adapter_does_not_replace_api_failure_with_zero(
+    monkeypatch,
+):
+    monkeypatch.setattr(
+        adapters,
+        "load_hysteria_config",
+        lambda: {"auth": {"userpass": {"alice": "secret"}}},
+    )
+    monkeypatch.setattr(adapters, "get_hysteria_traffic", lambda: None)
+
+    assert (
+        adapters.get_vpn_traffic_stats_service(VpnProtocol.HYSTERIA)
+        .get_traffic_stats("alice")
+        is None
+    )
+
+
+def test_protocols_without_status_or_traffic_capability_are_rejected():
+    with pytest.raises(ValueError, match="does not support client status"):
+        adapters.get_vpn_client_status_service(VpnProtocol.AWG)
+
+    with pytest.raises(ValueError, match="does not support traffic stats"):
+        adapters.get_vpn_traffic_stats_service(VpnProtocol.AWG)
