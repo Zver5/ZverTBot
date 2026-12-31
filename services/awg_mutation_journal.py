@@ -312,6 +312,35 @@ def clear_pending_awg_mutation(operation_id: str) -> None:
         os.close(directory_fd)
 
 @client_operation_lock(allow_pending_mutation=True)
+def remove_awg_runtime_peer(public_key: str) -> None:
+    """Remove a peer from the live AWG interface during rollback."""
+    if (
+        not isinstance(public_key, str)
+        or not public_key
+        or len(public_key) > 256
+        or any(ord(char) < 33 or char.isspace() for char in public_key)
+    ):
+        raise ValueError("Некорректный PublicKey для удаления из runtime AWG")
+    if shutil.which("awg") is None:
+        raise RuntimeError("Команда awg недоступна для отката runtime peer")
+    try:
+        result = subprocess.run(
+            ["awg", "set", "awg0", "peer", public_key, "remove"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+    except (FileNotFoundError, subprocess.TimeoutExpired) as exc:
+        raise RuntimeError("Не удалось удалить AWG peer из runtime") from exc
+    if result.returncode != 0:
+        raise RuntimeError(
+            "Не удалось удалить AWG peer из runtime: "
+            + (result.stderr.strip() or result.stdout.strip() or "unknown error")
+        )
+
+
+@client_operation_lock(allow_pending_mutation=True)
 def recover_pending_awg_mutation() -> bool:
     """Restore AWG config/registry and remove an interrupted create from runtime."""
     record = load_pending_awg_mutation()
