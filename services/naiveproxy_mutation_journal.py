@@ -317,8 +317,6 @@ def recover_pending_naiveproxy_mutation() -> bool:
             "автоматическое восстановление остановлено"
         )
 
-
-
     snapshot = load_naiveproxy_snapshot(record)
     from services.naiveproxy.client_manager import (
         CADDYFILE,
