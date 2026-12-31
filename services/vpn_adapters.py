@@ -62,7 +62,13 @@ class _BaseVpnClientListAdapter:
             clients.append(VpnClient(username, self.protocol))
 
         return tuple(
-            sorted(clients, key=lambda client: (client.username.casefold(), client.username))
+            sorted(
+                clients,
+                key=lambda client: (
+                    client.username.casefold(),
+                    client.username,
+                ),
+            )
         )
 
 
