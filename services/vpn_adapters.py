@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from typing import ClassVar
+from uuid import UUID
 
 from data.storage import load_awg_registry
 from services.hysteria.config_manager import get_hysteria_users, load_hysteria_config
@@ -19,7 +20,7 @@ from services.vpn_contracts import (
     VpnProtocol,
     VpnProtocolDescriptor,
 )
-from services.xray.config_manager import get_all_vless_clients, load_xray_config
+from services.xray.config_manager import get_vless_inbounds, load_xray_config
 from utils.client_operation_lock import client_operation_lock
 
 
@@ -77,16 +78,80 @@ class VlessClientListAdapter(_BaseVpnClientListAdapter):
 
     def _load_usernames(self) -> Iterable[str]:
         try:
-            return get_all_vless_clients(load_xray_config())
+            config = load_xray_config()
         except FileNotFoundError:
             return ()
+
+        names_by_identity: dict[str, str] = {}
+        identity_by_name: dict[str, str] = {}
+        for inbound in get_vless_inbounds(config):
+            settings = inbound.get("settings")
+            clients = settings.get("clients", []) if isinstance(settings, dict) else []
+            if not isinstance(clients, list):
+                raise ValueError("Xray VLESS inbound has an invalid clients section")
+
+            for client in clients:
+                if not isinstance(client, dict):
+                    raise ValueError("Xray VLESS inbound contains an invalid client")
+                username = client.get("email")
+                client_id = client.get("id")
+                if (
+                    not isinstance(username, str)
+                    or not username.strip()
+                    or not isinstance(client_id, str)
+                    or not client_id.strip()
+                ):
+                    raise ValueError("Xray VLESS client is missing its username or UUID")
+                try:
+                    UUID(client_id)
+                except ValueError as exc:
+                    raise ValueError(
+                        f"Xray VLESS client {username!r} has an invalid UUID"
+                    ) from exc
+
+                folded_name = username.casefold()
+                existing_id = identity_by_name.get(folded_name)
+                if existing_id is not None and existing_id != client_id:
+                    raise ValueError(
+                        f"Xray VLESS username {username!r} maps to multiple UUIDs"
+                    )
+                existing_name = names_by_identity.get(client_id)
+                if existing_name is not None and existing_name != username:
+                    raise ValueError(
+                        f"Xray VLESS UUID is shared by conflicting usernames "
+                        f"{existing_name!r} and {username!r}"
+                    )
+                identity_by_name[folded_name] = client_id
+                names_by_identity[client_id] = username
+
+        return tuple(names_by_identity.values())
 
 
 class AwgClientListAdapter(_BaseVpnClientListAdapter):
     protocol = VpnProtocol.AWG
 
     def _load_usernames(self) -> Iterable[str]:
-        return load_awg_registry().keys()
+        registry = load_awg_registry()
+        if not isinstance(registry, dict):
+            raise ValueError("AWG registry has an invalid structure")
+
+        public_keys: dict[str, str] = {}
+        for username, peer in registry.items():
+            if not isinstance(peer, dict):
+                raise ValueError(f"AWG registry entry for {username!r} is invalid")
+            public_key = peer.get("pubkey")
+            if not isinstance(public_key, str) or not public_key.strip():
+                raise ValueError(
+                    f"AWG registry entry for {username!r} has no PublicKey"
+                )
+            previous_name = public_keys.get(public_key)
+            if previous_name is not None:
+                raise ValueError(
+                    f"AWG PublicKey is assigned to multiple clients: "
+                    f"{previous_name!r} and {username!r}"
+                )
+            public_keys[public_key] = username
+        return registry.keys()
 
 
 class HysteriaClientListAdapter(_BaseVpnClientListAdapter):
