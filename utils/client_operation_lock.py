@@ -116,6 +116,13 @@ def client_operation_lock(
                                 "Операции с клиентами временно заблокированы: "
                                 "требуется восстановление незавершённой мутации Xray"
                             )
+                        from services.awg_mutation_journal import has_pending_awg_mutation
+
+                        if has_pending_awg_mutation():
+                            raise RuntimeError(
+                                "Операции с клиентами временно заблокированы: "
+                                "требуется восстановление незавершённой мутации AWG"
+                            )
                     return target(*args, **kwargs)
                 finally:
                     _lock_state.depth = 0
