@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
 from typing import Generic, Protocol, TypeVar, runtime_checkable
-from urllib.parse import unquote, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
 
 class VpnProtocol(StrEnum):
@@ -301,6 +301,16 @@ class VpnConnectionLink:
             if not separator or not uri_password:
                 raise ValueError(
                     "connection URI must include a non-empty password for this protocol"
+                )
+            query = parse_qs(parsed_uri.query, keep_blank_values=True)
+            if (
+                query.get("obfs") != ["salamander"]
+                or not query.get("obfs-password", [""])[0]
+                or not query.get("sni", [""])[0]
+                or query.get("insecure") != ["0"]
+            ):
+                raise ValueError(
+                    "Hysteria URI must preserve Salamander, SNI and TLS verification parameters"
                 )
         elif self.protocol is VpnProtocol.NAIVEPROXY:
             uri_username = unquote(parsed_uri.username or "")
