@@ -297,12 +297,10 @@ the native API currently swallows errors. For VpnTrafficStats, measured zero
 is 0; unavailable counters are None. The same distinction must be tested for
 all four protocols.
 
-One naming issue remains in the status model: Hysteria's /online source is
-documented by the current manager/UI as a count of connected devices, while
-the contract field is named active_connections. Do not silently map a device
-count to a transport-connection count. Before adapter implementation, either
-rename the field to the accurate concept or add explicit count-kind metadata;
-keep the boolean online decision independent of the count representation.
+Hysteria's /online source is documented by the current manager/UI as a count
+of connected devices. The contract now names this optional field
+active_devices; do not reinterpret it as a transport-connection count. Keep
+the boolean online decision independent of the count representation.
 
 ## Configuration and service identity
 
