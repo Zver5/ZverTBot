@@ -18,6 +18,7 @@ from services.vpn_contracts import (
     VpnOperationResult,
     VpnProtocol,
     VpnProtocolDescriptor,
+    VpnSecret,
     VpnTrafficStats,
     VpnTrafficStatsService,
     ensure_capability,
