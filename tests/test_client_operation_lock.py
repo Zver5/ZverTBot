@@ -329,3 +329,85 @@ def test_hysteria_recovery_lock_bypasses_only_its_own_journal(
     recovery()
 
     assert called == [True]
+
+
+
+def test_lock_blocks_operations_while_xray_mutation_is_pending(
+    tmp_path,
+    monkeypatch,
+):
+    import pytest
+
+    from services import xray_mutation_journal as journal
+
+    monkeypatch.setattr(journal, "JOURNAL_PATH", tmp_path / "xray_mutation.json")
+    monkeypatch.setattr(journal, "SNAPSHOT_DIR", tmp_path / "snapshots")
+    journal.prepare_xray_mutation(
+        "alice",
+        {
+            "inbounds": [
+                {
+                    "protocol": "vless",
+                    "settings": {
+                        "clients": [
+                            {
+                                "id": "123e4567-e89b-12d3-a456-426614174000",
+                                "email": "alice",
+                            }
+                        ]
+                    },
+                }
+            ],
+            "outbounds": [],
+        },
+        service_was_active=True,
+    )
+    called = []
+
+    @client_operation_lock
+    def operation():
+        called.append(True)
+
+    with pytest.raises(RuntimeError, match="Xray"):
+        operation()
+
+    assert called == []
+
+
+def test_xray_recovery_lock_bypasses_its_own_journal_only(
+    tmp_path,
+    monkeypatch,
+):
+    from services import xray_mutation_journal as journal
+
+    monkeypatch.setattr(journal, "JOURNAL_PATH", tmp_path / "xray_mutation.json")
+    monkeypatch.setattr(journal, "SNAPSHOT_DIR", tmp_path / "snapshots")
+    journal.prepare_xray_mutation(
+        "alice",
+        {
+            "inbounds": [
+                {
+                    "protocol": "vless",
+                    "settings": {
+                        "clients": [
+                            {
+                                "id": "123e4567-e89b-12d3-a456-426614174000",
+                                "email": "alice",
+                            }
+                        ]
+                    },
+                }
+            ],
+            "outbounds": [],
+        },
+        service_was_active=True,
+    )
+    called = []
+
+    @client_operation_lock(allow_pending_mutation=True)
+    def recovery():
+        called.append(True)
+
+    recovery()
+
+    assert called == [True]
