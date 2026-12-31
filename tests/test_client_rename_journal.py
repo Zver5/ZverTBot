@@ -378,6 +378,40 @@ def test_recovery_keeps_journal_when_restore_fails(monkeypatch, tmp_path):
     assert journal.load_pending_client_rename() == record
 
 
+def test_recovery_retries_completed_steps_after_midway_failure(
+    monkeypatch, tmp_path
+):
+    path, record = _prepare(monkeypatch, tmp_path, _targets())
+    calls = []
+    attempts = 0
+
+    def restore_bindings(_record):
+        calls.append("bindings")
+
+    def restore_usage(_record):
+        nonlocal attempts
+        attempts += 1
+        calls.append("usage")
+        if attempts == 1:
+            raise RuntimeError("usage store temporarily unavailable")
+
+    monkeypatch.setattr(journal, "_restore_bindings", restore_bindings)
+    monkeypatch.setattr(journal, "_restore_usage", restore_usage)
+
+    with pytest.raises(RuntimeError, match="temporarily unavailable"):
+        journal.recover_pending_client_rename()
+
+    assert journal.load_pending_client_rename() == record
+    assert path.exists()
+    assert calls == ["bindings", "usage"]
+
+    assert journal.recover_pending_client_rename() is True
+
+    assert calls == ["bindings", "usage", "bindings", "usage"]
+    assert journal.load_pending_client_rename() is None
+    assert not path.exists()
+
+
 def test_recovery_clears_journal_after_all_restore_steps(monkeypatch, tmp_path):
     path, record = _prepare(monkeypatch, tmp_path, _targets())
 
