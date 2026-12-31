@@ -573,13 +573,13 @@ def test_connection_link_service_supports_multiple_inbounds() -> None:
         def get_connection_links(self, username: str):
             return (
                 VpnConnectionLink(
-                    VpnSecret("vless://first-secret@example.invalid:443"),
+                    VpnSecret("vless://first-secret@example.invalid:443?encryption=none&security=reality&type=tcp&sni=example.invalid&fp=chrome&pbk=public-key&sid=short-id"),
                     VpnProtocol.VLESS,
                     username,
                     endpoint_port=443,
                 ),
                 VpnConnectionLink(
-                    VpnSecret("vless://second-secret@example.invalid:8443"),
+                    VpnSecret("vless://second-secret@example.invalid:8443?encryption=none&security=reality&type=tcp&sni=example.invalid&fp=chrome&pbk=public-key&sid=short-id"),
                     VpnProtocol.VLESS,
                     username,
                     endpoint_port=8443,
@@ -674,7 +674,7 @@ def test_naiveproxy_rotation_rejects_link_with_old_password() -> None:
 def test_vless_rotation_rejects_link_with_old_uuid() -> None:
     link = VpnConnectionLink(
         VpnSecret(
-            "vless://old-uuid@example.invalid:443?type=tcp&security=reality"
+            "vless://old-uuid@example.invalid:443?encryption=none&security=reality&type=tcp&sni=example.invalid&fp=chrome&pbk=public-key&sid=short-id"
         ),
         VpnProtocol.VLESS,
         "alice",
