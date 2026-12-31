@@ -825,7 +825,10 @@ def process_rename_menu(message):
     safe_delete(bot, cid, progress_msg.message_id)
 
     if errors:
-        bot.send_message(message.chat.id, "⚠️ Частично выполнено:\n" + "\n".join(errors))
+        bot.send_message(
+            message.chat.id,
+            "⚠️ Частично выполнено:\n" + "\n".join(errors),
+        )
     else:
         log_action("ПЕРЕИМЕНОВАНИЕ", f"{old_name}->{new_name}", "SUCCESS")
 
