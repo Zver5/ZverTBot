@@ -563,6 +563,7 @@ def test_rename_client_xray_reload_success():
         cs.rename_client("old", "new")
 
     apply_mock.assert_called_once()
+    assert apply_mock.call_args.kwargs["service_policy"] == "preserve"
 
 
 def test_rename_client_awg_config_returns_false_rolls_back_registry():

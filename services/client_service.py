@@ -369,7 +369,11 @@ def rename_client(old_name, new_name):
             try:
                 xray = copy.deepcopy(original_xray)
                 if rename_client_in_config(xray, old_name, new_name):
-                    apply_xray_config(xray, expected_config=original_xray)
+                    apply_xray_config(
+                        xray,
+                        expected_config=original_xray,
+                        service_policy="preserve",
+                    )
                     xray_changed = True
                     success = True
             except Exception as e:
