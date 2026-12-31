@@ -79,8 +79,16 @@ def test_recovery_restores_snapshot_and_original_active_state(
     from services import hysteria_mutation_journal as journal_module
     from services.hysteria import client_manager, config_manager
 
-    monkeypatch.setattr(config_manager, "save_hysteria_config", lambda value: saved.update(config=deepcopy(value)))
-    monkeypatch.setattr(config_manager, "load_hysteria_config", lambda: deepcopy(saved["config"]))
+    monkeypatch.setattr(
+        config_manager,
+        "save_hysteria_config",
+        lambda value: saved.update(config=deepcopy(value)),
+    )
+    monkeypatch.setattr(
+        config_manager,
+        "load_hysteria_config",
+        lambda: deepcopy(saved["config"]),
+    )
     monkeypatch.setattr(client_manager, "_service_is_active", lambda: service["active"])
 
     def restart():
