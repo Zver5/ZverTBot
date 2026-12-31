@@ -11,6 +11,7 @@ from uuid import UUID
 
 from data.storage import load_awg_registry
 from data.traffic import load_usage_strict
+from config.paths import NAIVEPROXY_ACCESS_LOG
 from services.awg.runtime import get_latest_handshakes, get_runtime_peers_snapshot
 from services.awg.client_manager import awg_add_user
 from services.awg.config_generator import awg_get_config
@@ -31,6 +32,11 @@ from services.hysteria_mutation_journal import (
 )
 from services.naiveproxy.client_manager import naiveproxy_add_user
 from services.naiveproxy.config_manager import load_naive_config
+from services.naiveproxy.traffic import (
+    NAIVEPROXY_TRAFFIC_STATE,
+    collect_access_log_traffic,
+    load_naiveproxy_traffic_state,
+)
 from services.naiveproxy.link_generator import naiveproxy_get_link
 from services.naiveproxy_mutation_journal import (
     load_pending_naiveproxy_mutation,
@@ -704,7 +710,11 @@ class HysteriaClientListAdapter(_BaseVpnClientListAdapter):
 class NaiveProxyClientListAdapter(_BaseVpnClientListAdapter):
     protocol = VpnProtocol.NAIVEPROXY
     capabilities = frozenset(
-        {VpnCapability.CLIENT_LIST, VpnCapability.CLIENT_CREATE}
+        {
+            VpnCapability.CLIENT_LIST,
+            VpnCapability.CLIENT_CREATE,
+            VpnCapability.TRAFFIC_STATS,
+        }
     )
 
     def _load_usernames(self) -> Iterable[str]:
@@ -716,6 +726,43 @@ class NaiveProxyClientListAdapter(_BaseVpnClientListAdapter):
         if not isinstance(users, dict):
             raise ValueError("NaiveProxy config has an invalid users section")
         return users.keys()
+
+    @client_operation_lock
+    def get_traffic_stats(self, username: str) -> VpnTrafficStats | None:
+        """Return cumulative byte counters derived from Caddy access-log events."""
+        if username not in self._load_usernames():
+            return None
+        clients = collect_access_log_traffic(
+            NAIVEPROXY_ACCESS_LOG,
+            NAIVEPROXY_TRAFFIC_STATE,
+        )
+        counters = clients.get(username)
+        if not isinstance(counters, dict):
+            return None
+        state = load_naiveproxy_traffic_state(NAIVEPROXY_TRAFFIC_STATE)
+        observed_value = state.get("observed_at")
+        if not isinstance(observed_value, str):
+            return None
+        try:
+            observed_at = datetime.fromisoformat(observed_value)
+        except ValueError:
+            return None
+        if observed_at.tzinfo is None or observed_at.utcoffset() is None:
+            return None
+        upload = counters.get("uplink")
+        download = counters.get("downlink")
+        if (
+            type(upload) is not int
+            or upload < 0
+            or type(download) is not int
+            or download < 0
+        ):
+            return None
+        return VpnTrafficStats(
+            upload_bytes=upload,
+            download_bytes=download,
+            observed_at=observed_at,
+        )
 
     @client_operation_lock
     def create_client(self, username: str) -> VpnClientCreationResult:
