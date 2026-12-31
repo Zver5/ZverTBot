@@ -1276,11 +1276,10 @@ def test_get_client_protocol_vless_success(monkeypatch):
 
 
 def test_get_users_list_naiveproxy(monkeypatch):
-    monkeypatch.setattr(
-        cs,
-        "load_naive_config",
-        lambda: {"users": {"naive_user": "p" * 32}},
+    adapter = SimpleNamespace(
+        list_clients=lambda: (SimpleNamespace(username="naive_user"),)
     )
+    monkeypatch.setattr(cs, "get_vpn_client_list_service", lambda _proto: adapter)
 
     assert cs.get_users_list("naiveproxy") == ["naive_user"]
 
