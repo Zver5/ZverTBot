@@ -159,6 +159,9 @@ adapter boundary must avoid these split reads:
   username/password parser to Hysteria links. The contract now validates the
   decoded username against the client identity and, when both are returned,
   verifies the URI credential matches the rotation credential.
+  It also requires the existing Salamander obfuscation password, SNI and
+  explicit `insecure=0` verification setting; a syntactically valid but
+  incomplete URI would otherwise fail against the deployed Hysteria config.
 
 ### Delete and rename are not ordinary CRUD
 
