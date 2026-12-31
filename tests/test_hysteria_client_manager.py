@@ -124,6 +124,16 @@ def test_rotate_credentials_keeps_inactive_service_stopped(monkeypatch):
 
 
 
+def test_link_generator_uses_explicit_credential_snapshot(monkeypatch):
+    monkeypatch.setattr(links, "load_hysteria_config", sample_config)
+    monkeypatch.setattr(links, "SERVER_IP", "203.0.113.10")
+
+    uri = links.hysteria_get_link("alice", password="fresh-password")
+
+    assert "alice%3Afresh-password@" in uri
+    assert "alice%3Asecret@" not in uri
+
+
 def test_rotate_credentials_preserves_other_users_password_and_link(monkeypatch):
     state = setup_manager(monkeypatch)
     state["config"]["auth"]["userpass"]["bob"] = "bob-secret"
