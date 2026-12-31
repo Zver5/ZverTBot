@@ -147,10 +147,11 @@ class VpnSecret:
 class VpnClientCreationResult:
     """Committed client identity and protocol-specific creation material.
 
-    Retain the generated credential for password/UUID protocols and the exact
-    immutable client-config snapshot for AWG. A server-side commit does not
-    mean Telegram delivery succeeded; callers must never retry creation merely
-    because a QR, link or document could not be sent.
+    Retain generated credentials and immutable connection-link snapshots for
+    password/UUID protocols, plus the exact client-config snapshot for AWG.
+    A server-side commit does not mean Telegram delivery succeeded; callers
+    must never retry creation merely because a QR, link or document could not
+    be sent.
     """
 
     operation: VpnOperationResult
@@ -212,16 +213,17 @@ class VpnClientCreationResult:
                         "connection link credential does not match creation credential"
                     )
         object.__setattr__(self, "connection_links", links)
-        if self.operation.status is VpnOperationStatus.FAILED and any(
-            item is not None
-            for item in (
-                self.client,
-                self.credential,
-                self.assigned_address,
-                self.client_config,
+        if self.operation.status is VpnOperationStatus.FAILED and (
+            any(
+                item is not None
+                for item in (
+                    self.client,
+                    self.credential,
+                    self.assigned_address,
+                    self.client_config,
+                )
             )
-        ) or (
-            self.operation.status is VpnOperationStatus.FAILED and links
+            or links
         ):
             raise ValueError("failed creation cannot include committed client material")
         if (
