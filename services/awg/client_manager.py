@@ -137,7 +137,8 @@ def awg_add_user(username: str) -> tuple[bool, str]:
             )
         try:
             clear_pending_awg_mutation(journal_record["operation_id"])
-        except OSError:
+        except Exception:
+            # The durable committed phase is authoritative; cleanup can be retried.
             pass
 
         logger.info("awg.client.created | username=%s | ip=%s", username, ip)
