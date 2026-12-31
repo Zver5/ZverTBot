@@ -259,7 +259,7 @@ def handle_hysteria_rotate_callback(bot, cid, call, data):
                     bot.edit_message_text(
                         "⚠️ Не удалось достоверно определить итог ротации. "
                         "Не повторяйте операцию до восстановления.\n"
-                        (
+                        + (
                             "ID восстановления: "
                             f"<code>{html.escape(reconciliation_id)}</code>"
                         ),
