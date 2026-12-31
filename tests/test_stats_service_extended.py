@@ -331,31 +331,22 @@ def test_client_stats_awg_not_found(monkeypatch):
 
 def test_client_stats_awg_online(monkeypatch):
     monkeypatch.setattr(st, "load_awg_registry", lambda: {"user": {"ip": "10.0.0.2"}})
-
     monkeypatch.setattr(
         st, "get_client_traffic", lambda x: {"uplink": 1, "downlink": 2, "total": 3}
     )
-
-    peer = Mock(
-        public_key="PUBKEY",
-        allowed_ip="10.0.0.2",
-        latest_handshake="today",
+    service = Mock()
+    service.get_client_status.return_value = Mock(
+        online=True,
+        last_activity_at=None,
     )
-    monkeypatch.setattr(
-        st,
-        "get_runtime_peers_snapshot",
-        lambda: {"PUBKEY": peer},
-    )
-    monkeypatch.setattr(st, "get_latest_handshakes", lambda: {"PUBKEY": 900})
-    monkeypatch.setattr(st.time, "time", lambda: 1000)
-
+    monkeypatch.setattr(st, "get_vpn_client_status_service", lambda _proto: service)
     monkeypatch.setattr(st, "fmt_traffic", lambda x: str(x))
 
     text = st.get_client_stats_text("user", "awg")
 
+    service.get_client_status.assert_called_once_with("user")
     assert "Активен" in text
     assert "10.0.0.2" in text
-
 
 def test_build_status_service_dict_with_uptime(monkeypatch, tmp_path):
     stats = tmp_path / "stats.json"
@@ -461,25 +452,18 @@ def test_client_stats_awg_stale_and_never_handshakes_are_offline(monkeypatch):
         "get_client_traffic",
         lambda _username: {"uplink": 1, "downlink": 2, "total": 3},
     )
-    peer = Mock(
-        public_key="PUBKEY",
-        allowed_ip="10.0.0.2",
-        latest_handshake="old",
+    service = Mock()
+    service.get_client_status.return_value = Mock(
+        online=False,
+        last_activity_at=None,
     )
-    monkeypatch.setattr(st, "get_runtime_peers_snapshot", lambda: {"PUBKEY": peer})
-    monkeypatch.setattr(st.time, "time", lambda: 1000)
+    monkeypatch.setattr(st, "get_vpn_client_status_service", lambda _proto: service)
     monkeypatch.setattr(st, "fmt_traffic", lambda value: str(value))
 
-    for timestamp in (0, 500):
-        monkeypatch.setattr(
-            st,
-            "get_latest_handshakes",
-            lambda timestamp=timestamp: {"PUBKEY": timestamp},
-        )
-        result = st.get_client_stats_text("user", "awg")
-        assert "Оффлайн" in result
-        assert "Активен" not in result
+    result = st.get_client_stats_text("user", "awg")
 
+    assert "Оффлайн" in result
+    assert "Активен" not in result
 
 def test_client_stats_awg_missing_handshake_timestamp_is_unknown(monkeypatch):
     monkeypatch.setattr(
@@ -492,13 +476,12 @@ def test_client_stats_awg_missing_handshake_timestamp_is_unknown(monkeypatch):
         "get_client_traffic",
         lambda _username: {"uplink": 1, "downlink": 2, "total": 3},
     )
-    peer = Mock(
-        public_key="PUBKEY",
-        allowed_ip="10.0.0.2",
-        latest_handshake="recent",
+    service = Mock()
+    service.get_client_status.return_value = Mock(
+        online=None,
+        last_activity_at=None,
     )
-    monkeypatch.setattr(st, "get_runtime_peers_snapshot", lambda: {"PUBKEY": peer})
-    monkeypatch.setattr(st, "get_latest_handshakes", lambda: {})
+    monkeypatch.setattr(st, "get_vpn_client_status_service", lambda _proto: service)
     monkeypatch.setattr(st, "fmt_traffic", lambda value: str(value))
 
     result = st.get_client_stats_text("user", "awg")
@@ -510,16 +493,18 @@ def test_client_stats_hysteria_zero_devices_are_offline(monkeypatch):
     monkeypatch.setattr(
         st,
         "load_usage",
-        lambda: {
-            "clients": {
-                "alice": {"uplink": 10, "downlink": 20, "total": 30}
-            }
-        },
+        lambda: {"clients": {"alice": {"uplink": 10, "downlink": 20, "total": 30}}},
     )
-    monkeypatch.setattr(st, "get_hysteria_online", lambda: {"alice": 0})
+    service = Mock()
+    service.get_client_status.return_value = Mock(
+        online=False,
+        active_devices=0,
+    )
+    monkeypatch.setattr(st, "get_vpn_client_status_service", lambda _proto: service)
     monkeypatch.setattr(st, "fmt_traffic", lambda value: str(value))
 
     result = st.get_client_stats_text("alice", "hysteria")
 
     assert "Оффлайн" in result
     assert "Активен" not in result
+
