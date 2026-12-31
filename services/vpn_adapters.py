@@ -130,7 +130,10 @@ def _native_operation(
             return (
                 VpnOperationResult(
                     VpnOperationStatus.RECOVERY_REQUIRED,
-                    f"Native mutation outcome is uncertain; recovery: {recovery_message}",
+                    (
+                        "Native mutation outcome is uncertain; "
+                        f"recovery: {recovery_message}"
+                    ),
                     reconciliation_id=result.operation_id,
                 ),
                 None,
