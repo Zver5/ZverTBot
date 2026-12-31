@@ -660,20 +660,22 @@ def test_connection_link_service_supports_multiple_inbounds() -> None:
             return (
                 VpnConnectionLink(
                     VpnSecret(
-                        "vless://123e4567-e89b-12d3-a456-426614174001@example.invalid:443"
-                        "?encryption=none&security=reality&type=tcp&sni=example.invalid"
-                        "&fp=chrome&pbk=public-key&sid=short-id"
-                    )),
+                        "vless://123e4567-e89b-12d3-a456-426614174001@"
+                        "example.invalid:443?encryption=none&security=reality"
+                        "&type=tcp&sni=example.invalid&fp=chrome"
+                        "&pbk=public-key&sid=short-id"
+                    ),
                     VpnProtocol.VLESS,
                     username,
                     endpoint_port=443,
                 ),
                 VpnConnectionLink(
                     VpnSecret(
-                        "vless://123e4567-e89b-12d3-a456-426614174002@example.invalid:8443"
-                        "?encryption=none&security=reality&type=tcp&sni=example.invalid"
-                        "&fp=chrome&pbk=public-key&sid=short-id"
-                    )),
+                        "vless://123e4567-e89b-12d3-a456-426614174002@"
+                        "example.invalid:8443?encryption=none&security=reality"
+                        "&type=tcp&sni=example.invalid&fp=chrome"
+                        "&pbk=public-key&sid=short-id"
+                    ),
                     VpnProtocol.VLESS,
                     username,
                     endpoint_port=8443,
