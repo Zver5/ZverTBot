@@ -635,7 +635,7 @@ def test_handle_add_input_success_awg(monkeypatch):
     clients.bot.clear_step_handler_by_chat_id = lambda cid: None
 
     monkeypatch.setattr(
-        "services.awg.client_manager.awg_add_user",
+        "services.vpn_adapters.awg_add_user",
         lambda username: (True, "created"),
     )
     monkeypatch.setattr(clients, "safe_delete", lambda *args: None)
