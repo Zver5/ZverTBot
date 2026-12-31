@@ -20,7 +20,32 @@ def sample_config():
 
 
 def setup_manager(monkeypatch):
-    state = {"config": sample_config(), "restarts": 0}
+    state = {"config": sample_config(), "restarts": 0, "journal": None}
+
+    def prepare_journal(operation, username, previous_config, *, service_was_active):
+        record = {
+            "operation_id": f"operation-{operation}-{username}",
+            "operation": operation,
+            "username": username,
+            "snapshot": deepcopy(previous_config),
+            "service_was_active": service_was_active,
+            "phase": "prepared",
+        }
+        state["journal"] = record
+        return record
+
+    def set_journal_phase(operation_id, phase):
+        assert state["journal"]["operation_id"] == operation_id
+        state["journal"]["phase"] = phase
+
+    def clear_journal(operation_id):
+        assert state["journal"]["operation_id"] == operation_id
+        assert state["journal"]["phase"] in {"committed", "rolled_back"}
+        state["journal"] = None
+
+    monkeypatch.setattr(manager, "prepare_hysteria_mutation", prepare_journal)
+    monkeypatch.setattr(manager, "set_hysteria_mutation_phase", set_journal_phase)
+    monkeypatch.setattr(manager, "clear_pending_hysteria_mutation", clear_journal)
 
     def load():
         return deepcopy(state["config"])
