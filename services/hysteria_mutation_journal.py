@@ -137,8 +137,8 @@ def has_pending_hysteria_mutation() -> bool:
     return record is not None and record["phase"] == "prepared"
 
 
-def load_hysteria_snapshot(record: dict) -> dict:
-    record = _validate_record(record)
+
+def _snapshot_path(record: dict) -> Path:
     snapshot_dir = Path(SNAPSHOT_DIR)
     if snapshot_dir.is_symlink() or not snapshot_dir.is_dir():
         raise RuntimeError(
@@ -152,7 +152,11 @@ def load_hysteria_snapshot(record: dict) -> dict:
         raise RuntimeError(
             f"Небезопасные права каталога snapshot Hysteria mutation: {snapshot_dir}"
         )
-    path = snapshot_dir / record["snapshot_file"]
+    return snapshot_dir / record["snapshot_file"]
+
+def load_hysteria_snapshot(record: dict) -> dict:
+    record = _validate_record(record)
+    path = _snapshot_path(record)
     snapshot = _read_private_json(
         path,
         max_size=_MAX_SNAPSHOT_SIZE,
