@@ -144,12 +144,12 @@ def test_successful_awg_creation_retains_exact_config_snapshot() -> None:
         "alice.conf",
         "text/plain",
         VpnSecret(
-            "[Interface]\\n"
-            "PrivateKey = client-private-key\\n"
-            "Address = 10.66.66.8/24\\n"
-            "[Peer]\\n"
-            "PublicKey = server-public-key\\n"
-            "Endpoint = example.invalid:51820\\n"
+            "[Interface]\n"
+            "PrivateKey = client-private-key\n"
+            "Address = 10.66.66.8/24\n"
+            "[Peer]\n"
+            "PublicKey = server-public-key\n"
+            "Endpoint = example.invalid:51820\n"
             "AllowedIPs = 0.0.0.0/0, ::/0"
         ),
     )
@@ -193,12 +193,12 @@ def test_awg_creation_config_snapshot_must_match_client_identity() -> None:
         "alice.conf",
         "text/plain",
         VpnSecret(
-            "[Interface]\\n"
-            "PrivateKey = client-private-key\\n"
-            "Address = 10.66.66.8/24\\n"
-            "[Peer]\\n"
-            "PublicKey = server-public-key\\n"
-            "Endpoint = example.invalid:51820\\n"
+            "[Interface]\n"
+            "PrivateKey = client-private-key\n"
+            "Address = 10.66.66.8/24\n"
+            "[Peer]\n"
+            "PublicKey = server-public-key\n"
+            "Endpoint = example.invalid:51820\n"
             "AllowedIPs = 0.0.0.0/0, ::/0"
         ),
     )
@@ -951,14 +951,14 @@ def test_client_protocol_does_not_force_optional_telemetry() -> None:
                     f"{username}.conf",
                     "text/plain",
                     VpnSecret(
-            "[Interface]\\n"
-            "PrivateKey = client-private-key\\n"
-            "Address = 10.66.66.8/24\\n"
-            "[Peer]\\n"
-            "PublicKey = server-public-key\\n"
-            "Endpoint = example.invalid:51820\\n"
-            "AllowedIPs = 0.0.0.0/0, ::/0"
-        ),
+                        "[Interface]\n"
+                        "PrivateKey = client-private-key\n"
+                        "Address = 10.66.66.8/24\n"
+                        "[Peer]\n"
+                        "PublicKey = server-public-key\n"
+                        "Endpoint = example.invalid:51820\n"
+                        "AllowedIPs = 0.0.0.0/0, ::/0"
+                    ),
                 ),
             )
 
