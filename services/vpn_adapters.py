@@ -10,16 +10,21 @@ from uuid import UUID
 from data.storage import load_awg_registry
 from services.awg.client_manager import awg_add_user
 from services.awg.config_generator import awg_get_config
-from services.awg_mutation_journal import load_pending_awg_mutation
+from services.awg_mutation_journal import (
+    load_pending_awg_mutation,
+    recover_pending_awg_mutation,
+)
 from services.hysteria.client_manager import (
     hysteria_add_user,
     hysteria_rotate_credentials,
 )
 from services.hysteria.config_manager import get_hysteria_users, load_hysteria_config
 from services.hysteria.link_generator import hysteria_get_link
+from services.hysteria_mutation_journal import recover_pending_hysteria_mutation
 from services.naiveproxy.client_manager import naiveproxy_add_user
 from services.naiveproxy.config_manager import load_naive_config
 from services.naiveproxy.link_generator import naiveproxy_get_link
+from services.naiveproxy_mutation_journal import recover_pending_naiveproxy_mutation
 from services.native_mutation import NativeMutationResult, NativeMutationState
 from services.vpn_contracts import (
     VpnCapability,
@@ -40,10 +45,14 @@ from services.vpn_contracts import (
 from services.xray.client_manager import xray_add_user
 from services.xray.config_manager import get_vless_inbounds, load_xray_config
 from services.xray.link_generator import xray_get_link
+from services.xray_mutation_journal import recover_pending_xray_mutation
 from utils.client_operation_lock import client_operation_lock
 
 
-def _native_operation(result: object) -> tuple[VpnOperationResult, str | None]:
+def _native_operation(
+    result: object,
+    recover: callable | None = None,
+) -> tuple[VpnOperationResult, str | None]:
     """Translate a legacy tuple or typed native outcome without parsing text."""
     if isinstance(result, NativeMutationResult):
         if result.state is NativeMutationState.COMMITTED:
@@ -59,10 +68,27 @@ def _native_operation(result: object) -> tuple[VpnOperationResult, str | None]:
                 raise RuntimeError(
                     "Uncertain native mutation did not return a durable operation ID"
                 )
+            if recover is not None:
+                try:
+                    recovered = recover()
+                except Exception as recovery_error:
+                    recovery_message = str(recovery_error)
+                else:
+                    if recovered:
+                        return (
+                            VpnOperationResult(
+                                VpnOperationStatus.FAILED,
+                                "Native mutation was rolled back during recovery",
+                            ),
+                            None,
+                        )
+                    recovery_message = "pending recovery journal was not found"
+            else:
+                recovery_message = "automatic recovery was not attempted"
             return (
                 VpnOperationResult(
                     VpnOperationStatus.RECOVERY_REQUIRED,
-                    result.message,
+                    f"{result.message}; recovery: {recovery_message}",
                     reconciliation_id=result.operation_id,
                 ),
                 None,
@@ -228,7 +254,7 @@ class VlessClientListAdapter(_BaseVpnClientListAdapter):
 
     @client_operation_lock
     def create_client(self, username: str) -> VpnClientCreationResult:
-        result, credential = _native_operation(xray_add_user(username))
+        result, credential = _native_operation(xray_add_user(username), recover_pending_xray_mutation)
         if result.status is VpnOperationStatus.FAILED:
             return VpnClientCreationResult(result)
         client = VpnClient(username, self.protocol)
@@ -291,7 +317,7 @@ class AwgClientListAdapter(_BaseVpnClientListAdapter):
 
     @client_operation_lock
     def create_client(self, username: str) -> VpnClientCreationResult:
-        result, assigned_address = _native_operation(awg_add_user(username))
+        result, assigned_address = _native_operation(awg_add_user(username), recover_pending_awg_mutation)
         if result.status is VpnOperationStatus.FAILED:
             return VpnClientCreationResult(result)
         client = VpnClient(username, self.protocol)
@@ -357,7 +383,7 @@ class HysteriaClientListAdapter(_BaseVpnClientListAdapter):
 
     @client_operation_lock
     def create_client(self, username: str) -> VpnClientCreationResult:
-        result, credential = _native_operation(hysteria_add_user(username))
+        result, credential = _native_operation(hysteria_add_user(username), recover_pending_hysteria_mutation)
         if result.status is VpnOperationStatus.FAILED:
             return VpnClientCreationResult(result)
         client = VpnClient(username, self.protocol)
@@ -389,7 +415,10 @@ class HysteriaClientListAdapter(_BaseVpnClientListAdapter):
 
     @client_operation_lock
     def rotate_credentials(self, username: str) -> VpnCredentialRotationResult:
-        result, credential = _native_operation(hysteria_rotate_credentials(username))
+        result, credential = _native_operation(
+            hysteria_rotate_credentials(username),
+            recover_pending_hysteria_mutation,
+        )
         if result.status is VpnOperationStatus.FAILED:
             return VpnCredentialRotationResult(result)
         client = VpnClient(username, self.protocol)
@@ -441,7 +470,7 @@ class NaiveProxyClientListAdapter(_BaseVpnClientListAdapter):
 
     @client_operation_lock
     def create_client(self, username: str) -> VpnClientCreationResult:
-        result, credential = _native_operation(naiveproxy_add_user(username))
+        result, credential = _native_operation(naiveproxy_add_user(username), recover_pending_naiveproxy_mutation)
         if result.status is VpnOperationStatus.FAILED:
             return VpnClientCreationResult(result)
         client = VpnClient(username, self.protocol)
