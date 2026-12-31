@@ -158,6 +158,7 @@ class VpnClientCreationResult:
     credential: VpnSecret | None = field(default=None, repr=False)
     assigned_address: str | None = None
     client_config: VpnClientConfig | None = field(default=None, repr=False)
+    connection_links: tuple[VpnConnectionLink, ...] = ()
 
     def __post_init__(self) -> None:
         if not isinstance(self.operation, VpnOperationResult):
@@ -183,6 +184,34 @@ class VpnClientCreationResult:
             or self.client_config.protocol is not self.client.protocol
         ):
             raise ValueError("client_config must belong to the created client")
+        if isinstance(self.connection_links, (str, bytes)):
+            raise TypeError("connection_links must be a sequence of links")
+        links = tuple(self.connection_links)
+        if any(not isinstance(link, VpnConnectionLink) for link in links):
+            raise TypeError("connection_links must contain VpnConnectionLink values")
+        if self.client is not None and any(
+            link.username != self.client.username
+            or link.protocol is not self.client.protocol
+            for link in links
+        ):
+            raise ValueError("connection links must belong to the created client")
+        if self.credential is not None:
+            for link in links:
+                parsed_uri = urlsplit(link.uri.reveal())
+                if link.protocol is VpnProtocol.VLESS:
+                    link_credential = unquote(parsed_uri.username or "")
+                elif link.protocol is VpnProtocol.HYSTERIA:
+                    auth = unquote(parsed_uri.username or "")
+                    _, separator, link_credential = auth.partition(":")
+                    if not separator:
+                        link_credential = ""
+                else:
+                    link_credential = unquote(parsed_uri.password or "")
+                if link_credential != self.credential.reveal():
+                    raise ValueError(
+                        "connection link credential does not match creation credential"
+                    )
+        object.__setattr__(self, "connection_links", links)
         if self.operation.status is VpnOperationStatus.FAILED and any(
             item is not None
             for item in (
@@ -191,6 +220,8 @@ class VpnClientCreationResult:
                 self.assigned_address,
                 self.client_config,
             )
+        ) or (
+            self.operation.status is VpnOperationStatus.FAILED and links
         ):
             raise ValueError("failed creation cannot include committed client material")
         if (
@@ -227,10 +258,18 @@ class VpnClientCreationResult:
         elif self.operation.status in {
             VpnOperationStatus.SUCCEEDED,
             VpnOperationStatus.PARTIAL,
-        } and self.credential is None:
-            raise ValueError(
-                "committed non-AWG creation must include its generated credential"
-            )
+        }:
+            if self.credential is None:
+                raise ValueError(
+                    "committed non-AWG creation must include its generated credential"
+                )
+            if (
+                self.operation.status is VpnOperationStatus.SUCCEEDED
+                and not links
+            ):
+                raise ValueError(
+                    "successful non-AWG creation must include an immutable connection-link snapshot"
+                )
 
 
 def _validate_observed_at(value: datetime | None, field_name: str) -> None:
