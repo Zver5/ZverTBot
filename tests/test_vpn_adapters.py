@@ -311,7 +311,6 @@ def test_hysteria_create_and_rotation_use_fresh_credential_links(monkeypatch):
         "?obfs=salamander&obfs-password=shared-secret"
         "&sni=example.invalid&insecure=0#alice"
     )
-    monkeypatch.setattr(adapters, "recover_pending_hysteria_mutation", lambda: False)
     monkeypatch.setattr(
         adapters,
         "hysteria_add_user",
@@ -343,6 +342,7 @@ def test_native_uncertain_outcome_maps_to_recovery_required(monkeypatch):
     from services.native_mutation import NativeMutationResult, NativeMutationState
     from services.vpn_contracts import VpnOperationStatus
 
+    monkeypatch.setattr(adapters, "recover_pending_hysteria_mutation", lambda: False)
     monkeypatch.setattr(
         adapters,
         "hysteria_add_user",
