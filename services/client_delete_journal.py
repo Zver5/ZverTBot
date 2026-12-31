@@ -108,17 +108,8 @@ def _write_record(record: dict) -> None:
     atomic_write(
         path,
         json.dumps(record, indent=2, ensure_ascii=False),
+        mode=0o600,
     )
-    fd = os.open(
-        path,
-        os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0),
-    )
-    try:
-        os.fchmod(fd, 0o600)
-        os.fsync(fd)
-    finally:
-        os.close(fd)
-
 
 def load_pending_delete() -> dict | None:
     """Load and strictly validate the single in-flight deletion record."""
@@ -469,12 +460,20 @@ def _recover_protocol(record: dict) -> None:
     raise RuntimeError(f"Неизвестный протокол восстановления: {protocol}")
 
 
-@client_operation_lock(allow_pending_delete=True)
+@client_operation_lock(allow_pending_delete=True, allow_pending_rename=True)
 def recover_pending_client_delete() -> bool:
     """Finish an administrator-confirmed deletion before the bot starts."""
     record = load_pending_delete()
     if record is None:
         return False
+
+    from services.client_rename_journal import has_pending_client_rename
+
+    if has_pending_client_rename():
+        raise RuntimeError(
+            "Одновременно обнаружены журналы rename и delete; "
+            "автоматическое восстановление остановлено"
+        )
 
     operation_id = record["operation_id"]
     if record["phase"] in {"metadata_applied", "committed"}:

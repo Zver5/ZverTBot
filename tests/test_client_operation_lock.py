@@ -178,3 +178,88 @@ def test_recovery_lock_can_run_while_delete_journal_is_pending(
     recovery()
 
     assert called == [True]
+
+def _empty_rename_targets():
+    return {
+        "usage": False,
+        "usage_new_exists": False,
+        "xray": False,
+        "awg": False,
+        "hysteria": False,
+        "naiveproxy": False,
+        "naiveproxy_traffic": False,
+        "bindings_before": {},
+        "service_states": {},
+    }
+
+
+def test_lock_blocks_operations_while_rename_recovery_is_pending(
+    tmp_path,
+    monkeypatch,
+):
+    import pytest
+
+    from services import client_rename_journal as journal
+
+    monkeypatch.setattr(
+        journal,
+        "JOURNAL_PATH",
+        tmp_path / "client_rename_journal.json",
+    )
+    journal.prepare_client_rename("alice", "bob", _empty_rename_targets())
+    called = []
+
+    @client_operation_lock
+    def operation():
+        called.append(True)
+
+    with pytest.raises(RuntimeError, match="временно заблокированы"):
+        operation()
+
+    assert called == []
+
+
+def test_delete_recovery_lock_does_not_bypass_pending_rename(
+    tmp_path,
+    monkeypatch,
+):
+    import pytest
+
+    from services import client_rename_journal as journal
+
+    monkeypatch.setattr(
+        journal,
+        "JOURNAL_PATH",
+        tmp_path / "client_rename_journal.json",
+    )
+    journal.prepare_client_rename("alice", "bob", _empty_rename_targets())
+
+    @client_operation_lock(allow_pending_delete=True)
+    def delete_recovery():
+        return True
+
+    with pytest.raises(RuntimeError, match="переименования"):
+        delete_recovery()
+
+
+def test_rename_recovery_lock_can_run_while_rename_journal_is_pending(
+    tmp_path,
+    monkeypatch,
+):
+    from services import client_rename_journal as journal
+
+    monkeypatch.setattr(
+        journal,
+        "JOURNAL_PATH",
+        tmp_path / "client_rename_journal.json",
+    )
+    journal.prepare_client_rename("alice", "bob", _empty_rename_targets())
+    called = []
+
+    @client_operation_lock(allow_pending_rename=True)
+    def recovery():
+        called.append(True)
+
+    recovery()
+
+    assert called == [True]

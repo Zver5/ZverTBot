@@ -1,6 +1,4 @@
 import json
-import os
-from pathlib import Path
 
 import pytest
 
@@ -152,64 +150,34 @@ def test_load_json_reports_preservation_failure_for_wrong_root_type(
     assert test_file.read_text(encoding="utf-8") == "[]"
 
 
-def test_save_json_logs_cleanup_error(tmp_path, monkeypatch):
+def test_write_json_unlocked_delegates_to_shared_atomic_writer(
+    monkeypatch, tmp_path
+):
     test_file = tmp_path / "data.json"
-    temp_file = tmp_path / ".data.json.tmp.test"
+    calls = []
 
-    def fail_mkstemp(*args, **kwargs):
-        return os.open(temp_file, os.O_CREAT | os.O_WRONLY), str(temp_file)
+    def fake_atomic_write(path, content, *, mode=None):
+        calls.append((path, content, mode))
 
-    def fail_replace(src, dst):
-        raise OSError("replace failed")
+    monkeypatch.setattr(storage, "atomic_write", fake_atomic_write)
 
-    monkeypatch.setattr(storage.tempfile, "mkstemp", fail_mkstemp)
-    monkeypatch.setattr(storage.os, "replace", fail_replace)
-    monkeypatch.setattr(
-        storage.os,
-        "remove",
-        lambda path: (_ for _ in ()).throw(OSError("cleanup failed")),
-    )
+    storage._write_json_unlocked(test_file, {"value": 1})
 
-    with pytest.raises(OSError, match="replace failed"):
+    assert calls == [
+        (test_file, json.dumps({"value": 1}, indent=2, ensure_ascii=False), 0o600)
+    ]
+
+
+def test_save_json_propagates_shared_atomic_writer_failure(monkeypatch, tmp_path):
+    test_file = tmp_path / "data.json"
+
+    def fail_atomic_write(*_args, **_kwargs):
+        raise OSError("atomic replace failed")
+
+    monkeypatch.setattr(storage, "atomic_write", fail_atomic_write)
+
+    with pytest.raises(OSError, match="atomic replace failed"):
         storage._save_json(str(test_file), {"value": 1})
-
-    assert temp_file.exists()
-
-
-def test_save_json_logs_error_when_replace_fails(tmp_path, monkeypatch):
-    test_file = tmp_path / "data.json"
-
-    def fail_replace(src, dst):
-        raise OSError("replace failed")
-
-    monkeypatch.setattr(storage.os, "replace", fail_replace)
-
-    with pytest.raises(OSError, match="replace failed"):
-        storage._save_json(str(test_file), {"value": 1})
-
-    assert not list(tmp_path.glob("data.json.tmp.*"))
-
-
-def test_save_json_uses_unique_temp_file_without_pid_suffix(tmp_path, monkeypatch):
-    test_file = tmp_path / "data.json"
-    seen = []
-
-    real_mkstemp = storage.tempfile.mkstemp
-
-    def tracking_mkstemp(*args, **kwargs):
-        fd, path = real_mkstemp(*args, **kwargs)
-        seen.append(path)
-        return fd, path
-
-    monkeypatch.setattr(storage.tempfile, "mkstemp", tracking_mkstemp)
-
-    storage._save_json(str(test_file), {"value": 1})
-
-    assert test_file.read_text()
-    assert len(seen) == 1
-    assert Path(seen[0]).parent == tmp_path
-    assert Path(seen[0]).name.startswith(".data.json.")
-    assert not Path(seen[0]).exists()
 
 
 def test_save_tickets_delegates_to_save_json(monkeypatch):

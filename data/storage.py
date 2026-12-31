@@ -13,7 +13,6 @@ import fcntl
 import json
 import os
 import shutil
-import tempfile
 import uuid
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -28,6 +27,7 @@ from config.paths import (
     PENDING_BINDINGS,
     TICKETS_JSON,
 )
+from utils.atomic import atomic_write
 from utils.logger import logger
 from utils.perf import profile
 
@@ -108,31 +108,13 @@ def _read_json_unlocked(path: Path, default):
 
 
 def _write_json_unlocked(path: Path, data) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, temp_path = tempfile.mkstemp(prefix=f".{path.name}.", dir=str(path.parent))
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as file:
-            json.dump(data, file, indent=2, ensure_ascii=False)
-            file.flush()
-            os.fsync(file.fileno())
-        os.replace(temp_path, path)
-        # Persist the directory entry update as well as the file contents.
-        directory_fd = os.open(path.parent, os.O_RDONLY)
-        try:
-            os.fsync(directory_fd)
-        finally:
-            os.close(directory_fd)
-    except Exception:
-        try:
-            if os.path.exists(temp_path):
-                os.remove(temp_path)
-        except OSError as cleanup_error:
-            logger.error(
-                "storage.save.cleanup_failed | path=%s | error=%s",
-                path,
-                cleanup_error,
-            )
-        raise
+    # The caller owns the stable sidecar lock for the complete transaction.
+    # Durability, metadata and temporary-file cleanup are centralized here.
+    atomic_write(
+        path,
+        json.dumps(data, indent=2, ensure_ascii=False),
+        mode=0o600,
+    )
 
 
 def _load_json(path: str, default):
