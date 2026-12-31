@@ -250,13 +250,17 @@ complete reset detector.
 
 The contract now carries optional `counter_epoch`. Before accumulating a
 snapshot, compare its epoch with the previous one; when it changes, treat the
-current raw value as the first delta of a new generation. For Xray, Hysteria
-and AWG, derive the epoch from a reliable service/interface invocation or
-start identity, not from the counter value itself. For NaiveProxy, persist a
-sidecar generation ID and change it only when the cumulative state is
-intentionally reinitialized. If an epoch cannot be obtained, expose that
-limitation explicitly and do not claim exact lifetime accounting across
-restarts.
+current raw value as the first delta of a new generation. The epoch must
+identify the individual per-client counter generation, not only the daemon:
+AWG peer replacement and Xray/Hysteria account recreation can reset one user's
+counter while the service remains running. Combine the service/interface
+invocation identity with a non-secret native client generation identifier
+(e.g. Xray UUID, AWG public key, or an explicit persisted generation token for
+password-based protocols). Do not put private keys/passwords into the epoch.
+For NaiveProxy, persist a sidecar generation ID and change it only when the
+cumulative state is intentionally reinitialized. If an epoch cannot be
+obtained, expose that limitation explicitly and do not claim exact lifetime
+accounting across resets.
 
 Add a fault test for each resettable source where the counter resets and then
 exceeds the old baseline before the next sample. The expected accumulated
