@@ -109,6 +109,13 @@ def client_operation_lock(
                                 "Операции с клиентами временно заблокированы: "
                                 "требуется восстановление незавершённой мутации Hysteria 2"
                             )
+                        from services.xray_mutation_journal import has_pending_xray_mutation
+
+                        if has_pending_xray_mutation():
+                            raise RuntimeError(
+                                "Операции с клиентами временно заблокированы: "
+                                "требуется восстановление незавершённой мутации Xray"
+                            )
                     return target(*args, **kwargs)
                 finally:
                     _lock_state.depth = 0
