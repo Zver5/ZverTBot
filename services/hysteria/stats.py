@@ -14,6 +14,8 @@ def _api_settings() -> tuple[str, str] | None:
         config = json.loads(HYSTERIA_CONF.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         return None
+    if not isinstance(config, dict):
+        return None
     stats = config.get("trafficStats")
     if not isinstance(stats, dict):
         return None
@@ -60,12 +62,13 @@ def get_hysteria_traffic() -> dict[str, dict[str, int]] | None:
         if not isinstance(username, str) or not isinstance(counters, dict):
             continue
         try:
-            result[username] = {
-                "tx": max(0, int(counters.get("tx", 0))),
-                "rx": max(0, int(counters.get("rx", 0))),
-            }
-        except (TypeError, ValueError):
+            tx = int(counters["tx"])
+            rx = int(counters["rx"])
+        except (KeyError, TypeError, ValueError):
             continue
+        if tx < 0 or rx < 0:
+            continue
+        result[username] = {"tx": tx, "rx": rx}
     return result
 
 
@@ -79,7 +82,10 @@ def get_hysteria_online() -> dict[str, int] | None:
         if not isinstance(username, str):
             continue
         try:
-            result[username] = max(0, int(count))
+            devices = int(count)
         except (TypeError, ValueError):
             continue
+        if devices < 0:
+            continue
+        result[username] = devices
     return result
