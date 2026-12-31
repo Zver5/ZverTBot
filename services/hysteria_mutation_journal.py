@@ -269,9 +269,27 @@ def clear_pending_hysteria_mutation(operation_id: str) -> None:
     if record is None:
         return
     if record["operation_id"] != operation_id:
-        raise RuntimeError("Отказ от очистки чужого журнала Hysteria mutation")
+        raise RuntimeError("Отказ от очистки чужого журнала mutation")
     if record["phase"] not in {"committed", "rolled_back"}:
-        raise RuntimeError("Нельзя очистить незавершённый журнал Hysteria mutation")
+        raise RuntimeError("Нельзя очистить незавершённый журнал mutation")
+
+    # Remove the secret-bearing snapshot first. If the process stops here,
+    # the terminal journal remains and the next startup can retry cleanup.
+    snapshot_dir = Path(SNAPSHOT_DIR)
+    if snapshot_dir.is_symlink():
+        raise RuntimeError(f"Каталог snapshot не может быть символьной ссылкой: {snapshot_dir}")
+    if snapshot_dir.exists():
+        snapshot_path = _snapshot_path(record)
+        snapshot_path.unlink(missing_ok=True)
+        snapshot_fd = os.open(
+            snapshot_dir,
+            os.O_RDONLY | getattr(os, "O_DIRECTORY", 0),
+        )
+        try:
+            os.fsync(snapshot_fd)
+        finally:
+            os.close(snapshot_fd)
+
     path = Path(JOURNAL_PATH)
     directory_fd = os.open(
         path.parent,
@@ -282,19 +300,6 @@ def clear_pending_hysteria_mutation(operation_id: str) -> None:
         os.fsync(directory_fd)
     finally:
         os.close(directory_fd)
-    snapshot_dir = Path(SNAPSHOT_DIR)
-    snapshot_path = snapshot_dir / record["snapshot_file"]
-    snapshot_path.unlink(missing_ok=True)
-    if snapshot_dir.is_dir() and not snapshot_dir.is_symlink():
-        snapshot_fd = os.open(
-            snapshot_dir,
-            os.O_RDONLY | getattr(os, "O_DIRECTORY", 0),
-        )
-        try:
-            os.fsync(snapshot_fd)
-        finally:
-            os.close(snapshot_fd)
-
 
 @client_operation_lock(allow_pending_mutation=True)
 def recover_pending_hysteria_mutation() -> bool:
