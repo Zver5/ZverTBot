@@ -112,12 +112,15 @@ def test_unknown_protocol_has_explicit_resolution_error():
         adapters.get_vpn_client_list_service("unknown")
 
 
-def test_adapter_descriptors_advertise_only_client_list_capability():
+def test_adapter_descriptors_advertise_supported_create_and_rotation_capabilities():
     for protocol in VpnProtocol:
         adapter = adapters.get_vpn_client_list_service(protocol)
         assert adapter.descriptor.protocol is protocol
         assert adapter.descriptor.supports(adapters.VpnCapability.CLIENT_LIST)
-        assert not adapter.descriptor.supports(adapters.VpnCapability.CLIENT_CREATE)
+        assert adapter.descriptor.supports(adapters.VpnCapability.CLIENT_CREATE)
+        assert adapter.descriptor.supports(adapters.VpnCapability.CREDENTIAL_ROTATE) is (
+            protocol is VpnProtocol.HYSTERIA
+        )
 
 
 
@@ -233,3 +236,251 @@ def test_vless_adapter_ignores_non_user_rows_without_email(monkeypatch):
     clients = adapters.get_vpn_client_list_service(VpnProtocol.VLESS).list_clients()
 
     assert [client.username for client in clients] == ["alice"]
+
+
+
+def test_vless_provision_adapter_returns_credential_and_immutable_link(monkeypatch):
+    from services.native_mutation import NativeMutationResult, NativeMutationState
+    from services.vpn_contracts import VpnOperationStatus
+
+    uuid = "123e4567-e89b-12d3-a456-426614174000"
+    monkeypatch.setattr(
+        adapters,
+        "xray_add_user",
+        lambda _username: NativeMutationResult(
+            True,
+            uuid,
+            NativeMutationState.COMMITTED,
+        ),
+    )
+    monkeypatch.setattr(
+        adapters,
+        "xray_get_link",
+        lambda _username: (
+            f"vless://{uuid}@example.invalid:443"
+            "?encryption=none&security=reality&type=tcp"
+            "&sni=example.invalid&fp=chrome&pbk=public-key&sid=short-id#alice"
+        ),
+    )
+
+    result = adapters.get_vpn_client_provision_service("vless").create_client("alice")
+
+    assert result.operation.status is VpnOperationStatus.SUCCEEDED
+    assert result.credential.reveal() == uuid
+    assert len(result.connection_links) == 1
+    assert "123e4567" not in repr(result)
+    assert result.connection_links[0].endpoint_port == 443
+
+
+def test_vless_provision_adapter_reports_partial_when_link_snapshot_fails(
+    monkeypatch,
+):
+    from services.native_mutation import NativeMutationResult, NativeMutationState
+    from services.vpn_contracts import VpnOperationStatus
+
+    uuid = "123e4567-e89b-12d3-a456-426614174000"
+    monkeypatch.setattr(
+        adapters,
+        "xray_add_user",
+        lambda _username: NativeMutationResult(
+            True,
+            uuid,
+            NativeMutationState.COMMITTED,
+        ),
+    )
+    monkeypatch.setattr(adapters, "xray_get_link", lambda _username: "")
+
+    result = adapters.get_vpn_client_provision_service("vless").create_client("alice")
+
+    assert result.operation.status is VpnOperationStatus.PARTIAL
+    assert result.client.username == "alice"
+    assert result.credential.reveal() == uuid
+    assert result.connection_links == ()
+
+
+def test_hysteria_create_and_rotation_use_fresh_credential_links(monkeypatch):
+    from services.native_mutation import NativeMutationResult, NativeMutationState
+    from services.vpn_contracts import VpnOperationStatus
+
+    password = "new-password"
+    uri = (
+        "hysteria2://alice%3Anew-password@example.invalid:443/"
+        "?obfs=salamander&obfs-password=shared-secret"
+        "&sni=example.invalid&insecure=0#alice"
+    )
+    monkeypatch.setattr(
+        adapters,
+        "hysteria_add_user",
+        lambda _username: NativeMutationResult(
+            True,
+            password,
+            NativeMutationState.COMMITTED,
+        ),
+    )
+    monkeypatch.setattr(adapters, "hysteria_rotate_credentials", lambda _username: (
+        NativeMutationResult(True, password, NativeMutationState.COMMITTED)
+    ))
+    monkeypatch.setattr(adapters, "hysteria_get_link", lambda _username: uri)
+
+    adapter = adapters.get_vpn_client_provision_service("hysteria")
+    created = adapter.create_client("alice")
+    rotated = adapters.get_vpn_credential_rotation_service("hysteria").rotate_credentials(
+        "alice"
+    )
+
+    assert created.operation.status is VpnOperationStatus.SUCCEEDED
+    assert created.credential.reveal() == password
+    assert created.connection_links[0].uri.reveal() == uri
+    assert rotated.operation.status is VpnOperationStatus.SUCCEEDED
+    assert rotated.credential.reveal() == password
+    assert rotated.connection_links[0].uri.reveal() == uri
+
+
+def test_native_uncertain_outcome_maps_to_recovery_required(monkeypatch):
+    from services.native_mutation import NativeMutationResult, NativeMutationState
+    from services.vpn_contracts import VpnOperationStatus
+
+    monkeypatch.setattr(
+        adapters,
+        "hysteria_add_user",
+        lambda _username: NativeMutationResult(
+            False,
+            "rollback incomplete",
+            NativeMutationState.UNCERTAIN,
+            "a" * 32,
+        ),
+    )
+
+    result = adapters.get_vpn_client_provision_service("hysteria").create_client("alice")
+
+    assert result.operation.status is VpnOperationStatus.RECOVERY_REQUIRED
+    assert result.operation.reconciliation_id == "a" * 32
+    assert result.client.username == "alice"
+    assert result.credential is None
+
+
+def test_awg_provision_adapter_exports_config_and_reconciles_uncertain_ip(
+    monkeypatch,
+):
+    from services.native_mutation import NativeMutationResult, NativeMutationState
+    from services.vpn_contracts import VpnOperationStatus
+
+    config = (
+        "[Interface]\n"
+        "PrivateKey = client-private\n"
+        "Address = 10.66.66.10/24\n"
+        "Jc = 5\nJmin = 10\nJmax = 50\n"
+        "S1 = 1\nS2 = 2\nS3 = 3\nS4 = 4\n"
+        "H1 = 1\nH2 = 2\nH3 = 3\nH4 = 4\n"
+        "[Peer]\n"
+        "PublicKey = server-public\n"
+        "Endpoint = example.invalid:51820\n"
+        "AllowedIPs = 0.0.0.0/0, ::/0\n"
+    )
+    monkeypatch.setattr(
+        adapters,
+        "awg_add_user",
+        lambda _username: NativeMutationResult(
+            True,
+            "10.66.66.10",
+            NativeMutationState.COMMITTED,
+        ),
+    )
+    monkeypatch.setattr(adapters, "awg_get_config", lambda _username: config)
+
+    result = adapters.get_vpn_client_provision_service("awg").create_client("alice")
+
+    assert result.operation.status is VpnOperationStatus.SUCCEEDED
+    assert result.assigned_address == "10.66.66.10"
+    assert result.client_config.content.reveal() == config
+
+    operation_id = "b" * 32
+    monkeypatch.setattr(
+        adapters,
+        "awg_add_user",
+        lambda _username: NativeMutationResult(
+            False,
+            "runtime rollback failed",
+            NativeMutationState.UNCERTAIN,
+            operation_id,
+        ),
+    )
+    monkeypatch.setattr(
+        adapters,
+        "load_pending_awg_mutation",
+        lambda: {
+            "operation_id": operation_id,
+            "username": "alice",
+            "ip": "10.66.66.11",
+        },
+    )
+
+    uncertain = adapters.get_vpn_client_provision_service("awg").create_client("alice")
+
+    assert uncertain.operation.status is VpnOperationStatus.RECOVERY_REQUIRED
+    assert uncertain.operation.reconciliation_id == operation_id
+    assert uncertain.assigned_address == "10.66.66.11"
+
+
+def test_awg_provision_adapter_reports_partial_if_export_fails(monkeypatch):
+    from services.native_mutation import NativeMutationResult, NativeMutationState
+    from services.vpn_contracts import VpnOperationStatus
+
+    monkeypatch.setattr(
+        adapters,
+        "awg_add_user",
+        lambda _username: NativeMutationResult(
+            True,
+            "10.66.66.10",
+            NativeMutationState.COMMITTED,
+        ),
+    )
+    monkeypatch.setattr(adapters, "awg_get_config", lambda _username: None)
+
+    result = adapters.get_vpn_client_provision_service("awg").create_client("alice")
+
+    assert result.operation.status is VpnOperationStatus.PARTIAL
+    assert result.assigned_address == "10.66.66.10"
+    assert result.client_config is None
+
+
+def test_naiveproxy_provision_adapter_returns_fresh_link(monkeypatch):
+    from services.native_mutation import NativeMutationResult, NativeMutationState
+    from services.vpn_contracts import VpnOperationStatus
+
+    password = "q" * 32
+    monkeypatch.setattr(
+        adapters,
+        "naiveproxy_add_user",
+        lambda _username: NativeMutationResult(
+            True,
+            password,
+            NativeMutationState.COMMITTED,
+        ),
+    )
+    monkeypatch.setattr(
+        adapters,
+        "naiveproxy_get_link",
+        lambda _username: (
+            "naive+https://alice:" + password + "@example.invalid:443?padding=true#NaiveProxy"
+        ),
+    )
+
+    result = adapters.get_vpn_client_provision_service("naiveproxy").create_client(
+        "alice"
+    )
+
+    assert result.operation.status is VpnOperationStatus.SUCCEEDED
+    assert result.credential.reveal() == password
+    assert result.connection_links[0].protocol is VpnProtocol.NAIVEPROXY
+
+
+def test_provision_service_resolution_rejects_unknown_protocol():
+    with pytest.raises(ValueError, match="Unknown VPN client protocol"):
+        adapters.get_vpn_client_provision_service("unknown")
+
+
+def test_rotation_service_is_available_only_for_hysteria():
+    assert adapters.get_vpn_credential_rotation_service("hysteria").descriptor.protocol is VpnProtocol.HYSTERIA
+    with pytest.raises(ValueError, match="does not support credential rotation"):
+        adapters.get_vpn_credential_rotation_service("vless")
