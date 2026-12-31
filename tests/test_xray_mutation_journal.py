@@ -83,14 +83,14 @@ def test_recovery_restores_xray_config_and_active_service_state(
         }
     )
     state = {"config": current, "service": "inactive"}
-    from services.xray import config_manager, config_transaction
+    from services.xray import config_manager
     from utils import service_control
 
     monkeypatch.setattr(config_manager, "load_xray_config", lambda: deepcopy(state["config"]))
     monkeypatch.setattr(
-        config_transaction,
-        "apply_xray_config",
-        lambda candidate, **_kwargs: state.update(config=deepcopy(candidate)),
+        config_manager,
+        "save_xray_config",
+        lambda candidate: state.update(config=deepcopy(candidate)),
     )
     monkeypatch.setattr(
         service_control,
@@ -98,10 +98,11 @@ def test_recovery_restores_xray_config_and_active_service_state(
         lambda _service: state["service"],
     )
 
-    def run_systemctl(action, _service, **_kwargs):
-        state["service"] = "active" if action == "start" else "inactive"
-
-    monkeypatch.setattr(service_control, "run_systemctl", run_systemctl)
+    monkeypatch.setattr(
+        service_control,
+        "restart_service",
+        lambda _service: state.update(service="active"),
+    )
 
     assert journal.recover_pending_xray_mutation() is True
     assert state["config"] == original
@@ -117,21 +118,21 @@ def test_recovery_failure_keeps_xray_journal_for_retry(tmp_path, monkeypatch):
         sample_config(),
         service_was_active=True,
     )
-    from services.xray import config_manager, config_transaction
+    from services.xray import config_manager
     from utils import service_control
 
     monkeypatch.setattr(config_manager, "load_xray_config", sample_config)
-    monkeypatch.setattr(config_transaction, "apply_xray_config", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(config_manager, "save_xray_config", lambda _value: None)
     monkeypatch.setattr(service_control, "get_service_state", lambda _service: "inactive")
     monkeypatch.setattr(
         service_control,
-        "run_systemctl",
-        lambda *_args, **_kwargs: (_ for _ in ()).throw(RuntimeError("start unavailable")),
+        "restart_service",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(RuntimeError("restart unavailable")),
     )
 
     import pytest
 
-    with pytest.raises(RuntimeError, match="start unavailable"):
+    with pytest.raises(RuntimeError, match="restart unavailable"):
         journal.recover_pending_xray_mutation()
 
     pending = journal.load_pending_xray_mutation()
