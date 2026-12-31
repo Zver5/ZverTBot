@@ -39,12 +39,7 @@ class VpnCapability(StrEnum):
 
 @dataclass(frozen=True, slots=True)
 class VpnOperationResult:
-    """Outcome of an operation.
-
-    The value is deliberately excluded from repr: some existing create
-    operations return a UUID or password. Callers must still treat it as
-    sensitive and must never log it.
-    """
+    """Outcome of an operation without an untyped payload."""
 
     success: bool
     message: str

@@ -8,10 +8,10 @@ commands, locking, or rollback logic.
 
 The canonical client protocol identifiers are:
 
-- \`vless\` — implemented by the Xray engine;
-- \`awg\` — AmneziaWG;
-- \`hysteria\` — Hysteria 2;
-- \`naiveproxy\` — NaiveProxy.
+- `vless` — implemented by the Xray engine;
+- `awg` — AmneziaWG;
+- `hysteria` — Hysteria 2;
+- `naiveproxy` — NaiveProxy.
 
 Xray is an implementation/daemon name, not the client protocol identifier used
 by the current application service layer. Cascade is an orchestration feature
@@ -19,23 +19,24 @@ over Xray outbounds and routing, not a client protocol.
 
 ## Contract model
 
-- \`VpnProtocol\` contains application-facing protocol identifiers.
-- \`VpnProtocolDescriptor\` declares only capabilities verified for a concrete
+- `VpnProtocol` contains application-facing protocol identifiers.
+- `VpnProtocolDescriptor` declares only capabilities verified for a concrete
   adapter. A method existing on an object does not imply that it is supported.
-- \`VpnClientService\` contains the core list/create/delete/rename operations.
+- `VpnClientService` contains the core list/create/delete/rename operations.
 - Status, traffic, connection-link and credential-rotation interfaces are
   separate optional protocols. This avoids requiring every adapter to implement
   methods that its protocol cannot support.
-- \`VpnOperationResult\` carries a stable success/message/code envelope.
-  Its optional value is hidden from repr because existing create operations
-  may return UUIDs or passwords. Callers must never log that value.
-- \`VpnClient.metadata\` is copied into an immutable mapping and must contain
+- `VpnOperationResult` carries only a stable success/message/code envelope.
+  Created-client identity and delivery material are represented separately by
+  `VpnClientCreationResult`; credential material uses the redacted
+  `VpnSecret` wrapper and is revealed only at an explicit delivery boundary.
+- `VpnClient.metadata` is copied into an immutable mapping and must contain
   non-secret descriptive strings only.
-- \`VpnConnectionLink.uri\` is hidden from repr: connection URIs may embed
+- `VpnConnectionLink.uri` is hidden from repr: connection URIs may embed
   credentials and must be treated as secrets.
-- Traffic counters are integer bytes. \`None\` means unavailable; zero means a
+- Traffic counters are integer bytes. `None` means unavailable; zero means a
   measured zero. Observation timestamps are timezone-aware datetimes.
-- \`VpnConfigService[ConfigT]\` is generic because native config formats differ.
+- `VpnConfigService[ConfigT]` is generic because native config formats differ.
   For example, AWG uses text configuration while Xray, Hysteria and NaiveProxy
   use structured configuration. There is deliberately no universal config
   dictionary.
@@ -43,10 +44,10 @@ over Xray outbounds and routing, not a client protocol.
 ## Capability and interface rules
 
 1. Adapters must publish a descriptor that matches their implemented behavior.
-2. Callers must check \`ensure_capability\` before using an optional interface.
-3. Unsupported capabilities raise \`UnsupportedVpnCapabilityError\`; callers
+2. Callers must check `ensure_capability` before using an optional interface.
+3. Unsupported capabilities raise `UnsupportedVpnCapabilityError`; callers
    must not silently substitute zero values, empty data or fake success.
-4. \`validate_config\` is read-only. \`apply_config\` owns the native validation,
+4. `validate_config` is read-only. `apply_config` owns the native validation,
    persistence, reload/restart, transaction and rollback sequence.
 5. Generic client metadata and logs must never contain passwords, private keys,
    UUID credentials, tokens or complete connection URIs.
@@ -74,7 +75,7 @@ client service. Their behavior is not uniform:
 
 The first adapter pass must map these existing behaviors without changing
 credential formats, username rules, URI formats, service lifecycle, storage or
-routing. In particular, do not move secrets into \`VpnClient\` or generic
+routing. In particular, do not move secrets into `VpnClient` or generic
 metadata.
 
 ## Preparation sequence
@@ -88,6 +89,6 @@ metadata.
    preserving locks, journals, rollback and service active-state semantics.
 7. Remove duplicated dispatch only after parity and recovery tests pass.
 
-The experimental \`migration/asyncio-aiogram\` branch remains independent. This
+The experimental `migration/asyncio-aiogram` branch remains independent. This
 contract stage does not migrate the Telegram runtime or introduce async
 interfaces.
