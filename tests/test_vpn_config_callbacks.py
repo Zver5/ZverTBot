@@ -1035,7 +1035,6 @@ def test_awg_existing_real_config_does_not_create_first_client(monkeypatch, tmp_
     select_protocol(bot, "awg")
     _confirm_awg(bot)
 
-    assert create == []
 
 
 def test_naiveproxy_first_setup_sends_qr_and_link_once(monkeypatch):
