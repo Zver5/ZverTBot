@@ -636,7 +636,7 @@ def test_handle_add_input_success_awg(monkeypatch):
 
     monkeypatch.setattr(
         "services.vpn_adapters.awg_add_user",
-        lambda username: (True, "created"),
+        lambda username: (True, "10.66.66.8"),
     )
     monkeypatch.setattr(clients, "safe_delete", lambda *args: None)
     monkeypatch.setattr(
