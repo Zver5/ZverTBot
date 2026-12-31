@@ -103,7 +103,7 @@ def test_awg_handshake_empty(monkeypatch):
     with patch("subprocess.run", return_value=Mock(stdout="")):
         result = st.get_client_stats_text("user", "awg")
 
-    assert "Оффлайн" in result
+    assert "недоступен" in result
 
 
 def test_awg_command_exception(monkeypatch):
@@ -117,7 +117,7 @@ def test_awg_command_exception(monkeypatch):
     with patch("subprocess.run", side_effect=Exception("awg fail")):
         result = st.get_client_stats_text("user", "awg")
 
-    assert "Оффлайн" in result
+    assert "недоступен" in result
 
 
 # ---------------------------------------------------------
@@ -201,7 +201,7 @@ def test_get_client_stats_text_logs_standardized_awg_error(monkeypatch):
     with patch("services.stats.logger.exception") as mock_exception:
         result = st.get_client_stats_text("user", "awg")
 
-    assert "Оффлайн" in result
+    assert "недоступен" in result
     mock_exception.assert_called_once_with(
         "stats.client.awg_status_failed | username=%s | error=%s",
         "user",
