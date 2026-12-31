@@ -151,6 +151,14 @@ adapter boundary must avoid these split reads:
   scheme and endpoint_port match the protocol and actual URI. Keep the
   port/label outside the secret URI so the UI does not need to parse or log
   credential-bearing material.
+- Hysteria URI auth is a protocol-specific exception: the current generator
+  percent-encodes the complete `username:password` pair into the URI userinfo
+  component (`username%3Apassword@host`). `urlsplit().password` is therefore
+  empty even though the URI contains valid credentials. Decode that userinfo
+  and split once at the first colon; do not apply NaiveProxy's separate
+  username/password parser to Hysteria links. The contract now validates the
+  decoded username against the client identity and, when both are returned,
+  verifies the URI credential matches the rotation credential.
 
 ### Delete and rename are not ordinary CRUD
 
