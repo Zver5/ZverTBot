@@ -343,7 +343,7 @@ def test_client_stats_awg_online(monkeypatch):
     )
     monkeypatch.setattr(
         st,
-        "get_runtime_peers",
+        "get_runtime_peers_snapshot",
         lambda: {"PUBKEY": peer},
     )
     monkeypatch.setattr(st, "get_latest_handshakes", lambda: {"PUBKEY": 900})
@@ -466,7 +466,7 @@ def test_client_stats_awg_stale_and_never_handshakes_are_offline(monkeypatch):
         allowed_ip="10.0.0.2",
         latest_handshake="old",
     )
-    monkeypatch.setattr(st, "get_runtime_peers", lambda: {"PUBKEY": peer})
+    monkeypatch.setattr(st, "get_runtime_peers_snapshot", lambda: {"PUBKEY": peer})
     monkeypatch.setattr(st.time, "time", lambda: 1000)
     monkeypatch.setattr(st, "fmt_traffic", lambda value: str(value))
 
@@ -491,7 +491,7 @@ def test_client_stats_awg_missing_handshake_timestamp_is_unknown(monkeypatch):
         allowed_ip="10.0.0.2",
         latest_handshake="recent",
     )
-    monkeypatch.setattr(st, "get_runtime_peers", lambda: {"PUBKEY": peer})
+    monkeypatch.setattr(st, "get_runtime_peers_snapshot", lambda: {"PUBKEY": peer})
     monkeypatch.setattr(st, "get_latest_handshakes", lambda: {})
     monkeypatch.setattr(st, "fmt_traffic", lambda value: str(value))
 
