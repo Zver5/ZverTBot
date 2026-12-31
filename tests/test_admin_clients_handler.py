@@ -1096,3 +1096,41 @@ class TestHysteriaCredentialRotation:
             mock_bot, 111222, mock_call, "rotate_hysteria:"
         )
         assert result.text == "❌ Некорректный клиент"
+
+
+def test_create_delivery_failure_does_not_repeat_server_mutation(mock_bot):
+    from services.vpn_contracts import VpnOperationStatus
+
+    message = Mock()
+    message.chat.id = 111222
+    message.from_user.id = 111222
+    message.text = "alice"
+    mock_bot.send_message.return_value = Mock(message_id=22)
+
+    creation = Mock()
+    creation.operation.status = VpnOperationStatus.SUCCEEDED
+    creation.connection_links = (Mock(),)
+    provisioner = Mock()
+    provisioner.create_client.return_value = creation
+
+    with (
+        patch("handlers.admin.clients.bot", mock_bot),
+        patch(
+            "handlers.admin.clients.get_vpn_client_provision_service",
+            return_value=provisioner,
+        ),
+        patch(
+            "handlers.admin.clients.send_connection_link_snapshot",
+            side_effect=RuntimeError("Telegram delivery interrupted"),
+        ),
+        patch("handlers.admin.clients.build_client_card", return_value="CARD"),
+        patch("handlers.admin.clients.client_card_kb", return_value="KB"),
+        patch("handlers.admin.clients.log_action"),
+        patch("handlers.admin.clients.safe_delete"),
+    ):
+        clients_module.handle_add_input(message, "add_vless")
+
+    provisioner.create_client.assert_called_once_with("alice")
+    sent_texts = [call.args[1] for call in mock_bot.send_message.call_args_list]
+    assert any("Клиент создан" in text for text in sent_texts)
+    assert any("Повторно запросите данные из карточки клиента" in text for text in sent_texts)
