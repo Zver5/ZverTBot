@@ -596,7 +596,7 @@ def test_add_user_preserves_uncertain_rollback_as_typed_legacy_result(monkeypatc
     assert message == "NaiveProxy rollback incomplete"
     assert result.state is NativeMutationState.UNCERTAIN
     assert result.uncertain is True
-    with pytest.raises(AttributeError, match="immutable"):
+    with pytest.raises(AttributeError, match="cannot assign to field|immutable"):
         result.state = NativeMutationState.COMMITTED
 
 
