@@ -1133,4 +1133,7 @@ def test_create_delivery_failure_does_not_repeat_server_mutation(mock_bot):
     provisioner.create_client.assert_called_once_with("alice")
     sent_texts = [call.args[1] for call in mock_bot.send_message.call_args_list]
     assert any("Клиент создан" in text for text in sent_texts)
-    assert any("Повторно запросите данные из карточки клиента" in text for text in sent_texts)
+    assert any(
+        "Повторно запросите данные из карточки клиента" in text
+        for text in sent_texts
+    )
