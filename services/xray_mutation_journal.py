@@ -260,12 +260,14 @@ def recover_pending_xray_mutation() -> bool:
 
     from services.client_delete_journal import has_pending_delete
     from services.client_rename_journal import has_pending_client_rename
+    from services.awg_mutation_journal import has_pending_awg_mutation
     from services.hysteria_mutation_journal import has_pending_hysteria_mutation
 
     if (
         has_pending_delete()
         or has_pending_client_rename()
         or has_pending_hysteria_mutation()
+        or has_pending_awg_mutation()
     ):
         raise RuntimeError(
             "Одновременно обнаружены журналы Xray mutation и другая операция; "
