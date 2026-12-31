@@ -34,8 +34,17 @@ def test_prepare_loads_private_record_and_clear_fsyncs_directory(
 ):
     import stat
 
+    real_atomic_write = journal.atomic_write
+    write_modes = []
+
+    def capture_atomic_write(path, content, *, mode=None):
+        write_modes.append(mode)
+        return real_atomic_write(path, content, mode=mode)
+
+    monkeypatch.setattr(journal, "atomic_write", capture_atomic_write)
     path, record = _prepare(monkeypatch, tmp_path, _targets())
 
+    assert write_modes == [0o600]
     assert journal.load_pending_client_rename() == record
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
 
