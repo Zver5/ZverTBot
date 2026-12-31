@@ -199,6 +199,17 @@ class VpnClientStatus:
             raise ValueError("active_connections must be a non-negative int or None")
         _validate_observed_at(self.last_activity_at, "last_activity_at")
         _validate_observed_at(self.observed_at, "observed_at")
+        if self.active_connections is not None:
+            if self.online is None:
+                raise ValueError(
+                    "active_connections requires an authoritative online state"
+                )
+            if self.online is not (self.active_connections > 0):
+                raise ValueError(
+                    "online must agree with the active_connections count"
+                )
+        if self.online is not None and self.observed_at is None:
+            raise ValueError("known online state requires observed_at")
 
 
 @dataclass(frozen=True, slots=True)
