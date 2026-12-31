@@ -206,3 +206,30 @@ def test_naiveproxy_adapter_returns_protocol_clients(monkeypatch):
     ).list_clients()
 
     assert [client.username for client in clients] == ["Alice", "zeta"]
+
+
+
+def test_vless_adapter_ignores_non_user_rows_without_email(monkeypatch):
+    monkeypatch.setattr(adapters, "load_xray_config", lambda: {"inbounds": []})
+    monkeypatch.setattr(
+        adapters,
+        "get_vless_inbounds",
+        lambda _config: [
+            {
+                "settings": {
+                    "clients": [
+                        {"id": "00000000-0000-0000-0000-000000000001"},
+                        None,
+                        {
+                            "email": "alice",
+                            "id": "00000000-0000-0000-0000-000000000002",
+                        },
+                    ]
+                }
+            }
+        ],
+    )
+
+    clients = adapters.get_vpn_client_list_service(VpnProtocol.VLESS).list_clients()
+
+    assert [client.username for client in clients] == ["alice"]
