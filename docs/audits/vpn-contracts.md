@@ -224,6 +224,65 @@ activity estimate. For NaiveProxy, request activity is not connection presence.
 - Never let a client-adapter refactor alter Xray cascade outbounds, routing,
   listener state or config transaction ownership.
 
+## Confirmed blockers in current manager result semantics
+
+The contract types can represent partial and recovery-required outcomes, but
+several existing manager APIs currently erase the distinction before an adapter
+can map it. These are migration blockers, not reasons to guess from message text.
+
+### Create operations
+
+- `xray_add_user` returns `(bool, str)` and catches every exception from
+  `apply_xray_config`. That transaction can raise after a failed rollback.
+  The adapter currently cannot reliably distinguish a clean rejection from a
+  configuration or service state that needs operator recovery.
+- `awg_add_user` writes the registry before applying the live peer and then
+  persists `awg0.conf`. If persistent config writing fails, it attempts to
+  remove the live peer. If that rollback command also fails, the manager only
+  logs the failure, removes the registry entry and returns `False`. This can
+  leave an untracked live peer. The manager must surface rollback failure as a
+  typed recovery-required outcome and preserve enough identity to reconcile
+  runtime, registry and config.
+- `hysteria_add_user` and `naiveproxy_add_user` also convert all exceptions
+  into `(False, message)`. Their native apply helpers attempt config and
+  service rollback, but explicitly raise when rollback itself fails. The
+  outer create methods erase that distinction. Adapters must not classify
+  these cases by parsing localized exception strings.
+
+Before wiring create adapters, introduce a typed native outcome or a narrow
+exception hierarchy that distinguishes: rejected before mutation, committed,
+rolled back completely, partial mutation, and recovery required. Preserve the
+existing public tuple API until all callers are migrated or provide a
+compatibility wrapper around the typed result.
+
+### Credential rotation and delivery
+
+- `hysteria_rotate_credentials` currently returns only a boolean and a
+  localized message after committing the new password. It does not return the
+  new password or link. A future adapter must capture the generated password
+  at the mutation boundary and build the fresh link from that exact credential;
+  it must not re-read mutable config later and assume it is still the same
+  credential.
+- The current delivery helper regenerates VLESS links and AWG config in
+  separate reads for different delivery artifacts. A migration must pass one
+  immutable material snapshot through QR, text and document generation.
+- Telegram send failures occur after server-side mutations. They need a
+  delivery result separate from the mutation result; retrying create or
+  rotation is unsafe.
+
+### Required pre-adapter changes
+
+1. Add typed mutation/rollback outcomes to the native create and rotation
+   boundaries without changing existing handler behavior yet.
+2. Add fault-injection tests for AWG runtime-removal failure after config-write
+   failure, and for rollback failure in Xray, Hysteria and NaiveProxy.
+3. Verify that every recovery-required outcome leaves enough journal or
+   reconciliation data to block unsafe follow-up mutations and restore a
+   consistent runtime/config/registry state.
+4. Only then implement adapters and map the typed native outcomes to
+   `VpnOperationStatus`; do not infer transaction state from a boolean,
+   localized message or generic exception string.
+
 ## Required migration gates
 
 The model unit tests in this PR are necessary but not sufficient. Before any
