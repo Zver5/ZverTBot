@@ -295,6 +295,10 @@ def recover_pending_naiveproxy_mutation() -> bool:
     if record is None:
         return False
 
+    if record["phase"] in {"committed", "rolled_back"}:
+        clear_pending_naiveproxy_mutation(record["operation_id"])
+        return True
+
     from services.awg_mutation_journal import has_pending_awg_mutation
     from services.client_delete_journal import has_pending_delete
     from services.client_rename_journal import has_pending_client_rename
@@ -313,9 +317,7 @@ def recover_pending_naiveproxy_mutation() -> bool:
             "автоматическое восстановление остановлено"
         )
 
-    if record["phase"] in {"committed", "rolled_back"}:
-        clear_pending_naiveproxy_mutation(record["operation_id"])
-        return True
+
 
     snapshot = load_naiveproxy_snapshot(record)
     from services.naiveproxy.client_manager import (
