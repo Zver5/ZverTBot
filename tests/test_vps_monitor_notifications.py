@@ -1,3 +1,4 @@
+import json
 import stat
 
 import pytest
@@ -63,6 +64,47 @@ def test_enqueue_does_not_overwrite_corrupt_queue(tmp_path):
     quarantined = list(tmp_path.glob("notifications.json.corrupt-*"))
     assert len(quarantined) == 1
     assert quarantined[0].read_text(encoding="utf-8") == original
+
+
+def test_notification_queue_delegates_to_shared_atomic_writer(monkeypatch, tmp_path):
+    from services import vps_monitor_notifications as queue
+
+    path = tmp_path / "notifications.json"
+    pending = [
+        PendingNotification("123", "zvertbot", MonitorState.DOWN, "service down")
+    ]
+    calls = []
+
+    monkeypatch.setattr(
+        queue,
+        "atomic_write",
+        lambda target, content, *, mode=None: calls.append(
+            (target, content, mode)
+        ),
+    )
+
+    save_pending_notifications(pending, path)
+
+    assert calls == [
+        (
+            path,
+            json.dumps(
+                [
+                    {
+                        "chat_id": "123",
+                        "service": "zvertbot",
+                        "state": MonitorState.DOWN,
+                        "message": "service down",
+                        "kind": "transition",
+                    }
+                ],
+                ensure_ascii=False,
+                indent=2,
+            )
+            + "\n",
+            0o600,
+        )
+    ]
 
 
 def test_saved_notification_queue_has_private_mode_and_round_trips(tmp_path):

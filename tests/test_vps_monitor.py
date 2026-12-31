@@ -264,6 +264,43 @@ def test_external_monitor_without_scheme_uses_http(monkeypatch, tmp_path):
     assert calls == [("http://203.0.113.20:8123", 5.0)]
 
 
+def test_external_monitor_cache_delegates_to_shared_atomic_writer(
+    monkeypatch, tmp_path
+):
+    from services import vps_monitor
+
+    target = tmp_path / "vps_external_monitor.json"
+    monitor = ExternalHttpMonitor(
+        key="home_assistant",
+        name="Home Assistant",
+        icon="🏠",
+        url="http://127.0.0.1:8123",
+    )
+    calls = []
+    monkeypatch.setattr(vps_monitor, "EXTERNAL_MONITOR_CACHE_FILE", target)
+    monkeypatch.setattr(
+        vps_monitor,
+        "atomic_write",
+        lambda path, content: calls.append((path, content)),
+    )
+
+    vps_monitor._write_external_monitor_cache(monitor, True, "HTTP 200", 42)
+
+    payload = {
+        "home_assistant": {
+            "name": "Home Assistant",
+            "icon": "🏠",
+            "url": "http://127.0.0.1:8123",
+            "healthy": True,
+            "details": "HTTP 200",
+            "latency_ms": 42,
+            "checked_at": json.loads(calls[0][1])["home_assistant"]["checked_at"],
+        }
+    }
+    assert calls[0][0] == target
+    assert json.loads(calls[0][1]) == payload
+
+
 def test_external_monitor_http_200_is_healthy(monkeypatch, tmp_path):
     class Response:
         status = 200
