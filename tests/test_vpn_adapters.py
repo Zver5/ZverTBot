@@ -342,6 +342,11 @@ def test_native_uncertain_outcome_maps_to_recovery_required(monkeypatch):
     from services.native_mutation import NativeMutationResult, NativeMutationState
     from services.vpn_contracts import VpnOperationStatus
 
+    monkeypatch.setattr(
+        adapters,
+        "load_pending_hysteria_mutation",
+        lambda: {"operation_id": "a" * 32, "phase": "prepared"},
+    )
     monkeypatch.setattr(adapters, "recover_pending_hysteria_mutation", lambda: False)
     monkeypatch.setattr(
         adapters,
@@ -417,6 +422,7 @@ def test_awg_provision_adapter_exports_config_and_reconciles_uncertain_ip(
             "operation_id": operation_id,
             "username": "alice",
             "ip": "10.66.66.11",
+            "phase": "prepared",
         },
     )
 
@@ -510,6 +516,11 @@ def test_uncertain_mutation_that_recovers_immediately_is_reported_as_failed(
             NativeMutationState.UNCERTAIN,
             "c" * 32,
         ),
+    )
+    monkeypatch.setattr(
+        adapters,
+        "load_pending_hysteria_mutation",
+        lambda: {"operation_id": "c" * 32, "phase": "prepared"},
     )
     monkeypatch.setattr(adapters, "recover_pending_hysteria_mutation", lambda: True)
 
