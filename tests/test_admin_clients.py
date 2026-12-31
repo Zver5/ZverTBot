@@ -270,7 +270,7 @@ def test_handle_add_input_vless_creation_error_result(monkeypatch):
     clients.handle_add_input(message, "add_vless")
 
     assert calls[-1] == (
-        (123, "VLESS error"),
+        (123, "VPN mutation failed; inspect server logs for details"),
         {"reply_markup": "MAIN_KB"},
     )
 
