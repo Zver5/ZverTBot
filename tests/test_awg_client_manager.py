@@ -98,6 +98,20 @@ def test_awg_add_user_not_ready(monkeypatch):
     assert calls == []
 
 
+def test_awg_add_user_rejects_invalid_username_before_side_effects(monkeypatch):
+    from services.awg import client_manager as cm
+
+    def unexpected_command(*args, **kwargs):
+        raise AssertionError("AWG commands must not run for an invalid username")
+
+    monkeypatch.setattr(cm.subprocess, "run", unexpected_command)
+
+    ok, message = cm.awg_add_user("alice\n[Peer]")
+
+    assert ok is False
+    assert "Некорректное имя клиента" in message
+
+
 def test_awg_add_user_success(monkeypatch):
     from services.awg import client_manager as cm
 
