@@ -1,4 +1,4 @@
-"""Tests for the first, read-only VPN adapter migration slice."""
+"""Tests for VPN list, provisioning and credential-rotation adapters."""
 
 from __future__ import annotations
 
