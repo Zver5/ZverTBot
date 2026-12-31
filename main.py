@@ -6,6 +6,7 @@ from core.callback_router import register_callback_router
 from core.handler_loader import load_handler_modules
 from handlers.admin.navigation import refresh_admin_main_menu_keyboards
 from handlers.navigation_registry import register_navigation_screens
+from services.awg_mutation_journal import recover_pending_awg_mutation
 from services.cascade.connection_monitor import (
     start_connection_monitor,
     stop_connection_monitor,
@@ -28,6 +29,7 @@ def _refresh_update_menu(_state):
 # or monitors start.
 recover_pending_hysteria_mutation()
 recover_pending_xray_mutation()
+recover_pending_awg_mutation()
 recover_pending_client_rename()
 recover_pending_client_delete()
 
