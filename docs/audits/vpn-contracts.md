@@ -951,3 +951,13 @@ administrator-visible lifetime usage. A reset that has already accumulated
 past the previous snapshot cannot be distinguished from normal monotonic
 growth without a persisted counter epoch; adding that epoch is part of the
 remaining traffic-adapter work.
+
+### Hysteria telemetry payload validation
+
+The Hysteria `/traffic` and `/online` readers now fail the complete snapshot
+when any returned client entry is malformed, incomplete, negative, or uses a
+non-integer value. They no longer silently skip a bad row or coerce booleans,
+floats, and missing counters into plausible values. The collector can therefore
+retain the previous persisted snapshot on an unreliable API response instead
+of treating a partial response as zero traffic or an authoritative offline
+state. An empty object remains a valid empty snapshot.
