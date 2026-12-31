@@ -513,7 +513,8 @@ def test_uncertain_mutation_that_recovers_immediately_is_reported_as_failed(
     )
     monkeypatch.setattr(adapters, "recover_pending_hysteria_mutation", lambda: True)
 
-    result = adapters.get_vpn_client_provision_service("hysteria").create_client("alice")
+    provision_service = adapters.get_vpn_client_provision_service("hysteria")
+    result = provision_service.create_client("alice")
 
     assert result.operation.status is VpnOperationStatus.FAILED
     assert result.client is None
