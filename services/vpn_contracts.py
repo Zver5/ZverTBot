@@ -251,6 +251,12 @@ class VpnTrafficStats:
             if value is not None and value < 0:
                 raise ValueError(f"{name} must be non-negative")
         _validate_observed_at(self.observed_at, "observed_at")
+        if (
+            self.upload_bytes is not None or self.download_bytes is not None
+        ) and self.observed_at is None:
+            raise ValueError(
+                "observed_at is required when traffic counters are available"
+            )
         if self.counter_epoch is not None and (
             not isinstance(self.counter_epoch, str) or not self.counter_epoch.strip()
         ):
