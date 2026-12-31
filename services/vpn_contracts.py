@@ -354,7 +354,30 @@ class VpnConnectionLink:
             raise ValueError("connection URI scheme does not match protocol")
         if not parsed_uri.hostname or not parsed_uri.username or parsed_port is None:
             raise ValueError("connection URI must include credentials, host and port")
-        if self.protocol is VpnProtocol.HYSTERIA:
+        if self.protocol is VpnProtocol.VLESS:
+            query = parse_qs(parsed_uri.query, keep_blank_values=True)
+            required_values = {
+                "encryption": ["none"],
+                "security": ["reality"],
+                "type": ["tcp"],
+                "fp": ["chrome"],
+            }
+            if any(query.get(key) != value for key, value in required_values.items()):
+                raise ValueError(
+                    "VLESS URI must preserve the native Reality transport parameters"
+                )
+            if any(
+                len(query.get(key, [])) != 1 or not query[key][0]
+                for key in ("sni", "pbk", "sid")
+            ):
+                raise ValueError(
+                    "VLESS Reality URI must include one non-empty SNI, public key and short ID"
+                )
+            if "flow" in query and (
+                len(query["flow"]) != 1 or not query["flow"][0]
+            ):
+                raise ValueError("VLESS URI flow parameter must be a single non-empty value")
+        elif self.protocol is VpnProtocol.HYSTERIA:
             # The existing Hysteria generator percent-encodes the complete
             # "username:password" auth field, so urlsplit().password is None.
             auth = unquote(parsed_uri.username or "")
@@ -366,8 +389,10 @@ class VpnConnectionLink:
             query = parse_qs(parsed_uri.query, keep_blank_values=True)
             if (
                 query.get("obfs") != ["salamander"]
-                or not query.get("obfs-password", [""])[0]
-                or not query.get("sni", [""])[0]
+                or len(query.get("obfs-password", [])) != 1
+                or not query["obfs-password"][0]
+                or len(query.get("sni", [])) != 1
+                or not query["sni"][0]
                 or query.get("insecure") != ["0"]
             ):
                 raise ValueError(
