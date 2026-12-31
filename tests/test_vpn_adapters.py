@@ -20,7 +20,10 @@ def test_vless_adapter_returns_deterministic_client_identity_snapshot(monkeypatc
                 "settings": {
                     "clients": [
                         {"email": "Zed", "id": "00000000-0000-0000-0000-000000000003"},
-                        {"email": "alice", "id": "00000000-0000-0000-0000-000000000001"},
+                        {
+                            "email": "alice",
+                            "id": "00000000-0000-0000-0000-000000000001",
+                        },
                     ]
                 },
             },
