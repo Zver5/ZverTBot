@@ -405,7 +405,7 @@ def test_config_validation_service_accepts_native_non_mapping_config_types() -> 
 
 def test_connection_link_redacts_uri_from_repr() -> None:
     link = VpnConnectionLink(
-        VpnSecret("vless://secret@example.invalid:443?encryption=none&security=reality&type=tcp&sni=example.invalid&fp=chrome&pbk=public-key&sid=short-id"),
+        VpnSecret("vless://123e4567-e89b-12d3-a456-426614174000@example.invalid:443?encryption=none&security=reality&type=tcp&sni=example.invalid&fp=chrome&pbk=public-key&sid=short-id"),
         VpnProtocol.VLESS,
         "alice",
         endpoint_port=443,
@@ -414,10 +414,35 @@ def test_connection_link_redacts_uri_from_repr() -> None:
     assert "secret" not in repr(link)
 
 
+def test_vless_link_requires_uuid_only_userinfo() -> None:
+    with pytest.raises(ValueError, match="valid UUID"):
+        VpnConnectionLink(
+            VpnSecret(
+                "vless://not-a-uuid@example.invalid:443?encryption=none"
+                "&security=reality&type=tcp&sni=example.invalid&fp=chrome"
+                "&pbk=public-key&sid=short-id"
+            ),
+            VpnProtocol.VLESS,
+            "alice",
+            endpoint_port=443,
+        )
+    with pytest.raises(ValueError, match="only its UUID"):
+        VpnConnectionLink(
+            VpnSecret(
+                "vless://123e4567-e89b-12d3-a456-426614174000:extra"
+                "@example.invalid:443?encryption=none&security=reality&type=tcp"
+                "&sni=example.invalid&fp=chrome&pbk=public-key&sid=short-id"
+            ),
+            VpnProtocol.VLESS,
+            "alice",
+            endpoint_port=443,
+        )
+
+
 def test_vless_link_requires_complete_reality_parameters() -> None:
     with pytest.raises(ValueError, match="native Reality transport"):
         VpnConnectionLink(
-            VpnSecret("vless://uuid@example.invalid:443?security=reality"),
+            VpnSecret("vless://123e4567-e89b-12d3-a456-426614174000@example.invalid:443?security=reality"),
             VpnProtocol.VLESS,
             "alice",
             endpoint_port=443,
@@ -425,7 +450,7 @@ def test_vless_link_requires_complete_reality_parameters() -> None:
     with pytest.raises(ValueError, match="one non-empty SNI"):
         VpnConnectionLink(
             VpnSecret(
-                "vless://uuid@example.invalid:443?encryption=none&security=reality"
+                "vless://123e4567-e89b-12d3-a456-426614174000@example.invalid:443?encryption=none&security=reality"
                 "&type=tcp&fp=chrome&pbk=public-key&sid=short-id"
             ),
             VpnProtocol.VLESS,
@@ -438,7 +463,7 @@ def test_vless_link_rejects_duplicate_reality_parameters() -> None:
     with pytest.raises(ValueError, match="one non-empty SNI"):
         VpnConnectionLink(
             VpnSecret(
-                "vless://uuid@example.invalid:443?encryption=none&security=reality"
+                "vless://123e4567-e89b-12d3-a456-426614174000@example.invalid:443?encryption=none&security=reality"
                 "&type=tcp&sni=one.example&sni=two.example&fp=chrome"
                 "&pbk=public-key&sid=short-id"
             ),
@@ -450,7 +475,7 @@ def test_vless_link_rejects_duplicate_reality_parameters() -> None:
 
 def test_connection_link_preserves_port_and_ui_label_metadata() -> None:
     link = VpnConnectionLink(
-        VpnSecret("vless://secret@example.invalid:443?encryption=none&security=reality&type=tcp&sni=example.invalid&fp=chrome&pbk=public-key&sid=short-id"),
+        VpnSecret("vless://123e4567-e89b-12d3-a456-426614174000@example.invalid:443?encryption=none&security=reality&type=tcp&sni=example.invalid&fp=chrome&pbk=public-key&sid=short-id"),
         VpnProtocol.VLESS,
         "alice",
         endpoint_port=443,
@@ -469,7 +494,7 @@ def test_connection_link_preserves_port_and_ui_label_metadata() -> None:
 
     with pytest.raises(ValueError, match="does not match"):
         VpnConnectionLink(
-            VpnSecret("vless://secret@example.invalid:443?encryption=none&security=reality&type=tcp&sni=example.invalid&fp=chrome&pbk=public-key&sid=short-id"),
+            VpnSecret("vless://123e4567-e89b-12d3-a456-426614174000@example.invalid:443?encryption=none&security=reality&type=tcp&sni=example.invalid&fp=chrome&pbk=public-key&sid=short-id"),
             VpnProtocol.VLESS,
             "alice",
             endpoint_port=2096,
@@ -477,7 +502,7 @@ def test_connection_link_preserves_port_and_ui_label_metadata() -> None:
 
     with pytest.raises(ValueError, match="scheme"):
         VpnConnectionLink(
-            VpnSecret("vless://secret@example.invalid:443?encryption=none&security=reality&type=tcp&sni=example.invalid&fp=chrome&pbk=public-key&sid=short-id"),
+            VpnSecret("vless://123e4567-e89b-12d3-a456-426614174000@example.invalid:443?encryption=none&security=reality&type=tcp&sni=example.invalid&fp=chrome&pbk=public-key&sid=short-id"),
             VpnProtocol.HYSTERIA,
             "alice",
             endpoint_port=443,
@@ -613,13 +638,13 @@ def test_connection_link_service_supports_multiple_inbounds() -> None:
         def get_connection_links(self, username: str):
             return (
                 VpnConnectionLink(
-                    VpnSecret("vless://first-secret@example.invalid:443?encryption=none&security=reality&type=tcp&sni=example.invalid&fp=chrome&pbk=public-key&sid=short-id"),
+                    VpnSecret("vless://123e4567-e89b-12d3-a456-426614174001@example.invalid:443?encryption=none&security=reality&type=tcp&sni=example.invalid&fp=chrome&pbk=public-key&sid=short-id"),
                     VpnProtocol.VLESS,
                     username,
                     endpoint_port=443,
                 ),
                 VpnConnectionLink(
-                    VpnSecret("vless://second-secret@example.invalid:8443?encryption=none&security=reality&type=tcp&sni=example.invalid&fp=chrome&pbk=public-key&sid=short-id"),
+                    VpnSecret("vless://123e4567-e89b-12d3-a456-426614174002@example.invalid:8443?encryption=none&security=reality&type=tcp&sni=example.invalid&fp=chrome&pbk=public-key&sid=short-id"),
                     VpnProtocol.VLESS,
                     username,
                     endpoint_port=8443,
@@ -714,7 +739,7 @@ def test_naiveproxy_rotation_rejects_link_with_old_password() -> None:
 def test_vless_rotation_rejects_link_with_old_uuid() -> None:
     link = VpnConnectionLink(
         VpnSecret(
-            "vless://old-uuid@example.invalid:443?encryption=none&security=reality&type=tcp&sni=example.invalid&fp=chrome&pbk=public-key&sid=short-id"
+            "vless://123e4567-e89b-12d3-a456-426614174003@example.invalid:443?encryption=none&security=reality&type=tcp&sni=example.invalid&fp=chrome&pbk=public-key&sid=short-id"
         ),
         VpnProtocol.VLESS,
         "alice",
