@@ -538,14 +538,18 @@ def _validate_awg_client_config(
     interfaces = sections.get("interface", [])
     peers = sections.get("peer", [])
     if len(interfaces) != 1 or not peers:
-        raise ValueError("AWG client config must contain one Interface and at least one Peer")
+        raise ValueError(
+            "AWG client config must contain one Interface and at least one Peer"
+        )
     interface = interfaces[0]
     if not interface.get("privatekey"):
         raise ValueError("AWG client config is missing Interface PrivateKey")
     addresses = interface.get("address", "").split(",")
     try:
         configured_addresses = {
-            ipaddress.ip_interface(value.strip()).ip for value in addresses if value.strip()
+            ipaddress.ip_interface(value.strip()).ip
+            for value in addresses
+            if value.strip()
         }
         expected_address = ipaddress.ip_address(assigned_address)
     except ValueError as exc:
