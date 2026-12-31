@@ -39,7 +39,13 @@ class VpnCapability(StrEnum):
 
 
 class VpnOperationStatus(StrEnum):
-    """Mutation outcome; a boolean cannot represent partial/recovery states."""
+    """Mutation outcome; PARTIAL is committed-but-undelivered, recovery is uncertain.
+
+    FAILED means no mutation remains committed. PARTIAL means the server-side
+    mutation committed but a post-commit step such as Telegram delivery failed.
+    RECOVERY_REQUIRED means state is uncertain/inconsistent and a durable
+    reconciliation record is required.
+    """
 
     SUCCEEDED = "succeeded"
     FAILED = "failed"
@@ -134,8 +140,9 @@ class VpnSecret:
 class VpnClientCreationResult:
     """Committed client identity and protocol-specific creation material.
 
-    A successful server-side create does not mean Telegram delivery succeeded.
-    Delivery is a separate step; callers must never retry creation merely
+    Retain the generated credential for password/UUID protocols and the exact
+    immutable client-config snapshot for AWG. A server-side commit does not
+    mean Telegram delivery succeeded; callers must never retry creation merely
     because a QR, link or document could not be sent.
     """
 
