@@ -527,18 +527,13 @@ can map it. These are migration blockers, not reasons to guess from message text
 
 ### Create operations
 
-- AWG has a username-validation gap at the current mutation boundary.
-  `awg_add_user()` does not call `validate_username()`, and
-  `handlers.admin.clients.handle_add_input()` only strips/rejects an empty
-  string before dispatching to the manager. `add_peer_to_config()` interpolates
-  the supplied username directly into a `# Name:` line in `awg0.conf`.
-  Newlines/control characters can therefore escape the comment and inject or
-  corrupt AWG configuration text. The new adapter must not rely on handler
-  validation: validate the protocol-specific username at the manager/service
-  boundary before any registry or config write. Add direct-manager tests for
-  newline, carriage return, section markers, whitespace and non-ASCII input.
-  Apply the same boundary validation to rename paths that write AWG comments;
-  handler-only validation is not a service invariant.
+- AWG username injection is now guarded at the native boundary.
+  `awg_add_user()` rejects names outside the protocol username allowlist
+  before running commands or writing state. `add_peer_to_config()` repeats
+  validation before interpolating a name into the `# Name:` comment, and
+  `rename_peer_in_config()` rejects an invalid replacement name. Regression
+  tests cover newline/config-section injection through create and rename
+  helpers; handler-side validation is not treated as a security boundary.
 - `xray_add_user` returns `(bool, str)` and catches every exception from
   `apply_xray_config`. That transaction can raise after a failed rollback.
   The adapter currently cannot reliably distinguish a clean rejection from a
