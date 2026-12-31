@@ -227,9 +227,10 @@ def test_config_validation_service_accepts_native_non_mapping_config_types() -> 
 
 def test_connection_link_redacts_uri_from_repr() -> None:
     link = VpnConnectionLink(
-        VpnSecret("vless://secret@example.invalid"),
+        VpnSecret("vless://secret@example.invalid:443"),
         VpnProtocol.VLESS,
         "alice",
+        endpoint_port=443,
     )
     assert link.uri.reveal().startswith("vless://")
     assert "secret" not in repr(link)
@@ -248,7 +249,7 @@ def test_connection_link_preserves_port_and_ui_label_metadata() -> None:
 
     with pytest.raises(ValueError, match="endpoint_port"):
         VpnConnectionLink(
-            VpnSecret("vless://secret@example.invalid"),
+            VpnSecret("vless://secret@example.invalid:70000"),
             VpnProtocol.VLESS,
             "alice",
             endpoint_port=70000,
@@ -264,16 +265,18 @@ def test_connection_link_preserves_port_and_ui_label_metadata() -> None:
 
     with pytest.raises(ValueError, match="scheme"):
         VpnConnectionLink(
-            VpnSecret("vless://secret@example.invalid"),
+            VpnSecret("vless://secret@example.invalid:443"),
             VpnProtocol.HYSTERIA,
             "alice",
+            endpoint_port=443,
         )
 
     with pytest.raises(ValueError, match="AWG uses"):
         VpnConnectionLink(
-            VpnSecret("awg://secret@example.invalid"),
+            VpnSecret("awg://secret@example.invalid:443"),
             VpnProtocol.AWG,
             "alice",
+            endpoint_port=443,
         )
 
 
@@ -282,14 +285,16 @@ def test_connection_link_service_supports_multiple_inbounds() -> None:
         def get_connection_links(self, username: str):
             return (
                 VpnConnectionLink(
-                    VpnSecret("vless://first-secret@example.invalid"),
+                    VpnSecret("vless://first-secret@example.invalid:443"),
                     VpnProtocol.VLESS,
                     username,
+                    endpoint_port=443,
                 ),
                 VpnConnectionLink(
-                    VpnSecret("vless://second-secret@example.invalid"),
+                    VpnSecret("vless://second-secret@example.invalid:8443"),
                     VpnProtocol.VLESS,
                     username,
+                    endpoint_port=8443,
                 ),
             )
 
@@ -321,9 +326,10 @@ def test_client_config_redacts_exported_content_from_repr() -> None:
 def test_rotation_success_requires_fresh_delivery_material() -> None:
     client = VpnClient("alice", VpnProtocol.HYSTERIA)
     link = VpnConnectionLink(
-        VpnSecret("hysteria2://alice:new-password@example.invalid"),
+        VpnSecret("hysteria2://alice:new-password@example.invalid:443"),
         VpnProtocol.HYSTERIA,
         "alice",
+        endpoint_port=443,
     )
     result = VpnCredentialRotationResult(
         VpnOperationResult(VpnOperationStatus.SUCCEEDED, "rotated"),

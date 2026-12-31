@@ -226,7 +226,7 @@ class VpnConnectionLink:
     uri: VpnSecret = field(repr=False)
     protocol: VpnProtocol
     username: str
-    endpoint_port: int | None = None
+    endpoint_port: int
     label: str | None = None
 
     def __post_init__(self) -> None:
@@ -236,11 +236,8 @@ class VpnConnectionLink:
             raise TypeError("protocol must be a VpnProtocol")
         if not isinstance(self.username, str) or not self.username.strip():
             raise ValueError("username must be a non-empty string")
-        if self.endpoint_port is not None and (
-            type(self.endpoint_port) is not int
-            or not 1 <= self.endpoint_port <= 65535
-        ):
-            raise ValueError("endpoint_port must be between 1 and 65535 or None")
+        if type(self.endpoint_port) is not int or not 1 <= self.endpoint_port <= 65535:
+            raise ValueError("endpoint_port must be between 1 and 65535")
         expected_schemes = {
             VpnProtocol.VLESS: "vless",
             VpnProtocol.HYSTERIA: "hysteria2",
@@ -256,7 +253,9 @@ class VpnConnectionLink:
             raise ValueError("connection URI is malformed") from exc
         if parsed_uri.scheme != expected_scheme:
             raise ValueError("connection URI scheme does not match protocol")
-        if self.endpoint_port is not None and parsed_port != self.endpoint_port:
+        if not parsed_uri.hostname or not parsed_uri.username or parsed_port is None:
+            raise ValueError("connection URI must include credentials, host and port")
+        if parsed_port != self.endpoint_port:
             raise ValueError("endpoint_port does not match the connection URI")
         if self.label is not None and (
             not isinstance(self.label, str) or not self.label.strip()
@@ -285,6 +284,7 @@ class VpnClientConfig:
             self.filename in {".", ".."}
             or "/" in self.filename
             or "\\" in self.filename
+            or ":" in self.filename
             or "\x00" in self.filename
         ):
             raise ValueError("filename must be a safe basename, not a path")
