@@ -807,10 +807,10 @@ def test_hysteria_traffic_adapter_does_not_replace_api_failure_with_zero(
 
 def test_protocols_without_status_or_traffic_capability_are_rejected():
     with pytest.raises(ValueError, match="does not support client status"):
-        adapters.get_vpn_client_status_service(VpnProtocol.AWG)
+        adapters.get_vpn_client_status_service(VpnProtocol.VLESS)
 
     with pytest.raises(ValueError, match="does not support traffic stats"):
-        adapters.get_vpn_traffic_stats_service(VpnProtocol.AWG)
+        adapters.get_vpn_traffic_stats_service(VpnProtocol.VLESS)
 
 def test_hysteria_telemetry_adapters_return_none_when_config_is_missing(
     monkeypatch,
