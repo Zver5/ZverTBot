@@ -340,7 +340,10 @@ class VpnCredentialRotationResult:
             raise ValueError("connection links must belong to the rotated client")
         object.__setattr__(self, "connection_links", links)
 
-        if self.operation.status is not VpnOperationStatus.FAILED and self.client is None:
+        if (
+            self.operation.status is not VpnOperationStatus.FAILED
+            and self.client is None
+        ):
             raise ValueError(
                 "non-failed rotation must identify the client for reconciliation"
             )
