@@ -110,11 +110,37 @@ def test_successful_awg_creation_requires_assigned_address() -> None:
         )
 
 
+def test_committed_awg_creation_requires_config_snapshot() -> None:
+    with pytest.raises(ValueError, match="client_config snapshot"):
+        VpnClientCreationResult(
+            VpnOperationResult(VpnOperationStatus.SUCCEEDED, "created"),
+            client=VpnClient("alice", VpnProtocol.AWG),
+            assigned_address="10.66.66.8",
+        )
+
+
 def test_successful_non_awg_creation_requires_generated_credential() -> None:
     with pytest.raises(ValueError, match="generated credential"):
         VpnClientCreationResult(
             VpnOperationResult(VpnOperationStatus.SUCCEEDED, "created"),
             client=VpnClient("alice", VpnProtocol.VLESS),
+        )
+
+
+def test_awg_creation_config_snapshot_must_match_client_identity() -> None:
+    config = VpnClientConfig(
+        VpnProtocol.AWG,
+        "bob",
+        "alice.conf",
+        "text/plain",
+        VpnSecret("[Interface]"),
+    )
+    with pytest.raises(ValueError, match="belong to the created client"):
+        VpnClientCreationResult(
+            VpnOperationResult(VpnOperationStatus.SUCCEEDED, "created"),
+            client=VpnClient("alice", VpnProtocol.AWG),
+            assigned_address="10.66.66.8",
+            client_config=config,
         )
 
 
@@ -144,11 +170,13 @@ def test_partial_creation_can_report_committed_client_without_delivery() -> None
     result = VpnClientCreationResult(
         VpnOperationResult(
             VpnOperationStatus.PARTIAL,
-            "client exists but delivery material is unavailable",
+            "client exists but Telegram delivery failed",
         ),
         client=client,
+        credential=VpnSecret("generated-uuid"),
     )
     assert result.client is client
+    assert result.credential is not None
     assert result.operation.success is False
 
 
@@ -439,6 +467,7 @@ def test_partial_awg_creation_requires_valid_address_for_reconciliation() -> Non
     operation = VpnOperationResult(
         VpnOperationStatus.RECOVERY_REQUIRED,
         "AWG runtime peer rollback failed",
+        reconciliation_id="awg-recovery-123",
     )
     client = VpnClient("alice", VpnProtocol.AWG)
 
@@ -623,14 +652,23 @@ def test_partial_rotation_requires_client_identity_for_reconciliation() -> None:
         )
 
 
+def test_partial_rotation_without_new_material_requires_recovery() -> None:
+    with pytest.raises(ValueError, match="partial rotation must retain"):
+        VpnCredentialRotationResult(
+            VpnOperationResult(VpnOperationStatus.PARTIAL, "password changed"),
+            client=VpnClient("alice", VpnProtocol.HYSTERIA),
+        )
+
+
 def test_rotation_can_report_committed_but_undeliverable_credentials() -> None:
     client = VpnClient("alice", VpnProtocol.HYSTERIA)
     result = VpnCredentialRotationResult(
         VpnOperationResult(
             VpnOperationStatus.PARTIAL,
-            "password changed but link generation failed",
+            "password changed but Telegram delivery failed",
         ),
         client=client,
+        credential=VpnSecret("new-password"),
     )
     assert result.operation.status is VpnOperationStatus.PARTIAL
 
