@@ -7,17 +7,17 @@ import subprocess
 from copy import deepcopy
 
 from config.paths import XRAY_CONF
+from services.native_mutation import (
+    NativeMutationResult,
+    NativeMutationState,
+    NativeRollbackError,
+)
 from services.xray.config_manager import (
     add_client_to_all_inbounds,
     get_xray_readiness,
     load_xray_config,
 )
 from services.xray.config_transaction import apply_xray_config
-from services.native_mutation import (
-    NativeMutationResult,
-    NativeMutationState,
-    NativeRollbackError,
-)
 from utils.client_operation_lock import client_operation_lock
 from utils.logger import logger
 from utils.validators import (
@@ -53,11 +53,11 @@ def xray_add_user(username: str) -> tuple[bool, str]:
 
         ready, problems = get_xray_readiness(config)
         if not ready:
-            details = "\n".join(f"• {problem}" for problem in problems)
+            details = "\\n".join(f"• {problem}" for problem in problems)
             return (
                 False,
-                "❌ Конфигурация Xray не готова к созданию клиента.\n\n"
-                f"Причина:\n{details}\n\n"
+                "❌ Конфигурация Xray не готова к созданию клиента.\\n\\n"
+                f"Причина:\\n{details}\\n\\n"
                 "⚙️ Настройте config.json и повторите создание клиента.",
             )
 
