@@ -1035,3 +1035,31 @@ def test_naiveproxy_traffic_adapter_returns_none_without_observed_snapshot(monke
         .get_traffic_stats("alice")
         is None
     )
+
+def test_native_failure_messages_are_redacted_from_contract_results():
+    from services.native_mutation import NativeMutationResult, NativeMutationState
+    from services.vpn_contracts import VpnOperationStatus
+
+    secret_message = "rollback failed: private_key=client-secret password=token-secret"
+
+    typed_result, credential = adapters._native_operation(
+        NativeMutationResult(
+            False,
+            secret_message,
+            NativeMutationState.NOT_COMMITTED,
+        )
+    )
+    legacy_result, legacy_credential = adapters._native_operation(
+        (False, secret_message)
+    )
+
+    for result in (typed_result, legacy_result):
+        assert result.status is VpnOperationStatus.FAILED
+        assert result.message == (
+            "VPN mutation failed; inspect server logs for details"
+        )
+        assert "client-secret" not in result.message
+        assert "token-secret" not in result.message
+
+    assert credential is None
+    assert legacy_credential is None
