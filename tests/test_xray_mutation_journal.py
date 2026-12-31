@@ -102,7 +102,9 @@ def test_recovery_restores_xray_config_and_active_service_state(
         "save_xray_config",
         lambda candidate: state.update(config=deepcopy(candidate)),
     )
-    monkeypatch.setattr(config_transaction, "load_pending_cascade_recovery", lambda: None)
+    monkeypatch.setattr(
+        config_transaction, "load_pending_cascade_recovery", lambda: None
+    )
     monkeypatch.setattr(
         config_transaction,
         "create_config_backup",
