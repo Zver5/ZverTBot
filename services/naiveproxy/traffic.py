@@ -80,10 +80,10 @@ def rename_naiveproxy_traffic_user(old_name: str, new_name: str) -> bool:
 
 
 def _counter(value: Any) -> int:
-    try:
-        return max(0, int(value))
-    except (TypeError, ValueError, OverflowError):
-        return 0
+    """Validate a persisted or observed byte counter without hiding corruption."""
+    if type(value) is not int or value < 0:
+        raise ValueError(f"Некорректное значение счётчика NaiveProxy traffic: {value!r}")
+    return value
 
 
 def collect_access_log_traffic(
@@ -125,8 +125,8 @@ def collect_access_log_traffic(
                 f"Некорректная запись клиента в NaiveProxy traffic: {name!r}"
             )
         normalized_clients[name] = {
-            "uplink": _counter(value.get("uplink", 0)),
-            "downlink": _counter(value.get("downlink", 0)),
+            "uplink": _counter(value.get("uplink")),
+            "downlink": _counter(value.get("downlink")),
         }
     clients = normalized_clients
 
@@ -156,10 +156,14 @@ def collect_access_log_traffic(
                 for raw_line in stream:
                     try:
                         event = json.loads(raw_line)
-                    except (json.JSONDecodeError, UnicodeDecodeError, TypeError):
-                        continue
+                    except (json.JSONDecodeError, UnicodeDecodeError, TypeError) as exc:
+                        raise ValueError(
+                            f"Некорректная запись Caddy access log: {current_file}"
+                        ) from exc
                     if not isinstance(event, dict):
-                        continue
+                        raise ValueError(
+                            f"Некорректный объект Caddy access log: {current_file}"
+                        )
                     username = event.get("user_id")
                     if not isinstance(username, str) or not username:
                         request = event.get("request")
@@ -169,7 +173,9 @@ def collect_access_log_traffic(
                             else None
                         )
                     if not isinstance(username, str) or not username:
-                        continue
+                        raise ValueError(
+                            f"В записи Caddy access log отсутствует user_id: {current_file}"
+                        )
                     current = clients.setdefault(
                         username, {"uplink": 0, "downlink": 0}
                     )
