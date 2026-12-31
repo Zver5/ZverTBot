@@ -48,7 +48,7 @@ def _native_operation(result: object) -> tuple[VpnOperationResult, str | None]:
     if isinstance(result, NativeMutationResult):
         if result.state is NativeMutationState.COMMITTED:
             return (
-                VpnOperationResult(VpnOperationStatus.SUCCEEDED, result.message),
+                VpnOperationResult(VpnOperationStatus.SUCCEEDED, "VPN mutation committed"),
                 result.message,
             )
         if result.state is NativeMutationState.UNCERTAIN:
