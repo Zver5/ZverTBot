@@ -8,6 +8,7 @@ and rollback semantics.
 from __future__ import annotations
 
 from collections.abc import Sequence
+import ipaddress
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
@@ -156,16 +157,29 @@ class VpnClientCreationResult:
             raise ValueError(
                 "non-failed creation must identify the client for reconciliation"
             )
-        if self.operation.status is VpnOperationStatus.SUCCEEDED:
-            if self.client.protocol is VpnProtocol.AWG:
+        if self.client is not None and self.client.protocol is VpnProtocol.AWG:
+            if self.operation.status is not VpnOperationStatus.FAILED:
                 if self.assigned_address is None:
                     raise ValueError(
-                        "successful AWG creation must include assigned_address"
+                        "non-failed AWG creation must include assigned_address "
+                        "for reconciliation"
                     )
-            elif self.credential is None:
-                raise ValueError(
-                    "successful non-AWG creation must include its generated credential"
-                )
+                try:
+                    ipaddress.ip_address(self.assigned_address)
+                except ValueError as exc:
+                    raise ValueError(
+                        "AWG assigned_address must be a valid IP address"
+                    ) from exc
+        elif self.assigned_address is not None:
+            raise ValueError("assigned_address is only valid for AWG clients")
+        if (
+            self.operation.status is VpnOperationStatus.SUCCEEDED
+            and self.client.protocol is not VpnProtocol.AWG
+            and self.credential is None
+        ):
+            raise ValueError(
+                "successful non-AWG creation must include its generated credential"
+            )
 
 
 def _validate_observed_at(value: datetime | None, field_name: str) -> None:
