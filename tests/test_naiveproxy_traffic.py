@@ -298,3 +298,30 @@ def test_rename_naiveproxy_traffic_user_rejects_corrupt_counters_without_mutatio
 
     assert state == original
     assert saved == []
+
+
+def test_traffic_export_marks_naiveproxy_collection_failure_unavailable(
+    monkeypatch,
+):
+    import importlib.util
+    from pathlib import Path
+
+    from services.naiveproxy import traffic
+
+    script_path = (
+        Path(__file__).resolve().parents[1]
+        / "hass/traffic/xray-traffic-collect.py"
+    )
+    spec = importlib.util.spec_from_file_location(
+        "naiveproxy_traffic_unavailable_test",
+        script_path,
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    monkeypatch.setattr(
+        traffic,
+        "collect_access_log_traffic",
+        lambda *_args: (_ for _ in ()).throw(RuntimeError("corrupt access log")),
+    )
+
+    assert module.get_naiveproxy_raw_stats() is None
