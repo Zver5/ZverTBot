@@ -548,10 +548,13 @@ def test_journal_rejects_backward_phase_and_uncommitted_clear(
 
     with pytest.raises(RuntimeError, match="до фиксации"):
         journal.clear_pending_delete(record["operation_id"])
+    with pytest.raises(RuntimeError, match="пропуск фазы"):
+        journal.set_delete_phase(record["operation_id"], "committed")
 
+    journal.set_delete_phase(record["operation_id"], "protocol_applied")
     journal.set_delete_phase(record["operation_id"], "metadata_applied")
     with pytest.raises(RuntimeError, match="обратный переход"):
-        journal.set_delete_phase(record["operation_id"], "prepared")
+        journal.set_delete_phase(record["operation_id"], "protocol_applied")
 
     journal.set_delete_phase(record["operation_id"], "committed")
     journal.clear_pending_delete(record["operation_id"])
