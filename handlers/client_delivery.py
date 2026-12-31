@@ -319,10 +319,10 @@ def send_connection_link_snapshot(bot, chat_id, username, connection_link):
             check=True,
         )
         caption = (
-            f"🌊 *Hysteria 2 QR:* \`{escape_md(username)}\`\n"
-            f"🌐 Сервер: \`{parsed.hostname}:{port}\`\n"
-            "🔌 Транспорт: \`UDP\`\n"
-            f"🔹 SNI: \`{parsed.hostname}\`"
+            f"🌊 *Hysteria 2 QR:* `{escape_md(username)}`\n"
+            f"🌐 Сервер: `{parsed.hostname}:{port}`\n"
+            "🔌 Транспорт: `UDP`\n"
+            f"🔹 SNI: `{parsed.hostname}`"
         )
         with open(qr_path, "rb") as photo:
             bot.send_photo(
@@ -336,7 +336,7 @@ def send_connection_link_snapshot(bot, chat_id, username, connection_link):
             (
                 f"🔗 *Конфигурация для: {escape_md(username)}*\n"
                 f"*📱 Hysteria 2 · порт: {port}*\n"
-                f"\`\`\`{link}\`\`\`"
+                f"```{link}```"
             ),
             parse_mode="Markdown",
         )
