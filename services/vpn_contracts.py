@@ -293,14 +293,25 @@ class VpnConnectionLink:
             raise ValueError("connection URI scheme does not match protocol")
         if not parsed_uri.hostname or not parsed_uri.username or parsed_port is None:
             raise ValueError("connection URI must include credentials, host and port")
-        if self.protocol in {VpnProtocol.HYSTERIA, VpnProtocol.NAIVEPROXY} and (
-            not parsed_uri.password
-        ):
-            raise ValueError(
-                "connection URI must include a non-empty password for this protocol"
-            )
-        if self.protocol in {VpnProtocol.HYSTERIA, VpnProtocol.NAIVEPROXY}:
+        if self.protocol is VpnProtocol.HYSTERIA:
+            # The existing Hysteria generator percent-encodes the complete
+            # "username:password" auth field, so urlsplit().password is None.
+            auth = unquote(parsed_uri.username or "")
+            uri_username, separator, uri_password = auth.partition(":")
+            if not separator or not uri_password:
+                raise ValueError(
+                    "connection URI must include a non-empty password for this protocol"
+                )
+        elif self.protocol is VpnProtocol.NAIVEPROXY:
             uri_username = unquote(parsed_uri.username or "")
+            uri_password = unquote(parsed_uri.password or "")
+            if not uri_password:
+                raise ValueError(
+                    "connection URI must include a non-empty password for this protocol"
+                )
+        else:
+            uri_username = unquote(parsed_uri.username or "")
+        if self.protocol in {VpnProtocol.HYSTERIA, VpnProtocol.NAIVEPROXY}:
             if uri_username != self.username:
                 raise ValueError(
                     "connection URI username does not match link identity"
@@ -381,6 +392,11 @@ class VpnCredentialRotationResult:
                 parsed_uri = urlsplit(link.uri.reveal())
                 if link.protocol is VpnProtocol.VLESS:
                     link_credential = unquote(parsed_uri.username or "")
+                elif link.protocol is VpnProtocol.HYSTERIA:
+                    auth = unquote(parsed_uri.username or "")
+                    _, separator, link_credential = auth.partition(":")
+                    if not separator:
+                        link_credential = ""
                 else:
                     link_credential = unquote(parsed_uri.password or "")
                 if link_credential != self.credential.reveal():
