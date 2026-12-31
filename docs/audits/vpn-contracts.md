@@ -573,6 +573,13 @@ compatibility wrapper around the typed result.
   at the mutation boundary and build the fresh link from that exact credential;
   it must not re-read mutable config later and assume it is still the same
   credential.
+  The rotation path also calls `_apply()` with its default
+  `start_if_inactive=True`; rotating a password while Hysteria is intentionally
+  stopped starts the service. This side effect must be an explicit policy, not
+  an accidental consequence of a shared helper default. Decide whether
+  rotation preserves the pre-operation service state or deliberately starts
+  Hysteria, document that policy, and test both active and inactive starting
+  states. Do not silently change this behavior during adapter migration.
   The current rotation handler also reports that the old settings were
   preserved whenever the manager returns `False`. That statement is unsafe:
   the manager catches transaction exceptions into the same boolean result even
