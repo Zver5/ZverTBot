@@ -293,8 +293,6 @@ def recover_pending_xray_mutation() -> bool:
             "автоматическое восстановление остановлено"
         )
 
-
-
     snapshot = load_xray_snapshot(record)
     from services.xray.config_manager import load_xray_config, save_xray_config
     from utils.service_control import get_service_state, restart_service, run_systemctl
