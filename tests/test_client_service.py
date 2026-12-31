@@ -1744,3 +1744,57 @@ def test_delete_client_naiveproxy_commits_metadata_inside_protocol_transaction(
         ("phase", "committed"),
         ("clear", "operation-naiveproxy"),
     ]
+
+
+def test_rename_client_xray_rollback_preserves_inactive_service(monkeypatch):
+    from types import SimpleNamespace
+    from utils import validators
+
+    original_xray = {"inbounds": [{"clients": [{"email": "old"}]}]}
+    original_awg = {"old": {"pubkey": "public-key", "ip": "10.0.0.2"}}
+    apply_calls = []
+
+    for validator_name in (
+        "is_username_unique_awg",
+        "is_username_unique_hysteria",
+        "is_username_unique_naiveproxy",
+        "is_username_unique_vless",
+    ):
+        monkeypatch.setattr(validators, validator_name, lambda _name: True)
+
+    monkeypatch.setattr(cs, "get_users_list", lambda _proto: [])
+    monkeypatch.setattr(cs, "load_naiveproxy_traffic_state", lambda: {"clients": {}})
+    monkeypatch.setattr(cs, "load_usage_strict", lambda: {"clients": {}})
+    monkeypatch.setattr(cs, "load_xray_config", lambda: original_xray)
+    monkeypatch.setattr(cs, "get_all_vless_clients", lambda _config: ["old"])
+    monkeypatch.setattr(cs, "rename_client_in_config", lambda *_args: True)
+    monkeypatch.setattr(
+        cs,
+        "apply_xray_config",
+        lambda _config, **kwargs: apply_calls.append(kwargs),
+    )
+    monkeypatch.setattr(cs, "get_service_state", lambda _service: "inactive")
+    monkeypatch.setattr(cs, "load_awg_registry", lambda: original_awg)
+    monkeypatch.setattr(cs, "save_awg_registry", lambda _registry: None)
+    monkeypatch.setattr(cs, "load_awg_config", lambda: "awg-config")
+    monkeypatch.setattr(
+        cs,
+        "parse_awg_peers",
+        lambda _config: [
+            SimpleNamespace(name="old", public_key="public-key")
+        ],
+    )
+    monkeypatch.setattr(cs, "rename_peer_in_config", lambda *_args: False)
+    monkeypatch.setattr(cs, "load_client_bindings", lambda: {})
+    monkeypatch.setattr(
+        cs,
+        "prepare_client_rename",
+        lambda *_args: {"operation_id": "rename-test"},
+    )
+    monkeypatch.setattr(cs, "recover_pending_client_rename", lambda: True)
+
+    errors = cs.rename_client("old", "new")
+
+    assert any("AWG" in error for error in errors)
+    assert len(apply_calls) == 2
+    assert all(call["service_policy"] == "preserve" for call in apply_calls)

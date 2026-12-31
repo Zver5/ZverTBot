@@ -496,7 +496,11 @@ def rename_client(old_name, new_name):
 
         if xray_changed:
             try:
-                apply_xray_config(original_xray, expected_config=xray)
+                apply_xray_config(
+                    original_xray,
+                    expected_config=xray,
+                    service_policy="preserve",
+                )
             except Exception as rollback_error:
                 errors.append(f"rollback Xray: {rollback_error}")
 
