@@ -23,6 +23,7 @@ def _isolate_durable_rename_journal(monkeypatch, request):
     monkeypatch.setattr(cs, "get_service_state", lambda _service: "active")
     if "rename" in request.function.__name__:
         monkeypatch.setattr(cs, "load_usage_strict", lambda: {"clients": {}})
+    monkeypatch.setattr(cs, "rename_client_in_usage", lambda *_args: False)
     monkeypatch.setattr(cs, "load_awg_config", lambda: "test-awg-config")
     monkeypatch.setattr(
         cs,
