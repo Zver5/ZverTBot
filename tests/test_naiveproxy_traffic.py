@@ -263,3 +263,34 @@ def test_collect_access_log_traffic_rejects_invalid_event_counters(
         collect_access_log_traffic(log, state)
 
     assert not state.exists()
+
+
+def test_rename_naiveproxy_traffic_user_rejects_corrupt_counters_without_mutation(
+    monkeypatch,
+):
+    from services.naiveproxy import traffic
+
+    state = {
+        "files": {"123": 789},
+        "clients": {
+            "alice": {"uplink": "100", "downlink": 250},
+            "bob": {"uplink": 5, "downlink": 10},
+        },
+    }
+    original = {
+        "files": {"123": 789},
+        "clients": {
+            "alice": {"uplink": "100", "downlink": 250},
+            "bob": {"uplink": 5, "downlink": 10},
+        },
+    }
+    monkeypatch.setattr(traffic, "collect_access_log_traffic", lambda *_args: None)
+    monkeypatch.setattr(traffic, "load_naiveproxy_traffic_state", lambda: state)
+    save = Mock()
+    monkeypatch.setattr(traffic, "save_naiveproxy_traffic_state", save)
+
+    with pytest.raises(ValueError, match="счётчика NaiveProxy traffic"):
+        traffic.rename_naiveproxy_traffic_user("alice", "bob")
+
+    assert state == original
+    save.assert_not_called()
