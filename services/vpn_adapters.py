@@ -176,14 +176,11 @@ def _connection_links(
             raise ValueError("Protocol link generator returned a URI without a port")
         label = None
         if protocol is VpnProtocol.VLESS:
-            # Preserve the legacy multi-inbound presentation order.
-            label = (
-                "MTS/Мегафон/Tele2"
-                if index == 0
-                else "Билайн"
-                if index == 1
-                else f"VLESS {port}"
-            )
+            # Preserve the existing carrier labels for the known inbound ports.
+            label = {
+                443: "MTS/Мегафон/Tele2",
+                2096: "Билайн",
+            }.get(port, f"VLESS {port}")
         links.append(
             VpnConnectionLink(
                 VpnSecret(value),
