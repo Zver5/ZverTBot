@@ -10,6 +10,7 @@ from urllib.parse import urlsplit
 from uuid import UUID
 
 from data.storage import load_awg_registry
+from data.traffic import load_usage_strict
 from services.awg.runtime import get_latest_handshakes, get_runtime_peers_snapshot
 from services.awg.client_manager import awg_add_user
 from services.awg.config_generator import awg_get_config
@@ -259,7 +260,11 @@ class _BaseVpnClientListAdapter:
 class VlessClientListAdapter(_BaseVpnClientListAdapter):
     protocol = VpnProtocol.VLESS
     capabilities = frozenset(
-        {VpnCapability.CLIENT_LIST, VpnCapability.CLIENT_CREATE}
+        {
+            VpnCapability.CLIENT_LIST,
+            VpnCapability.CLIENT_CREATE,
+            VpnCapability.TRAFFIC_STATS,
+        }
     )
 
     def _load_usernames(self) -> Iterable[str]:
@@ -315,6 +320,42 @@ class VlessClientListAdapter(_BaseVpnClientListAdapter):
                 names_by_identity[normalized_client_id] = username
 
         return tuple(names_by_identity.values())
+
+    @client_operation_lock
+    def get_traffic_stats(self, username: str) -> VpnTrafficStats | None:
+        """Return the last successful Xray source-counter snapshot for a VLESS user."""
+        if username not in self._load_usernames():
+            return None
+        usage = load_usage_strict()
+        clients = usage.get("clients")
+        if not isinstance(clients, dict):
+            return None
+        record = clients.get(username)
+        if not isinstance(record, dict) or record.get("proto") != "vless":
+            return None
+
+        upload = record.get("_snap_up")
+        download = record.get("_snap_down")
+        observed_value = record.get("_source_observed_at")
+        if (
+            type(upload) is not int
+            or upload < 0
+            or type(download) is not int
+            or download < 0
+            or not isinstance(observed_value, str)
+        ):
+            return None
+        try:
+            observed_at = datetime.fromisoformat(observed_value)
+        except ValueError:
+            return None
+        if observed_at.tzinfo is None or observed_at.utcoffset() is None:
+            return None
+        return VpnTrafficStats(
+            upload_bytes=upload,
+            download_bytes=download,
+            observed_at=observed_at,
+        )
 
     @client_operation_lock
     def create_client(self, username: str) -> VpnClientCreationResult:
@@ -466,8 +507,8 @@ class AwgClientListAdapter(_BaseVpnClientListAdapter):
         ):
             return None
         return VpnTrafficStats(
-            upload_bytes=peer.tx_bytes,
-            download_bytes=peer.rx_bytes,
+            upload_bytes=peer.rx_bytes,
+            download_bytes=peer.tx_bytes,
             observed_at=datetime.now(timezone.utc),
         )
 
