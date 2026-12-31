@@ -167,19 +167,30 @@ def _connection_links(
     else:
         values = tuple(raw_links)
     links = []
-    for value in values:
+    for index, value in enumerate(values):
         if not isinstance(value, str) or not value:
             raise ValueError("Protocol link generator returned an invalid URI")
         parsed = urlsplit(value)
         port = parsed.port
         if port is None:
             raise ValueError("Protocol link generator returned a URI without a port")
+        label = None
+        if protocol is VpnProtocol.VLESS:
+            # Preserve the legacy multi-inbound presentation order.
+            label = (
+                "MTS/Мегафон/Tele2"
+                if index == 0
+                else "Билайн"
+                if index == 1
+                else f"VLESS {port}"
+            )
         links.append(
             VpnConnectionLink(
                 VpnSecret(value),
                 protocol,
                 username,
                 endpoint_port=port,
+                label=label,
             )
         )
     return tuple(links)
