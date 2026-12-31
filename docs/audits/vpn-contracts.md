@@ -302,6 +302,16 @@ must identify when the source was actually queried, not when a cached value was
 rendered. Do not synthesize active_devices for protocols without a real
 connection count.
 
+Timestamp compatibility also needs an explicit migration. The current traffic
+collector persists `last_seen` using naive `datetime.now().isoformat()` for
+VLESS and Hysteria. Those values do not contain a timezone, while the new
+contract correctly rejects naive datetimes. New writes must use timezone-aware
+UTC timestamps (RFC 3339/ISO 8601 with an offset). Historical naive values must
+not be silently interpreted as UTC; either interpret them using a documented
+server-local-time assumption or leave the historical activity unknown. AWG's
+numeric handshake epoch and NaiveProxy's access-log epoch can be converted
+directly to timezone-aware UTC datetimes.
+
 Required status tests must cover: Hysteria /online success with positive and
 zero counts plus API failure; AWG valid recent/old/zero/future timestamps and
 command failures; Xray traffic activity without live-presence proof; NaiveProxy
