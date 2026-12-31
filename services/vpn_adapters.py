@@ -82,7 +82,7 @@ def _native_operation(
             if load_journal is not None:
                 try:
                     record = load_journal()
-                except Exception as journal_error:
+                except Exception:
                     record = None
                     # Journal exceptions may include serialized config or
                     # credential material. Keep the public contract message safe.
@@ -308,7 +308,7 @@ class VlessClientListAdapter(_BaseVpnClientListAdapter):
             return VpnClientCreationResult(result, client=client)
         try:
             links = _connection_links(self.protocol, username, xray_get_link(username))
-        except Exception as exc:
+        except Exception:
             links = ()
             delivery_error = "Client committed, but connection-link generation failed"
         else:
@@ -398,7 +398,7 @@ class AwgClientListAdapter(_BaseVpnClientListAdapter):
                 "text/plain",
                 VpnSecret(content),
             )
-        except Exception as exc:
+        except Exception:
             return VpnClientCreationResult(
                 VpnOperationResult(
                     VpnOperationStatus.PARTIAL,
@@ -449,9 +449,9 @@ class HysteriaClientListAdapter(_BaseVpnClientListAdapter):
                 username,
                 hysteria_get_link(username),
             )
-        except Exception as exc:
+        except Exception:
             links = ()
-            delivery_error = str(exc)
+            delivery_error = "Client committed, but connection-link generation failed"
         else:
             delivery_error = "Hysteria committed the client but no link was generated"
         if not links:
@@ -485,9 +485,9 @@ class HysteriaClientListAdapter(_BaseVpnClientListAdapter):
                 username,
                 hysteria_get_link(username),
             )
-        except Exception as exc:
+        except Exception:
             links = ()
-            delivery_error = str(exc)
+            delivery_error = "Client committed, but connection-link generation failed"
         else:
             delivery_error = (
                 "Hysteria credentials rotated but no fresh connection "
@@ -541,9 +541,9 @@ class NaiveProxyClientListAdapter(_BaseVpnClientListAdapter):
                 username,
                 naiveproxy_get_link(username),
             )
-        except Exception as exc:
+        except Exception:
             links = ()
-            delivery_error = str(exc)
+            delivery_error = "Client committed, but connection-link generation failed"
         else:
             delivery_error = "NaiveProxy committed the client but no link was generated"
         if not links:
