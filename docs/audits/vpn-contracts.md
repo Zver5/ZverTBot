@@ -189,6 +189,14 @@ suite is required before those operations can move.
   async event loop.
 - Existing managers and config helpers already use the re-entrant lock.
   Preserve the same lock boundary; do not move a write outside it.
+- The current get_users_list() and get_client_protocol() read helpers are not
+  themselves guarded by client_operation_lock. A four-protocol list or
+  case-insensitive identity resolution can therefore straddle a concurrent
+  create/rename transaction and combine pre-mutation and post-mutation stores.
+  The adapter migration must define a consistent read snapshot: acquire the
+  existing shared lock around the complete cross-protocol discovery/identity
+  operation, not separately around each protocol read. Do not introduce a new
+  lock with a different ordering.
 - Xray create and rename currently use apply_xray_config's default restart
   policy; delete explicitly uses service_policy="preserve". The transaction
   includes stale-config detection, backup, atomic write, listener checks,
