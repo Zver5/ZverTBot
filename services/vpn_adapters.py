@@ -20,7 +20,10 @@ from services.hysteria.client_manager import (
 )
 from services.hysteria.config_manager import get_hysteria_users, load_hysteria_config
 from services.hysteria.link_generator import hysteria_get_link
-from services.hysteria_mutation_journal import recover_pending_hysteria_mutation
+from services.hysteria_mutation_journal import (
+    load_pending_hysteria_mutation,
+    recover_pending_hysteria_mutation,
+)
 from services.naiveproxy.client_manager import naiveproxy_add_user
 from services.naiveproxy.config_manager import load_naive_config
 from services.naiveproxy.link_generator import naiveproxy_get_link
@@ -81,8 +84,13 @@ def _native_operation(
                     record = load_journal()
                 except Exception as journal_error:
                     record = None
-                    recovery_message = f"recovery journal could not be read: {journal_error}"
-                if record is not None and record.get("operation_id") == result.operation_id:
+                    recovery_message = (
+                        f"recovery journal could not be read: {journal_error}"
+                    )
+                if (
+                    record is not None
+                    and record.get("operation_id") == result.operation_id
+                ):
                     phase = record.get("phase")
                     if phase == "rolled_back":
                         return (
@@ -106,9 +114,7 @@ def _native_operation(
                                     ),
                                     None,
                                 )
-                            recovery_message = (
-                                "pending recovery journal was not found"
-                            )
+                            recovery_message = "recovery did not complete"
                     elif phase == "committed":
                         recovery_message = (
                             "commit phase is durable; native outcome needs reconciliation"
@@ -425,8 +431,8 @@ class HysteriaClientListAdapter(_BaseVpnClientListAdapter):
     def create_client(self, username: str) -> VpnClientCreationResult:
         result, credential = _native_operation(
             hysteria_add_user(username),
+            recover_pending_hysteria_mutation,
             load_pending_hysteria_mutation,
-    recover_pending_hysteria_mutation,
         )
         if result.status is VpnOperationStatus.FAILED:
             return VpnClientCreationResult(result)
