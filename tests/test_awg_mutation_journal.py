@@ -170,7 +170,7 @@ def test_recovery_keeps_awg_journal_when_runtime_peer_cannot_be_removed(
 
     import pytest
 
-    with pytest.raises(RuntimeError, match="PUB-BOB"):
+    with pytest.raises(RuntimeError, match="runtime remove failed"):
         journal.recover_pending_awg_mutation()
 
     pending = journal.load_pending_awg_mutation()
