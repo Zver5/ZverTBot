@@ -214,7 +214,15 @@ def prepare_hysteria_mutation(
     _validate_record(record)
     path = Path(JOURNAL_PATH)
     path.parent.mkdir(parents=True, exist_ok=True)
-    atomic_write(path, json.dumps(record, indent=2, ensure_ascii=False) + "\n", mode=0o600)
+    try:
+        atomic_write(
+            path,
+            json.dumps(record, indent=2, ensure_ascii=False) + "\n",
+            mode=0o600,
+        )
+    except Exception:
+        snapshot_path.unlink(missing_ok=True)
+        raise
     return record
 
 
