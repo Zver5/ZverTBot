@@ -208,7 +208,7 @@ def test_collect_access_log_traffic_rejects_invalid_state_shapes(
 
     assert state.read_text(encoding="utf-8") == payload
 
- 
+
 @pytest.mark.parametrize(
     "counter",
     [None, "100", -1, True, 1.5],
@@ -219,7 +219,7 @@ def test_collect_access_log_traffic_rejects_invalid_persisted_counters(
 ):
     log = tmp_path / "access.log"
     state = tmp_path / "traffic-state.json"
-    log.write_text(_event("alice", 1, 2) + "\\n", encoding="utf-8")
+    log.write_text(_event("alice", 1, 2) + "\n", encoding="utf-8")
     payload = {
         "files": {},
         "clients": {"alice": {"uplink": counter, "downlink": 2}},
@@ -237,7 +237,7 @@ def test_collect_access_log_traffic_does_not_advance_without_client_identity(
 ):
     log = tmp_path / "access.log"
     state = tmp_path / "traffic-state.json"
-    log.write_text(json.dumps({"bytes_read": 100, "size": 200}) + "\\n")
+    log.write_text(json.dumps({"bytes_read": 100, "size": 200}) + "\n")
     with pytest.raises(ValueError, match="отсутствует user_id"):
         collect_access_log_traffic(log, state)
     assert not state.exists()
