@@ -325,8 +325,6 @@ def recover_pending_hysteria_mutation() -> bool:
             "автоматическое восстановление остановлено"
         )
 
-
-
     snapshot = load_hysteria_snapshot(record)
     from services.hysteria.client_manager import (
         _restart_service,
