@@ -372,7 +372,7 @@ def test_password_based_connection_link_must_match_client_identity() -> None:
 
 def test_password_based_connection_link_accepts_percent_encoded_identity() -> None:
     link = VpnConnectionLink(
-        VpnSecret("hysteria2://%61lice:secret@example.invalid:443"),
+        VpnSecret("hysteria2://%61lice%3Asecret@example.invalid:443"),
         VpnProtocol.HYSTERIA,
         "alice",
         endpoint_port=443,
