@@ -340,6 +340,36 @@ def test_connection_link_requires_password_for_password_based_protocols() -> Non
             )
 
 
+def test_password_based_connection_link_must_match_client_identity() -> None:
+    for protocol, uri in (
+        (
+            VpnProtocol.HYSTERIA,
+            "hysteria2://bob:secret@example.invalid:443",
+        ),
+        (
+            VpnProtocol.NAIVEPROXY,
+            "naive+https://bob:secret@example.invalid:443",
+        ),
+    ):
+        with pytest.raises(ValueError, match="does not match link identity"):
+            VpnConnectionLink(
+                VpnSecret(uri),
+                protocol,
+                "alice",
+                endpoint_port=443,
+            )
+
+
+def test_password_based_connection_link_accepts_percent_encoded_identity() -> None:
+    link = VpnConnectionLink(
+        VpnSecret("hysteria2://alice:secret@example.invalid:443"),
+        VpnProtocol.HYSTERIA,
+        "alice",
+        endpoint_port=443,
+    )
+    assert link.username == "alice"
+
+
 def test_partial_creation_requires_client_identity_for_reconciliation() -> None:
     with pytest.raises(ValueError, match="identify the client"):
         VpnClientCreationResult(
