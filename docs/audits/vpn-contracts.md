@@ -430,6 +430,16 @@ currently represented in runtime, its configured `AllowedIPs` can be reused.
 Address allocation must union all three sources (registry, persistent config,
 runtime) and distinguish unreadable/malformed config from a valid empty peer
 set. Add a regression test with a config-only peer whose IP must be reserved.
+The current AWG config/runtime parsers also reduce `AllowedIPs` to a single
+address: `parse_awg_peers()` takes only the first comma-separated entry and
+strips its CIDR suffix, while the runtime parser similarly strips the prefix.
+That is insufficient for valid peers with multiple AllowedIPs or a subnet such
+as `10.66.66.0/24`: comparing only the network address against the allocator's
+individual `10.66.66.x` candidates will not reserve the addresses covered by
+that peer. The allocator must parse every AllowedIPs entry as an
+`ipaddress.ip_network` and reject candidates contained in or overlapping any
+reserved network. Add tests for a multi-entry AllowedIPs field and a subnet
+covering the allocation pool.
 
 The distinction is also required per direction, not only per client. The AWG
 runtime parser initializes absent transfer values to zero and its transfer
