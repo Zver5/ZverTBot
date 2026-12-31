@@ -14,6 +14,11 @@ from services.naiveproxy.config_manager import (
     save_naive_config,
 )
 from services.naiveproxy.runtime import BINARY
+from services.naiveproxy_mutation_journal import (
+    clear_pending_naiveproxy_mutation,
+    prepare_naiveproxy_mutation,
+    set_naiveproxy_mutation_phase,
+)
 from services.native_mutation import (
     NativeMutationResult,
     NativeMutationState,
@@ -135,6 +140,7 @@ def _apply(
     previous: dict,
     *,
     on_commit=None,
+    before_apply=None,
     start_if_inactive: bool = True,
 ) -> None:
     previous_caddyfile = CADDYFILE.read_text(encoding="utf-8")
@@ -146,6 +152,8 @@ def _apply(
         previous_caddyfile
     )
     migration_restart_succeeded = False
+    if before_apply is not None:
+        before_apply(previous_caddyfile, was_active)
     try:
         save_naive_config(config)
         atomic_write(CADDYFILE, build_caddyfile(config))
@@ -213,6 +221,60 @@ def _apply(
 
 
 
+def _apply_journaled_create(config: dict, previous: dict, username: str) -> None:
+    record = None
+
+    def prepare(previous_caddyfile: str, was_active: bool) -> None:
+        nonlocal record
+        record = prepare_naiveproxy_mutation(
+            username,
+            previous,
+            previous_caddyfile,
+            service_was_active=was_active,
+        )
+
+    try:
+        _apply(config, previous, before_apply=prepare)
+    except NativeRollbackError as exc:
+        if record is not None and exc.operation_id is None:
+            raise NativeRollbackError(
+                str(exc),
+                exc.rollback_errors,
+                operation_id=record["operation_id"],
+            ) from exc
+        raise
+    except Exception as original_error:
+        if record is not None:
+            try:
+                set_naiveproxy_mutation_phase(record["operation_id"], "rolled_back")
+                clear_pending_naiveproxy_mutation(record["operation_id"])
+            except Exception as journal_error:
+                raise NativeRollbackError(
+                    "NaiveProxy mutation rolled back but its journal could not be "
+                    f"closed: {journal_error}",
+                    (str(journal_error),),
+                    operation_id=record["operation_id"],
+                ) from original_error
+        raise
+
+    if record is not None:
+        try:
+            set_naiveproxy_mutation_phase(record["operation_id"], "committed")
+        except Exception as journal_error:
+            raise NativeRollbackError(
+                "NaiveProxy config was applied but durable commit could not be "
+                f"recorded: {journal_error}",
+                (str(journal_error),),
+                operation_id=record["operation_id"],
+            ) from journal_error
+        try:
+            clear_pending_naiveproxy_mutation(record["operation_id"])
+        except Exception:
+            # The durable committed phase is authoritative; cleanup can be retried.
+            pass
+
+
+
 def restore_naiveproxy_service_state(was_active: bool) -> None:
     """Restore the pre-rename systemd active/inactive state."""
     if type(was_active) is not bool:
@@ -254,7 +316,7 @@ def naiveproxy_add_user(username: str) -> tuple[bool, str]:
 
         password = secrets.token_urlsafe(32)
         config["users"][username] = password
-        _apply(config, previous)
+        _apply_journaled_create(config, previous, username)
         return NativeMutationResult(
             True,
             password,
@@ -265,6 +327,7 @@ def naiveproxy_add_user(username: str) -> tuple[bool, str]:
             False,
             str(exc),
             state=NativeMutationState.UNCERTAIN,
+            operation_id=exc.operation_id,
         )
     except Exception as exc:
         return False, str(exc)
