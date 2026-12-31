@@ -411,7 +411,13 @@ def test_hysteria_create_and_rotation_use_fresh_credential_links(monkeypatch):
     monkeypatch.setattr(adapters, "hysteria_rotate_credentials", lambda _username: (
         NativeMutationResult(True, password, NativeMutationState.COMMITTED)
     ))
-    monkeypatch.setattr(adapters, "hysteria_get_link", lambda _username: uri)
+    generated_passwords = []
+
+    def get_link(_username, *, password):
+        generated_passwords.append(password)
+        return uri
+
+    monkeypatch.setattr(adapters, "hysteria_get_link", get_link)
 
     adapter = adapters.get_vpn_client_provision_service("hysteria")
     created = adapter.create_client("alice")
@@ -424,6 +430,7 @@ def test_hysteria_create_and_rotation_use_fresh_credential_links(monkeypatch):
     assert rotated.operation.status is VpnOperationStatus.SUCCEEDED
     assert rotated.credential.reveal() == password
     assert rotated.connection_links[0].uri.reveal() == uri
+    assert generated_passwords == [password, password]
 
 
 def test_hysteria_rotation_serializes_mutation_and_link_snapshot(monkeypatch):
