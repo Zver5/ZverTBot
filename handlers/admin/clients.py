@@ -37,12 +37,15 @@ from handlers.admin.menu_keyboards import (
     build_main_menu_keyboard,
     build_protocol_list_keyboard,
 )
-from handlers.client_delivery import send_qr_or_conf
+from handlers.client_delivery import send_connection_link_snapshot, send_qr_or_conf
 from services.client_service import delete_client as delete_client_service
 from services.client_service import get_users_list, rename_client
-from services.hysteria.client_manager import hysteria_rotate_credentials
-from services.hysteria.link_generator import hysteria_get_link
+from services.vpn_adapters import (
+    get_vpn_client_provision_service,
+    get_vpn_credential_rotation_service,
+)
 from services.vpn_config_status import get_installed_protocols
+from services.vpn_contracts import VpnOperationStatus
 from services.xray.config_manager import (
     get_vless_inbounds,
     load_xray_config,
@@ -225,14 +228,17 @@ def handle_hysteria_rotate_callback(bot, cid, call, data):
         def rotate_client():
             rotation_applied = False
             try:
-                success, _message = hysteria_rotate_credentials(username)
+                rotation = get_vpn_credential_rotation_service(
+                    "hysteria"
+                ).rotate_credentials(username)
+                status = rotation.operation.status
 
-                if not success:
+                if status is VpnOperationStatus.FAILED:
                     log_action(
                         "HYSTERIA ROTATION",
                         username,
                         "FAILED",
-                        "Credential rotation failed",
+                        rotation.operation.message,
                     )
                     bot.edit_message_text(
                         "❌ Не удалось обновить данные клиента. "
@@ -242,10 +248,40 @@ def handle_hysteria_rotate_callback(bot, cid, call, data):
                     )
                     return
 
+                if status is VpnOperationStatus.RECOVERY_REQUIRED:
+                    reconciliation_id = rotation.operation.reconciliation_id
+                    log_action(
+                        "HYSTERIA ROTATION",
+                        username,
+                        "RECOVERY_REQUIRED",
+                        f"Operation: {reconciliation_id}",
+                    )
+                    bot.edit_message_text(
+                        "⚠️ Не удалось достоверно определить итог ротации. "
+                        "Не повторяйте операцию до восстановления.\n"
+                        f"ID восстановления: <code>{html.escape(reconciliation_id)}</code>",
+                        cid,
+                        call.message.message_id,
+                        parse_mode="HTML",
+                    )
+                    return
+
                 rotation_applied = True
-                link = hysteria_get_link(username)
-                if not link:
-                    raise RuntimeError("Link generation failed")
+                if status is VpnOperationStatus.PARTIAL or not rotation.connection_links:
+                    log_action(
+                        "HYSTERIA ROTATION",
+                        username,
+                        "PARTIAL",
+                        rotation.operation.message,
+                    )
+                    bot.edit_message_text(
+                        "⚠️ Пароль клиента уже обновлён, но новую ссылку "
+                        "не удалось сформировать. Старая ссылка больше не работает. "
+                        "Повторно запросите конфигурацию клиента.",
+                        cid,
+                        call.message.message_id,
+                    )
+                    return
 
                 bot.send_message(
                     cid,
@@ -256,7 +292,12 @@ def handle_hysteria_rotate_callback(bot, cid, call, data):
                     ),
                     parse_mode="HTML",
                 )
-                send_qr_or_conf(bot, cid, username, "hysteria")
+                send_connection_link_snapshot(
+                    bot,
+                    cid,
+                    username,
+                    rotation.connection_links[0],
+                )
 
                 log_action(
                     "HYSTERIA ROTATION",
@@ -537,36 +578,14 @@ def handle_add_input(message, add_type):
         bot.send_message(cid, "❌ Пустое имя", reply_markup=build_main_menu_keyboard())
         return
     progress_msg = bot.send_message(cid, f"⏳ Создаю клиента {username}...")
-    if add_type == "add_vless":
-        logger.info(
-            "admin_clients.add.started | protocol=vless | username=%s",
-            username,
-        )
-        from services.xray.client_manager import xray_add_user
-
-        proto, ok, res = "vless", *xray_add_user(username)
-    elif add_type == "add_awg":
-        logger.info("admin_clients.add.started | protocol=awg | username=%s", username)
-        from services.awg.client_manager import awg_add_user
-
-        proto, ok, res = "awg", *awg_add_user(username)
-    elif add_type == "add_hysteria":
-        logger.info(
-            "admin_clients.add.started | protocol=hysteria | username=%s",
-            username,
-        )
-        from services.hysteria.client_manager import hysteria_add_user
-
-        proto, ok, res = "hysteria", *hysteria_add_user(username)
-    elif add_type == "add_naiveproxy":
-        logger.info(
-            "admin_clients.add.started | protocol=naiveproxy | username=%s",
-            username,
-        )
-        from services.naiveproxy.client_manager import naiveproxy_add_user
-
-        proto, ok, res = "naiveproxy", *naiveproxy_add_user(username)
-    else:
+    protocol_by_type = {
+        "add_vless": "vless",
+        "add_awg": "awg",
+        "add_hysteria": "hysteria",
+        "add_naiveproxy": "naiveproxy",
+    }
+    proto = protocol_by_type.get(add_type)
+    if proto is None:
         safe_delete(bot, cid, progress_msg.message_id)
         bot.send_message(
             cid,
@@ -574,9 +593,41 @@ def handle_add_input(message, add_type):
             reply_markup=build_main_menu_keyboard(),
         )
         return
-    if not ok:
+
+    logger.info(
+        "admin_clients.add.started | protocol=%s | username=%s",
+        proto,
+        username,
+    )
+    creation = get_vpn_client_provision_service(proto).create_client(username)
+    status = creation.operation.status
+    if status is VpnOperationStatus.FAILED:
         safe_delete(bot, cid, progress_msg.message_id)
-        bot.send_message(cid, res, reply_markup=build_main_menu_keyboard())
+        bot.send_message(
+            cid,
+            creation.operation.message,
+            reply_markup=build_main_menu_keyboard(),
+        )
+        return
+    if status is VpnOperationStatus.RECOVERY_REQUIRED:
+        reconciliation_id = creation.operation.reconciliation_id
+        log_action(
+            "СОЗДАНИЕ",
+            username,
+            "RECOVERY_REQUIRED",
+            f"Protocol: {proto}; operation: {reconciliation_id}",
+        )
+        safe_delete(bot, cid, progress_msg.message_id)
+        bot.send_message(
+            cid,
+            (
+                "⚠️ Итог создания клиента пока не подтверждён. "
+                "Не повторяйте создание до завершения восстановления.\n"
+                f"ID восстановления: `{reconciliation_id}`"
+            ),
+            parse_mode="Markdown",
+            reply_markup=build_main_menu_keyboard(),
+        )
         return
     try:
         bot.clear_step_handler_by_chat_id(cid)
@@ -587,8 +638,21 @@ def handle_add_input(message, add_type):
     if input_message_id is not None:
         safe_delete(bot, cid, input_message_id)
 
-    log_action("СОЗДАНИЕ", username, "SUCCESS", f"Protocol: {proto}")
+    log_action(
+        "СОЗДАНИЕ",
+        username,
+        "PARTIAL" if status is VpnOperationStatus.PARTIAL else "SUCCESS",
+        f"Protocol: {proto}",
+    )
     safe_delete(bot, cid, progress_msg.message_id)
+    if status is VpnOperationStatus.PARTIAL:
+        bot.send_message(
+            cid,
+            (
+                "⚠️ Клиент создан, но часть данных для подключения "
+                "не удалось сформировать. Карточка клиента доступна ниже."
+            ),
+        )
     bot.send_message(
         cid,
         build_client_card(username, proto),
