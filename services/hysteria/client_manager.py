@@ -163,9 +163,15 @@ def _apply_journaled_credentials(
 
     try:
         _apply(config, previous, before_apply=prepare)
-    except NativeRollbackError:
+    except NativeRollbackError as exc:
         # Keep the prepared journal. Startup recovery will restore and verify
         # the previous config and service state before allowing more mutations.
+        if record is not None and exc.operation_id is None:
+            raise NativeRollbackError(
+                str(exc),
+                exc.rollback_errors,
+                operation_id=record["operation_id"],
+            ) from exc
         raise
     except Exception as original_error:
         if record is not None:
@@ -177,6 +183,7 @@ def _apply_journaled_credentials(
                     "Hysteria mutation rolled back but its journal could not be "
                     f"closed: {journal_error}",
                     (str(journal_error),),
+                    operation_id=record["operation_id"],
                 ) from original_error
         raise
 
@@ -188,6 +195,7 @@ def _apply_journaled_credentials(
                 "Hysteria config was applied but durable commit could not be "
                 f"recorded: {journal_error}",
                 (str(journal_error),),
+                operation_id=record["operation_id"],
             ) from journal_error
         # A committed journal is safe to leave for startup/next-operation
         # cleanup if unlinking the snapshot or journal is temporarily blocked.
@@ -250,6 +258,7 @@ def hysteria_add_user(username: str) -> tuple[bool, str]:
             False,
             str(exc),
             NativeMutationState.UNCERTAIN,
+            exc.operation_id,
         )
     except Exception as exc:
         return False, str(exc)
@@ -292,6 +301,7 @@ def hysteria_rotate_credentials(username: str) -> tuple[bool, str]:
             False,
             str(exc),
             NativeMutationState.UNCERTAIN,
+            exc.operation_id,
         )
     except Exception as exc:
         return False, str(exc)
