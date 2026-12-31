@@ -286,10 +286,14 @@ class VpnCredentialRotationResult:
             if self.client is None:
                 raise ValueError("successful rotation must identify the client")
             if self.credential is None and not links:
-                raise ValueError("successful rotation must include new delivery material")
+                raise ValueError(
+                    "successful rotation must include new delivery material"
+                )
         elif self.operation.status is VpnOperationStatus.FAILED:
             if self.client is not None or self.credential is not None or links:
-                raise ValueError("failed rotation cannot include committed client material")
+                raise ValueError(
+                    "failed rotation cannot include committed client material"
+                )
 
 
 @dataclass(frozen=True, slots=True)

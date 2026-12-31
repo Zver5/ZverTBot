@@ -48,7 +48,9 @@ protocol.
   and use VpnSecret to prevent accidental repr disclosure. VpnSecret is not
   encrypted storage and does not prevent deliberate introspection,
   serialization or reveal(). Never use dataclasses.asdict(), JSON
-  serialization, logs or exception text for secret-bearing objects.
+  serialization, logs or exception text for secret-bearing objects. Operation
+  messages, details and validation problems must be sanitized too; do not copy
+  raw exception text when it may contain passwords, keys, URIs or config data.
 - VpnTrafficStats represents raw cumulative source-counter snapshots in
   bytes, not the application's persistent lifetime usage. A source may reset
   after a daemon restart. Consumers retain a baseline, accumulate deltas and
@@ -139,15 +141,21 @@ suite is required before those operations can move.
   async event loop.
 - Existing managers and config helpers already use the re-entrant lock.
   Preserve the same lock boundary; do not move a write outside it.
-- Xray uses apply_xray_config: stale-config detection, backup, atomic write,
-  service transition, listener checks, commit callback and rollback are one
-  transaction.
-- AWG applies a live awg set operation and persistent config/registry writes;
-  a generic service restart is not equivalent.
-- Hysteria and NaiveProxy _apply helpers snapshot the service active state,
-  write config, reload/restart/start as appropriate, verify service state and
-  roll back. Add operations may start an inactive service, while delete/rename
-  explicitly preserve an inactive state.
+- Xray create and rename currently use apply_xray_config's default restart
+  policy; delete explicitly uses service_policy="preserve". The transaction
+  includes stale-config detection, backup, atomic write, listener checks,
+  commit callback and rollback. A restart can start an inactive service.
+- AWG add/delete use live awg set operations plus persistent config/registry
+  writes. They do not share the Xray/Hysteria/NaiveProxy restart model and
+  assume the AWG interface is available; a generic service restart is not
+  equivalent.
+- Hysteria create and credential rotation use _apply with its default
+  start_if_inactive=True. Delete and rename explicitly use False. The helper
+  snapshots service state, writes config, verifies the transition and rolls
+  back.
+- NaiveProxy create uses the default start_if_inactive=True; delete and rename
+  use False. Its _apply may also need a controlled restart for legacy Caddyfiles
+  with the Admin API disabled. Preserve this migration and rollback behavior.
 - Therefore a generic apply_config(config) without native lifecycle policy
   is unsafe. Keep config application in existing protocol transaction helpers;
   only read-only validation is common at this stage.

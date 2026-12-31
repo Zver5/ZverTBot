@@ -319,7 +319,8 @@ def test_client_protocol_does_not_force_optional_telemetry() -> None:
     assert not isinstance(adapter, VpnTrafficStatsService)
 
 
-def test_client_service_does_not_expose_delete_or_rename_bypassing_coordinator() -> None:
+def test_client_service_does_not_expose_delete_or_rename_bypassing_coordinator(
+) -> None:
     class MinimalClientAdapter:
         descriptor = VpnProtocolDescriptor(
             VpnProtocol.AWG,
