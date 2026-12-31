@@ -225,8 +225,14 @@ def set_delete_phase(operation_id: str, phase: str) -> None:
         "metadata_applied": 2,
         "committed": 3,
     }
-    if phase_order[phase] < phase_order[record["phase"]]:
+    current_order = phase_order[record["phase"]]
+    next_order = phase_order[phase]
+    if next_order < current_order:
         raise RuntimeError("Запрещён обратный переход фазы удаления")
+    if next_order > current_order + 1:
+        raise RuntimeError("Запрещён пропуск фазы удаления")
+    if next_order == current_order:
+        return
     record["phase"] = phase
     _write_record(record)
 
