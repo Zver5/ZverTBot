@@ -475,7 +475,7 @@ def test_connection_link_redacts_uri_from_repr() -> None:
             "vless://123e4567-e89b-12d3-a456-426614174000@example.invalid:443"
             "?encryption=none&security=reality&type=tcp&sni=example.invalid"
             "&fp=chrome&pbk=public-key&sid=short-id"
-        )),
+        ),
         VpnProtocol.VLESS,
         "alice",
         endpoint_port=443,
@@ -515,7 +515,7 @@ def test_vless_link_requires_complete_reality_parameters() -> None:
             VpnSecret(
                 "vless://123e4567-e89b-12d3-a456-426614174000@example.invalid:443"
                 "?security=reality"
-            )),
+            ),
             VpnProtocol.VLESS,
             "alice",
             endpoint_port=443,
@@ -554,7 +554,7 @@ def test_connection_link_preserves_port_and_ui_label_metadata() -> None:
             "vless://123e4567-e89b-12d3-a456-426614174000@example.invalid:443"
             "?encryption=none&security=reality&type=tcp&sni=example.invalid"
             "&fp=chrome&pbk=public-key&sid=short-id"
-        )),
+        ),
         VpnProtocol.VLESS,
         "alice",
         endpoint_port=443,
@@ -577,7 +577,7 @@ def test_connection_link_preserves_port_and_ui_label_metadata() -> None:
                 "vless://123e4567-e89b-12d3-a456-426614174000@example.invalid:443"
                 "?encryption=none&security=reality&type=tcp&sni=example.invalid"
                 "&fp=chrome&pbk=public-key&sid=short-id"
-            )),
+            ),
             VpnProtocol.VLESS,
             "alice",
             endpoint_port=2096,
@@ -589,7 +589,7 @@ def test_connection_link_preserves_port_and_ui_label_metadata() -> None:
                 "vless://123e4567-e89b-12d3-a456-426614174000@example.invalid:443"
                 "?encryption=none&security=reality&type=tcp&sni=example.invalid"
                 "&fp=chrome&pbk=public-key&sid=short-id"
-            )),
+            ),
             VpnProtocol.HYSTERIA,
             "alice",
             endpoint_port=443,
