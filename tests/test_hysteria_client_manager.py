@@ -134,6 +134,19 @@ def test_rename_user_preserves_password(monkeypatch):
     assert state["restarts"] == 1
 
 
+def test_rename_user_does_not_start_stopped_service(monkeypatch):
+    state = setup_manager(monkeypatch)
+    started = []
+    monkeypatch.setattr(manager, "_service_is_active", lambda: False)
+    monkeypatch.setattr(manager, "_start_service", lambda: started.append(True))
+
+    assert manager.hysteria_rename_user("alice", "alice_new")
+
+    assert state["config"]["auth"]["userpass"] == {"alice_new": "secret"}
+    assert state["restarts"] == 0
+    assert started == []
+
+
 def test_failed_restart_restores_previous_config(monkeypatch):
     state = setup_manager(monkeypatch)
     original = deepcopy(state["config"])
@@ -247,3 +260,66 @@ def test_delete_user_does_not_start_inactive_hysteria_service(monkeypatch):
     assert message == "Клиент удалён"
     assert state["config"]["auth"]["userpass"] == {}
     assert service == {"active": False, "starts": 0}
+
+def test_restore_hysteria_service_state_matches_pre_operation_state(monkeypatch):
+    state = {"active": True}
+    monkeypatch.setattr(manager, "_service_is_active", lambda: state["active"])
+    monkeypatch.setattr(
+        manager,
+        "_start_service",
+        lambda: state.update(active=True),
+    )
+    monkeypatch.setattr(
+        manager,
+        "_stop_service",
+        lambda: state.update(active=False),
+    )
+
+    manager.restore_hysteria_service_state(False)
+    assert state["active"] is False
+
+    manager.restore_hysteria_service_state(True)
+    assert state["active"] is True
+
+def test_restore_username_reapplies_config_even_when_name_is_already_restored(
+    monkeypatch,
+):
+    config = sample_config()
+    config["auth"]["userpass"] = {"alice": "secret"}
+    saved = []
+    restarts = []
+    monkeypatch.setattr(manager, "load_hysteria_config", lambda: deepcopy(config))
+    monkeypatch.setattr(
+        manager, "save_hysteria_config", lambda value: saved.append(value)
+    )
+    monkeypatch.setattr(manager, "_service_is_active", lambda: True)
+    monkeypatch.setattr(manager, "_restart_service", lambda: restarts.append(True))
+
+    assert manager.restore_hysteria_user_name(
+        "bob", "alice", service_was_active=True
+    ) is True
+
+    assert saved[0]["auth"]["userpass"] == {"alice": "secret"}
+    assert restarts == [True]
+
+
+def test_restore_username_moves_partial_rename_and_preserves_service_policy(
+    monkeypatch,
+):
+    config = sample_config()
+    config["auth"]["userpass"] = {"bob": "secret"}
+    saved = []
+    starts = []
+    monkeypatch.setattr(manager, "load_hysteria_config", lambda: deepcopy(config))
+    monkeypatch.setattr(
+        manager, "save_hysteria_config", lambda value: saved.append(value)
+    )
+    monkeypatch.setattr(manager, "_service_is_active", lambda: False)
+    monkeypatch.setattr(manager, "_start_service", lambda: starts.append(True))
+
+    assert manager.restore_hysteria_user_name(
+        "bob", "alice", service_was_active=False
+    ) is True
+
+    assert saved[0]["auth"]["userpass"] == {"alice": "secret"}
+    assert starts == []

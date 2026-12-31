@@ -1,9 +1,32 @@
 from unittest.mock import Mock
 
+import pytest
+
 from core import callback_router
 from handlers import client_delivery
 from services import client_service
 from ui import keyboards
+
+
+@pytest.fixture
+def _isolated_client_rename(monkeypatch):
+    monkeypatch.setattr(
+        client_service, "load_usage_strict", lambda: {"clients": {}}
+    )
+    monkeypatch.setattr(
+        client_service, "get_service_state", lambda _service: "active"
+    )
+    monkeypatch.setattr(
+        client_service,
+        "prepare_client_rename",
+        lambda *_args, **_kwargs: {"operation_id": "test-operation"},
+    )
+    monkeypatch.setattr(
+        client_service, "clear_pending_client_rename", lambda *_args: None
+    )
+    monkeypatch.setattr(
+        client_service, "recover_pending_client_rename", lambda: False
+    )
 
 
 def test_hysteria_callbacks_are_registered():
@@ -110,7 +133,9 @@ def test_hysteria_client_card_offers_qr_and_delete():
     assert "nav:home" in callbacks
 
 
-def test_rename_hysteria_only_client_works_without_xray_config(monkeypatch):
+def test_rename_hysteria_only_client_works_without_xray_config(
+    monkeypatch, _isolated_client_rename
+):
     calls = []
     monkeypatch.setattr(
         client_service,
@@ -156,7 +181,7 @@ def test_rename_hysteria_only_client_works_without_xray_config(monkeypatch):
     assert ("bindings", {"123": ["bob"]}) in calls
 
 
-def test_failed_hysteria_rename_rolls_back_usage(monkeypatch):
+def test_failed_hysteria_rename_rolls_back_usage(monkeypatch, _isolated_client_rename):
     calls = []
     monkeypatch.setattr(
         client_service,

@@ -11,6 +11,61 @@ def _event(user, upload, download):
     )
 
 
+def test_rename_naiveproxy_traffic_user_preserves_offsets_and_counters(monkeypatch):
+    from services.naiveproxy import traffic
+
+    state = {
+        "files": {"123": 456},
+        "clients": {"alice": {"uplink": 100, "downlink": 250}},
+    }
+    saved = []
+    monkeypatch.setattr(traffic, "collect_access_log_traffic", lambda *_args: None)
+    monkeypatch.setattr(traffic, "load_naiveproxy_traffic_state", lambda: state)
+    monkeypatch.setattr(
+        traffic,
+        "save_naiveproxy_traffic_state",
+        lambda current: saved.append(current.copy()),
+    )
+
+    assert traffic.rename_naiveproxy_traffic_user("alice", "bob") is True
+
+    assert state == {
+        "files": {"123": 456},
+        "clients": {"bob": {"uplink": 100, "downlink": 250}},
+    }
+    assert saved == [state]
+
+
+def test_rename_naiveproxy_traffic_user_merges_events_written_during_reload(
+    monkeypatch,
+):
+    from services.naiveproxy import traffic
+
+    state = {
+        "files": {"123": 789},
+        "clients": {
+            "alice": {"uplink": 100, "downlink": 250},
+            "bob": {"uplink": 5, "downlink": 10},
+        },
+    }
+    saved = []
+    monkeypatch.setattr(traffic, "collect_access_log_traffic", lambda *_args: None)
+    monkeypatch.setattr(traffic, "load_naiveproxy_traffic_state", lambda: state)
+    monkeypatch.setattr(
+        traffic,
+        "save_naiveproxy_traffic_state",
+        lambda current: saved.append(current.copy()),
+    )
+
+    assert traffic.rename_naiveproxy_traffic_user("alice", "bob") is True
+
+    assert state == {
+        "files": {"123": 789},
+        "clients": {"bob": {"uplink": 105, "downlink": 260}},
+    }
+    assert saved == [state]
+
+
 def test_collect_access_log_traffic_is_incremental_and_cumulative(tmp_path):
     log = tmp_path / "access.log"
     state = tmp_path / "traffic-state.json"

@@ -18,12 +18,21 @@ from data.traffic import (
     save_usage_strict,
 )
 from services.awg.client_manager import awg_del_user
-from services.awg.config_manager import rename_peer_in_config
+from services.awg.config_manager import (
+    load_awg_config,
+    parse_awg_peers,
+    rename_peer_in_config,
+)
 from services.client_delete_journal import (
     clear_pending_delete,
     prepare_delete,
     recover_pending_client_delete,
     set_delete_phase,
+)
+from services.client_rename_journal import (
+    clear_pending_client_rename,
+    prepare_client_rename,
+    recover_pending_client_rename,
 )
 from services.hysteria.client_manager import (
     hysteria_delete_user,
@@ -37,6 +46,7 @@ from services.naiveproxy.client_manager import (
 from services.naiveproxy.config_manager import load_naive_config
 from services.naiveproxy.traffic import (
     load_naiveproxy_traffic_state,
+    rename_naiveproxy_traffic_user,
     save_naiveproxy_traffic_state,
 )
 from services.xray.config_manager import (
@@ -49,6 +59,7 @@ from services.xray.config_transaction import apply_xray_config
 from utils.client_operation_lock import client_operation_lock
 from utils.logger import logger
 from utils.perf import profile
+from utils.service_control import get_service_state
 
 
 @profile()
@@ -108,10 +119,21 @@ def get_client_protocol(username: str) -> str | None:
     return None
 
 
+def _capture_service_active_state(service: str) -> bool:
+    state = get_service_state(service)
+    if state not in {"active", "inactive", "failed", "dead"}:
+        raise RuntimeError(
+            f"Не удалось определить состояние службы {service}: {state}"
+        )
+    return state == "active"
+
+
 @profile()
 @client_operation_lock
 def rename_client(old_name, new_name):
     """Переименовать клиента во всех хранилищах атомарно."""
+    if old_name == new_name:
+        return []
     logger.info(
         "client.rename.started | old_name=%s | new_name=%s",
         old_name,
@@ -149,6 +171,7 @@ def rename_client(old_name, new_name):
     import copy
 
     usage_changed = False
+    naiveproxy_traffic_changed = False
     xray_changed = False
     awg_changed = False
     awg_config_changed = False
@@ -169,6 +192,43 @@ def rename_client(old_name, new_name):
     original_xray = None
     original_awg = None
     original_bindings = None
+    original_usage = None
+    original_naiveproxy_traffic = None
+
+    if old_name in naiveproxy_users:
+        try:
+            from config.paths import NAIVEPROXY_ACCESS_LOG
+            from services.naiveproxy.traffic import (
+                NAIVEPROXY_TRAFFIC_STATE,
+                collect_access_log_traffic,
+            )
+
+            # Consume already-written access-log events before changing the
+            # identity key, so accumulated bytes are carried into the new name.
+            collect_access_log_traffic(
+                NAIVEPROXY_ACCESS_LOG,
+                NAIVEPROXY_TRAFFIC_STATE,
+            )
+        except Exception as e:
+            errors.append(f"NaiveProxy traffic: {e}")
+
+    try:
+        original_naiveproxy_traffic = copy.deepcopy(load_naiveproxy_traffic_state())
+        traffic_clients = original_naiveproxy_traffic.get("clients", {})
+        if not isinstance(traffic_clients, dict):
+            raise ValueError("Некорректный раздел clients в NaiveProxy traffic")
+        if old_name in traffic_clients and any(
+            isinstance(name, str)
+            and name != old_name
+            and name.casefold() == new_name.casefold()
+            for name in traffic_clients
+        ):
+            raise ValueError(
+                "В NaiveProxy traffic уже есть запись с новым именем "
+                "(без учёта регистра)"
+            )
+    except Exception as e:
+        errors.append(f"NaiveProxy traffic: {e}")
 
     try:
         original_awg = copy.deepcopy(load_awg_registry())
@@ -197,6 +257,11 @@ def rename_client(old_name, new_name):
     except Exception as e:
         errors.append(f"bindings: {e}")
 
+    try:
+        original_usage = copy.deepcopy(load_usage_strict())
+    except Exception as e:
+        errors.append(f"usage: {e}")
+
     # Если не удалось получить состояние критических хранилищ,
     # ничего не меняем.
     if errors:
@@ -209,6 +274,95 @@ def rename_client(old_name, new_name):
             len(errors),
         )
         return errors
+
+    usage_clients = original_usage.get("clients", {})
+    if not isinstance(usage_clients, dict):
+        return ["❌ Некорректная структура usage.json"]
+    if not isinstance(original_awg, dict) or not isinstance(original_bindings, dict):
+        return ["❌ Некорректная структура AWG registry или Telegram bindings"]
+
+    bindings_before = {}
+    for chat_id, clients in original_bindings.items():
+        client_names = clients if isinstance(clients, list) else [clients]
+        if old_name in client_names:
+            bindings_before[str(chat_id)] = copy.deepcopy(clients)
+
+    usage_target = old_name in usage_clients
+    usage_new_exists = usage_target and new_name in usage_clients
+    try:
+        xray_target = (
+            original_xray is not None
+            and old_name in get_all_vless_clients(original_xray)
+        )
+    except Exception as xray_inspection_error:
+        return [f"❌ Xray: {xray_inspection_error}"]
+
+    targets = {
+        "usage": usage_target,
+        "usage_new_exists": usage_new_exists,
+        "xray": xray_target,
+        "awg": old_name in original_awg,
+        "hysteria": old_name in hysteria_users,
+        "naiveproxy": old_name in naiveproxy_users,
+        "naiveproxy_traffic": (
+            isinstance(original_naiveproxy_traffic, dict)
+            and old_name in original_naiveproxy_traffic.get("clients", {})
+        ),
+        "bindings_before": bindings_before,
+        "service_states": {},
+    }
+    try:
+        if targets["xray"]:
+            targets["service_states"]["xray"] = _capture_service_active_state("xray")
+        if targets["hysteria"]:
+            targets["service_states"]["hysteria"] = _capture_service_active_state(
+                "hysteria-server.service"
+            )
+        if targets["naiveproxy"]:
+            targets["service_states"]["naiveproxy"] = _capture_service_active_state(
+                "naiveproxy.service"
+            )
+    except Exception as state_error:
+        return [f"❌ Не удалось зафиксировать состояние служб: {state_error}"]
+
+    if usage_new_exists:
+        targets["usage_new_value"] = copy.deepcopy(usage_clients[new_name])
+    if targets["awg"]:
+        peer = original_awg[old_name]
+        public_key = peer.get("pubkey") if isinstance(peer, dict) else None
+        if not isinstance(public_key, str) or not public_key:
+            return ["❌ В AWG registry отсутствует корректный PublicKey"]
+        if new_name in original_awg and new_name != old_name:
+            return [f"❌ Имя {new_name} уже присутствует в AWG registry"]
+        try:
+            configured_peers = parse_awg_peers(load_awg_config())
+        except Exception as awg_config_error:
+            return [f"❌ Не удалось проверить awg0.conf: {awg_config_error}"]
+        key_matches = [
+            configured for configured in configured_peers
+            if configured.public_key == public_key
+        ]
+        name_matches = [
+            configured for configured in configured_peers
+            if configured.name == old_name
+        ]
+        new_name_matches = [
+            configured for configured in configured_peers
+            if configured.name == new_name
+        ]
+        if (
+            len(key_matches) != 1
+            or key_matches[0].name != old_name
+            or len(name_matches) != 1
+            or new_name_matches
+        ):
+            return ["❌ AWG registry и awg0.conf не согласованы для этого клиента"]
+        targets["awg_public_key"] = public_key
+
+    try:
+        rename_record = prepare_client_rename(old_name, new_name, targets)
+    except Exception as journal_error:
+        return [f"❌ Не удалось подготовить журнал переименования: {journal_error}"]
 
     try:
         # usage.json
@@ -277,6 +431,15 @@ def rename_client(old_name, new_name):
                 errors.append(f"NaiveProxy: {e}")
                 raise
 
+        # NaiveProxy access-log counters are a separate durable store from usage.
+        if targets["naiveproxy_traffic"]:
+            if not rename_naiveproxy_traffic_user(old_name, new_name):
+                raise RuntimeError(
+                    "Не удалось перенести накопленный трафик NaiveProxy"
+                )
+            naiveproxy_traffic_changed = True
+            success = True
+
         # bindings
         try:
             bindings = copy.deepcopy(original_bindings)
@@ -330,6 +493,13 @@ def rename_client(old_name, new_name):
             except Exception as rollback_error:
                 errors.append(f"rollback NaiveProxy: {rollback_error}")
 
+        if naiveproxy_traffic_changed:
+            try:
+                if not rename_naiveproxy_traffic_user(new_name, old_name):
+                    raise RuntimeError("Не удалось вернуть трафик NaiveProxy")
+            except Exception as rollback_error:
+                errors.append(f"rollback NaiveProxy traffic: {rollback_error}")
+
         if xray_changed:
             try:
                 apply_xray_config(original_xray, expected_config=xray)
@@ -342,7 +512,34 @@ def rename_client(old_name, new_name):
             except Exception as rollback_error:
                 errors.append(f"rollback usage: {rollback_error}")
 
+        try:
+            recover_pending_client_rename()
+        except Exception as recovery_error:
+            errors.append(
+                "durable rename recovery required: "
+                f"{recovery_error}"
+            )
+
         success = False
+
+    if success:
+        try:
+            clear_pending_client_rename(rename_record["operation_id"])
+        except Exception as journal_error:
+            errors.append(f"commit rename journal: {journal_error}")
+            try:
+                recover_pending_client_rename()
+            except Exception as recovery_error:
+                errors.append(
+                    "durable rename recovery required: "
+                    f"{recovery_error}"
+                )
+            success = False
+    elif not errors:
+        try:
+            clear_pending_client_rename(rename_record["operation_id"])
+        except Exception as journal_error:
+            errors.append(f"clear unused rename journal: {journal_error}")
 
     if not success and not errors:
         errors.append("Клиент не найден ни в одном хранилище")
