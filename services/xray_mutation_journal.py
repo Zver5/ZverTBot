@@ -277,22 +277,18 @@ def recover_pending_xray_mutation() -> bool:
         return True
 
     snapshot = load_xray_snapshot(record)
-    from services.xray.config_manager import load_xray_config
-    from services.xray.config_transaction import apply_xray_config
-    from utils.service_control import get_service_state, run_systemctl
+    from services.xray.config_manager import load_xray_config, save_xray_config
+    from utils.service_control import get_service_state, restart_service, run_systemctl
 
-    current = load_xray_config()
-    if current != snapshot:
-        apply_xray_config(
-            snapshot,
-            expected_config=current,
-            service_policy="preserve",
-        )
-
+    save_xray_config(snapshot)
     state = get_service_state("xray")
     if record["service_was_active"]:
-        if state != "active":
-            run_systemctl("start", "xray", timeout=15, check=True)
+        # Always restart after restoring the file: a crash may have happened
+        # after the config was rolled back but before the original process
+        # reloaded it, leaving the in-memory config different from disk.
+        restart_service("xray")
+        if get_service_state("xray") != "active":
+            raise RuntimeError("Не удалось восстановить активное состояние Xray")
     elif state == "active":
         run_systemctl("stop", "xray", timeout=15, check=True)
 
