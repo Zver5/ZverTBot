@@ -63,7 +63,7 @@ class NativeMutationResult:
         if self.success != (self.state is NativeMutationState.COMMITTED):
             raise ValueError("success and native mutation state are inconsistent")
         if self.operation_id is not None and (
-            not isinstance(self.operation_id, str) or not self.operation_id
+            not isinstance(self.operation_id, str) or not self.operation_id.strip()
         ):
             raise ValueError("operation_id must be a non-empty string or None")
         if not isinstance(self.data, NativeMutationData):
@@ -109,7 +109,7 @@ class NativeRollbackError(RuntimeError):
         if not errors or any(not isinstance(error, str) for error in errors):
             raise ValueError("rollback_errors must contain at least one string")
         if operation_id is not None and (
-            not isinstance(operation_id, str) or not operation_id
+            not isinstance(operation_id, str) or not operation_id.strip()
         ):
             raise ValueError("operation_id must be a non-empty string or None")
         self.rollback_errors = errors

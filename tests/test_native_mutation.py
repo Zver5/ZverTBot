@@ -95,3 +95,30 @@ def test_native_mutation_data_rejects_unpaired_awg_snapshot_and_mixed_data():
             assigned_address="10.66.66.10",
             client_config="[Interface]",
         )
+
+
+@pytest.mark.parametrize(
+    "operation_id",
+    ["", " ", "\\t", "\\n"],
+)
+def test_native_mutation_result_rejects_blank_operation_id(operation_id):
+    with pytest.raises(ValueError, match="operation_id must be a non-empty"):
+        NativeMutationResult(
+            False,
+            "rollback incomplete",
+            NativeMutationState.UNCERTAIN,
+            operation_id,
+        )
+
+
+@pytest.mark.parametrize(
+    "operation_id",
+    ["", " ", "\\t", "\\n"],
+)
+def test_native_rollback_error_rejects_blank_operation_id(operation_id):
+    with pytest.raises(ValueError, match="operation_id must be a non-empty"):
+        NativeRollbackError(
+            "rollback incomplete",
+            ("restore config failed",),
+            operation_id=operation_id,
+        )
