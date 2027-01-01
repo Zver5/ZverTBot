@@ -1207,3 +1207,89 @@ def test_hysteria_rotation_delivery_failure_is_logged_partial(mock_bot, mock_cal
         call.args[0:3] == ("HYSTERIA ROTATION", "alice", "SUCCESS")
         for call in log_action.call_args_list
     )
+
+
+
+def test_conf_vless_multiple_inbounds_shows_selection_keyboard(mock_bot, monkeypatch):
+    from handlers.client_delivery import send_qr_or_conf
+
+    monkeypatch.setattr(
+        "handlers.client_delivery.xray_get_link",
+        lambda _username: (
+            "vless://uuid@server.example:443?security=reality"
+            "\\nvless://uuid@server.example:8443?security=reality"
+        ),
+    )
+    monkeypatch.setattr(
+        "handlers.client_delivery.vless_inbound_label",
+        lambda port: f"VLESS · {port}",
+    )
+
+    send_qr_or_conf(
+        mock_bot,
+        111222,
+        "user1",
+        "vless",
+        config_only=True,
+    )
+
+    mock_bot.send_message.assert_called_once()
+    keyboard = mock_bot.send_message.call_args.kwargs["reply_markup"]
+    callbacks = {
+        button.callback_data
+        for row in keyboard.keyboard
+        for button in row
+    }
+    assert callbacks == {
+        "conf:vless:user1*443",
+        "conf:vless:user1*8443",
+        "conf:vless:user1*all",
+        "nav_back",
+    }
+
+
+def test_conf_vless_selected_inbound_sends_only_selected_link(mock_bot, monkeypatch):
+    link = "vless://uuid@server.example:443?security=reality"
+    monkeypatch.setattr(
+        clients_module,
+        "xray_get_link_for_port",
+        lambda username, port: link if (username, port) == ("user1", 443) else None,
+    )
+    monkeypatch.setattr(
+        clients_module,
+        "vless_inbound_label",
+        lambda port: f"VLESS · {port}",
+    )
+
+    result = handle_qr_config_callback(
+        mock_bot,
+        111222,
+        Mock(),
+        "conf:vless:user1*443",
+    )
+
+    assert result.text == "📄 Отправлена конфигурация 443"
+    mock_bot.send_message.assert_called_once()
+    assert link in mock_bot.send_message.call_args.args[1]
+
+
+def test_conf_vless_all_inbounds_forwards_force_all(mock_bot, monkeypatch):
+    send = Mock()
+    monkeypatch.setattr(clients_module, "send_qr_or_conf", send)
+
+    result = handle_qr_config_callback(
+        mock_bot,
+        111222,
+        Mock(),
+        "conf:vless:user1*all",
+    )
+
+    assert result.text == "📄 Отправляю все конфигурации для user1"
+    send.assert_called_once_with(
+        mock_bot,
+        111222,
+        "user1",
+        "vless",
+        config_only=True,
+        force_all=True,
+    )
