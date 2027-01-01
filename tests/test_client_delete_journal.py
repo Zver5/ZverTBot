@@ -606,3 +606,52 @@ def test_load_pending_delete_rejects_malformed_record_fields(
 
     with pytest.raises(RuntimeError):
         journal.load_pending_delete()
+
+
+def test_awg_recovery_verifies_persistent_config_before_returning(monkeypatch):
+    from types import SimpleNamespace
+
+    import pytest
+
+    from data import storage
+    from services.awg import config_manager, runtime
+
+    registry = {"alice": {"pubkey": "PUBLIC_KEY", "ip": "10.66.66.10"}}
+    configured_peer = SimpleNamespace(public_key="PUBLIC_KEY")
+    calls = []
+    monkeypatch.setattr(storage, "load_awg_registry", lambda: dict(registry))
+    monkeypatch.setattr(
+        storage,
+        "save_awg_registry",
+        lambda updated: (registry.clear(), registry.update(updated)),
+    )
+    monkeypatch.setattr(config_manager, "load_awg_config", lambda: "config")
+    monkeypatch.setattr(
+        config_manager, "parse_awg_peers", lambda _config: [configured_peer]
+    )
+    monkeypatch.setattr(
+        config_manager,
+        "remove_peer_from_config",
+        lambda public_key: calls.append(("remove", public_key)) or True,
+    )
+    monkeypatch.setattr(runtime, "_parse_show_output", lambda _output: {})
+    monkeypatch.setattr(journal.shutil, "which", lambda _name: "/usr/bin/awg")
+    monkeypatch.setattr(
+        journal.subprocess,
+        "run",
+        lambda *_args, **_kwargs: SimpleNamespace(
+            returncode=0, stdout="", stderr=""
+        ),
+    )
+
+    with pytest.raises(RuntimeError, match="still contains the deleted peer"):
+        journal._recover_awg(
+            {
+                "username": "alice",
+                "public_key": "PUBLIC_KEY",
+                "ip": "10.66.66.10",
+            }
+        )
+
+    assert registry == {"alice": {"pubkey": "PUBLIC_KEY", "ip": "10.66.66.10"}}
+    assert calls == [("remove", "PUBLIC_KEY")]

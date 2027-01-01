@@ -360,6 +360,27 @@ def _recover_awg(record: dict) -> None:
         }
         save_awg_registry(updated_registry)
 
+    # A successful write call is not proof of durable state. Read both stores
+    # back before allowing the delete journal to advance and be cleared.
+    verified_registry = load_awg_registry()
+    if not isinstance(verified_registry, dict):
+        raise RuntimeError("Некорректный реестр AWG после восстановления удаления")
+    if any(
+        isinstance(name, str) and name.casefold() == username.casefold()
+        for name in verified_registry
+    ) or any(
+        isinstance(peer, dict) and peer.get("pubkey") == public_key
+        for peer in verified_registry.values()
+    ):
+        raise RuntimeError("AWG registry still contains the deleted client")
+
+    verified_config = [
+        peer for peer in parse_awg_peers(load_awg_config())
+        if peer.public_key == public_key
+    ]
+    if verified_config:
+        raise RuntimeError("AWG config still contains the deleted peer")
+
 
 def _recover_protocol(record: dict) -> None:
     protocol = record["protocol"]
@@ -509,6 +530,8 @@ def recover_pending_client_delete() -> bool:
         return True
 
     _recover_protocol(record)
+    if record["phase"] == "prepared":
+        set_delete_phase(operation_id, "protocol_applied")
 
     from services.client_service import _remove_client_metadata
 
