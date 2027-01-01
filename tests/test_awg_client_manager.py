@@ -336,7 +336,7 @@ def test_awg_add_user_config_failure_does_not_leave_partial_state(monkeypatch):
     calls = []
 
     class Result:
-        stdout = "KEY123\n"
+        stdout = "KEY123\\n"
         returncode = 0
         stderr = ""
 
@@ -369,7 +369,7 @@ def test_awg_add_user_config_failure_does_not_leave_partial_state(monkeypatch):
         "set",
         "awg0",
         "peer",
-        "KEY123\n",
+        "KEY123\\n",
         "remove",
     ]
 
