@@ -416,21 +416,54 @@ def restore_hysteria_user_name(
 
 
 @client_operation_lock
-def hysteria_rename_user(old_name: str, new_name: str) -> bool:
-    if not _valid_username(new_name):
-        raise ValueError("Имя клиента: только латиница, цифры, _ и -")
-    config = load_hysteria_config()
-    previous = deepcopy(config)
-    users = get_hysteria_users(config)
-    actual = next(
-        (name for name in users if name.casefold() == old_name.casefold()),
-        None,
-    )
-    if actual is None:
-        return False
-    if any(name.casefold() == new_name.casefold() for name in users if name != actual):
-        raise ValueError(f"Клиент {new_name} уже существует")
-    password = config["auth"]["userpass"].pop(actual)
-    config["auth"]["userpass"][new_name] = password
-    _apply(config, previous, start_if_inactive=False)
-    return True
+def hysteria_rename_user(
+    old_name: str,
+    new_name: str,
+    *,
+    operation_id: str,
+) -> NativeMutationResult:
+    if not _valid_username(old_name) or not _valid_username(new_name):
+        return native_not_committed(
+            "Имя клиента: только латиница, цифры, _ и -"
+        )
+    if not operation_id:
+        raise ValueError("Hysteria rename requires a durable operation ID")
+    try:
+        config = load_hysteria_config()
+        previous = deepcopy(config)
+        users = get_hysteria_users(config)
+        actual = next(
+            (name for name in users if name.casefold() == old_name.casefold()),
+            None,
+        )
+        if actual is None:
+            return native_not_committed(f"Клиент {old_name} не найден")
+        if any(
+            name.casefold() == new_name.casefold()
+            for name in users
+            if name != actual
+        ):
+            return native_not_committed(f"Клиент {new_name} уже существует")
+        if actual == new_name:
+            return NativeMutationResult(
+                True,
+                "Имя клиента не изменилось",
+                NativeMutationState.COMMITTED,
+            )
+        password = config["auth"]["userpass"].pop(actual)
+        config["auth"]["userpass"][new_name] = password
+        _apply(config, previous, start_if_inactive=False)
+        return NativeMutationResult(
+            True,
+            "Клиент переименован",
+            NativeMutationState.COMMITTED,
+        )
+    except NativeRollbackError as exc:
+        return NativeMutationResult(
+            False,
+            str(exc),
+            NativeMutationState.UNCERTAIN,
+            operation_id,
+        )
+    except Exception as exc:
+        return native_not_committed(str(exc))
