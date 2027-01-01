@@ -32,9 +32,9 @@ def test_add_user_persists_generated_password(monkeypatch):
     monkeypatch.setattr(manager.secrets, "token_urlsafe", lambda _size: "p" * 32)
     allow_cross_protocol_names(monkeypatch)
 
-    ok, password = manager.naiveproxy_add_user("alice")
+    native_result = manager.naiveproxy_add_user("alice")
 
-    assert ok is True
+    assert native_result.success is True
     assert password == "p" * 32
     assert applied[0][0]["users"] == {"alice": "p" * 32}
     assert applied[0][1]["users"] == {}
@@ -127,9 +127,9 @@ def test_add_user_reports_duplicate_naiveproxy_account_before_cross_checks(
         manager, "is_username_unique_vless", unexpected_cross_check
     )
 
-    ok, message = manager.naiveproxy_add_user("alice")
+    native_result = manager.naiveproxy_add_user("alice")
 
-    assert ok is False
+    assert native_result.success is False
     assert "уже существует" in message
 
 
@@ -144,9 +144,9 @@ def test_rename_user_preserves_password(monkeypatch):
     )
     allow_cross_protocol_names(monkeypatch)
 
-    ok, message = manager.naiveproxy_rename_user("alice", "carol")
+    native_result = manager.naiveproxy_rename_user("alice", "carol", operation_id="rename-test")
 
-    assert ok is True
+    assert native_result.success is True
     assert message == "Клиент переименован"
     assert applied[0][0]["users"] == {
         "carol": "secret" * 4,
@@ -225,9 +225,9 @@ def test_add_second_user_migrates_legacy_admin_off_service(
         manager, "_reload_service", lambda: reload_calls.append(True)
     )
 
-    ok, password = manager.naiveproxy_add_user("second")
+    native_result = manager.naiveproxy_add_user("second")
 
-    assert ok is True
+    assert native_result.success is True
     assert password == "q" * 32
     assert restart_calls == [True]
     assert reload_calls == []
@@ -564,7 +564,7 @@ def test_restore_naiveproxy_service_state_matches_pre_operation_state(monkeypatc
 
 
 
-def test_add_user_preserves_uncertain_rollback_as_typed_legacy_result(monkeypatch):
+def test_add_user_preserves_uncertain_rollback_as_typed_result(monkeypatch):
     import pytest
 
     from services.native_mutation import (
@@ -590,10 +590,8 @@ def test_add_user_preserves_uncertain_rollback_as_typed_legacy_result(monkeypatc
     result = manager.naiveproxy_add_user("alice")
 
     assert isinstance(result, NativeMutationResult)
-    assert result == (False, "NaiveProxy rollback incomplete")
-    ok, message = result
-    assert ok is False
-    assert message == "NaiveProxy rollback incomplete"
+    assert result.success is False
+    assert result.message == "NaiveProxy rollback incomplete"
     assert result.state is NativeMutationState.UNCERTAIN
     assert result.uncertain is True
     with pytest.raises(AttributeError, match="cannot assign to field|immutable"):
@@ -617,7 +615,7 @@ def test_native_mutation_result_rejects_inconsistent_state():
 
 
 
-def test_add_user_success_exposes_committed_state_without_breaking_unpacking(
+def test_add_user_success_exposes_committed_state(
     monkeypatch,
 ):
     from services.native_mutation import (
@@ -635,10 +633,8 @@ def test_add_user_success_exposes_committed_state_without_breaking_unpacking(
 
     assert isinstance(result, NativeMutationResult)
     assert result.state is NativeMutationState.COMMITTED
-    assert result == (True, "p" * 32)
-    ok, password = result
-    assert ok is True
-    assert password == "p" * 32
+    assert result.message == "p" * 32
+    assert result.success is True
 
 
 
