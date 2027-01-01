@@ -302,7 +302,7 @@ def _restore_naiveproxy_traffic(record: dict) -> None:
     # Schema 1 journals predate the before-image for the NaiveProxy sidecar.
     # Preserve their original recovery semantics so an interrupted rename from
     # an older release remains recoverable after upgrading to schema 2.
-    if record["schema_version"] == 1:
+    if record.get("schema_version", _SCHEMA_VERSION) == 1:
         collect_access_log_traffic(NAIVEPROXY_ACCESS_LOG, NAIVEPROXY_TRAFFIC_STATE)
         state = load_naiveproxy_traffic_state()
         clients = state.get("clients", {})
