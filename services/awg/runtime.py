@@ -161,6 +161,24 @@ def _parse_show_output(output: str) -> dict[str, AwgPeerRuntime]:
             continue
 
         if current is None:
+            interface_fields = (
+                "interface:",
+                "private key:",
+                "public key:",
+                "listening port:",
+                "fwmark:",
+                "jc:",
+                "jmin:",
+                "jmax:",
+                "s1:",
+                "s2:",
+                "h1:",
+                "h2:",
+                "h3:",
+                "h4:",
+            )
+            if not lower.startswith(interface_fields):
+                raise ValueError("AWG interface output contains an unknown field")
             continue
 
         if lower.startswith("endpoint:"):
@@ -187,6 +205,10 @@ def _parse_show_output(output: str) -> dict[str, AwgPeerRuntime]:
                 raise ValueError("AWG transfer line is incomplete or malformed")
             current["rx_bytes"] = _parse_transfer(received.group(0))
             current["tx_bytes"] = _parse_transfer(sent.group(0))
+        elif lower.startswith(("preshared key:", "persistent keepalive:")):
+            continue
+        else:
+            raise ValueError("AWG peer output contains an unknown field")
 
     flush()
     return peers

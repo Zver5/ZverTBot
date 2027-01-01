@@ -261,3 +261,23 @@ def test_get_runtime_peers_snapshot_distinguishes_empty_from_unavailable(monkeyp
 
     monkeypatch.setattr(awg_runtime, "get_interface_output", lambda _interface: None)
     assert awg_runtime.get_runtime_peers_snapshot() is None
+
+
+def test_parse_show_output_rejects_unrecognized_interface_and_peer_fields():
+    with pytest.raises(ValueError, match="unknown field"):
+        _parse_show_output(
+            "interface: awg0\n"
+            "public key: SERVERKEY\n"
+            "listening port: 51820\n"
+            "unexpected: value\n"
+        )
+    with pytest.raises(ValueError, match="unknown field"):
+        _parse_show_output(
+            "interface: awg0\n"
+            "public key: SERVERKEY\n"
+            "listening port: 51820\n"
+            "peer: KEY1\n"
+            "allowed ips: 10.66.66.20/32\n"
+            "transfer: 0 B received, 0 B sent\n"
+            "unexpected: value\n"
+        )
