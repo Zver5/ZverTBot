@@ -367,30 +367,24 @@ boolean decisions into VpnClientStatus.online:
   path. The UI sets online when the collector's last five-minute traffic delta
   exceeds 100 bytes. This is recent activity, not proof of a live tunnel.
   Adapters must expose online=None and keep last_activity_at separate.
-- Hysteria 2 has an authoritative /online device-count API. When it responds,
-  online is count > 0 and active_devices can carry the count. However,
-  the current UI falls back to the same traffic-delta heuristic when /online
-  is unavailable. That fallback must not be used by the new contract: return
-  online=None when the API is unavailable, not true or false based on traffic.
-  The native `get_hysteria_online()` parser also skips malformed username
-  or device-count entries and returns the remaining mapping as if it were a
-  complete response. A malformed row for one client must not be interpreted
-  as that client being offline. Validate the response shape atomically or
-  expose per-client unknown/error state; add tests for malformed counts and
-  non-string usernames.
-- NaiveProxy currently marks a client online when an access-log request is no
-  more than 300 seconds old. This proves recent request activity only, not a
-  live proxy connection. The adapter must expose online=None and preserve the
-  request timestamp as last_activity_at.
+- Hysteria 2 has an authoritative /online device-count API. The typed status
+  adapter now uses only that source and returns online=None when the API is
+  unavailable or malformed; it does not fall back to traffic deltas. The
+  native parser validates the response atomically, so a malformed username
+  or device-count row makes the whole observation unavailable rather than
+  turning one client into a false offline result.
+- NaiveProxy access-log activity proves only a recent request, not a live
+  tunnel. The adapter does not advertise CLIENT_STATUS, so consumers must not
+  present recent request activity as online presence.
+- Xray has no authoritative live-presence source in this migration. Traffic
+  counters remain traffic telemetry only; a missing or zero traffic delta
+  must not be interpreted as offline status.
 - AWG uses the numeric timestamp from latest-handshakes and a 300-second
   recency threshold. The status adapter now requires a complete runtime peer
   snapshot and a complete handshake snapshot. A failed command or malformed
   line maps to online=None; a successful snapshot with no peer or a zero
   handshake maps to offline. Future timestamps are rejected as unknown, and
   online is true only when 0 <= age < 300 seconds.
-- Xray stats query failures return None at the source, but the current UI
-  ultimately renders the missing delta as offline. Preserve the distinction
-  between a measured zero delta and an unavailable observation.
 
 VpnClientStatus.online therefore has three meanings: True/False only when a
 protocol-specific authoritative live source was successfully observed;
