@@ -5,8 +5,8 @@ import pytest
 from core import callback_router
 from handlers import client_delivery
 from services import client_service
-from ui import keyboards
 from tests import make_vpn_clients
+from ui import keyboards
 
 
 @pytest.fixture
