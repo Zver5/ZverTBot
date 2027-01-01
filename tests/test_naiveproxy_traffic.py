@@ -269,7 +269,7 @@ def test_collect_access_log_traffic_rejects_invalid_persisted_counters(
     assert json.loads(state.read_text(encoding="utf-8")) == payload
 
 
-def test_collect_access_log_traffic_rejects_successful_connect_without_identity(
+def test_collect_access_log_traffic_skips_successful_connect_without_identity(
     tmp_path,
 ):
     log = tmp_path / "access.log"
@@ -281,9 +281,12 @@ def test_collect_access_log_traffic_rejects_successful_connect_without_identity(
         "size": 200,
     }
     log.write_text(json.dumps(event) + "\n")
-    with pytest.raises(ValueError, match="успешной CONNECT-записи"):
-        collect_access_log_traffic(log, state)
-    assert not state.exists()
+
+    clients = collect_access_log_traffic(log, state)
+
+    assert clients == {}
+    saved = json.loads(state.read_text(encoding="utf-8"))
+    assert saved["files"]
 
 
 def test_collect_access_log_traffic_skips_probe_events_without_identity(tmp_path):
@@ -301,10 +304,18 @@ def test_collect_access_log_traffic_skips_probe_events_without_identity(tmp_path
         "bytes_read": 0,
         "size": 64,
     }
+    unattributed_connect = {
+        "request": {"method": "CONNECT"},
+        "status": 200,
+        "bytes_read": 50,
+        "size": 75,
+    }
     log.write_text(
         json.dumps(probe)
         + "\n"
         + json.dumps(rejected_auth)
+        + "\n"
+        + json.dumps(unattributed_connect)
         + "\n"
         + _event("alice", 100, 200)
         + "\n",
