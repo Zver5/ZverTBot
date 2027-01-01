@@ -221,44 +221,37 @@ class TestHandleSSHCallback:
     def test_ssh_export_returns_true(self, mock_bot, mock_call, tmp_path):
         """Тест: data='ssh_export' возвращает True"""
         authorized_keys = tmp_path / "authorized_keys"
-    authorized_keys.write_text("ssh-ed25519 AAAA...", encoding="utf-8")
-
-    with (
-            patch(
-                "handlers.features.ssh_keys.get_authorized_keys_path",
-                return_value=str(authorized_keys),
-            ),
+        authorized_keys.write_text("ssh-ed25519 AAAA...", encoding="utf-8")
+        with patch(
+            "handlers.features.ssh_keys.get_authorized_keys_path",
+            return_value=str(authorized_keys),
         ):
             result = handle_ssh_callback(mock_bot, 111222, mock_call, "ssh_export")
-            assert result.text == "Отправляю файл..."
-            assert result.show_alert is False
+        assert result.text == "Отправляю файл..."
+        assert result.show_alert is False
 
     def test_ssh_export_sends_document(self, mock_bot, mock_call, tmp_path):
         """Тест: ssh_export отправляет документ"""
         authorized_keys = tmp_path / "authorized_keys"
-    authorized_keys.write_text("ssh-ed25519 AAAA...", encoding="utf-8")
-
-    with (
-            patch(
-                "handlers.features.ssh_keys.get_authorized_keys_path",
-                return_value=str(authorized_keys),
-            ),
-            ):
+        authorized_keys.write_text("ssh-ed25519 AAAA...", encoding="utf-8")
+        with patch(
+            "handlers.features.ssh_keys.get_authorized_keys_path",
+            return_value=str(authorized_keys),
+        ):
             handle_ssh_callback(mock_bot, 111222, mock_call, "ssh_export")
-            mock_bot.send_document.assert_called_once()
+        mock_bot.send_document.assert_called_once()
 
     def test_ssh_export_file_not_found(self, mock_bot, mock_call, tmp_path):
         """Тест: ssh_export с отсутствующим файлом"""
-        with (
-            patch(
-                "handlers.features.ssh_keys.get_authorized_keys_path",
-                return_value=str(tmp_path / "missing_authorized_keys"),
-            ),
+        missing_file = tmp_path / "missing_authorized_keys"
+        with patch(
+            "handlers.features.ssh_keys.get_authorized_keys_path",
+            return_value=str(missing_file),
         ):
             result = handle_ssh_callback(mock_bot, 111222, mock_call, "ssh_export")
-            assert result.text == "Отправляю файл..."
-            assert result.show_alert is False
-            mock_bot.edit_message_text.assert_called()
+        assert result.text == "Отправляю файл..."
+        assert result.show_alert is False
+        mock_bot.edit_message_text.assert_called()
 
     def test_unknown_data_returns_false(self, mock_bot, mock_call):
         """Тест: неизвестный data возвращает False"""
@@ -292,15 +285,9 @@ def test_ssh_export_edit_error_is_handled(mock_bot, mock_call, tmp_path):
     authorized_keys = tmp_path / "authorized_keys"
     authorized_keys.write_text("ssh-ed25519 AAAA...", encoding="utf-8")
 
-    with (
-        patch(
-            "handlers.features.ssh_keys.get_authorized_keys_path",
-            return_value=str(authorized_keys),
-        ),
-        patch(
-            "handlers.features.ssh_keys.os.path.exists",
-            return_value=True,
-        ),
+    with patch(
+        "handlers.features.ssh_keys.get_authorized_keys_path",
+        return_value=str(authorized_keys),
     ):
         result = handle_ssh_callback(
             mock_bot,
