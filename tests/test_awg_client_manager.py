@@ -18,6 +18,7 @@ def allow_vless_username(monkeypatch, tmp_path):
     monkeypatch.setattr(cm, "AWG_CONF", conf)
     monkeypatch.setattr(cm.shutil, "which", lambda name: "/usr/bin/awg")
     monkeypatch.setattr(cm, "get_awg_readiness", lambda config: (True, []))
+    monkeypatch.setattr(cm, "awg_get_config", lambda _username: "client config")
 
     journal = {"record": None}
 
@@ -155,6 +156,46 @@ def test_awg_add_user_success(monkeypatch):
     assert result == "10.66.66.10"
     assert "testuser" in registry
     assert registry["testuser"]["ip"] == "10.66.66.10"
+
+
+
+def test_awg_add_user_config_export_failure_rolls_back_before_commit(monkeypatch):
+    from services.awg import client_manager as cm
+
+    registry = {}
+    monkeypatch.setattr(cm, "is_username_unique_awg", lambda _username: True)
+    monkeypatch.setattr(cm, "find_free_awg_ip", lambda: "10.66.66.10")
+    monkeypatch.setattr(cm, "load_awg_registry", lambda: registry)
+
+    def save_registry(data):
+        registry.clear()
+        registry.update(data)
+
+    monkeypatch.setattr(cm, "save_awg_registry", save_registry)
+    monkeypatch.setattr(cm, "add_peer_to_config", lambda *_args: None)
+    monkeypatch.setattr(cm, "save_awg_config", lambda _config: None)
+    monkeypatch.setattr(cm, "awg_get_config", lambda _username: None)
+
+    calls = []
+
+    def fake_run(args, **kwargs):
+        calls.append(args)
+
+        class Result:
+            returncode = 0
+            stderr = ""
+            stdout = "PRIVKEY" if args == ["awg", "genkey"] else "PUBKEY"
+
+        return Result()
+
+    monkeypatch.setattr(cm.subprocess, "run", fake_run)
+
+    ok, message = cm.awg_add_user("testuser")
+
+    assert ok is False
+    assert "конфигурацию клиента AWG" in message
+    assert registry == {}
+    assert calls[-1] == ["awg", "set", "awg0", "peer", "PUBKEY", "remove"]
 
 
 def test_awg_add_user_runtime_failure_rolls_back_registry(monkeypatch):
@@ -859,6 +900,7 @@ def test_awg_add_user_exposes_committed_native_outcome(monkeypatch):
     assert ok is True
     assert ip == "10.66.66.10"
     assert registry["testuser"]["pubkey"] == "PUBKEY"
+    assert result.payload == "client config"
 
 
 def test_awg_add_user_reports_uncertain_when_runtime_rollback_fails(monkeypatch):
