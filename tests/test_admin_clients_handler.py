@@ -1125,7 +1125,7 @@ def test_create_delivery_failure_does_not_repeat_server_mutation(mock_bot):
         ),
         patch("handlers.admin.clients.build_client_card", return_value="CARD"),
         patch("handlers.admin.clients.client_card_kb", return_value="KB"),
-        patch("handlers.admin.clients.log_action"),
+        patch("handlers.admin.clients.log_action") as log_action,
         patch("handlers.admin.clients.safe_delete"),
     ):
         clients_module.handle_add_input(message, "add_vless")
@@ -1136,4 +1136,12 @@ def test_create_delivery_failure_does_not_repeat_server_mutation(mock_bot):
     assert any(
         "Повторно запросите данные из карточки клиента" in text
         for text in sent_texts
+    )
+    assert any(
+        call.args[2] == "PARTIAL"
+        for call in log_action.call_args_list
+    )
+    assert not any(
+        call.args[2] == "SUCCESS"
+        for call in log_action.call_args_list
     )

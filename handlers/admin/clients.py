@@ -325,6 +325,12 @@ def handle_hysteria_rotate_callback(bot, cid, call, data):
                     username,
                 )
                 if rotation_applied:
+                    log_action(
+                        "HYSTERIA ROTATION",
+                        username,
+                        "PARTIAL",
+                        "Credentials committed; Telegram delivery failed",
+                    )
                     error_text = (
                         "⚠️ Пароль клиента уже обновлён, "
                         "но новую ссылку не удалось получить или отправить. "
@@ -644,43 +650,49 @@ def handle_add_input(message, add_type):
     if input_message_id is not None:
         safe_delete(bot, cid, input_message_id)
 
-    log_action(
-        "СОЗДАНИЕ",
-        username,
-        "PARTIAL" if status is VpnOperationStatus.PARTIAL else "SUCCESS",
-        f"Protocol: {proto}",
-    )
     safe_delete(bot, cid, progress_msg.message_id)
+    delivery_failed = False
+
     if status is VpnOperationStatus.PARTIAL:
+        try:
+            bot.send_message(
+                cid,
+                (
+                    "⚠️ Клиент создан, но часть данных для подключения "
+                    "не удалось сформировать. Карточка клиента доступна ниже."
+                ),
+            )
+        except Exception:
+            delivery_failed = True
+            logger.exception(
+                "admin_clients.create.partial_notice_failed | protocol=%s | "
+                "username=%s",
+                proto,
+                username,
+            )
+
+    try:
+        try:
+            card_text = build_client_card(username, proto)
+        except Exception as exc:
+            logger.warning(
+                "admin_clients.card.build_failed | protocol=%s | username=%s | error=%s",
+                proto,
+                username,
+                exc,
+            )
+            card_text = (
+                f"⚠️ Клиент `{escape_md(username)}` создан, "
+                "но карточку конфигурации не удалось сформировать."
+            )
         bot.send_message(
             cid,
-            (
-                "⚠️ Клиент создан, но часть данных для подключения "
-                "не удалось сформировать. Карточка клиента доступна ниже."
-            ),
+            card_text,
+            parse_mode="Markdown",
+            reply_markup=client_card_kb(proto, username),
         )
-    try:
-        card_text = build_client_card(username, proto)
-    except Exception as exc:
-        logger.warning(
-            "admin_clients.card.build_failed | protocol=%s | username=%s | error=%s",
-            proto,
-            username,
-            exc,
-        )
-        card_text = (
-            f"⚠️ Клиент `{escape_md(username)}` создан, "
-            "но карточку конфигурации не удалось сформировать."
-        )
-    bot.send_message(
-        cid,
-        card_text,
-        parse_mode="Markdown",
-        reply_markup=client_card_kb(proto, username),
-    )
 
-    if status is VpnOperationStatus.SUCCEEDED:
-        try:
+        if status is VpnOperationStatus.SUCCEEDED:
             if proto == "awg":
                 send_qr_or_conf(
                     bot,
@@ -698,14 +710,16 @@ def handle_add_input(message, add_type):
                         username,
                         connection_link,
                     )
-        except Exception as exc:
-            logger.warning(
-                "admin_clients.create.delivery_failed | protocol=%s | "
-                "username=%s | error=%s",
-                proto,
-                username,
-                exc,
-            )
+    except Exception as exc:
+        delivery_failed = True
+        logger.warning(
+            "admin_clients.create.delivery_failed | protocol=%s | "
+            "username=%s | error=%s",
+            proto,
+            username,
+            exc,
+        )
+        try:
             bot.send_message(
                 cid,
                 (
@@ -713,6 +727,25 @@ def handle_add_input(message, add_type):
                     "Повторно запросите данные из карточки клиента."
                 ),
             )
+        except Exception:
+            logger.exception(
+                "admin_clients.create.delivery_warning_failed | protocol=%s | "
+                "username=%s",
+                proto,
+                username,
+            )
+
+    log_action(
+        "СОЗДАНИЕ",
+        username,
+        (
+            "PARTIAL"
+            if status is VpnOperationStatus.PARTIAL or delivery_failed
+            else "SUCCESS"
+        ),
+        f"Protocol: {proto}"
+        + ("; Telegram delivery failed" if delivery_failed else ""),
+    )
 
 
 def _render_rename_screen(bot, cid, message_id, error=None):
