@@ -144,7 +144,9 @@ def test_rename_user_preserves_password(monkeypatch):
     )
     allow_cross_protocol_names(monkeypatch)
 
-    native_result = manager.naiveproxy_rename_user("alice", "carol", operation_id="rename-test")
+    native_result = manager.naiveproxy_rename_user(
+        "alice", "carol", operation_id="rename-test"
+    )
 
     assert native_result.success is True
     assert native_result.message == "Клиент переименован"
