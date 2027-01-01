@@ -684,7 +684,7 @@ def test_handle_add_input_success_awg(monkeypatch):
         },
     )
     assert qr_calls
-    assert qr_calls[0][1]["config_snapshot"].startswith("[Interface]\\n")
+    assert qr_calls[0][1]["config_snapshot"].startswith("[Interface]\n")
     assert qr_calls[0][1]["assigned_address"] == "10.66.66.8"
 
 
