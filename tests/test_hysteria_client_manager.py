@@ -580,3 +580,22 @@ def test_hysteria_add_returns_uncertain_when_journal_publication_is_uncertain(
 
     assert result.state is NativeMutationState.UNCERTAIN
     assert result.operation_id == "b" * 32
+
+def test_rotate_credentials_returns_uncertain_when_journal_publication_is_uncertain(
+    monkeypatch,
+):
+    from services.native_mutation import NativeJournalPublicationError
+
+    state = setup_manager(monkeypatch)
+
+    def fail_prepare(*_args, **_kwargs):
+        raise NativeJournalPublicationError("e" * 32)
+
+    monkeypatch.setattr(manager, "prepare_hysteria_mutation", fail_prepare)
+
+    result = manager.hysteria_rotate_credentials("alice")
+
+    assert result.state is NativeMutationState.UNCERTAIN
+    assert result.operation_id == "e" * 32
+    assert state["config"]["auth"]["userpass"]["alice"] == "secret"
+    assert state["restarts"] == 0
