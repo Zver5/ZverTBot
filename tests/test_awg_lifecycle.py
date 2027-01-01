@@ -52,7 +52,22 @@ def test_awg_add_and_delete_isolated(monkeypatch, tmp_path):
 
     # Свободный IP
     monkeypatch.setattr(cm, "find_free_awg_ip", lambda: "10.66.66.8")
-    monkeypatch.setattr(cm, "awg_get_config", lambda username: "CLIENT_CONFIG")
+    monkeypatch.setattr(
+        cm,
+        "awg_get_config",
+        lambda username: (
+            "[Interface]\\n"
+            "PrivateKey = CLIENT_PRIVATE_KEY\\n"
+            "Address = 10.66.66.8/24\\n"
+            "Jc = 5\\nJmin = 10\\nJmax = 50\\n"
+            "S1 = 1\\nS2 = 2\\nS3 = 3\\nS4 = 4\\n"
+            "H1 = 5\\nH2 = 6\\nH3 = 7\\nH4 = 8\\n"
+            "[Peer]\\n"
+            "PublicKey = SERVER_PUBLIC_KEY\\n"
+            "Endpoint = vpn.example:58352\\n"
+            "AllowedIPs = 0.0.0.0/0, ::/0\\n"
+        ),
+    )
 
     monkeypatch.setattr(cfg.logger, "info", lambda *a, **kw: None)
 
