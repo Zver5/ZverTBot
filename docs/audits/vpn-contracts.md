@@ -1048,3 +1048,24 @@ as unavailable. This is traffic telemetry, not authoritative online presence.
 - The first exact-HEAD CI run after these changes stopped at Ruff before pytest;
   formatting was corrected. A full test result for the newest HEAD is still
   required.
+
+## Typed native output separation (2027-01-01)
+
+- `NativeMutationResult.message` is diagnostic text only. Successful create
+  and credential-rotation managers no longer place UUIDs, passwords or
+  assigned client addresses in that field.
+- `NativeMutationData` carries protocol outputs in explicit fields:
+  `credential` for VLESS/Hysteria/NaiveProxy and `assigned_address` plus
+  `client_config` for AWG. AWG address/config must be supplied together;
+  credential data cannot be mixed with AWG config data; non-committed
+  mutations cannot return committed output.
+- The untyped `payload: object` field has been removed. Secret-bearing values
+  remain excluded from repr output.
+- The adapter's internal native-operation translation now returns a named
+  `_NativeOperationOutcome` with separate `operation` and typed `data` fields;
+  tuple unpacking is no longer used at this boundary.
+- The adapter requires committed create/rotation results to contain the
+  expected credential or AWG client snapshot instead of silently re-reading
+  mutable AWG config as a fallback.
+- The exact-HEAD CI run and upgrade-compatibility gates remain required before
+  isolated VPS testing.

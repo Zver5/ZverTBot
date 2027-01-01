@@ -8,6 +8,7 @@ from copy import deepcopy
 
 from config.paths import XRAY_CONF
 from services.native_mutation import (
+    NativeMutationData,
     NativeMutationResult,
     NativeMutationState,
     NativeRollbackError,
@@ -158,8 +159,9 @@ def xray_add_user(username: str) -> NativeMutationResult:
 
         return NativeMutationResult(
             True,
-            uuid,
+            "Xray client created",
             NativeMutationState.COMMITTED,
+            data=NativeMutationData(credential=uuid),
         )
 
     except NativeRollbackError as e:

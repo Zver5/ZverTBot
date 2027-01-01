@@ -3,7 +3,11 @@ from pathlib import Path
 import pytest
 
 from handlers.admin import clients as clients_module
-from services.native_mutation import NativeMutationResult, NativeMutationState
+from services.native_mutation import (
+    NativeMutationData,
+    NativeMutationResult,
+    NativeMutationState,
+)
 from tests import make_vpn_clients
 
 
@@ -337,7 +341,12 @@ def test_handle_add_input_success_deletes_input_message(monkeypatch):
     monkeypatch.setattr(
         "services.vpn_adapters.xray_add_user",
         lambda username: NativeMutationResult(
-            True, "OK", NativeMutationState.COMMITTED
+            True,
+            "Xray client created",
+            NativeMutationState.COMMITTED,
+            data=NativeMutationData(
+                credential="123e4567-e89b-12d3-a456-426614174000"
+            ),
         ),
     )
 
@@ -386,7 +395,7 @@ def test_handle_add_input_success_vless(monkeypatch):
     monkeypatch.setattr(
         "services.vpn_adapters.xray_add_user",
         lambda username: NativeMutationResult(
-            True, "created", NativeMutationState.COMMITTED
+            True, "Xray client created", NativeMutationState.COMMITTED, data=NativeMutationData(credential="123e4567-e89b-12d3-a456-426614174000")
         ),
     )
     monkeypatch.setattr(clients, "safe_delete", lambda *args: None)
@@ -669,19 +678,22 @@ def test_handle_add_input_success_awg(monkeypatch):
         "services.vpn_adapters.awg_add_user",
         lambda username: NativeMutationResult(
             True,
-            "10.66.66.8",
+            "AWG client created",
             NativeMutationState.COMMITTED,
-            payload=(
-                "[Interface]\n"
-                "PrivateKey = PRIVATE_KEY\n"
-                "Address = 10.66.66.8/32\n"
-                "Jc = 1\nJmin = 2\nJmax = 3\n"
-                "S1 = 4\nS2 = 5\nS3 = 6\nS4 = 7\n"
-                "H1 = 8\nH2 = 9\nH3 = 10\nH4 = 11\n\n"
-                "[Peer]\n"
-                "PublicKey = SERVER_PUBLIC_KEY\n"
-                "Endpoint = vpn.example:58352\n"
-                "AllowedIPs = 0.0.0.0/0\n"
+            data=NativeMutationData(
+                assigned_address="10.66.66.8",
+                client_config=(
+                    "[Interface]\n"
+                    "PrivateKey = PRIVATE_KEY\n"
+                    "Address = 10.66.66.8/32\n"
+                    "Jc = 1\nJmin = 2\nJmax = 3\n"
+                    "S1 = 4\nS2 = 5\nS3 = 6\nS4 = 7\n"
+                    "H1 = 8\nH2 = 9\nH3 = 10\nH4 = 11\n\n"
+                    "[Peer]\n"
+                    "PublicKey = SERVER_PUBLIC_KEY\n"
+                    "Endpoint = vpn.example:58352\n"
+                    "AllowedIPs = 0.0.0.0/0\n"
+                ),
             ),
         ),
     )
@@ -750,7 +762,7 @@ def test_handle_add_input_clear_step_handler_error(monkeypatch):
     monkeypatch.setattr(
         "services.vpn_adapters.xray_add_user",
         lambda username: NativeMutationResult(
-            True, "created", NativeMutationState.COMMITTED
+            True, "Xray client created", NativeMutationState.COMMITTED, data=NativeMutationData(credential="123e4567-e89b-12d3-a456-426614174000")
         ),
     )
     monkeypatch.setattr(clients, "safe_delete", lambda *args: None)

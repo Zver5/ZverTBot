@@ -35,7 +35,7 @@ def test_add_user_persists_generated_password(monkeypatch):
     native_result = manager.naiveproxy_add_user("alice")
 
     assert native_result.success is True
-    assert native_result.message == "p" * 32
+    assert native_result.data.credential == "p" * 32
     assert applied[0][0]["users"] == {"alice": "p" * 32}
     assert applied[0][1]["users"] == {}
 
@@ -270,7 +270,7 @@ def test_add_second_user_migrates_legacy_admin_off_service(
     native_result = manager.naiveproxy_add_user("second")
 
     assert native_result.success is True
-    assert native_result.message == "q" * 32
+    assert native_result.data.credential == "q" * 32
     assert restart_calls == [True]
     assert reload_calls == []
     assert caddyfile.read_text(encoding="utf-8") == "new-config"
@@ -675,7 +675,7 @@ def test_add_user_success_exposes_committed_state(
 
     assert isinstance(result, NativeMutationResult)
     assert result.state is NativeMutationState.COMMITTED
-    assert result.message == "p" * 32
+    assert result.data.credential == "p" * 32
     assert result.success is True
 
 

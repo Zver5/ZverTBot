@@ -139,7 +139,7 @@ def test_xray_add_user_success(monkeypatch):
     native_result = cm.xray_add_user("user")
 
     assert native_result.success is True
-    assert native_result.message == "uuid-test"
+    assert native_result.data.credential == "uuid-test"
     assert saved
 
 
@@ -240,7 +240,7 @@ def test_xray_add_user_uuid_command(monkeypatch):
     native_result = cm.xray_add_user("user")
 
     assert native_result.success is True
-    assert native_result.message == "uuid-test"
+    assert native_result.data.credential == "uuid-test"
     assert calls == [
         (
             ["xray", "uuid"],
@@ -371,7 +371,7 @@ def test_xray_add_user_success_exposes_committed_state(monkeypatch):
     result = cm.xray_add_user("user")
 
     assert isinstance(result, NativeMutationResult)
-    assert result.message == "uuid-test"
+    assert result.data.credential == "uuid-test"
     assert result.state is NativeMutationState.COMMITTED
 
 

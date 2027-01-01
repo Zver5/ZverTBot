@@ -18,6 +18,7 @@ from services.hysteria_mutation_journal import (
     set_hysteria_mutation_phase,
 )
 from services.native_mutation import (
+    NativeMutationData,
     NativeMutationResult,
     NativeMutationState,
     NativeRollbackError,
@@ -268,8 +269,9 @@ def hysteria_add_user(username: str) -> NativeMutationResult:
         )
         return NativeMutationResult(
             True,
-            password,
+            "Hysteria client created",
             NativeMutationState.COMMITTED,
+            data=NativeMutationData(credential=password),
         )
     except NativeRollbackError as exc:
         return NativeMutationResult(
@@ -315,8 +317,9 @@ def hysteria_rotate_credentials(username: str) -> NativeMutationResult:
         )
         return NativeMutationResult(
             True,
-            password,
+            "Hysteria credentials rotated",
             NativeMutationState.COMMITTED,
+            data=NativeMutationData(credential=password),
         )
     except NativeRollbackError as exc:
         return NativeMutationResult(

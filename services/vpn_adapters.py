@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable, Iterable
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import ClassVar
 from urllib.parse import urlsplit
@@ -13,7 +14,6 @@ from config.paths import NAIVEPROXY_ACCESS_LOG
 from data.storage import load_awg_registry
 from data.traffic import load_usage_strict
 from services.awg.client_manager import awg_add_user
-from services.awg.config_generator import awg_get_config
 from services.awg.runtime import (
     get_latest_handshakes_snapshot,
     get_runtime_peers_snapshot,
@@ -45,7 +45,11 @@ from services.naiveproxy_mutation_journal import (
     load_pending_naiveproxy_mutation,
     recover_pending_naiveproxy_mutation,
 )
-from services.native_mutation import NativeMutationResult, NativeMutationState
+from services.native_mutation import (
+    NativeMutationData,
+    NativeMutationResult,
+    NativeMutationState,
+)
 from services.vpn_contracts import (
     VpnCapability,
     VpnClient,
@@ -77,95 +81,84 @@ from utils.client_operation_lock import client_operation_lock
 from utils.service_control import get_service_invocation_id
 
 
+@dataclass(frozen=True, slots=True)
+class _NativeOperationOutcome:
+    operation: VpnOperationResult
+    data: NativeMutationData = NativeMutationData()
+
+
 def _native_operation(
     result: NativeMutationResult,
     recover: Callable[[], bool] | None = None,
     load_journal: Callable[[], dict | None] | None = None,
-) -> tuple[VpnOperationResult, str | None]:
-    """Translate a typed native outcome without parsing message text."""
-    if isinstance(result, NativeMutationResult):
-        if result.state is NativeMutationState.COMMITTED:
-            return (
-                VpnOperationResult(
-                    VpnOperationStatus.SUCCEEDED,
-                    "VPN mutation committed",
-                ),
-                result.message,
-            )
-        if result.state is NativeMutationState.UNCERTAIN:
-            if not result.operation_id:
-                raise RuntimeError(
-                    "Uncertain native mutation did not return a durable operation ID"
-                )
-            recovery_message = "automatic recovery was not attempted"
-            if load_journal is not None:
-                try:
-                    record = load_journal()
-                except Exception:
-                    record = None
-                    # Journal exceptions may include serialized config or
-                    # credential material. Keep the public contract message safe.
-                    recovery_message = "recovery journal could not be read"
-                if (
-                    record is not None
-                    and record.get("operation_id") == result.operation_id
-                ):
-                    phase = record.get("phase")
-                    if phase == "rolled_back":
-                        return (
-                            VpnOperationResult(
-                                VpnOperationStatus.FAILED,
-                                "Native mutation was already rolled back",
-                            ),
-                            None,
-                        )
-                    if phase == "prepared" and recover is not None:
-                        try:
-                            recovered = recover()
-                        except Exception:
-                            # Native recovery exceptions are not safe to expose:
-                            # they may contain config fragments or credentials.
-                            recovery_message = "automatic recovery failed"
-                        else:
-                            if recovered:
-                                return (
-                                    VpnOperationResult(
-                                        VpnOperationStatus.FAILED,
-                                        "Native mutation was rolled back "
-                                        "during recovery",
-                                    ),
-                                    None,
-                                )
-                            recovery_message = "recovery did not complete"
-                    elif phase == "committed":
-                        recovery_message = (
-                            "commit phase is durable; native outcome "
-                            "needs reconciliation"
-                        )
-                    else:
-                        recovery_message = "recovery journal has an unexpected phase"
-                elif load_journal is not None:
-                    recovery_message = "matching recovery journal was not found"
-            return (
-                VpnOperationResult(
-                    VpnOperationStatus.RECOVERY_REQUIRED,
-                    (
-                        "Native mutation outcome is uncertain; "
-                        f"recovery: {recovery_message}"
-                    ),
-                    reconciliation_id=result.operation_id,
-                ),
-                None,
-            )
-        return (
-            VpnOperationResult(
-                VpnOperationStatus.FAILED,
-                "VPN mutation failed; inspect server logs for details",
-            ),
-            None,
+) -> _NativeOperationOutcome:
+    """Translate a native transaction into a named, typed application outcome."""
+    if not isinstance(result, NativeMutationResult):
+        raise TypeError("Native protocol mutations must return NativeMutationResult")
+    if result.state is NativeMutationState.COMMITTED:
+        return _NativeOperationOutcome(
+            VpnOperationResult(VpnOperationStatus.SUCCEEDED, "VPN mutation committed"),
+            result.data,
         )
-
-    raise TypeError("Native protocol mutations must return NativeMutationResult")
+    if result.state is NativeMutationState.UNCERTAIN:
+        if not result.operation_id:
+            raise RuntimeError(
+                "Uncertain native mutation did not return a durable operation ID"
+            )
+        recovery_message = "automatic recovery was not attempted"
+        if load_journal is not None:
+            try:
+                record = load_journal()
+            except Exception:
+                record = None
+                recovery_message = "recovery journal could not be read"
+            if record is not None and record.get("operation_id") == result.operation_id:
+                phase = record.get("phase")
+                if phase == "rolled_back":
+                    return _NativeOperationOutcome(
+                        VpnOperationResult(
+                            VpnOperationStatus.FAILED,
+                            "Native mutation was already rolled back",
+                        )
+                    )
+                if phase == "prepared" and recover is not None:
+                    try:
+                        recovered = recover()
+                    except Exception:
+                        recovery_message = "automatic recovery failed"
+                    else:
+                        if recovered:
+                            return _NativeOperationOutcome(
+                                VpnOperationResult(
+                                    VpnOperationStatus.FAILED,
+                                    "Native mutation was rolled back during recovery",
+                                )
+                            )
+                        recovery_message = "recovery did not complete"
+                elif phase == "committed":
+                    recovery_message = (
+                        "commit phase is durable; native outcome needs reconciliation"
+                    )
+                else:
+                    recovery_message = "recovery journal has an unexpected phase"
+            else:
+                recovery_message = "matching recovery journal was not found"
+        return _NativeOperationOutcome(
+            VpnOperationResult(
+                VpnOperationStatus.RECOVERY_REQUIRED,
+                (
+                    "Native mutation outcome is uncertain; "
+                    f"recovery: {recovery_message}"
+                ),
+                reconciliation_id=result.operation_id,
+            )
+        )
+    return _NativeOperationOutcome(
+        VpnOperationResult(
+            VpnOperationStatus.FAILED,
+            "VPN mutation failed; inspect server logs for details",
+        )
+    )
 
 
 def _connection_links(
@@ -364,11 +357,17 @@ class VlessClientListAdapter(_BaseVpnClientListAdapter):
 
     @client_operation_lock
     def create_client(self, username: str) -> VpnClientCreationResult:
-        result, credential = _native_operation(
+        native = _native_operation(
             xray_add_user(username),
             recover_pending_xray_mutation,
             load_pending_xray_mutation,
         )
+        result = native.operation
+        credential = native.data.credential
+        if result.status is VpnOperationStatus.SUCCEEDED and credential is None:
+            raise RuntimeError(
+                "Xray committed client creation without a credential snapshot"
+            )
         if result.status is VpnOperationStatus.FAILED:
             return VpnClientCreationResult(result)
         client = VpnClient(username, self.protocol)
@@ -533,11 +532,13 @@ class AwgClientListAdapter(_BaseVpnClientListAdapter):
     @client_operation_lock
     def create_client(self, username: str) -> VpnClientCreationResult:
         native_result = awg_add_user(username)
-        result, assigned_address = _native_operation(
+        native = _native_operation(
             native_result,
             recover_pending_awg_mutation,
             load_pending_awg_mutation,
         )
+        result = native.operation
+        assigned_address = native.data.assigned_address
         if result.status is VpnOperationStatus.FAILED:
             return VpnClientCreationResult(result)
         client = VpnClient(username, self.protocol)
@@ -557,11 +558,7 @@ class AwgClientListAdapter(_BaseVpnClientListAdapter):
                 client=client,
                 assigned_address=assigned_address,
             )
-        content = (
-            native_result.payload
-            if isinstance(native_result, NativeMutationResult)
-            else awg_get_config(username)
-        )
+        content = native.data.client_config
         if not isinstance(content, str) or not content.strip():
             raise RuntimeError(
                 "AWG native create committed without an immutable "
@@ -652,11 +649,17 @@ class HysteriaClientListAdapter(_BaseVpnClientListAdapter):
 
     @client_operation_lock
     def create_client(self, username: str) -> VpnClientCreationResult:
-        result, credential = _native_operation(
+        native = _native_operation(
             hysteria_add_user(username),
             recover_pending_hysteria_mutation,
             load_pending_hysteria_mutation,
         )
+        result = native.operation
+        credential = native.data.credential
+        if result.status is VpnOperationStatus.SUCCEEDED and credential is None:
+            raise RuntimeError(
+                "Hysteria committed client creation without a credential snapshot"
+            )
         if result.status is VpnOperationStatus.FAILED:
             return VpnClientCreationResult(result)
         client = VpnClient(username, self.protocol)
@@ -688,11 +691,17 @@ class HysteriaClientListAdapter(_BaseVpnClientListAdapter):
 
     @client_operation_lock
     def rotate_credentials(self, username: str) -> VpnCredentialRotationResult:
-        result, credential = _native_operation(
+        native = _native_operation(
             hysteria_rotate_credentials(username),
             recover_pending_hysteria_mutation,
             load_pending_hysteria_mutation,
         )
+        result = native.operation
+        credential = native.data.credential
+        if result.status is VpnOperationStatus.SUCCEEDED and credential is None:
+            raise RuntimeError(
+                "Hysteria credential rotation committed without a credential snapshot"
+            )
         if result.status is VpnOperationStatus.FAILED:
             return VpnCredentialRotationResult(result)
         client = VpnClient(username, self.protocol)
@@ -785,11 +794,17 @@ class NaiveProxyClientListAdapter(_BaseVpnClientListAdapter):
 
     @client_operation_lock
     def create_client(self, username: str) -> VpnClientCreationResult:
-        result, credential = _native_operation(
+        native = _native_operation(
             naiveproxy_add_user(username),
             recover_pending_naiveproxy_mutation,
             load_pending_naiveproxy_mutation,
         )
+        result = native.operation
+        credential = native.data.credential
+        if result.status is VpnOperationStatus.SUCCEEDED and credential is None:
+            raise RuntimeError(
+                "NaiveProxy committed client creation without a credential snapshot"
+            )
         if result.status is VpnOperationStatus.FAILED:
             return VpnClientCreationResult(result)
         client = VpnClient(username, self.protocol)

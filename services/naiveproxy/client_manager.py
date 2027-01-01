@@ -20,6 +20,7 @@ from services.naiveproxy_mutation_journal import (
     set_naiveproxy_mutation_phase,
 )
 from services.native_mutation import (
+    NativeMutationData,
     NativeMutationResult,
     NativeMutationState,
     NativeRollbackError,
@@ -326,8 +327,9 @@ def naiveproxy_add_user(username: str) -> NativeMutationResult:
         _apply_journaled_create(config, previous, username)
         return NativeMutationResult(
             True,
-            password,
+            "NaiveProxy client created",
             state=NativeMutationState.COMMITTED,
+            data=NativeMutationData(credential=password),
         )
     except NativeRollbackError as exc:
         return NativeMutationResult(

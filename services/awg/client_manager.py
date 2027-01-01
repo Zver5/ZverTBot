@@ -26,6 +26,7 @@ from services.awg_mutation_journal import (
     set_awg_mutation_phase,
 )
 from services.native_mutation import (
+    NativeMutationData,
     NativeMutationResult,
     NativeMutationState,
     native_not_committed,
@@ -158,9 +159,12 @@ def awg_add_user(username: str) -> NativeMutationResult:
         logger.info("awg.client.created | username=%s | ip=%s", username, ip)
         return NativeMutationResult(
             True,
-            ip,
+            "AWG client created",
             NativeMutationState.COMMITTED,
-            payload=client_config,
+            data=NativeMutationData(
+                assigned_address=ip,
+                client_config=client_config,
+            ),
         )
 
     except Exception as error:

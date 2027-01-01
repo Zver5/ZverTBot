@@ -8,6 +8,7 @@ from unittest.mock import Mock
 import pytest
 
 import services.vpn_adapters as adapters
+from services.native_mutation import NativeMutationData
 from services.vpn_contracts import VpnProtocol
 
 
@@ -255,8 +256,9 @@ def test_vless_provision_adapter_returns_credential_and_immutable_link(monkeypat
         "xray_add_user",
         lambda _username: NativeMutationResult(
             True,
-            uuid,
+            "Xray client created",
             NativeMutationState.COMMITTED,
+            data=NativeMutationData(credential=uuid),
         ),
     )
     monkeypatch.setattr(
@@ -297,8 +299,9 @@ def test_vless_provision_adapter_preserves_configured_inbound_label_order(
         "xray_add_user",
         lambda _username: NativeMutationResult(
             True,
-            uuid,
+            "Xray client created",
             NativeMutationState.COMMITTED,
+            data=NativeMutationData(credential=uuid),
         ),
     )
     # The legacy UI labels are tied to inbound order, not hard-coded ports.
@@ -335,8 +338,9 @@ def test_vless_provision_adapter_reports_partial_when_link_snapshot_fails(
         "xray_add_user",
         lambda _username: NativeMutationResult(
             True,
-            uuid,
+            "Xray client created",
             NativeMutationState.COMMITTED,
+            data=NativeMutationData(credential=uuid),
         ),
     )
     monkeypatch.setattr(adapters, "xray_get_link", lambda _username: "")
@@ -362,8 +366,9 @@ def test_vless_provision_adapter_rejects_incomplete_multi_inbound_snapshot(
         "xray_add_user",
         lambda _username: NativeMutationResult(
             True,
-            uuid,
+            "Xray client created",
             NativeMutationState.COMMITTED,
+            data=NativeMutationData(credential=uuid),
         ),
     )
     monkeypatch.setattr(
@@ -404,12 +409,18 @@ def test_hysteria_create_and_rotation_use_fresh_credential_links(monkeypatch):
         "hysteria_add_user",
         lambda _username: NativeMutationResult(
             True,
-            password,
+            "Hysteria client created",
             NativeMutationState.COMMITTED,
+            data=NativeMutationData(credential=password),
         ),
     )
     monkeypatch.setattr(adapters, "hysteria_rotate_credentials", lambda _username: (
-        NativeMutationResult(True, password, NativeMutationState.COMMITTED)
+        NativeMutationResult(
+            True,
+            "Hysteria credentials rotated",
+            NativeMutationState.COMMITTED,
+            data=NativeMutationData(credential=password),
+        )
     ))
     generated_passwords = []
 
@@ -452,8 +463,9 @@ def test_hysteria_rotation_serializes_mutation_and_link_snapshot(monkeypatch):
             second_rotation_entered.set()
         return NativeMutationResult(
             True,
-            password,
+            "Hysteria credentials rotated",
             NativeMutationState.COMMITTED,
+            data=NativeMutationData(credential=password),
         )
 
     def get_link(_username, *, password):
@@ -566,9 +578,12 @@ def test_awg_provision_adapter_exports_config_and_reconciles_uncertain_ip(
         "awg_add_user",
         lambda _username: NativeMutationResult(
             True,
-            "10.66.66.10",
+            "AWG client created",
             NativeMutationState.COMMITTED,
-            payload=config,
+            data=NativeMutationData(
+                assigned_address="10.66.66.10",
+                client_config=config,
+            ),
         ),
     )
     monkeypatch.setattr(adapters, "awg_get_config", lambda _username: config)
@@ -636,8 +651,9 @@ def test_naiveproxy_provision_adapter_returns_fresh_link(monkeypatch):
         "naiveproxy_add_user",
         lambda _username: NativeMutationResult(
             True,
-            password,
+            "NaiveProxy client created",
             NativeMutationState.COMMITTED,
+            data=NativeMutationData(credential=password),
         ),
     )
     monkeypatch.setattr(
@@ -1095,20 +1111,20 @@ def test_native_failure_messages_are_redacted_and_legacy_tuples_rejected():
         "rollback failed: private_key=client-secret password=token-secret"
     )
 
-    typed_result, credential = adapters._native_operation(
+    outcome = adapters._native_operation(
         NativeMutationResult(
             False,
             secret_message,
             NativeMutationState.NOT_COMMITTED,
         )
     )
-    assert typed_result.status is VpnOperationStatus.FAILED
-    assert typed_result.message == (
+    assert outcome.operation.status is VpnOperationStatus.FAILED
+    assert outcome.operation.message == (
         "VPN mutation failed; inspect server logs for details"
     )
-    assert "client-secret" not in typed_result.message
-    assert "token-secret" not in typed_result.message
-    assert credential is None
+    assert "client-secret" not in outcome.operation.message
+    assert "token-secret" not in outcome.operation.message
+    assert outcome.data.empty
 
     with pytest.raises(TypeError, match="must return NativeMutationResult"):
         adapters._native_operation((False, secret_message))

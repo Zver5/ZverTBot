@@ -117,7 +117,7 @@ def test_rotate_credentials_keeps_inactive_service_stopped(monkeypatch):
     native_result = manager.hysteria_rotate_credentials("alice")
 
     assert native_result.success
-    assert native_result.message == state["config"]["auth"]["userpass"]["alice"]
+    assert native_result.data.credential == state["config"]["auth"]["userpass"]["alice"]
     assert service == {"active": False, "starts": 0}
     assert state["restarts"] == 0
     assert state["journal"] is None

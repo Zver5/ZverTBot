@@ -175,7 +175,7 @@ def test_awg_add_user_success(monkeypatch):
     native_result = cm.awg_add_user("testuser")
 
     assert native_result.success is True
-    assert native_result.message == "10.66.66.10"
+    assert native_result.data.assigned_address == "10.66.66.10"
     assert "testuser" in registry
     assert registry["testuser"]["ip"] == "10.66.66.10"
 
@@ -973,10 +973,10 @@ def test_awg_add_user_exposes_committed_native_outcome(monkeypatch):
     assert isinstance(result, NativeMutationResult)
     assert result.state is NativeMutationState.COMMITTED
     assert result.success is True
-    assert result.message == "10.66.66.10"
+    assert result.data.assigned_address == "10.66.66.10"
     assert registry["testuser"]["pubkey"] == "PUBKEY"
-    assert result.payload.startswith("[Interface]\n")
-    assert "Address = 10.66.66.10/24" in result.payload
+    assert result.data.client_config.startswith("[Interface]\n")
+    assert "Address = 10.66.66.10/24" in result.data.client_config
 
 
 def test_awg_add_user_reports_uncertain_when_runtime_rollback_fails(monkeypatch):

@@ -1,6 +1,7 @@
 import pytest
 
 from services.native_mutation import (
+    NativeMutationData,
     NativeMutationResult,
     NativeMutationState,
     NativeRollbackError,
@@ -59,23 +60,38 @@ def test_native_rollback_error_carries_reconciliation_id():
 def test_native_mutation_repr_redacts_success_credential():
     result = NativeMutationResult(
         True,
-        "highly-sensitive-password",
+        "client created",
         NativeMutationState.COMMITTED,
+        data=NativeMutationData(credential="highly-sensitive-password"),
     )
 
     assert "highly-sensitive-password" not in repr(result)
     assert "<redacted>" in repr(result)
 
 
-def test_native_mutation_repr_redacts_private_payload():
-    secret_payload = "[Interface]\nPrivateKey = highly-sensitive-key"
+def test_native_mutation_repr_redacts_typed_awg_snapshot():
+    secret_config = "[Interface]\nPrivateKey = highly-sensitive-key"
     result = NativeMutationResult(
         True,
-        "10.66.66.10",
+        "AWG client created",
         NativeMutationState.COMMITTED,
-        payload=secret_payload,
+        data=NativeMutationData(
+            assigned_address="10.66.66.10",
+            client_config=secret_config,
+        ),
     )
 
     assert "highly-sensitive-key" not in repr(result)
     assert "<redacted>" in repr(result)
-    assert result.payload == secret_payload
+    assert result.data.client_config == secret_config
+
+
+def test_native_mutation_data_rejects_unpaired_awg_snapshot_and_mixed_data():
+    with pytest.raises(ValueError, match="must be supplied together"):
+        NativeMutationData(assigned_address="10.66.66.10")
+    with pytest.raises(ValueError, match="cannot be combined"):
+        NativeMutationData(
+            credential="secret",
+            assigned_address="10.66.66.10",
+            client_config="[Interface]",
+        )
