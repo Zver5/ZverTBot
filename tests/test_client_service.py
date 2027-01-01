@@ -1346,10 +1346,17 @@ def test_send_qr_or_conf_vless_config_only_ports(monkeypatch):
 
     delivery.send_qr_or_conf(bot, 100, "client1", "vless", config_only=True)
 
-    text = bot.send_message.call_args[0][1]
-    assert "VLESS 443" in text
-    assert "VLESS 2096" in text
-    assert "VLESS 8443" in text
+    keyboard = bot.send_message.call_args.kwargs["reply_markup"]
+    assert keyboard.row_width == 2
+    callback_data = [
+        button.callback_data
+        for row in keyboard.keyboard
+        for button in row
+    ]
+    assert "conf:vless:client1*443" in callback_data
+    assert "conf:vless:client1*2096" in callback_data
+    assert "conf:vless:client1*8443" in callback_data
+    assert "conf:vless:client1*all" in callback_data
 
 
 def test_send_qr_or_conf_awg_listen_port_success(monkeypatch):
