@@ -16,6 +16,7 @@ from services.awg.config_manager import (
     parse_awg_peers,
     remove_peer_from_config,
     save_awg_config,
+    validate_awg_client_config,
 )
 from services.awg.ip_manager import find_free_awg_ip
 from services.awg_mutation_journal import (
@@ -136,6 +137,7 @@ def awg_add_user(username: str) -> tuple[bool, str]:
         client_config = awg_get_config(username)
         if not isinstance(client_config, str) or not client_config.strip():
             raise RuntimeError("Не удалось сформировать конфигурацию клиента AWG")
+        validate_awg_client_config(client_config, ip)
 
         try:
             set_awg_mutation_phase(journal_record["operation_id"], "committed")
