@@ -309,7 +309,11 @@ def clear_pending_naiveproxy_mutation(operation_id: str) -> None:
     finally:
         os.close(directory_fd)
 
-@client_operation_lock(allow_pending_mutation=True)
+@client_operation_lock(
+    allow_pending_delete=True,
+    allow_pending_rename=True,
+    allow_pending_mutation=True,
+)
 def recover_pending_naiveproxy_mutation() -> bool:
     """Restore the pre-create NaiveProxy config and service state after interruption."""
     record = load_pending_naiveproxy_mutation()
