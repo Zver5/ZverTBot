@@ -54,16 +54,16 @@ protocol.
   immediate QR/text delivery; each link must identify the same client and
   embed the returned credential. PARTIAL may omit links only when the exact
   credential is retained so link generation can be retried without repeating
-  the mutation. A successful AWG create must retain both its assigned IP and
-  the complete generated client-config snapshot. The contract checks that it
-  has one Interface with a private key, at least one complete Peer, and an
-  Interface Address matching the returned assigned IP. QR and document must
-  use the exact same snapshot. If config export fails after the AWG peer has
-  committed, return PARTIAL with the client identity and assigned IP but no
-  fabricated config snapshot; the card remains available and a later explicit
-  config request can regenerate it from the private registry. The handler must
-  not attempt initial QR/document delivery without a snapshot, and must never
-  repeat client creation to recover from an export failure.
+  the mutation. A committed AWG create (SUCCEEDED or PARTIAL) must retain both its
+  assigned IP and the complete generated client-config snapshot. The contract
+  checks that it has one Interface with a private key, at least one complete
+  Peer, and an Interface Address matching the returned assigned IP. QR and
+  document must use the exact same snapshot. Config export is performed before
+  the native transaction is marked committed. If export fails, the manager
+  compensates the runtime peer, persistent config and registry while the
+  prepared journal remains available. A verified rollback returns FAILED; an
+  incomplete rollback returns RECOVERY_REQUIRED with its durable operation ID.
+  A committed AWG create without its immutable config snapshot is invalid.
 - VpnCredentialRotationResult requires a fresh connection-link snapshot
   for SUCCEEDED rotation so the exact new configuration can be delivered.
   PARTIAL means the password change committed but a later delivery step failed;
