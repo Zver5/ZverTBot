@@ -424,11 +424,15 @@ Telemetry APIs also use inconsistent failure sentinels today:
 
 - Xray's per-counter query and Hysteria's traffic API return None on transport
   failure, while Hysteria's valid empty mapping means no reported counters.
-- AWG get_runtime_peers(), get_latest_handshakes() and the traffic collector
-  collapse command/parse failures into empty mappings. A successful empty
-  result and an unavailable interface therefore cannot be distinguished.
-- NaiveProxy's get_naiveproxy_raw_stats() catches collector/state errors and
-  returns an empty mapping, which is also a valid no-events result.
+- The legacy AWG get_runtime_peers() wrapper still exposes an empty mapping
+  on command failure for compatibility, but the typed adapter and lifetime
+  traffic collector now use get_runtime_peers_snapshot(): unavailable runtime
+  returns None, a valid zero-peer interface returns an empty mapping, and
+  malformed interface/peer/transfer output raises. The AWG lifetime collector
+  preserves prior snapshots when the runtime read is unavailable or malformed.
+- NaiveProxy's get_naiveproxy_raw_stats() returns None on collector/state
+  errors, preserving the previous usage snapshots instead of replacing them
+  with a valid-looking empty result.
 
 The NaiveProxy persisted-counter and access-log ingestion hazards were
 hardened in the current migration branch:
@@ -474,14 +478,13 @@ and runtime-only peers, multi-entry AllowedIPs, a subnet covering the full
 allocation pool, and unavailable/malformed runtime state.
 
 The distinction is also required per direction, not only per client. The AWG
-runtime parser initializes absent transfer values to zero and its transfer
-parser returns zero when a unit/format does not match. Hysteria's traffic parser
-uses `counters.get("tx", 0)` and `counters.get("rx", 0)`, so a missing field is
-currently indistinguishable from a measured zero. Validate the complete source
-shape and map missing/unparseable upload or download counters to unavailable;
-only an explicit numeric zero is measured zero. Preserve the Xray NOT_FOUND
-case as zero only because the current manager documents those counters as
-lazily initialized.
+runtime parser now requires an explicit valid transfer line and rejects missing,
+malformed or unsupported counters instead of defaulting them to zero.
+Hysteria's native traffic parser validates both counters for every returned
+row. The typed adapter and lifetime collector preserve a missing per-client
+Hysteria row as unavailable rather than fabricating a zero row; only explicit
+numeric zero is measured zero. Preserve the Xray NOT_FOUND case as zero only
+because the current manager documents those counters as lazily initialized.
 
 Hysteria's /online source is documented by the current manager/UI as a count
 of connected devices. The contract now names this optional field
