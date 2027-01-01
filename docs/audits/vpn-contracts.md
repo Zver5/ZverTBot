@@ -1124,3 +1124,26 @@ strict documentation build, Caddy validation, dependency audit and deployment
 package validation all passed. Isolated VPS upgrade/runtime validation has
 not started and remains gated on the remaining compatibility and architecture
 audit.
+
+
+### Uncertain journal publication propagation (2027-01-01)
+
+A journal write can raise after `atomic_write()` has replaced the journal but
+failed while syncing its parent directory. In that case the journal publisher
+now raises `NativeJournalPublicationError` with the generated operation ID
+while retaining the private snapshot. The AWG, Xray, Hysteria and NaiveProxy
+create managers map this condition to the typed `UNCERTAIN` outcome instead of
+reporting `NOT_COMMITTED`. Hysteria credential rotation uses the same typed
+publication error path. The application adapter can then inspect the matching
+journal and attempt recovery; it does not lose the reconciliation identifier.
+
+Fault-injection tests cover the journal layer and each of the four manager
+create paths.
+
+Exact code-bearing HEAD `d3f3f3e95faed7b99df7aa75dce51a6371174b5c` passed all
+six CI jobs (run `53151517306`), Documentation (run `53151517229`) and Dead code
+audit (run `53151517225`). The full suite passed: 3580 tests; coverage 83.57%
+(80% required). Ruff, ShellCheck, Python compilation, strict MkDocs, NaiveProxy
+Caddy validation, dependency audit and deployment-package verification all
+passed. A documentation-only follow-up will require its own exact-HEAD CI run.
+Isolated VPS upgrade/runtime validation has not started.
