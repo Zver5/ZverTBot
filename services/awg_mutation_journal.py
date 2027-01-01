@@ -383,7 +383,11 @@ def remove_awg_runtime_peer(public_key: str) -> None:
         )
 
 
-@client_operation_lock(allow_pending_mutation=True)
+@client_operation_lock(
+    allow_pending_delete=True,
+    allow_pending_rename=True,
+    allow_pending_mutation=True,
+)
 def recover_pending_awg_mutation() -> bool:
     """Restore AWG config/registry and remove an interrupted create from runtime."""
     record = load_pending_awg_mutation()
