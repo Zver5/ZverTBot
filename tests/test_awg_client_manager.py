@@ -22,7 +22,11 @@ def allow_vless_username(monkeypatch, tmp_path):
     def valid_client_config(username):
         registry = cm.load_awg_registry()
         record = registry.get(username, {}) if isinstance(registry, dict) else {}
-        address = record.get("ip", "10.66.66.10") if isinstance(record, dict) else "10.66.66.10"
+        address = (
+            record.get("ip", "10.66.66.10")
+            if isinstance(record, dict)
+            else "10.66.66.10"
+        )
         return (
             "[Interface]\\n"
             "PrivateKey = CLIENT_PRIVATE_KEY\\n"
