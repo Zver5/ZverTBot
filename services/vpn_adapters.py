@@ -555,8 +555,9 @@ class AwgClientListAdapter(_BaseVpnClientListAdapter):
 
     @client_operation_lock
     def create_client(self, username: str) -> VpnClientCreationResult:
+        native_result = awg_add_user(username)
         result, assigned_address = _native_operation(
-            awg_add_user(username),
+            native_result,
             recover_pending_awg_mutation,
             load_pending_awg_mutation,
         )
@@ -579,26 +580,22 @@ class AwgClientListAdapter(_BaseVpnClientListAdapter):
                 client=client,
                 assigned_address=assigned_address,
             )
-        try:
-            content = awg_get_config(username)
-            if not content:
-                raise RuntimeError("AWG client config could not be generated")
-            client_config = VpnClientConfig(
-                self.protocol,
-                username,
-                f"{username}.conf",
-                "text/plain",
-                VpnSecret(content),
+        content = (
+            native_result.payload
+            if isinstance(native_result, NativeMutationResult)
+            else awg_get_config(username)
+        )
+        if not isinstance(content, str) or not content.strip():
+            raise RuntimeError(
+                "AWG native create committed without an immutable client config snapshot"
             )
-        except Exception:
-            return VpnClientCreationResult(
-                VpnOperationResult(
-                    VpnOperationStatus.PARTIAL,
-                    "AWG client committed, but config export failed",
-                ),
-                client=client,
-                assigned_address=assigned_address,
-            )
+        client_config = VpnClientConfig(
+            self.protocol,
+            username,
+            f"{username}.conf",
+            "text/plain",
+            VpnSecret(content),
+        )
         return VpnClientCreationResult(
             result,
             client=client,
