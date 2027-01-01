@@ -62,9 +62,9 @@ def test_xray_add_user_not_ready(monkeypatch):
         lambda *args, **kwargs: uuid_called.append((args, kwargs)),
     )
 
-    ok, msg = cm.xray_add_user("user")
+    native_result = cm.xray_add_user("user")
 
-    assert ok is False
+    assert native_result.success is False
     assert "Конфигурация Xray не готова" in msg
     assert "не указан privateKey" in msg
     assert "не указан shortIds" in msg
@@ -75,9 +75,9 @@ def test_xray_add_user_not_ready(monkeypatch):
 def test_xray_add_user_invalid_name(monkeypatch):
     monkeypatch.setattr(cm, "validate_username", lambda x: False)
 
-    ok, msg = cm.xray_add_user("bad name")
+    native_result = cm.xray_add_user("bad name")
 
-    assert ok is False
+    assert native_result.success is False
     assert "Только латиница" in msg
 
 
@@ -88,9 +88,9 @@ def test_xray_add_user_duplicate(monkeypatch):
 
     monkeypatch.setattr(cm, "is_username_unique_vless", lambda x: False)
 
-    ok, msg = cm.xray_add_user("user")
+    native_result = cm.xray_add_user("user")
 
-    assert ok is False
+    assert native_result.success is False
     assert "Уже существует" in msg
 
 
@@ -107,9 +107,9 @@ def test_xray_add_user_no_inbound(monkeypatch):
 
     monkeypatch.setattr(cm, "add_client_to_all_inbounds", lambda *args: 0)
 
-    ok, msg = cm.xray_add_user("user")
+    native_result = cm.xray_add_user("user")
 
-    assert ok is False
+    assert native_result.success is False
     assert "VLESS inbound" in msg
 
 
@@ -136,9 +136,9 @@ def test_xray_add_user_success(monkeypatch):
         lambda cfg, **kwargs: saved.append((cfg, kwargs)),
     )
 
-    ok, uuid = cm.xray_add_user("user")
+    native_result = cm.xray_add_user("user")
 
-    assert ok is True
+    assert native_result.success is True
     assert uuid == "uuid-test"
     assert saved
 
@@ -164,18 +164,18 @@ def test_xray_add_user_bad_config(monkeypatch):
         ),
     )
 
-    ok, msg = cm.xray_add_user("user")
+    native_result = cm.xray_add_user("user")
 
-    assert ok is False
+    assert native_result.success is False
     assert "не прошёл проверку" in msg
 
 
 def test_xray_add_user_xray_not_installed(monkeypatch):
     monkeypatch.setattr(cm.shutil, "which", lambda name: None)
 
-    ok, msg = cm.xray_add_user("user")
+    native_result = cm.xray_add_user("user")
 
-    assert ok is False
+    assert native_result.success is False
     assert msg == "❌ Xray не установлен"
 
 
@@ -191,9 +191,9 @@ def test_xray_add_user_config_missing(monkeypatch):
 
     monkeypatch.setattr(cm, "XRAY_CONF", MissingConfig())
 
-    ok, msg = cm.xray_add_user("user")
+    native_result = cm.xray_add_user("user")
 
-    assert ok is False
+    assert native_result.success is False
     assert msg == "❌ Путь Xray не найден: /etc/xray/config.json"
 
 
@@ -237,9 +237,9 @@ def test_xray_add_user_uuid_command(monkeypatch):
         lambda cfg, **kwargs: saved.append((cfg, kwargs)),
     )
 
-    ok, uuid = cm.xray_add_user("user")
+    native_result = cm.xray_add_user("user")
 
-    assert ok is True
+    assert native_result.success is True
     assert uuid == "uuid-test"
     assert calls == [
         (
@@ -286,9 +286,9 @@ def test_xray_add_user_exception_returns_error(monkeypatch):
         lambda message, *args: logged.append((message, args)),
     )
 
-    ok, msg = cm.xray_add_user("user")
+    native_result = cm.xray_add_user("user")
 
-    assert ok is False
+    assert native_result.success is False
     assert msg == "❌ Ошибка Xray: load failed"
     assert len(logged) == 1
     assert logged[0][0] == "xray.client.add_failed | username=%s | error=%s"
@@ -318,9 +318,9 @@ def test_xray_add_user_duplicate_in_awg(monkeypatch):
         lambda username: False,
     )
 
-    ok, msg = cm.xray_add_user("user")
+    native_result = cm.xray_add_user("user")
 
-    assert ok is False
+    assert native_result.success is False
     assert "Уже существует" in msg
 
 
@@ -350,9 +350,8 @@ def test_xray_add_user_exposes_uncertain_rollback_state(monkeypatch):
     result = cm.xray_add_user("user")
 
     assert isinstance(result, NativeMutationResult)
-    ok, message = result
-    assert ok is False
-    assert "rollback incomplete" in message
+    assert result.success is False
+    assert "rollback incomplete" in result.message
     assert result.state is NativeMutationState.UNCERTAIN
 
 
@@ -372,7 +371,7 @@ def test_xray_add_user_success_exposes_committed_state(monkeypatch):
     result = cm.xray_add_user("user")
 
     assert isinstance(result, NativeMutationResult)
-    assert result == (True, "uuid-test")
+    assert result.message == "uuid-test"
     assert result.state is NativeMutationState.COMMITTED
 
 
