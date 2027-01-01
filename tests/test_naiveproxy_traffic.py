@@ -96,7 +96,7 @@ def test_collect_access_log_traffic_creates_new_generation_after_sidecar_rebuild
 ):
     log = tmp_path / "access.log"
     state = tmp_path / "traffic-state.json"
-    log.write_text(_event("alice", 100, 250) + "\\n", encoding="utf-8")
+    log.write_text(_event("alice", 100, 250) + "\n", encoding="utf-8")
     collect_access_log_traffic(log, state)
     first_generation = json.loads(state.read_text(encoding="utf-8"))["generation_id"]
 
@@ -110,7 +110,7 @@ def test_collect_access_log_traffic_creates_new_generation_after_sidecar_rebuild
 def test_collect_access_log_traffic_rejects_malformed_generation_id(tmp_path):
     log = tmp_path / "access.log"
     state = tmp_path / "traffic-state.json"
-    log.write_text(_event("alice", 100, 250) + "\\n", encoding="utf-8")
+    log.write_text(_event("alice", 100, 250) + "\n", encoding="utf-8")
     payload = {"generation_id": "not-a-generation", "clients": {}, "files": {}}
     state.write_text(json.dumps(payload), encoding="utf-8")
 

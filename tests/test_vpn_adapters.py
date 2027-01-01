@@ -796,7 +796,11 @@ def test_hysteria_traffic_adapter_does_not_treat_missing_client_as_zero(
         "load_hysteria_config",
         lambda: {"auth": {"userpass": {"alice": "secret"}}},
     )
-    monkeypatch.setattr(adapters, "get_hysteria_traffic", lambda: {"bob": {"tx": 7, "rx": 9}})
+    monkeypatch.setattr(
+        adapters,
+        "get_hysteria_traffic",
+        lambda: {"bob": {"tx": 7, "rx": 9}},
+    )
 
     assert (
         adapters.get_vpn_traffic_stats_service(VpnProtocol.HYSTERIA)
