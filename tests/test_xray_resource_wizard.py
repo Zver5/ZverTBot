@@ -61,6 +61,24 @@ def allow_legacy_admin_actor_checks(monkeypatch):
     )
 
 
+def test_wizard_text_input_rejects_non_admin_group_actor(monkeypatch):
+    from core.access import clear_admin_actor_cache, is_admin_actor
+
+    bot = FakeBot()
+    message = _message("unauthorized-outbound")
+    message.chat.id = 123
+    message.from_user = SimpleNamespace(id=456)
+
+    clear_admin_actor_cache()
+    monkeypatch.setattr(wizard, "is_admin_actor", is_admin_actor)
+
+    wizard._receive_tag(bot, message)
+
+    assert len(bot.steps) == 1
+    assert bot.sent == []
+    assert bot.edits == []
+
+
 def test_add_outbound_wizard_previews_and_uses_transaction(monkeypatch):
     bot = FakeBot()
     config = _config()
