@@ -426,7 +426,7 @@ def hysteria_rename_user(
         return native_not_committed(
             "Имя клиента: только латиница, цифры, _ и -"
         )
-    if not operation_id:
+    if not isinstance(operation_id, str) or not operation_id:
         raise ValueError("Hysteria rename requires a durable operation ID")
     try:
         config = load_hysteria_config()
