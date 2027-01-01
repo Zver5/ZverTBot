@@ -1044,3 +1044,62 @@ def test_xray_counter_epoch_detects_reset_that_overtakes_previous_snapshot(
     assert client["uplink"] == 1500
     assert client["downlink"] == 2600
     assert client["_counter_epoch"] == "new-generation:new-uuid"
+
+
+def test_xray_counter_epoch_waits_for_both_directions_before_advancing(
+    monkeypatch,
+    tmp_path,
+):
+    module = _load_traffic_collector_module("xray_partial_epoch_reset_collector")
+    state = {
+        "clients": {
+            "alice": {
+                "uplink": 1000,
+                "downlink": 2000,
+                "total": 3000,
+                "_snap_up": 100,
+                "_snap_down": 200,
+                "_counter_epoch": "old-generation:old-uuid",
+                "proto": "vless",
+            }
+        }
+    }
+    writes = {}
+    channel = Mock()
+    monkeypatch.setattr(module, "OUT", tmp_path / "xray-partial-usage.json")
+    monkeypatch.setattr(module, "load_usage_strict", lambda _path: state)
+    monkeypatch.setattr(module, "get_xray_last_ips", lambda: {})
+    monkeypatch.setattr(module, "load_xray_config", lambda: {"inbounds": []})
+    monkeypatch.setattr(
+        module,
+        "get_vless_clients",
+        lambda _config: [{"name": "alice", "id": "new-uuid"}],
+    )
+    monkeypatch.setattr(
+        module, "get_service_invocation_id", lambda _service: "new-generation"
+    )
+    monkeypatch.setattr(module.grpc, "insecure_channel", lambda *_args: channel)
+    raw = iter([500, None, 700, 600])
+    monkeypatch.setattr(module, "query_xray_stat", lambda _name: next(raw))
+    monkeypatch.setattr(module, "get_awg_raw_stats", lambda: {})
+    monkeypatch.setattr(module, "get_hysteria_raw_stats", lambda: None)
+    monkeypatch.setattr(module, "get_naiveproxy_raw_stats", lambda: None)
+
+    def save(_path, content):
+        state.clear()
+        state.update(json.loads(content))
+        writes["content"] = content
+
+    monkeypatch.setattr(module, "atomic_write", save)
+    monkeypatch.setattr(module, "sync_and_archive", lambda _data: None)
+
+    module.collect()
+    assert state["clients"]["alice"]["uplink"] == 1000
+    assert state["clients"]["alice"]["downlink"] == 2000
+    assert state["clients"]["alice"]["_counter_epoch"] == "old-generation:old-uuid"
+
+    module.collect()
+    client = state["clients"]["alice"]
+    assert client["uplink"] == 1700
+    assert client["downlink"] == 2600
+    assert client["_counter_epoch"] == "new-generation:new-uuid"

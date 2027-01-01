@@ -456,27 +456,33 @@ def collect():
                 and counter_epoch != previous_epoch
             )
 
-            if r_up is None:
-                d_up = 0
-                next_snap_up = ls_up
+            if epoch_changed and (r_up is None or r_dn is None):
+                # Do not advance either baseline until both directions have
+                # been sampled in the new generation.
+                d_up = d_dn = 0
+                next_snap_up, next_snap_dn = ls_up, ls_dn
             else:
-                d_up = (
-                    r_up
-                    if epoch_changed
-                    else r_up - ls_up if r_up >= ls_up else r_up
-                )
-                next_snap_up = r_up
+                if r_up is None:
+                    d_up = 0
+                    next_snap_up = ls_up
+                else:
+                    d_up = (
+                        r_up
+                        if epoch_changed
+                        else r_up - ls_up if r_up >= ls_up else r_up
+                    )
+                    next_snap_up = r_up
 
-            if r_dn is None:
-                d_dn = 0
-                next_snap_dn = ls_dn
-            else:
-                d_dn = (
-                    r_dn
-                    if epoch_changed
-                    else r_dn - ls_dn if r_dn >= ls_dn else r_dn
-                )
-                next_snap_dn = r_dn
+                if r_dn is None:
+                    d_dn = 0
+                    next_snap_dn = ls_dn
+                else:
+                    d_dn = (
+                        r_dn
+                        if epoch_changed
+                        else r_dn - ls_dn if r_dn >= ls_dn else r_dn
+                    )
+                    next_snap_dn = r_dn
 
             f_up = s_up + d_up
             f_dn = s_dn + d_dn
