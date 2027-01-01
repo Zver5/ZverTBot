@@ -216,6 +216,44 @@ def test_rename_user_does_not_start_stopped_service(monkeypatch):
     assert started == []
 
 
+
+def test_rename_user_missing_returns_not_committed(monkeypatch):
+    from services.native_mutation import NativeMutationState
+
+    setup_manager(monkeypatch)
+    result = manager.hysteria_rename_user(
+        "missing", "alice_new", operation_id="rename-operation"
+    )
+
+    assert result.success is False
+    assert result.state is NativeMutationState.NOT_COMMITTED
+    assert "не найден" in result.message
+
+
+def test_rename_user_rollback_failure_returns_uncertain(monkeypatch):
+    from services.native_mutation import NativeMutationState
+
+    setup_manager(monkeypatch)
+    monkeypatch.setattr(
+        manager,
+        "_apply",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(
+            NativeRollbackError(
+                "Hysteria rename rollback incomplete",
+                ("config restore failed",),
+            )
+        ),
+    )
+
+    result = manager.hysteria_rename_user(
+        "alice", "alice_new", operation_id="rename-operation"
+    )
+
+    assert result.success is False
+    assert result.state is NativeMutationState.UNCERTAIN
+    assert result.operation_id == "rename-operation"
+
+
 def test_failed_restart_restores_previous_config(monkeypatch):
     state = setup_manager(monkeypatch)
     original = deepcopy(state["config"])
