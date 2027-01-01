@@ -132,17 +132,75 @@ def sync_and_archive(data):
             except Exception as exc:
                 logger.warning("hysteria_traffic.config.load_failed | error=%s", exc)
 
-        if AWG_USERS_JSON.is_file():
+        if AWG_USERS_JSON.is_file() and AWG_CONF.is_file():
             try:
                 with open(AWG_USERS_JSON, encoding="utf-8") as awg_users_file:
                     loaded_awg_users = json.load(awg_users_file)
                 if not isinstance(loaded_awg_users, dict):
                     raise ValueError("AWG users registry must be an object")
-                awg_users = {name for name in loaded_awg_users if isinstance(name, str)}
+
+                from services.awg.config_manager import (
+                    parse_awg_interface,
+                    parse_awg_peers,
+                )
+
+                awg_config_text = AWG_CONF.read_text(encoding="utf-8")
+                interface = parse_awg_interface(awg_config_text)
+                if not all(
+                    interface.get(field)
+                    for field in ("privatekey", "address", "listenport")
+                ):
+                    raise ValueError("AWG interface config is incomplete")
+                listen_port = int(interface["listenport"])
+                if not 1 <= listen_port <= 65535:
+                    raise ValueError("AWG listen port is invalid")
+
+                peers = parse_awg_peers(awg_config_text)
+                registry_by_public_key = {}
+                for name, record in loaded_awg_users.items():
+                    if (
+                        not isinstance(name, str)
+                        or not name.strip()
+                        or not isinstance(record, dict)
+                    ):
+                        raise ValueError("AWG users registry contains invalid entries")
+                    public_key = record.get("pubkey")
+                    if not isinstance(public_key, str) or not public_key:
+                        raise ValueError("AWG registry entry is missing its public key")
+                    if public_key in registry_by_public_key:
+                        raise ValueError("AWG registry contains duplicate public keys")
+                    registry_by_public_key[public_key] = name
+
+                config_public_keys = {peer.public_key for peer in peers}
+                if not set(registry_by_public_key).issubset(config_public_keys):
+                    raise ValueError("AWG registry and server config are inconsistent")
+
+                for peer in peers:
+                    registry_name = registry_by_public_key.get(peer.public_key)
+                    if registry_name is not None:
+                        if peer.name not in {"Unknown", registry_name}:
+                            raise ValueError("AWG peer name differs from its registry entry")
+                        active_users.add(registry_name)
+                    elif peer.name != "Unknown":
+                        active_users.add(peer.name)
+                    else:
+                        raise ValueError("Unregistered AWG peer has no Name comment")
+
+                awg_users = set(loaded_awg_users)
                 active_users.update(awg_users)
                 awg_config_loaded = True
             except Exception as exc:
-                logger.warning("awg_traffic.registry.load_failed | error=%s", exc)
+                logger.warning("awg_traffic.source.load_failed | error=%s", exc)
+        elif (
+            AWG_USERS_JSON.exists()
+            or AWG_CONF.exists()
+            or service_exists("awg-quick@awg0.service")
+        ):
+            logger.warning(
+                "awg_traffic.source.incomplete | registry=%s config=%s",
+                AWG_USERS_JSON.exists(),
+                AWG_CONF.exists(),
+            )
 
         if NAIVEPROXY_CONF.is_file():
             try:
