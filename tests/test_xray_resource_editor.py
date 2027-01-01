@@ -64,6 +64,24 @@ def allow_legacy_admin_actor_checks(monkeypatch):
     )
 
 
+def test_editor_text_input_rejects_non_admin_group_actor(monkeypatch):
+    from core.access import clear_admin_actor_cache, is_admin_actor
+
+    bot = FakeBot()
+    message = _message("8443")
+    message.chat.id = 123
+    message.from_user = SimpleNamespace(id=456)
+
+    clear_admin_actor_cache()
+    monkeypatch.setattr(editor, "is_admin_actor", is_admin_actor)
+
+    editor._receive_value(bot, message)
+
+    assert len(bot.steps) == 1
+    assert bot.sent == []
+    assert bot.edits == []
+
+
 def test_structured_editor_updates_inbound_scalar_transactionally(monkeypatch):
     bot = FakeBot()
     config = _config()
