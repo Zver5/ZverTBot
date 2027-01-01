@@ -8,6 +8,7 @@ import subprocess
 
 from config.paths import AWG_CONF
 from data.storage import load_awg_registry, save_awg_registry
+from services.awg.config_generator import awg_get_config
 from services.awg.config_manager import (
     add_peer_to_config,
     get_awg_readiness,
@@ -129,6 +130,13 @@ def awg_add_user(username: str) -> tuple[bool, str]:
         registry_may_have_changed = True
         save_awg_registry(updated_registry)
 
+        # Export the exact client config before the transaction is committed.
+        # If export fails, compensate runtime/config/registry while the durable
+        # prepared journal is still available for startup reconciliation.
+        client_config = awg_get_config(username)
+        if not isinstance(client_config, str) or not client_config.strip():
+            raise RuntimeError("Не удалось сформировать конфигурацию клиента AWG")
+
         try:
             set_awg_mutation_phase(journal_record["operation_id"], "committed")
         except Exception as journal_error:
@@ -150,6 +158,7 @@ def awg_add_user(username: str) -> tuple[bool, str]:
             True,
             ip,
             NativeMutationState.COMMITTED,
+            payload=client_config,
         )
 
     except Exception as error:
