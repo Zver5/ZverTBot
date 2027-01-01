@@ -1035,3 +1035,6 @@ as unavailable. This is traffic telemetry, not authoritative online presence.
 - `NativeMutationResult` is now a typed value only: it no longer emulates tuple unpacking, positional indexing, length, or tuple equality. Equality and hashing are defined by the typed result fields.
 - AWG, Hysteria 2 and NaiveProxy native delete managers now return explicit `NativeMutationResult` values on validation, failure, success and uncertain rollback paths. The application delete coordinator consumes named fields and requires an uncertain outcome to carry the matching durable delete-journal operation ID.
 - This change does not complete the entire operation migration. Hysteria and NaiveProxy rename managers and the application rename coordinator still expose legacy boolean/tuple/list-style outcomes and remain blockers for Draft completion.
+
+
+- Follow-up formatting corrections for the typed delete migration were applied after the CI Ruff check identified import ordering and line-length issues. The full workflow must be rerun on the resulting exact HEAD; no test-suite result is inferred from the earlier lint-only failure.
