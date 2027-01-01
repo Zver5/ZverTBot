@@ -74,7 +74,14 @@ def test_recovery_finishes_prepared_operation_and_clears_journal(
     record = journal.prepare_delete("vless", "alice")
     recovered_protocols = []
     cleaned_metadata = []
+    phases = []
+    original_set_phase = journal.set_delete_phase
 
+    def track_phase(operation_id, phase):
+        phases.append(phase)
+        original_set_phase(operation_id, phase)
+
+    monkeypatch.setattr(journal, "set_delete_phase", track_phase)
     monkeypatch.setattr(
         journal,
         "_recover_protocol",
@@ -91,6 +98,7 @@ def test_recovery_finishes_prepared_operation_and_clears_journal(
 
     assert journal.recover_pending_client_delete() is True
     assert recovered_protocols == ["vless"]
+    assert phases == ["protocol_applied", "metadata_applied", "committed"]
     assert cleaned_metadata == [("alice", "vless")]
     assert journal.load_pending_delete() is None
     assert record["operation_id"]
