@@ -67,9 +67,11 @@ def test_wizard_text_input_rejects_non_admin_group_actor(monkeypatch):
 
     bot = Mock()
     bot.get_chat_member.return_value.status = "member"
-    message = _message("unauthorized-outbound")
-    message.chat.id = 123
-    message.from_user = SimpleNamespace(id=456)
+    message = SimpleNamespace(
+        chat=SimpleNamespace(id=123),
+        from_user=SimpleNamespace(id=456),
+        text="unauthorized-outbound",
+    )
 
     clear_admin_actor_cache()
     monkeypatch.setattr(wizard, "is_admin_actor", is_admin_actor)
