@@ -667,6 +667,12 @@ def test_handle_add_input_success_awg(monkeypatch):
         lambda proto, username: "CLIENT_KB",
     )
     monkeypatch.setattr(clients, "log_action", lambda *args: None)
+    qr_calls = []
+    monkeypatch.setattr(
+        clients,
+        "send_qr_or_conf",
+        lambda *args, **kwargs: qr_calls.append((args, kwargs)),
+    )
 
     clients.handle_add_input(message, "add_awg")
 
@@ -677,6 +683,9 @@ def test_handle_add_input_success_awg(monkeypatch):
             "reply_markup": "CLIENT_KB",
         },
     )
+    assert qr_calls
+    assert qr_calls[0][1]["config_snapshot"].startswith("[Interface]\\n")
+    assert qr_calls[0][1]["assigned_address"] == "10.66.66.8"
 
 
 def test_handle_add_input_clear_step_handler_error(monkeypatch):
