@@ -1099,3 +1099,28 @@ resulting exact HEAD before the PR can be considered validated.
   completion of the code and compatibility audit.
 
 - The final dead-code review removed two unused optional protocol interfaces (`VpnConnectionLinkService` and `VpnClientConfigExportService`); actual link/config snapshots remain represented by the concrete typed result contracts.
+
+
+### Write-ahead journal publication failure window (2027-01-01)
+
+The four protocol create journals (AWG, Xray, Hysteria and NaiveProxy) now
+preserve their private recovery snapshot when the journal write reports an
+exception but publication may already have occurred. In particular,
+`atomic_write()` can replace the journal and then fail while syncing the parent
+directory. Cleanup now rereads the journal: it removes the snapshot only when
+publication is confirmed absent or belongs to another operation; an unreadable
+journal is treated as uncertain and the snapshot is retained. This prevents a
+visible prepared journal from being stranded without its rollback data.
+
+Each protocol journal has a fault-injection regression test that raises after
+the journal replacement and verifies both the prepared record and its snapshot
+remain readable.
+
+Exact code-bearing HEAD `9f50dad9a85908a2eafe643492ac761dfd0604d3` passed all
+six CI jobs (run `53148437004`), the documentation workflow
+(`53148437032`) and dead-code audit (`53148436997`). Ruff, ShellCheck,
+Python compilation, full tests (3576 passed), coverage (83.53%; 80% required),
+strict documentation build, Caddy validation, dependency audit and deployment
+package validation all passed. Isolated VPS upgrade/runtime validation has
+not started and remains gated on the remaining compatibility and architecture
+audit.
