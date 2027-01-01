@@ -553,15 +553,14 @@ can map it. These are migration blockers, not reasons to guess from message text
   create-recovery journal. The current adapter maps an uncertain result with a
   real operation ID to `RECOVERY_REQUIRED`.
 
-The original mutation-boundary requirement is now implemented for create
-operations across all four protocols. Native outcomes distinguish committed,
-verified not-committed and uncertain states; adapters map uncertain outcomes
-to recovery-required results only when a matching durable operation ID exists.
-The adapter-facing create and credential-rotation paths no longer accept or
-return legacy tuples. NativeMutationResult still emulates two-item unpacking
-for the not-yet-migrated delete/rename coordinator and direct native callers;
-that compatibility surface is an explicit removal blocker, not an accepted
-long-term interface.
+The mutation-boundary requirement is implemented for create operations
+across all four protocols. Native outcomes distinguish committed, verified
+not-committed and uncertain states; adapters map uncertain outcomes to
+recovery-required results only when a matching durable operation ID exists.
+The tuple emulation was subsequently removed from NativeMutationResult, and
+native create/delete/rename consumers now use named fields. The application
+delete and rename coordinators validate typed outcomes against their own
+durable journal operation IDs.
 
 ### Credential rotation and delivery
 
@@ -599,21 +598,21 @@ long-term interface.
   delivery result separate from the mutation result; retrying create or
   rotation is unsafe.
 
-### Required before mutation adapters
+### Historical prerequisites before the first mutation adapters
 
-1. Complete typed mutation/rollback outcomes and durable recovery journals
-   for Xray, AWG and NaiveProxy; Hysteria create/rotation now have a first
-   write-ahead journal slice.
-2. Add fault-injection tests for AWG runtime-removal failure after config-write
-   failure, and for rollback failure in Xray and NaiveProxy; Hysteria journal
-   recovery, service-state restoration and operation-ID propagation are covered.
-3. Verify that every recovery-required outcome leaves enough journal or
-   reconciliation data to block unsafe follow-up mutations and restore a
-   consistent runtime/config/registry state.
-4. Only then implement create/rotation adapters and map typed native outcomes
-   to `VpnOperationStatus`; do not infer transaction state from a boolean,
-   localized message or generic exception string. Read-only list adapters do
-   not cross this mutation boundary and can be migrated independently.
+The following gates were the original prerequisites and are now implemented
+for the create and credential-rotation adapter paths:
+
+1. Typed mutation/rollback outcomes and durable recovery journals for all four
+   protocol create paths.
+2. Fault-injection coverage for native rollback failures and journal recovery.
+3. Matching durable operation IDs on uncertain outcomes, with startup recovery
+   blocking unsafe follow-up mutations.
+4. Typed adapter mapping to `VpnOperationStatus`, without inferring transaction
+   state from booleans, localized messages or generic exception strings.
+
+These historical gates do not replace the remaining end-to-end operation,
+delivery, concurrency and rollout audits below.
 
 ## Required migration gates
 
@@ -673,17 +672,22 @@ first-client setup use the provisioning adapters; Hysteria rotation uses the
 typed rotation adapter and an immutable link snapshot. All four create paths
 have protocol-specific durable recovery journals and startup reconciliation.
 
-Delete and rename remain in the existing application coordinator; they are
-not exposed through the new mutation adapters and still use legacy tuple/bool
-native outcomes in parts of the path. This is unfinished migration work, not
-an approved permanent compatibility boundary. Typed status and traffic
-adapters are implemented for the available native sources, with AWG/Hysteria
-status and traffic snapshot contracts plus VLESS/NaiveProxy traffic contracts.
-Existing lifetime-usage presentation and collection paths remain authoritative
-where the new raw snapshots are not yet a full replacement; VLESS and
-NaiveProxy do not claim authoritative live presence. The remaining work is
-consumer parity, counter-epoch/reset coverage, malformed telemetry handling,
-cross-protocol fault-injection for delete/rename, and staged rollout review.
+Delete and rename remain coordinated at the application layer, but their
+native protocol operations now return `NativeMutationResult` and the
+coordinator validates explicit committed/failed/uncertain states against its
+durable journal. Hysteria and NaiveProxy rename managers receive the journal
+operation ID and propagate it on uncertain rollback. These operations are not
+yet exposed as independent protocol mutation adapters; that is an architectural
+boundary still to assess, not a tuple/bool compatibility exception.
+
+Typed status and traffic adapters are implemented for the available native
+sources, with AWG/Hysteria status and traffic snapshot contracts plus
+VLESS/NaiveProxy traffic contracts. Existing lifetime-usage presentation and
+collection paths remain authoritative where the new raw snapshots are not yet
+a full replacement; VLESS and NaiveProxy do not claim authoritative live
+presence. Remaining work includes consumer parity, counter-epoch/reset
+coverage, malformed telemetry handling, fault injection across multi-store
+delete/rename recovery, and staged rollout review.
 
 PR #122 must remain Draft until those remaining gates are satisfied. CI
 success is necessary but does not by itself authorize merging.
@@ -693,29 +697,25 @@ success is necessary but does not by itself authorize merging.
 
 Historical first mutation-boundary change: NaiveProxy initially introduced
 typed mutation states while preserving two-item unpacking for existing
-coordinator callers. That transitional behavior is no longer used by the
-create adapter path and must be removed after delete/rename callers migrate.
+coordinator callers. That transitional behavior has since been removed.
 
-- A successful create/delete/rename returns a tuple-compatible
-  `NativeMutationResult` marked `COMMITTED`.
-- If native config/service compensation itself fails, the transaction raises
-  `NativeRollbackError`; the public manager returns a tuple-compatible result
-  marked `UNCERTAIN` instead of an indistinguishable ordinary failure.
-- Existing handlers and coordinator code can continue unpacking
-  `success, message`; new adapters can inspect the explicit state.
-- Historical note: this first NaiveProxy change classified native transaction
-  outcomes before the write-ahead journal and typed provisioning adapter were
-  added. The current implementation also has restart recovery and exposes the
-  adapter result through the existing two-value native compatibility surface.
+- A successful create/delete/rename returns a `NativeMutationResult` marked
+  `COMMITTED`; verified failures are `NOT_COMMITTED`.
+- If native config/service compensation fails, the manager returns
+  `UNCERTAIN`. Delete and rename propagate the durable application operation
+  ID so the coordinator can reconcile against its journal.
+- All production consumers use named fields such as `success`, `message`,
+  `state` and `operation_id`; tuple unpacking and tuple equality are not
+  supported.
+- This section records the initial implementation history; the current
+  contract is the typed-only interface described above.
 
 
 ## Native mutation outcomes across the four protocols
 
-The native create and Hysteria rotation paths now expose shared typed
-transaction outcomes. The adapter-facing path no longer supports tuple
-normalization. The NativeMutationResult class still implements two-value
-unpacking only because delete/rename and other direct native callers have not
-yet completed migration:
+The native create, delete, rename and Hysteria rotation paths expose
+shared typed transaction outcomes. `NativeMutationResult` is typed-only:
+it does not implement tuple unpacking, indexing, length or tuple equality.
 
 - Xray and Hysteria distinguish a verified rollback from a rollback failure.
 - Xray create and Hysteria create/rotation now write protocol-specific
@@ -1029,12 +1029,22 @@ the resulting per-user cumulative counters with that timestamp. Legacy state
 without an observation time, missing clients, or invalid counters are treated
 as unavailable. This is traffic telemetry, not authoritative online presence.
 
+## Typed delete and rename migration (2027-01-01)
 
-## Native mutation result and delete-operation migration (2027-01-01)
-
-- `NativeMutationResult` is now a typed value only: it no longer emulates tuple unpacking, positional indexing, length, or tuple equality. Equality and hashing are defined by the typed result fields.
-- AWG, Hysteria 2 and NaiveProxy native delete managers now return explicit `NativeMutationResult` values on validation, failure, success and uncertain rollback paths. The application delete coordinator consumes named fields and requires an uncertain outcome to carry the matching durable delete-journal operation ID.
-- This change does not complete the entire operation migration. Hysteria and NaiveProxy rename managers and the application rename coordinator still expose legacy boolean/tuple/list-style outcomes and remain blockers for Draft completion.
-
-
-- Follow-up formatting corrections for the typed delete migration were applied after the CI Ruff check identified import ordering and line-length issues. The full workflow must be rerun on the resulting exact HEAD; no test-suite result is inferred from the earlier lint-only failure.
+- `NativeMutationResult` tuple emulation has been removed. The create, delete
+  and rename test suites now assert explicit fields rather than tuple
+  unpacking or tuple equality.
+- AWG, Hysteria 2 and NaiveProxy delete managers return typed results. The
+  application delete coordinator accepts only `COMMITTED`; uncertain results
+  must carry the same operation ID as the durable delete journal.
+- Hysteria and NaiveProxy rename managers now return typed results on
+  validation, success, verified failure and rollback uncertainty. The
+  application rename coordinator passes its durable journal ID to each native
+  rename call and rejects uncertain results that do not match that ID.
+- This does not yet complete the architectural review: rename/delete are still
+  orchestrated in `client_service`, and the full operation matrix, recovery
+  ordering, multi-store fault injection and obsolete-interface audit remain
+  open.
+- The first exact-HEAD CI run after these changes stopped at Ruff before pytest;
+  formatting was corrected. A full test result for the newest HEAD is still
+  required.
