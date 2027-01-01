@@ -28,16 +28,16 @@ def allow_vless_username(monkeypatch, tmp_path):
             else "10.66.66.10"
         )
         return (
-            "[Interface]\\n"
-            "PrivateKey = CLIENT_PRIVATE_KEY\\n"
-            f"Address = {address}/24\\n"
-            "Jc = 5\\nJmin = 10\\nJmax = 50\\n"
-            "S1 = 1\\nS2 = 2\\nS3 = 3\\nS4 = 4\\n"
-            "H1 = 5\\nH2 = 6\\nH3 = 7\\nH4 = 8\\n"
-            "[Peer]\\n"
-            "PublicKey = SERVER_PUBLIC_KEY\\n"
-            "Endpoint = vpn.example:58352\\n"
-            "AllowedIPs = 0.0.0.0/0, ::/0\\n"
+            "[Interface]\n"
+            "PrivateKey = CLIENT_PRIVATE_KEY\n"
+            f"Address = {address}/24\n"
+            "Jc = 5\nJmin = 10\nJmax = 50\n"
+            "S1 = 1\nS2 = 2\nS3 = 3\nS4 = 4\n"
+            "H1 = 5\nH2 = 6\nH3 = 7\nH4 = 8\n"
+            "[Peer]\n"
+            "PublicKey = SERVER_PUBLIC_KEY\n"
+            "Endpoint = vpn.example:58352\n"
+            "AllowedIPs = 0.0.0.0/0, ::/0\n"
         )
 
     monkeypatch.setattr(cm, "awg_get_config", valid_client_config)
@@ -241,16 +241,16 @@ def test_awg_add_user_rejects_nonempty_invalid_snapshot_before_commit(monkeypatc
         cm,
         "awg_get_config",
         lambda _username: (
-            "[Interface]\\n"
-            "PrivateKey = CLIENT_PRIVATE_KEY\\n"
-            "Address = 10.66.66.10/24\\n"
-            "Jc = 5\\nJmin = 10\\nJmax = 50\\n"
-            "S1 = 1\\nS2 = 2\\nS3 = 3\\nS4 = 4\\n"
-            "H1 = 5\\nH2 = 6\\nH3 = 7\\nH4 = 8\\n"
-            "[Peer]\\n"
-            "PublicKey = SERVER_PUBLIC_KEY\\n"
-            "Endpoint = :58352\\n"
-            "AllowedIPs = 0.0.0.0/0, ::/0\\n"
+            "[Interface]\n"
+            "PrivateKey = CLIENT_PRIVATE_KEY\n"
+            "Address = 10.66.66.10/24\n"
+            "Jc = 5\nJmin = 10\nJmax = 50\n"
+            "S1 = 1\nS2 = 2\nS3 = 3\nS4 = 4\n"
+            "H1 = 5\nH2 = 6\nH3 = 7\nH4 = 8\n"
+            "[Peer]\n"
+            "PublicKey = SERVER_PUBLIC_KEY\n"
+            "Endpoint = :58352\n"
+            "AllowedIPs = 0.0.0.0/0, ::/0\n"
         ),
     )
 
@@ -289,7 +289,7 @@ def test_awg_add_user_runtime_failure_rolls_back_registry(monkeypatch):
 
     def fake_run(args, **kwargs):
         class Result:
-            stdout = "KEY123\\n"
+            stdout = "KEY123\n"
             returncode = 1 if "allowed-ips" in args else 0
             stderr = "runtime failure" if returncode else ""
 
@@ -336,7 +336,7 @@ def test_awg_add_user_config_failure_does_not_leave_partial_state(monkeypatch):
     calls = []
 
     class Result:
-        stdout = "KEY123\\n"
+        stdout = "KEY123\n"
         returncode = 0
         stderr = ""
 
@@ -369,7 +369,7 @@ def test_awg_add_user_config_failure_does_not_leave_partial_state(monkeypatch):
         "set",
         "awg0",
         "peer",
-        "KEY123\\n",
+        "KEY123\n",
         "remove",
     ]
 
@@ -976,7 +976,7 @@ def test_awg_add_user_exposes_committed_native_outcome(monkeypatch):
     assert ok is True
     assert ip == "10.66.66.10"
     assert registry["testuser"]["pubkey"] == "PUBKEY"
-    assert result.payload.startswith("[Interface]\\n")
+    assert result.payload.startswith("[Interface]\n")
     assert "Address = 10.66.66.10/24" in result.payload
 
 
