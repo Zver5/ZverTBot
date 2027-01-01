@@ -1206,3 +1206,10 @@ six CI jobs (run `53154169357`): 3585 tests passed; coverage 83.62% (80%
 required). Ruff, ShellCheck, Python compilation, strict MkDocs, NaiveProxy
 Caddy validation, dependency audit and deployment-package verification all
 passed. A documentation-only follow-up will require its own exact-HEAD CI run.
+
+
+## Base-branch synchronization (2027-01-01)
+
+PR #122 was synchronized with the current `main` head `d9f49e4fe513a7c7b81b97ba9bb81a6f54a82812` (release 2.3.1). The merge preserves the typed provisioning and immutable AWG/link delivery paths while incorporating the VLESS multi-inbound configuration chooser and the release's Fail2ban allowlist, version and documentation changes. The branch is now based on the current main head; this synchronization does not authorize deployment or merge.
+
+The merge commit and its resulting tree still require a fresh exact-HEAD CI run and focused review of the merged Telegram delivery handlers. Upgrade compatibility against a preserved existing installation and isolated VPS validation remain outstanding. Production `/opt/ZverTBot` must not be modified during validation.
