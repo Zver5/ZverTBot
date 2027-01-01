@@ -22,6 +22,7 @@ from utils.helpers import escape_md
 from utils.logger import logger
 from utils.perf import profile
 
+
 def vless_inbound_label(port):
     """Build a human-readable protocol/port/purpose label for one inbound."""
     try:
