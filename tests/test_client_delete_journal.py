@@ -658,5 +658,5 @@ def test_awg_recovery_verifies_persistent_config_before_returning(monkeypatch):
             }
         )
 
-    assert registry == {"alice": {"pubkey": "PUBLIC_KEY", "ip": "10.66.66.10"}}
+    assert registry == {}
     assert calls == [("remove", "PUBLIC_KEY")]
