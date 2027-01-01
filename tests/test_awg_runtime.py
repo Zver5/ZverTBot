@@ -166,7 +166,7 @@ def test_get_latest_handshakes(monkeypatch):
     }
 
 
-def test_get_latest_handshakes_ignores_invalid_lines(monkeypatch):
+def test_get_latest_handshakes_snapshot_rejects_invalid_lines(monkeypatch):
     completed = subprocess.CompletedProcess(
         args=["awg", "show", "awg0", "latest-handshakes"],
         returncode=0,
@@ -179,7 +179,27 @@ def test_get_latest_handshakes_ignores_invalid_lines(monkeypatch):
         lambda *args, **kwargs: completed,
     )
 
-    assert get_latest_handshakes() == {"KEY1": 123}
+    assert awg_runtime.get_latest_handshakes_snapshot() is None
+
+
+def test_get_latest_handshakes_snapshot_returns_valid_empty_and_data(monkeypatch):
+    completed = subprocess.CompletedProcess(
+        args=["awg", "show", "awg0", "latest-handshakes"],
+        returncode=0,
+        stdout="KEY1\t123\nKEY2\t0\n",
+        stderr="",
+    )
+    monkeypatch.setattr(
+        "services.awg.runtime.subprocess.run",
+        lambda *args, **kwargs: completed,
+    )
+    assert awg_runtime.get_latest_handshakes_snapshot() == {
+        "KEY1": 123,
+        "KEY2": 0,
+    }
+
+    completed.stdout = ""
+    assert awg_runtime.get_latest_handshakes_snapshot() == {}
 
 
 def test_get_latest_handshakes_returns_empty_on_failure(monkeypatch):

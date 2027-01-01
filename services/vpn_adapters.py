@@ -484,15 +484,20 @@ class AwgClientListAdapter(_BaseVpnClientListAdapter):
             )
 
         observed_at = datetime.now(timezone.utc)
-        peers = get_runtime_peers_snapshot()
         client = VpnClient(username, self.protocol)
+        try:
+            peers = get_runtime_peers_snapshot()
+        except (OSError, ValueError, RuntimeError):
+            return VpnClientStatus(client, observed_at=observed_at)
         if peers is None:
             return VpnClientStatus(client, observed_at=observed_at)
         peer = peers.get(public_key)
         if peer is None:
             return VpnClientStatus(client, online=False, observed_at=observed_at)
 
-        handshakes = get_latest_handshakes()
+        handshakes = get_latest_handshakes_snapshot()
+        if handshakes is None:
+            return VpnClientStatus(client, observed_at=observed_at)
         timestamp = handshakes.get(public_key)
         if type(timestamp) is not int or timestamp < 0:
             return VpnClientStatus(client, observed_at=observed_at)
@@ -520,7 +525,10 @@ class AwgClientListAdapter(_BaseVpnClientListAdapter):
         public_key = record.get("pubkey")
         if not isinstance(public_key, str) or not public_key.strip():
             return None
-        peers = get_runtime_peers_snapshot()
+        try:
+            peers = get_runtime_peers_snapshot()
+        except (OSError, ValueError, RuntimeError):
+            return None
         if peers is None:
             return None
         peer = peers.get(public_key)

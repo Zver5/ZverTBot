@@ -863,7 +863,9 @@ def test_awg_status_adapter_distinguishes_online_offline_and_unknown(monkeypatch
         "get_runtime_peers_snapshot",
         lambda: {"public-key": Mock(public_key="public-key")},
     )
-    monkeypatch.setattr(adapters, "get_latest_handshakes", lambda: {"public-key": 0})
+    monkeypatch.setattr(
+        adapters, "get_latest_handshakes_snapshot", lambda: {"public-key": 0}
+    )
     service = adapters.get_vpn_client_status_service(VpnProtocol.AWG)
     assert isinstance(service, VpnClientStatusService)
     assert service.get_client_status("alice").online is False

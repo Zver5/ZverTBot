@@ -283,8 +283,8 @@ def get_runtime_peers() -> dict[str, AwgPeerRuntime]:
     return get_runtime_peers_snapshot() or {}
 
 
-def get_latest_handshakes() -> dict[str, int]:
-    """Return latest handshake timestamps keyed by peer public key."""
+def get_latest_handshakes_snapshot() -> dict[str, int] | None:
+    """Return a complete handshake snapshot, or None when unavailable/malformed."""
     try:
         result = subprocess.run(
             ["awg", "show", "awg0", "latest-handshakes"],
@@ -293,24 +293,23 @@ def get_latest_handshakes() -> dict[str, int]:
             check=True,
             timeout=5,
         )
-    except (
-        FileNotFoundError,
-        subprocess.CalledProcessError,
-        subprocess.TimeoutExpired,
-    ):
-        return {}
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError):
+        return None
 
     handshakes: dict[str, int] = {}
-
-    for line in result.stdout.splitlines():
-        if "\t" not in line:
-            continue
-
-        public_key, timestamp = line.split("\t", 1)
-
-        try:
-            handshakes[public_key.strip()] = int(timestamp.strip())
-        except ValueError:
-            continue
-
+    if not result.stdout.strip():
+        return handshakes
+    for raw_line in result.stdout.splitlines():
+        parts = raw_line.split("\t")
+        if len(parts) != 2 or not parts[0].strip():
+            return None
+        public_key, raw_timestamp = parts[0].strip(), parts[1].strip()
+        if public_key in handshakes or not raw_timestamp.isdecimal():
+            return None
+        handshakes[public_key] = int(raw_timestamp)
     return handshakes
+
+
+def get_latest_handshakes() -> dict[str, int]:
+    """Legacy wrapper; use the snapshot API when absence and failure differ."""
+    return get_latest_handshakes_snapshot() or {}
