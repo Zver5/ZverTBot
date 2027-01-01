@@ -1028,3 +1028,10 @@ consumes pending log events under the shared client-operation lock and returns
 the resulting per-user cumulative counters with that timestamp. Legacy state
 without an observation time, missing clients, or invalid counters are treated
 as unavailable. This is traffic telemetry, not authoritative online presence.
+
+
+## Native mutation result and delete-operation migration (2027-01-01)
+
+- `NativeMutationResult` is now a typed value only: it no longer emulates tuple unpacking, positional indexing, length, or tuple equality. Equality and hashing are defined by the typed result fields.
+- AWG, Hysteria 2 and NaiveProxy native delete managers now return explicit `NativeMutationResult` values on validation, failure, success and uncertain rollback paths. The application delete coordinator consumes named fields and requires an uncertain outcome to carry the matching durable delete-journal operation ID.
+- This change does not complete the entire operation migration. Hysteria and NaiveProxy rename managers and the application rename coordinator still expose legacy boolean/tuple/list-style outcomes and remain blockers for Draft completion.
