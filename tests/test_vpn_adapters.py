@@ -1065,7 +1065,7 @@ def test_naiveproxy_traffic_adapter_reads_cumulative_access_log_counters(monkeyp
     assert snapshot.upload_bytes == 2048
     assert snapshot.download_bytes == 4096
     assert snapshot.observed_at.isoformat() == "2026-12-31T18:10:00+00:00"
-    assert snapshot.counter_epoch == "a" * 32
+    assert snapshot.counter_epoch is None
 
 
 def test_naiveproxy_traffic_adapter_returns_none_without_observed_snapshot(monkeypatch):

@@ -338,14 +338,19 @@ the new value already exceeds the old baseline. The collector derives:
 - Hysteria: systemd invocation ID plus the client username. Hysteria account
   mutations restart the service, so the invocation ID changes with its
   in-memory counter generation.
-- NaiveProxy: a persisted sidecar generation ID, retained across normal scans
-  and changed when the cumulative sidecar state is rebuilt.
+- NaiveProxy has no resettable daemon counter: its cumulative source is
+  reconstructed from retained Caddy access-log events. A sidecar generation
+  change therefore does not imply a zero-based counter reset. The collector
+  keeps monotonic-difference semantics for rebuilt sidecar totals and does
+  not advertise the sidecar's storage generation as a traffic counter epoch.
 
 The identifiers contain no private keys or passwords. When systemd cannot
-provide an invocation ID, the collector retains the previous epoch and falls
-back to the legacy decrease detector rather than inventing a generation.
-Regression tests now exercise reset-and-overtake for all four protocols and
-verify the typed adapters expose the same epoch used by lifetime accounting.
+provide an invocation ID for Xray, AWG or Hysteria, the collector retains the
+previous epoch and falls back to the legacy decrease detector rather than
+inventing a generation. Regression tests exercise reset-and-overtake for the
+three resettable daemon-counter protocols; a separate NaiveProxy test verifies
+that a rebuilt sidecar whose replayed total overtakes the old baseline uses
+the monotonic difference and does not double-count the replay.
 
 For AWG, use the numeric timestamp from awg show awg0 latest-handshakes when
 an absolute time is required. The human-readable latest_handshake string is

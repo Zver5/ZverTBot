@@ -802,18 +802,10 @@ class NaiveProxyClientListAdapter(_BaseVpnClientListAdapter):
             or download < 0
         ):
             return None
-        generation_id = state.get("generation_id")
-        if (
-            not isinstance(generation_id, str)
-            or len(generation_id) != 32
-            or any(char not in "0123456789abcdef" for char in generation_id)
-        ):
-            return None
         return VpnTrafficStats(
             upload_bytes=upload,
             download_bytes=download,
             observed_at=observed_at,
-            counter_epoch=generation_id,
         )
 
     @client_operation_lock

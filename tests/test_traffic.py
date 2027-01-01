@@ -978,21 +978,50 @@ def test_hysteria_counter_epoch_detects_reset_that_overtakes_previous_snapshot(
     assert client["_counter_epoch"] == "new-generation:alice"
 
 
-def test_naiveproxy_counter_epoch_detects_reset_that_overtakes_previous_snapshot(
+def test_naiveproxy_sidecar_rebuild_overtake_uses_monotonic_difference(
     monkeypatch,
     tmp_path,
 ):
-    client = _run_epoch_reset_collector(
-        monkeypatch,
-        tmp_path,
-        "naiveproxy",
-        {"uplink": 500, "downlink": 600},
-        "new-generation:alice",
+    module = _load_traffic_collector_module("naiveproxy_rebuild_overtake_collector")
+    old_usage = {
+        "clients": {
+            "alice": {
+                "uplink": 1000,
+                "downlink": 2000,
+                "total": 3000,
+                "_snap_up": 100,
+                "_snap_down": 200,
+                "proto": "naiveproxy",
+            }
+        }
+    }
+    writes = {}
+    monkeypatch.setattr(module, "OUT", tmp_path / "naiveproxy-rebuild.json")
+    monkeypatch.setattr(module, "load_usage_strict", lambda _path: old_usage)
+    monkeypatch.setattr(module, "get_xray_last_ips", lambda: {})
+    monkeypatch.setattr(module, "load_xray_config", lambda: {"inbounds": []})
+    monkeypatch.setattr(module, "get_vless_clients", lambda _config: [])
+    monkeypatch.setattr(module, "get_awg_raw_stats", lambda: {})
+    monkeypatch.setattr(module, "get_hysteria_raw_stats", lambda: None)
+    monkeypatch.setattr(
+        module,
+        "get_naiveproxy_raw_stats",
+        lambda: {"alice": {"uplink": 500, "downlink": 600}},
+    )
+    monkeypatch.setattr(module, "sync_and_archive", lambda _data: None)
+    monkeypatch.setattr(
+        module,
+        "atomic_write",
+        lambda _path, content: writes.update(content=content),
     )
 
-    assert client["uplink"] == 1500
-    assert client["downlink"] == 2600
-    assert client["_counter_epoch"] == "new-generation:alice"
+    module.collect()
+
+    client = json.loads(writes["content"])["clients"]["alice"]
+    assert client["uplink"] == 1400
+    assert client["downlink"] == 2400
+    assert "_counter_epoch" not in client
+
 
 
 def test_xray_counter_epoch_detects_reset_that_overtakes_previous_snapshot(

@@ -68,24 +68,6 @@ def get_naiveproxy_raw_stats() -> dict | None:
         return None
 
 
-def get_naiveproxy_counter_epoch() -> str | None:
-    """Return the durable NaiveProxy sidecar generation identifier."""
-    try:
-        from services.naiveproxy.traffic import load_naiveproxy_traffic_state
-
-        generation_id = load_naiveproxy_traffic_state().get("generation_id")
-    except Exception as exc:
-        logger.warning("naiveproxy_traffic.epoch_unavailable | error=%s", exc)
-        return None
-    if (
-        not isinstance(generation_id, str)
-        or len(generation_id) != 32
-        or any(char not in "0123456789abcdef" for char in generation_id)
-    ):
-        return None
-    return generation_id
-
-
 def sync_and_archive(data):
     """Sync configured VPN users and archive removed users."""
     try:
@@ -644,9 +626,6 @@ def collect():
             )
 
     naiveproxy = get_naiveproxy_raw_stats()
-    naiveproxy_epoch = (
-        get_naiveproxy_counter_epoch() if naiveproxy is not None else None
-    )
     if naiveproxy is None:
         log("NaiveProxy traffic unavailable; preserving previous snapshots")
     else:
@@ -659,25 +638,16 @@ def collect():
             previous_snap_up = max(0, int(history.get("_snap_up", old_up)))
             previous_snap_dn = max(0, int(history.get("_snap_down", old_dn)))
 
-            previous_epoch = history.get("_counter_epoch")
-            epoch_changed = (
-                naiveproxy_epoch is not None
-                and previous_epoch is not None
-                and naiveproxy_epoch != previous_epoch
-            )
-            # A generation change detects a sidecar rebuild even when the new
-            # cumulative value has already overtaken the old baseline.
+            # The sidecar rebuild replays retained access-log events. It is
+            # not a new zero-based source generation, so keep monotonic delta
+            # semantics even when the rebuilt total overtakes the old baseline.
             delta_up = (
-                raw_up
-                if epoch_changed
-                else raw_up - previous_snap_up
+                raw_up - previous_snap_up
                 if raw_up >= previous_snap_up
                 else raw_up
             )
             delta_dn = (
-                raw_dn
-                if epoch_changed
-                else raw_dn - previous_snap_dn
+                raw_dn - previous_snap_dn
                 if raw_dn >= previous_snap_dn
                 else raw_dn
             )
@@ -691,7 +661,6 @@ def collect():
                 "_snap_up": raw_up,
                 "_snap_down": raw_dn,
                 "_delta": delta,
-                "_counter_epoch": naiveproxy_epoch or history.get("_counter_epoch"),
                 "proto": "naiveproxy",
                 "last_seen": ts if delta > 100 else history.get("last_seen", "never"),
             }
