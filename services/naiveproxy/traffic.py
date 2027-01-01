@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -124,6 +125,19 @@ def collect_access_log_traffic(
         raise ValueError(
             f"Некорректный раздел clients в NaiveProxy traffic: {state_file}"
         )
+    generation_id = state.get("generation_id")
+    if generation_id is not None and (
+        not isinstance(generation_id, str)
+        or len(generation_id) != 32
+        or any(char not in "0123456789abcdef" for char in generation_id)
+    ):
+        raise ValueError(
+            f"Некорректный generation_id в NaiveProxy traffic: {state_file}"
+        )
+    if generation_id is None:
+        # A new sidecar generation distinguishes a reset/rebuild from a
+        # monotonic increase that happens to overtake the previous baseline.
+        generation_id = uuid.uuid4().hex
     normalized_clients = {}
     for name, value in clients.items():
         if not isinstance(name, str) or not name or not isinstance(value, dict):
@@ -225,6 +239,7 @@ def collect_access_log_traffic(
             {
                 "files": file_offsets,
                 "clients": clients,
+                "generation_id": generation_id,
                 "observed_at": datetime.now(timezone.utc).isoformat(),
             },
             indent=2,

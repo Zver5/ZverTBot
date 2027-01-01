@@ -369,10 +369,18 @@ class VlessClientListAdapter(_BaseVpnClientListAdapter):
             return None
         if observed_at.tzinfo is None or observed_at.utcoffset() is None:
             return None
+        generation_id = state.get("generation_id")
+        if (
+            not isinstance(generation_id, str)
+            or len(generation_id) != 32
+            or any(char not in "0123456789abcdef" for char in generation_id)
+        ):
+            return None
         return VpnTrafficStats(
             upload_bytes=upload,
             download_bytes=download,
             observed_at=observed_at,
+            counter_epoch=generation_id,
         )
 
     @client_operation_lock
@@ -636,7 +644,11 @@ class HysteriaClientListAdapter(_BaseVpnClientListAdapter):
         counters = get_hysteria_traffic()
         if counters is None:
             return None
-        client_counters = counters.get(username, {"tx": 0, "rx": 0})
+        client_counters = counters.get(username)
+        if not isinstance(client_counters, dict):
+            # A valid API response without this client's row is not a measured
+            # zero: it may be an incomplete snapshot or an API-side omission.
+            return None
         return VpnTrafficStats(
             upload_bytes=client_counters["tx"],
             download_bytes=client_counters["rx"],

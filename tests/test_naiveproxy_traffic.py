@@ -75,6 +75,8 @@ def test_collect_access_log_traffic_is_incremental_and_cumulative(tmp_path):
     assert first["alice"] == {"uplink": 100, "downlink": 250}
     stored = json.loads(state.read_text(encoding="utf-8"))
     assert stored["observed_at"].endswith("+00:00")
+    first_generation = stored["generation_id"]
+    assert len(first_generation) == 32
 
     with log.open("a", encoding="utf-8") as stream:
         stream.write(_event("alice", 30, 70) + "\n")
@@ -83,6 +85,35 @@ def test_collect_access_log_traffic_is_incremental_and_cumulative(tmp_path):
     second = collect_access_log_traffic(log, state)
     assert second["alice"] == {"uplink": 130, "downlink": 320}
     assert second["bob"] == {"uplink": 10, "downlink": 20}
+    assert json.loads(state.read_text(encoding="utf-8"))["generation_id"] == first_generation
+
+
+def test_collect_access_log_traffic_creates_new_generation_after_sidecar_rebuild(
+    tmp_path,
+):
+    log = tmp_path / "access.log"
+    state = tmp_path / "traffic-state.json"
+    log.write_text(_event("alice", 100, 250) + "\\n", encoding="utf-8")
+    collect_access_log_traffic(log, state)
+    first_generation = json.loads(state.read_text(encoding="utf-8"))["generation_id"]
+
+    state.unlink()
+    collect_access_log_traffic(log, state)
+    second_generation = json.loads(state.read_text(encoding="utf-8"))["generation_id"]
+
+    assert second_generation != first_generation
+
+
+def test_collect_access_log_traffic_rejects_malformed_generation_id(tmp_path):
+    log = tmp_path / "access.log"
+    state = tmp_path / "traffic-state.json"
+    log.write_text(_event("alice", 100, 250) + "\\n", encoding="utf-8")
+    payload = {"generation_id": "not-a-generation", "clients": {}, "files": {}}
+    state.write_text(json.dumps(payload), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="generation_id"):
+        collect_access_log_traffic(log, state)
+    assert json.loads(state.read_text(encoding="utf-8")) == payload
 
 
 def test_collect_access_log_traffic_keeps_totals_after_log_truncation(tmp_path):

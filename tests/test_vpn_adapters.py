@@ -788,6 +788,23 @@ def test_hysteria_traffic_adapter_returns_typed_cumulative_snapshot(monkeypatch)
     assert adapter.get_traffic_stats("missing") is None
 
 
+def test_hysteria_traffic_adapter_does_not_treat_missing_client_as_zero(
+    monkeypatch,
+):
+    monkeypatch.setattr(
+        adapters,
+        "load_hysteria_config",
+        lambda: {"auth": {"userpass": {"alice": "secret"}}},
+    )
+    monkeypatch.setattr(adapters, "get_hysteria_traffic", lambda: {"bob": {"tx": 7, "rx": 9}})
+
+    assert (
+        adapters.get_vpn_traffic_stats_service(VpnProtocol.HYSTERIA)
+        .get_traffic_stats("alice")
+        is None
+    )
+
+
 def test_hysteria_traffic_adapter_does_not_replace_api_failure_with_zero(
     monkeypatch,
 ):
@@ -1003,7 +1020,10 @@ def test_naiveproxy_traffic_adapter_reads_cumulative_access_log_counters(monkeyp
     monkeypatch.setattr(
         adapters,
         "load_naiveproxy_traffic_state",
-        lambda *_args: {"observed_at": "2026-12-31T18:10:00+00:00"},
+        lambda *_args: {
+            "observed_at": "2026-12-31T18:10:00+00:00",
+            "generation_id": "a" * 32,
+        },
     )
     service = adapters.get_vpn_traffic_stats_service(VpnProtocol.NAIVEPROXY)
     assert isinstance(service, VpnTrafficStatsService)
@@ -1012,6 +1032,7 @@ def test_naiveproxy_traffic_adapter_reads_cumulative_access_log_counters(monkeyp
     assert snapshot.upload_bytes == 2048
     assert snapshot.download_bytes == 4096
     assert snapshot.observed_at.isoformat() == "2026-12-31T18:10:00+00:00"
+    assert snapshot.counter_epoch == "a" * 32
 
 
 def test_naiveproxy_traffic_adapter_returns_none_without_observed_snapshot(monkeypatch):
