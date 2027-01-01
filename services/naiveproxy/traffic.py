@@ -177,6 +177,7 @@ def collect_access_log_traffic(
     log_files = [*rotated, log_file]
     seen_inodes = set()
     unattributed_events = 0
+    unattributed_successful_connects = 0
 
     for current_file in log_files:
         try:
@@ -216,13 +217,12 @@ def collect_access_log_traffic(
                             else ""
                         )
                         if method == "CONNECT" and event.get("status") == 200:
-                            raise ValueError(
-                                "В успешной CONNECT-записи Caddy access log "
-                                f"отсутствует user_id: {current_file}"
-                            )
+                            unattributed_successful_connects += 1
                         # Probe-resistance pages and failed authentication
                         # requests are expected to have no authenticated user.
-                        # They must not block accounting for valid proxy events.
+                        # Skip all unattributed events so probes cannot stop
+                        # accounting for other clients; report successful
+                        # CONNECT events separately as a log-schema warning.
                         unattributed_events += 1
                         continue
                     current = clients.setdefault(
@@ -244,6 +244,11 @@ def collect_access_log_traffic(
         print(
             "Skipped %s unauthenticated/unattributed Caddy access-log event(s)"
             % unattributed_events
+        )
+    if unattributed_successful_connects:
+        print(
+            "WARNING: %s successful CONNECT access-log event(s) had no user_id"
+            % unattributed_successful_connects
         )
 
     # Discard offsets for rotated files Caddy has already removed.
