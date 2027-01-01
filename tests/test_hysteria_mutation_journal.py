@@ -2,6 +2,7 @@ import json
 import stat
 from copy import deepcopy
 
+from services.native_mutation import NativeJournalPublicationError
 from services import hysteria_mutation_journal as journal
 
 
@@ -176,11 +177,12 @@ def test_prepare_preserves_snapshot_if_journal_write_fails_after_publish(
 
     monkeypatch.setattr(journal, "atomic_write", fail_after_journal_publish)
 
-    with pytest.raises(OSError, match="after journal replacement"):
+    with pytest.raises(NativeJournalPublicationError) as error:
         journal.prepare_hysteria_mutation(
             "create", "bob", sample_config(), service_was_active=False
         )
 
+    assert error.value.operation_id
     pending = journal.load_pending_hysteria_mutation()
     assert pending is not None
     assert journal.load_hysteria_snapshot(pending) == sample_config()

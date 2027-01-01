@@ -20,6 +20,7 @@ from services.naiveproxy_mutation_journal import (
     set_naiveproxy_mutation_phase,
 )
 from services.native_mutation import (
+    NativeJournalPublicationError,
     NativeMutationData,
     NativeMutationResult,
     NativeMutationState,
@@ -330,6 +331,13 @@ def naiveproxy_add_user(username: str) -> NativeMutationResult:
             "NaiveProxy client created",
             state=NativeMutationState.COMMITTED,
             data=NativeMutationData(credential=password),
+        )
+    except NativeJournalPublicationError as exc:
+        return NativeMutationResult(
+            False,
+            str(exc),
+            state=NativeMutationState.UNCERTAIN,
+            operation_id=exc.operation_id,
         )
     except NativeRollbackError as exc:
         return NativeMutationResult(

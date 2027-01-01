@@ -469,3 +469,43 @@ def test_xray_uncertain_create_returns_real_journal_operation_id(monkeypatch):
 
     assert result.state is NativeMutationState.UNCERTAIN
     assert result.operation_id == record["operation_id"]
+
+def test_xray_add_returns_uncertain_when_journal_publication_is_uncertain(
+    monkeypatch,
+):
+    from services.native_mutation import NativeJournalPublicationError
+
+    config = {
+        "inbounds": [
+            {
+                "protocol": "vless",
+                "settings": {"clients": [{"id": "uuid", "email": "alice"}]},
+            }
+        ]
+    }
+    monkeypatch.setattr(cm, "validate_username", lambda _username: True)
+    monkeypatch.setattr(cm, "load_xray_config", lambda: config)
+    monkeypatch.setattr(cm, "get_xray_readiness", lambda _config: (True, []))
+    monkeypatch.setattr(cm, "is_username_unique_vless", lambda _username: True)
+    monkeypatch.setattr(cm, "is_username_unique_awg", lambda _username: True)
+    monkeypatch.setattr(
+        cm.subprocess, "run", lambda *_args, **_kwargs: Mock(stdout="uuid-test")
+    )
+    monkeypatch.setattr(cm, "add_client_to_all_inbounds", lambda *_args: 1)
+    monkeypatch.setattr(
+        cm,
+        "apply_xray_config",
+        lambda _candidate, **kwargs: kwargs["before_apply"](config, "active"),
+    )
+    monkeypatch.setattr(
+        cm,
+        "prepare_xray_mutation",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(
+            NativeJournalPublicationError("d" * 32)
+        ),
+    )
+
+    result = cm.xray_add_user("bob")
+
+    assert result.state is NativeMutationState.UNCERTAIN
+    assert result.operation_id == "d" * 32

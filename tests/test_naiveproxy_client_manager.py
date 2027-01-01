@@ -801,3 +801,32 @@ def test_add_user_uncertain_rollback_returns_real_journal_operation_id(
 
     assert result.state is NativeMutationState.UNCERTAIN
     assert result.operation_id == record["operation_id"]
+
+def test_add_user_returns_uncertain_when_journal_publication_is_uncertain(
+    monkeypatch,
+):
+    from services.native_mutation import (
+        NativeJournalPublicationError,
+        NativeMutationState,
+    )
+
+    config = sample_config()
+    monkeypatch.setattr(manager, "load_naive_config", lambda: deepcopy(config))
+    allow_cross_protocol_names(monkeypatch)
+
+    def invoke_before_apply(_new, _old, **kwargs):
+        kwargs["before_apply"]("old Caddyfile", True)
+
+    monkeypatch.setattr(manager, "_apply", invoke_before_apply)
+    monkeypatch.setattr(
+        manager,
+        "prepare_naiveproxy_mutation",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(
+            NativeJournalPublicationError("c" * 32)
+        ),
+    )
+
+    result = manager.naiveproxy_add_user("bob")
+
+    assert result.state is NativeMutationState.UNCERTAIN
+    assert result.operation_id == "c" * 32

@@ -560,3 +560,23 @@ def test_hysteria_rotation_leaves_prepared_journal_when_rollback_is_uncertain(
     assert state["journal"]["phase"] == "prepared"
     assert state["journal"]["operation"] == "rotate"
     assert result.operation_id == state["journal"]["operation_id"]
+
+def test_hysteria_add_returns_uncertain_when_journal_publication_is_uncertain(
+    monkeypatch,
+):
+    from services.native_mutation import (
+        NativeJournalPublicationError,
+        NativeMutationState,
+    )
+
+    setup_manager(monkeypatch)
+
+    def fail_prepare(*_args, **_kwargs):
+        raise NativeJournalPublicationError("b" * 32)
+
+    monkeypatch.setattr(manager, "prepare_hysteria_mutation", fail_prepare)
+
+    result = manager.hysteria_add_user("bob")
+
+    assert result.state is NativeMutationState.UNCERTAIN
+    assert result.operation_id == "b" * 32

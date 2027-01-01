@@ -8,6 +8,7 @@ from copy import deepcopy
 
 from config.paths import XRAY_CONF
 from services.native_mutation import (
+    NativeJournalPublicationError,
     NativeMutationData,
     NativeMutationResult,
     NativeMutationState,
@@ -164,6 +165,17 @@ def xray_add_user(username: str) -> NativeMutationResult:
             data=NativeMutationData(credential=uuid),
         )
 
+    except NativeJournalPublicationError as e:
+        logger.error(
+            "xray.client.add_journal_publication_uncertain | operation_id=%s",
+            e.operation_id,
+        )
+        return NativeMutationResult(
+            False,
+            str(e),
+            NativeMutationState.UNCERTAIN,
+            e.operation_id,
+        )
     except NativeRollbackError as e:
         logger.error(
             "xray.client.add_rollback_uncertain | username=%s | error=%s",

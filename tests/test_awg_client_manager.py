@@ -1018,3 +1018,36 @@ def test_awg_add_user_reports_uncertain_when_runtime_rollback_fails(monkeypatch)
     assert result.operation_id == "f" * 32
     assert "runtime rollback failed" in result.message
     assert calls[-1][-1] == "remove"
+
+def test_awg_add_returns_uncertain_when_journal_publication_is_uncertain(
+    monkeypatch, tmp_path
+):
+    from types import SimpleNamespace
+
+    from services.awg import client_manager as cm
+    from services.native_mutation import NativeJournalPublicationError, NativeMutationState
+
+    monkeypatch.setattr(cm, "is_username_unique_awg", lambda _username: True)
+    monkeypatch.setattr(cm, "load_awg_config", lambda: "valid awg config")
+    monkeypatch.setattr(cm, "load_awg_registry", lambda: {})
+    monkeypatch.setattr(cm, "get_awg_readiness", lambda _config: (True, []))
+    monkeypatch.setattr(cm, "find_free_awg_ip", lambda: "10.66.66.10")
+    monkeypatch.setattr(
+        cm.subprocess,
+        "run",
+        lambda command, **_kwargs: SimpleNamespace(
+            stdout="private" if command[-1] == "genkey" else "public",
+            stderr="",
+            returncode=0,
+        ),
+    )
+
+    def fail_prepare(*_args, **_kwargs):
+        raise NativeJournalPublicationError("a" * 32)
+
+    monkeypatch.setattr(cm, "prepare_awg_mutation", fail_prepare)
+
+    result = cm.awg_add_user("bob")
+
+    assert result.state is NativeMutationState.UNCERTAIN
+    assert result.operation_id == "a" * 32

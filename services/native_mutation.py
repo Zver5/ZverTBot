@@ -93,6 +93,18 @@ def native_not_committed(message: str) -> NativeMutationResult:
     )
 
 
+class NativeJournalPublicationError(RuntimeError):
+    """The write-ahead journal may be visible although its durable write failed."""
+
+    def __init__(self, operation_id: str):
+        if not isinstance(operation_id, str) or not operation_id.strip():
+            raise ValueError("operation_id must be a non-empty string")
+        self.operation_id = operation_id
+        super().__init__(
+            "Recovery journal publication is uncertain; reconciliation is required"
+        )
+
+
 class NativeRollbackError(RuntimeError):
     """Native transaction failed and at least one compensating step also failed."""
 

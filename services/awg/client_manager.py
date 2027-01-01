@@ -26,6 +26,7 @@ from services.awg_mutation_journal import (
     set_awg_mutation_phase,
 )
 from services.native_mutation import (
+    NativeJournalPublicationError,
     NativeMutationData,
     NativeMutationResult,
     NativeMutationState,
@@ -167,6 +168,17 @@ def awg_add_user(username: str) -> NativeMutationResult:
             ),
         )
 
+    except NativeJournalPublicationError as error:
+        logger.error(
+            "awg.client.add_journal_publication_uncertain | operation_id=%s",
+            error.operation_id,
+        )
+        return NativeMutationResult(
+            False,
+            "AWG create journal publication is uncertain; recovery required",
+            NativeMutationState.UNCERTAIN,
+            error.operation_id,
+        )
     except Exception as error:
         rollback_errors: list[str] = []
 

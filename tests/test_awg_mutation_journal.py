@@ -1,5 +1,6 @@
 import stat
 
+from services.native_mutation import NativeJournalPublicationError
 from services import awg_mutation_journal as journal
 
 
@@ -277,11 +278,12 @@ def test_prepare_preserves_snapshot_if_journal_write_fails_after_publish(
 
     monkeypatch.setattr(journal, "atomic_write", fail_after_journal_publish)
 
-    with pytest.raises(OSError, match="after journal replacement"):
+    with pytest.raises(NativeJournalPublicationError) as error:
         journal.prepare_awg_mutation(
             "bob", "PUB-BOB", "10.66.66.10", sample_config(), sample_registry()
         )
 
+    assert error.value.operation_id
     pending = journal.load_pending_awg_mutation()
     assert pending is not None
     assert journal.load_awg_snapshot(pending) == {

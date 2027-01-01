@@ -18,6 +18,7 @@ from services.hysteria_mutation_journal import (
     set_hysteria_mutation_phase,
 )
 from services.native_mutation import (
+    NativeJournalPublicationError,
     NativeMutationData,
     NativeMutationResult,
     NativeMutationState,
@@ -272,6 +273,20 @@ def hysteria_add_user(username: str) -> NativeMutationResult:
             "Hysteria client created",
             NativeMutationState.COMMITTED,
             data=NativeMutationData(credential=password),
+        )
+    except NativeJournalPublicationError as exc:
+        return NativeMutationResult(
+            False,
+            str(exc),
+            NativeMutationState.UNCERTAIN,
+            exc.operation_id,
+        )
+    except NativeJournalPublicationError as exc:
+        return NativeMutationResult(
+            False,
+            str(exc),
+            NativeMutationState.UNCERTAIN,
+            exc.operation_id,
         )
     except NativeRollbackError as exc:
         return NativeMutationResult(

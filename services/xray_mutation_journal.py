@@ -11,6 +11,7 @@ from pathlib import Path
 
 from config.paths import DATA_DIR
 from utils.atomic import atomic_write
+from services.native_mutation import NativeJournalPublicationError
 from utils.client_operation_lock import client_operation_lock
 
 JOURNAL_PATH = DATA_DIR / "xray_mutation_journal.json"
@@ -223,7 +224,7 @@ def prepare_xray_mutation(
             json.dumps(record, indent=2, ensure_ascii=False) + "\n",
             mode=0o600,
         )
-    except Exception:
+    except Exception as exc:
         # atomic_write may fail after os.replace(), for example when the
         # directory fsync fails. Keep the snapshot whenever publication may
         # have happened; deleting it could strand a visible journal.
@@ -237,8 +238,9 @@ def prepare_xray_mutation(
                 published_record is not None
                 and published_record["operation_id"] == operation_id
             )
-        if not publication_uncertain:
-            snapshot_path.unlink(missing_ok=True)
+        if publication_uncertain:
+            raise NativeJournalPublicationError(operation_id) from exc
+        snapshot_path.unlink(missing_ok=True)
         raise
     return record
 
