@@ -35,7 +35,7 @@ def _validate_record(record: object) -> dict:
         raise RuntimeError("Журнал переименования имеет некорректный формат")
     if (
         type(record.get("schema_version")) is not int
-        or record["schema_version"] != _SCHEMA_VERSION
+        or record["schema_version"] not in {1, _SCHEMA_VERSION}
     ):
         raise RuntimeError("Неизвестная версия журнала переименования")
     if record.get("action") != "rename_client":
@@ -79,11 +79,9 @@ def _validate_record(record: object) -> dict:
         "bindings_before",
         "service_states",
     }
-    optional = {
-        "usage_new_value",
-        "awg_public_key",
-        "naiveproxy_traffic_before",
-    }
+    optional = {"usage_new_value", "awg_public_key"}
+    if record["schema_version"] >= 2:
+        optional.add("naiveproxy_traffic_before")
     if required - set(targets) or set(targets) - required - optional:
         raise RuntimeError("В журнале переименования неизвестные поля хранилищ")
     for key in (
@@ -116,7 +114,7 @@ def _validate_record(record: object) -> dict:
             raise RuntimeError("В журнале AWG отсутствует корректный PublicKey")
     elif "awg_public_key" in targets:
         raise RuntimeError("В журнале не-AWG операции присутствует PublicKey")
-    if targets["naiveproxy_traffic"]:
+    if targets["naiveproxy_traffic"] and record["schema_version"] >= 2:
         before = targets.get("naiveproxy_traffic_before")
         if (
             not isinstance(before, dict)
@@ -136,7 +134,7 @@ def _validate_record(record: object) -> dict:
             validate_counters(before["new"], "new")
         elif before["new"] is not None:
             raise RuntimeError("Лишний снимок нового имени NaiveProxy traffic")
-    elif "naiveproxy_traffic_before" in targets:
+    elif not targets["naiveproxy_traffic"] and "naiveproxy_traffic_before" in targets:
         raise RuntimeError("Лишний снимок NaiveProxy traffic для rename без счётчиков")
     if not isinstance(targets["bindings_before"], dict) or not all(
         isinstance(chat_id, str) for chat_id in targets["bindings_before"]
@@ -300,6 +298,38 @@ def _restore_naiveproxy_traffic(record: dict) -> None:
     )
 
     old_name, new_name = record["old_name"], record["new_name"]
+
+    # Schema 1 journals predate the before-image for the NaiveProxy sidecar.
+    # Preserve their original recovery semantics so an interrupted rename from
+    # an older release remains recoverable after upgrading to schema 2.
+    if record["schema_version"] == 1:
+        collect_access_log_traffic(NAIVEPROXY_ACCESS_LOG, NAIVEPROXY_TRAFFIC_STATE)
+        state = load_naiveproxy_traffic_state()
+        clients = state.get("clients", {})
+        if not isinstance(clients, dict):
+            raise RuntimeError("Некорректный clients в NaiveProxy traffic")
+        old_exists, new_exists = old_name in clients, new_name in clients
+        if old_exists and not new_exists:
+            return
+        if new_exists and not old_exists:
+            clients[old_name] = clients.pop(new_name)
+            save_naiveproxy_traffic_state(state)
+            return
+        if old_exists and new_exists:
+            old_counters = clients[old_name]
+            new_counters = clients.pop(new_name)
+            if not isinstance(old_counters, dict) or not isinstance(new_counters, dict):
+                raise RuntimeError("Некорректные счётчики NaiveProxy traffic при откате")
+            for key in ("uplink", "downlink"):
+                old_counters[key] = _counter(old_counters.get(key)) + _counter(
+                    new_counters.get(key)
+                )
+            save_naiveproxy_traffic_state(state)
+            return
+        raise RuntimeError(
+            "Неоднозначное состояние NaiveProxy traffic при откате rename"
+        )
+
     before = record["targets"].get("naiveproxy_traffic_before")
     if not isinstance(before, dict):
         raise RuntimeError("В журнале отсутствует снимок NaiveProxy traffic")
