@@ -86,7 +86,7 @@
 
 ### Home Assistant
 
-![Home Assistant dashboard](docs/images/dashboard.png)
+![Home Assistant dashboard](docs/images/dashboard.webp)
 
 Отдельный интеграционный контур передаёт подготовленное состояние VPS в Home Assistant:
 
