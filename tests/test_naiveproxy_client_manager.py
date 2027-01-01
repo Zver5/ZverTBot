@@ -164,10 +164,10 @@ def test_delete_user_refuses_to_remove_last_account(monkeypatch):
 
     monkeypatch.setattr(manager, "_apply", unexpected_apply)
 
-    ok, message = manager.naiveproxy_delete_user("alice")
+    native_result = manager.naiveproxy_delete_user("alice")
 
-    assert ok is False
-    assert "последнего пользователя" in message
+    assert native_result.success is False
+    assert "последнего пользователя" in native_result.message
 
 
 def test_delete_user_removes_selected_account(monkeypatch):
@@ -180,10 +180,10 @@ def test_delete_user_removes_selected_account(monkeypatch):
         lambda new, old, **kwargs: applied.append((new, old, kwargs)),
     )
 
-    ok, message = manager.naiveproxy_delete_user("ALICE")
+    native_result = manager.naiveproxy_delete_user("ALICE")
 
-    assert ok is True
-    assert message == "Клиент удалён"
+    assert native_result.success is True
+    assert native_result.message == "Клиент удалён"
     assert applied[0][0]["users"] == {"bob": "q" * 32}
     assert applied[0][2] == {
         "on_commit": None,
@@ -336,13 +336,13 @@ def test_delete_user_rolls_back_when_metadata_commit_fails(monkeypatch, tmp_path
     monkeypatch.setattr(manager, "atomic_write", atomic_write)
     monkeypatch.setattr(manager, "_reload_service", reload_service)
 
-    ok, message = manager.naiveproxy_delete_user(
+    native_result = manager.naiveproxy_delete_user(
         "alice",
         on_commit=lambda: (_ for _ in ()).throw(RuntimeError("metadata failed")),
     )
 
-    assert ok is False
-    assert "metadata failed" in message
+    assert native_result.success is False
+    assert "metadata failed" in native_result.message
     assert state["config"] == config
     assert caddyfile.read_text(encoding="utf-8") == "old-config"
     assert reload_calls == ["new-config", "old-config"]
@@ -382,13 +382,13 @@ def test_delete_user_keeps_inactive_service_stopped_after_metadata_failure(
     monkeypatch.setattr(manager, "_start_service", start_service)
     monkeypatch.setattr(manager, "_stop_service", stop_service)
 
-    ok, message = manager.naiveproxy_delete_user(
+    native_result = manager.naiveproxy_delete_user(
         "alice",
         on_commit=lambda: (_ for _ in ()).throw(RuntimeError("metadata failed")),
     )
 
-    assert ok is False
-    assert "metadata failed" in message
+    assert native_result.success is False
+    assert "metadata failed" in native_result.message
     assert state["config"] == config
     assert state["active"] is False
     assert state["stops"] == 0
@@ -425,13 +425,13 @@ def test_delete_user_rolls_back_after_successful_legacy_admin_migration(
     monkeypatch.setattr(manager, "atomic_write", atomic_write)
     monkeypatch.setattr(manager, "_restart_service", restart_service)
 
-    ok, message = manager.naiveproxy_delete_user(
+    native_result = manager.naiveproxy_delete_user(
         "alice",
         on_commit=lambda: (_ for _ in ()).throw(RuntimeError("metadata failed")),
     )
 
-    assert ok is False
-    assert "metadata failed" in message
+    assert native_result.success is False
+    assert "metadata failed" in native_result.message
     assert state["config"] == config
     assert caddyfile.read_text(encoding="utf-8") == old_caddyfile
     assert state["restarts"] == 2
@@ -447,10 +447,10 @@ def test_delete_user_rejects_case_insensitive_duplicate_names(monkeypatch):
 
     monkeypatch.setattr(manager, "_apply", unexpected_apply)
 
-    ok, message = manager.naiveproxy_delete_user("ALICE")
+    native_result = manager.naiveproxy_delete_user("ALICE")
 
-    assert ok is False
-    assert "Несколько клиентов" in message
+    assert native_result.success is False
+    assert "Несколько клиентов" in native_result.message
 
 
 def test_delete_user_does_not_start_inactive_naiveproxy_service(
@@ -482,10 +482,10 @@ def test_delete_user_does_not_start_inactive_naiveproxy_service(
     monkeypatch.setattr(manager, "atomic_write", atomic_write)
     monkeypatch.setattr(manager, "_start_service", start_service)
 
-    ok, message = manager.naiveproxy_delete_user("alice")
+    native_result = manager.naiveproxy_delete_user("alice")
 
-    assert ok is True
-    assert message == "Клиент удалён"
+    assert native_result.success is True
+    assert native_result.message == "Клиент удалён"
     assert state["config"]["users"] == {"bob": "q" * 32}
     assert state["active"] is False
     assert state["starts"] == 0

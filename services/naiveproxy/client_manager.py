@@ -344,7 +344,8 @@ def naiveproxy_delete_user(
     username: str,
     *,
     on_commit=None,
-) -> tuple[bool, str]:
+    operation_id: str | None = None,
+) -> NativeMutationResult:
     try:
         config = load_naive_config()
         previous = deepcopy(config)
@@ -354,17 +355,15 @@ def naiveproxy_delete_user(
             if name.casefold() == username.casefold()
         ]
         if len(matches) > 1:
-            return (
-                False,
-                f"Несколько клиентов NaiveProxy "
-                f"соответствуют имени {username}",
+            return native_not_committed(
+                f"Несколько клиентов NaiveProxy соответствуют имени {username}"
             )
         if not matches:
-            return False, f"Клиент {username} не найден"
+            return native_not_committed(f"Клиент {username} не найден")
         actual = matches[0]
         del config["users"][actual]
         if not config["users"]:
-            return False, "Нельзя удалить последнего пользователя NaiveProxy"
+            return native_not_committed("Нельзя удалить последнего пользователя NaiveProxy")
         _apply(
             config,
             previous,
@@ -383,7 +382,7 @@ def naiveproxy_delete_user(
             state=NativeMutationState.UNCERTAIN,
         )
     except Exception as exc:
-        return False, str(exc)
+        return native_not_committed(str(exc))
 
 
 @client_operation_lock

@@ -7,8 +7,9 @@ from unittest.mock import Mock, mock_open, patch
 
 import pytest
 
-import services.client_service as cs
 from handlers import client_delivery as delivery
+import services.client_service as cs
+from services.native_mutation import NativeMutationResult, NativeMutationState
 from tests import make_vpn_clients
 
 
@@ -893,10 +894,12 @@ def test_delete_client_awg_commits_metadata_inside_awg_transaction(monkeypatch):
         lambda username, proto=None: calls.append(("metadata", username, proto)),
     )
 
-    def fake_delete(username, *, on_commit=None):
+    def fake_delete(username, *, on_commit=None, operation_id=None):
         calls.append(("awg", username))
         on_commit()
-        return True, "Удалён"
+        return NativeMutationResult(
+            True, "Удалён", NativeMutationState.COMMITTED
+        )
 
     monkeypatch.setattr(cs, "awg_del_user", fake_delete)
 
@@ -925,7 +928,9 @@ def test_delete_client_awg_failure_keeps_journal_when_recovery_fails(monkeypatch
     monkeypatch.setattr(
         cs,
         "awg_del_user",
-        lambda username, **kwargs: (False, "AWG runtime delete failed"),
+        lambda username, **kwargs: NativeMutationResult(
+            False, "AWG runtime delete failed", NativeMutationState.NOT_COMMITTED
+        ),
     )
     monkeypatch.setattr(
         cs,
@@ -1705,10 +1710,10 @@ def test_delete_client_hysteria_commits_metadata_inside_protocol_transaction(
         lambda username, proto=None: calls.append(("metadata", username, proto)),
     )
 
-    def fake_delete(username, *, on_commit=None):
+    def fake_delete(username, *, on_commit=None, operation_id=None):
         calls.append(("hysteria", username))
         on_commit()
-        return True, "Удалён"
+        return NativeMutationResult(True, "Удалён", NativeMutationState.COMMITTED)
 
     monkeypatch.setattr(cs, "hysteria_delete_user", fake_delete)
 
@@ -1760,10 +1765,10 @@ def test_delete_client_naiveproxy_commits_metadata_inside_protocol_transaction(
         lambda username, proto=None: calls.append(("metadata", username, proto)),
     )
 
-    def fake_delete(username, *, on_commit=None):
+    def fake_delete(username, *, on_commit=None, operation_id=None):
         calls.append(("naiveproxy", username))
         on_commit()
-        return True, "Удалён"
+        return NativeMutationResult(True, "Удалён", NativeMutationState.COMMITTED)
 
     monkeypatch.setattr(cs, "naiveproxy_delete_user", fake_delete)
 

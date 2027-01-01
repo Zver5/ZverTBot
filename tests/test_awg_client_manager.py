@@ -423,10 +423,10 @@ def test_awg_del_user_success(monkeypatch):
 
     monkeypatch.setattr(cm, "remove_peer_from_config", lambda pub: True)
 
-    ok, result = cm.awg_del_user("USER1")
+    native_result = cm.awg_del_user("USER1")
 
-    assert ok is True
-    assert result == "Удалён"
+    assert native_result.success is True
+    assert native_result.message == "Удалён"
     assert registry == {}
 
 
@@ -462,10 +462,10 @@ def test_awg_del_user_runtime_failure_keeps_registry(monkeypatch):
         lambda *args, **kwargs: Result(),
     )
 
-    ok, result = cm.awg_del_user("user1")
+    native_result = cm.awg_del_user("user1")
 
-    assert ok is False
-    assert "Ошибка AWG runtime" in result
+    assert native_result.success is False
+    assert "Ошибка AWG runtime" in native_result.message
     assert "user1" in registry
     assert registry["user1"]["pubkey"] == "PUB123"
 
@@ -508,10 +508,10 @@ def test_awg_del_user_config_failure_keeps_registry(monkeypatch):
         lambda pub: False,
     )
 
-    ok, result = cm.awg_del_user("user1")
+    native_result = cm.awg_del_user("user1")
 
-    assert ok is False
-    assert "awg0.conf" in result
+    assert native_result.success is False
+    assert "awg0.conf" in native_result.message
     assert "user1" in registry
     assert registry["user1"]["pubkey"] == "PUB123"
 
@@ -545,10 +545,10 @@ def test_awg_del_user_config_failure_restores_runtime_peer(monkeypatch):
     monkeypatch.setattr(cm.subprocess, "run", fake_run)
     monkeypatch.setattr(cm, "remove_peer_from_config", lambda pub: False)
 
-    ok, result = cm.awg_del_user("user1")
+    native_result = cm.awg_del_user("user1")
 
-    assert ok is False
-    assert "awg0.conf" in result
+    assert native_result.success is False
+    assert "awg0.conf" in native_result.message
     assert calls == [
         ["awg", "set", "awg0", "peer", "PUB123", "remove"],
         ["awg", "set", "awg0", "peer", "PUB123", "allowed-ips", "10.66.66.10/32"],
@@ -589,10 +589,10 @@ def test_awg_del_user_logs_failed_runtime_rollback(monkeypatch):
         lambda message, *args: errors.append((message, args)),
     )
 
-    ok, result = cm.awg_del_user("user1")
+    native_result = cm.awg_del_user("user1")
 
-    assert ok is False
-    assert "awg0.conf" in result
+    assert native_result.success is False
+    assert "awg0.conf" in native_result.message
     assert commands[0][-1] == "remove"
     assert commands[1][-1] == "10.66.66.10/32"
     assert errors
@@ -613,10 +613,10 @@ def test_awg_del_user_missing(monkeypatch):
 
     monkeypatch.setattr(cm, "load_awg_registry", dict)
 
-    ok, result = cm.awg_del_user("unknown")
+    native_result = cm.awg_del_user("unknown")
 
-    assert ok is False
-    assert "Не найден" in result
+    assert native_result.success is False
+    assert "Не найден" in native_result.message
 
 
 def test_awg_del_user_without_pubkey(monkeypatch):
@@ -624,10 +624,10 @@ def test_awg_del_user_without_pubkey(monkeypatch):
 
     monkeypatch.setattr(cm, "load_awg_registry", lambda: {"user": {}})
 
-    ok, result = cm.awg_del_user("user")
+    native_result = cm.awg_del_user("user")
 
-    assert ok is False
-    assert "Нет PublicKey" in result
+    assert native_result.success is False
+    assert "Нет PublicKey" in native_result.message
 
 
 def test_awg_add_user_awg_not_installed(monkeypatch):
@@ -744,10 +744,10 @@ def test_awg_del_user_unexpected_exception(monkeypatch):
         cm.subprocess, "run", Mock(side_effect=RuntimeError("unexpected"))
     )
 
-    ok, msg = cm.awg_del_user("test_user")
+    native_result = cm.awg_del_user("test_user")
 
-    assert ok is False
-    assert "Ошибка AWG" in msg
+    assert native_result.success is False
+    assert "Ошибка AWG" in native_result.message
 
 
 def test_awg_add_user_duplicate_in_vless(monkeypatch):
@@ -798,10 +798,10 @@ def test_awg_del_user_registry_save_failure_restores_runtime(monkeypatch):
         lambda command, **kwargs: (commands.append(command) or Result()),
     )
 
-    ok, message = cm.awg_del_user("user1")
+    native_result = cm.awg_del_user("user1")
 
-    assert ok is False
-    assert "registry disk full" in message
+    assert native_result.success is False
+    assert "registry disk full" in native_result.message
     assert registry == {"user1": {"pubkey": "PUB123", "ip": "10.66.66.10"}}
     assert commands == [
         ["awg", "set", "awg0", "peer", "PUB123", "remove"],
@@ -838,13 +838,13 @@ def test_awg_del_user_metadata_failure_restores_registry_and_runtime(monkeypatch
         lambda command, **kwargs: (commands.append(command) or Result()),
     )
 
-    ok, message = cm.awg_del_user(
+    native_result = cm.awg_del_user(
         "user1",
         on_commit=lambda: (_ for _ in ()).throw(RuntimeError("metadata failed")),
     )
 
-    assert ok is False
-    assert "metadata failed" in message
+    assert native_result.success is False
+    assert "metadata failed" in native_result.message
     assert registry == {"user1": {"pubkey": "PUB123", "ip": "10.66.66.10"}}
     assert commands[-1] == [
         "awg", "set", "awg0", "peer", "PUB123",
@@ -883,10 +883,10 @@ def test_awg_del_user_uses_config_ip_when_legacy_registry_has_no_ip(monkeypatch)
         lambda command, **kwargs: (commands.append(command) or Result()),
     )
 
-    ok, message = cm.awg_del_user("user1")
+    native_result = cm.awg_del_user("user1")
 
-    assert ok is True
-    assert message == "Удалён"
+    assert native_result.success is True
+    assert native_result.message == "Удалён"
     assert commands == [
         ["awg", "set", "awg0", "peer", "PUB123", "remove"],
     ]
@@ -911,10 +911,10 @@ def test_awg_del_user_rejects_duplicate_public_key_in_config(monkeypatch):
         lambda *args, **kwargs: pytest.fail("runtime must not be changed"),
     )
 
-    ok, message = cm.awg_del_user("user1")
+    native_result = cm.awg_del_user("user1")
 
-    assert ok is False
-    assert "несколько peer" in message
+    assert native_result.success is False
+    assert "несколько peer" in native_result.message
 
 
 
@@ -937,10 +937,10 @@ def test_awg_del_user_rejects_case_insensitive_duplicate_registry_names(
         lambda: pytest.fail("ambiguous registry must be rejected before config read"),
     )
 
-    ok, message = cm.awg_del_user("ALICE")
+    native_result = cm.awg_del_user("ALICE")
 
-    assert ok is False
-    assert "несколько клиентов" in message
+    assert native_result.success is False
+    assert "несколько клиентов" in native_result.message
 
 
 

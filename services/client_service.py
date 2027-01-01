@@ -48,6 +48,7 @@ from services.naiveproxy.traffic import (
     save_naiveproxy_traffic_state,
 )
 from services.vpn_adapters import get_vpn_client_list_service
+from services.native_mutation import NativeMutationResult, NativeMutationState
 from services.vpn_contracts import VpnClient
 from services.xray.config_manager import (
     get_all_vless_clients,
@@ -682,6 +683,31 @@ def _remove_client_metadata(username: str, proto: str | None = None) -> None:
         raise
 
 
+
+def _require_native_delete_commit(
+    result: NativeMutationResult,
+    *,
+    protocol: str,
+    operation_id: str,
+) -> None:
+    """Accept only an explicit committed native delete outcome."""
+    if not isinstance(result, NativeMutationResult):
+        raise TypeError(
+            f"{protocol} delete must return NativeMutationResult, "
+            f"got {type(result).__name__}"
+        )
+    if result.state is NativeMutationState.COMMITTED:
+        return
+    if result.state is NativeMutationState.UNCERTAIN and (
+        result.operation_id != operation_id
+    ):
+        raise RuntimeError(
+            f"{protocol} delete outcome is uncertain without the matching "
+            "durable operation ID"
+        )
+    raise RuntimeError(result.message or f"{protocol} delete failed")
+
+
 @profile()
 @client_operation_lock
 def delete_client(username: str, proto: str) -> None:
@@ -780,23 +806,38 @@ def delete_client(username: str, proto: str) -> None:
                 on_commit=cleanup_metadata,
             )
         elif proto == "awg":
-            ok, message = awg_del_user(username, on_commit=cleanup_metadata)
-            if not ok:
-                raise RuntimeError(message)
+            result = awg_del_user(
+                username,
+                on_commit=cleanup_metadata,
+                operation_id=record["operation_id"],
+            )
+            _require_native_delete_commit(
+                result,
+                protocol="AWG",
+                operation_id=record["operation_id"],
+            )
         elif proto == "hysteria":
-            ok, message = hysteria_delete_user(
+            result = hysteria_delete_user(
                 matches[0],
                 on_commit=cleanup_metadata,
+                operation_id=record["operation_id"],
             )
-            if not ok:
-                raise RuntimeError(message)
+            _require_native_delete_commit(
+                result,
+                protocol="Hysteria 2",
+                operation_id=record["operation_id"],
+            )
         else:
-            ok, message = naiveproxy_delete_user(
+            result = naiveproxy_delete_user(
                 matches[0],
                 on_commit=cleanup_metadata,
+                operation_id=record["operation_id"],
             )
-            if not ok:
-                raise RuntimeError(message)
+            _require_native_delete_commit(
+                result,
+                protocol="NaiveProxy",
+                operation_id=record["operation_id"],
+            )
 
         set_delete_phase(record["operation_id"], "committed")
         clear_pending_delete(record["operation_id"])

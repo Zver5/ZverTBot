@@ -334,7 +334,8 @@ def hysteria_delete_user(
     username: str,
     *,
     on_commit=None,
-) -> tuple[bool, str]:
+    operation_id: str | None = None,
+) -> NativeMutationResult:
     try:
         config = load_hysteria_config()
         previous = deepcopy(config)
@@ -343,13 +344,11 @@ def hysteria_delete_user(
             name for name in users if name.casefold() == username.casefold()
         ]
         if len(matches) > 1:
-            return (
-                False,
-                f"Несколько клиентов Hysteria 2 "
-                f"соответствуют имени {username}",
+            return native_not_committed(
+                f"Несколько клиентов Hysteria 2 соответствуют имени {username}"
             )
         if not matches:
-            return False, f"Клиент {username} не найден"
+            return native_not_committed(f"Клиент {username} не найден")
         actual = matches[0]
         del config["auth"]["userpass"][actual]
         _apply(
@@ -370,7 +369,7 @@ def hysteria_delete_user(
             NativeMutationState.UNCERTAIN,
         )
     except Exception as exc:
-        return False, str(exc)
+        return native_not_committed(str(exc))
 
 
 @client_operation_lock

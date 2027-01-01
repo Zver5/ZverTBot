@@ -217,7 +217,8 @@ def awg_del_user(
     username: str,
     *,
     on_commit=None,
-) -> tuple[bool, str]:
+    operation_id: str | None = None,
+) -> NativeMutationResult:
     """Delete an AWG peer and compensate every completed step on failure."""
     try:
         original_registry = load_awg_registry()
@@ -227,22 +228,22 @@ def awg_del_user(
             if isinstance(name, str) and name.casefold() == username.casefold()
         ]
         if len(matching_names) > 1:
-            return False, "❌ В реестре AWG найдено несколько клиентов с таким именем"
+            return native_not_committed("❌ В реестре AWG найдено несколько клиентов с таким именем")
         if not matching_names:
-            return False, "❌ Не найден"
+            return native_not_committed("❌ Не найден")
         actual_username = matching_names[0]
 
         peer = original_registry[actual_username]
         pub = peer.get("pubkey")
         if not pub:
-            return False, "❌ Нет PublicKey"
+            return native_not_committed("❌ Нет PublicKey")
 
         original_config = load_awg_config()
         configured_peers = [
             item for item in parse_awg_peers(original_config) if item.public_key == pub
         ]
         if len(configured_peers) > 1:
-            return False, "❌ В awg0.conf найдено несколько peer с этим PublicKey"
+            return native_not_committed("❌ В awg0.conf найдено несколько peer с этим PublicKey")
 
         # Prefer the persistent config as the source of truth. Older registry
         # entries may not contain an IP, but the peer block does.
@@ -253,7 +254,7 @@ def awg_del_user(
             else peer.get("ip")
         )
         if not ip:
-            return False, "❌ Нет IP клиента для безопасного отката"
+            return native_not_committed("❌ Нет IP клиента для безопасного отката")
         ip = str(ip).split("/", 1)[0]
 
         updated_registry = dict(original_registry)
@@ -306,7 +307,7 @@ def awg_del_user(
             text=True,
         )
         if getattr(result, "returncode", 0) != 0:
-            return False, (
+            return native_not_committed(
                 f"❌ Ошибка AWG runtime: {getattr(result, 'stderr', '')}"
             )
         runtime_removed = True
@@ -323,7 +324,16 @@ def awg_del_user(
                 f"; ошибки отката: {'; '.join(rollback_errors)}"
                 if rollback_errors else ""
             )
-            return False, f"❌ Ошибка удаления из awg0.conf{details}"
+            if rollback_errors:
+                return NativeMutationResult(
+                    False,
+                    f"❌ Ошибка удаления из awg0.conf{details}",
+                    NativeMutationState.UNCERTAIN,
+                    operation_id,
+                )
+            return native_not_committed(
+                f"❌ Ошибка удаления из awg0.conf{details}"
+            )
 
         registry_may_have_changed = True
         save_awg_registry(updated_registry)
@@ -332,7 +342,11 @@ def awg_del_user(
             on_commit()
 
         logger.info("awg.client.deleted | username=%s", actual_username)
-        return True, "Удалён"
+        return NativeMutationResult(
+            True,
+            "Удалён",
+            NativeMutationState.COMMITTED,
+        )
 
     except Exception as e:
         rollback_errors = rollback() if "rollback" in locals() else []
@@ -345,4 +359,11 @@ def awg_del_user(
             f"; ошибки отката: {'; '.join(rollback_errors)}"
             if rollback_errors else ""
         )
-        return False, f"❌ Ошибка AWG: {e!s}{details}"
+        if rollback_errors:
+            return NativeMutationResult(
+                False,
+                f"❌ Ошибка AWG: {e!s}{details}",
+                NativeMutationState.UNCERTAIN,
+                operation_id,
+            )
+        return native_not_committed(f"❌ Ошибка AWG: {e!s}{details}")

@@ -180,10 +180,10 @@ def test_rotate_credentials_rolls_back_after_restart_failure(monkeypatch):
 def test_delete_user_removes_password(monkeypatch):
     state = setup_manager(monkeypatch)
 
-    ok, message = manager.hysteria_delete_user("alice")
+    native_result = manager.hysteria_delete_user("alice")
 
-    assert ok
-    assert message == "Клиент удалён"
+    assert native_result.success
+    assert native_result.message == "Клиент удалён"
     assert state["config"]["auth"]["userpass"] == {}
     assert state["restarts"] == 1
 
@@ -246,13 +246,13 @@ def test_delete_user_rolls_back_when_metadata_commit_fails(monkeypatch):
     state = setup_manager(monkeypatch)
     original = deepcopy(state["config"])
 
-    ok, message = manager.hysteria_delete_user(
+    native_result = manager.hysteria_delete_user(
         "alice",
         on_commit=lambda: (_ for _ in ()).throw(RuntimeError("metadata failed")),
     )
 
-    assert ok is False
-    assert "metadata failed" in message
+    assert native_result.success is False
+    assert "metadata failed" in native_result.message
     assert state["config"] == original
     assert state["restarts"] == 2
 
@@ -282,13 +282,13 @@ def test_delete_user_keeps_inactive_service_stopped_after_metadata_failure(
     monkeypatch.setattr(manager, "_start_service", start)
     monkeypatch.setattr(manager, "_stop_service", stop)
 
-    ok, message = manager.hysteria_delete_user(
+    native_result = manager.hysteria_delete_user(
         "alice",
         on_commit=lambda: (_ for _ in ()).throw(RuntimeError("metadata failed")),
     )
 
-    assert ok is False
-    assert "metadata failed" in message
+    assert native_result.success is False
+    assert "metadata failed" in native_result.message
     assert state["config"] == original
     assert service == {"active": False, "starts": 0, "stops": 0}
 
@@ -298,10 +298,10 @@ def test_delete_user_rejects_case_insensitive_duplicate_names(monkeypatch):
     state = setup_manager(monkeypatch)
     state["config"]["auth"]["userpass"]["ALICE"] = "another-secret"
 
-    ok, message = manager.hysteria_delete_user("alice")
+    native_result = manager.hysteria_delete_user("alice")
 
-    assert ok is False
-    assert "Несколько клиентов" in message
+    assert native_result.success is False
+    assert "Несколько клиентов" in native_result.message
     assert state["restarts"] == 0
 
 
@@ -317,10 +317,10 @@ def test_delete_user_does_not_start_inactive_hysteria_service(monkeypatch):
 
     monkeypatch.setattr(manager, "_start_service", start)
 
-    ok, message = manager.hysteria_delete_user("alice")
+    native_result = manager.hysteria_delete_user("alice")
 
-    assert ok is True
-    assert message == "Клиент удалён"
+    assert native_result.success is True
+    assert native_result.message == "Клиент удалён"
     assert state["config"]["auth"]["userpass"] == {}
     assert service == {"active": False, "starts": 0}
 
