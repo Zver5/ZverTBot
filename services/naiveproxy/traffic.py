@@ -176,6 +176,7 @@ def collect_access_log_traffic(
     rotated = sorted(log_file.parent.glob(f"{log_file.stem}-*{log_file.suffix}"))
     log_files = [*rotated, log_file]
     seen_inodes = set()
+    unattributed_events = 0
 
     for current_file in log_files:
         try:
@@ -207,10 +208,23 @@ def collect_access_log_traffic(
                             else None
                         )
                     if not isinstance(username, str) or not username:
-                        raise ValueError(
-                            "В записи Caddy access log отсутствует user_id: "
-                            f"{current_file}"
+                        request = event.get("request")
+                        method = (
+                            request.get("method", "").upper()
+                            if isinstance(request, dict)
+                            and isinstance(request.get("method", ""), str)
+                            else ""
                         )
+                        if method == "CONNECT" and event.get("status") == 200:
+                            raise ValueError(
+                                "В успешной CONNECT-записи Caddy access log "
+                                f"отсутствует user_id: {current_file}"
+                            )
+                        # Probe-resistance pages and failed authentication
+                        # requests are expected to have no authenticated user.
+                        # They must not block accounting for valid proxy events.
+                        unattributed_events += 1
+                        continue
                     current = clients.setdefault(
                         username, {"uplink": 0, "downlink": 0}
                     )
@@ -226,6 +240,11 @@ def collect_access_log_traffic(
 
     if not seen_inodes:
         return clients
+    if unattributed_events:
+        print(
+            "Skipped %s unauthenticated/unattributed Caddy access-log event(s)"
+            % unattributed_events
+        )
 
     # Discard offsets for rotated files Caddy has already removed.
     file_offsets = {
