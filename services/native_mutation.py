@@ -23,6 +23,7 @@ class NativeMutationResult:
     message: str = field(repr=False)
     state: NativeMutationState
     operation_id: str | None = None
+    payload: object | None = field(default=None, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         if type(self.success) is not bool:
@@ -42,7 +43,8 @@ class NativeMutationResult:
         return (
             "NativeMutationResult("
             f"success={self.success!r}, message=<redacted>, "
-            f"state={self.state!r}, operation_id={self.operation_id!r})"
+            f"state={self.state!r}, operation_id={self.operation_id!r}, "
+            f"payload={'<redacted>' if self.payload is not None else None})"
         )
 
     def __iter__(self) -> Iterator[bool | str]:
