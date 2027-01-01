@@ -442,9 +442,53 @@ def test_sync_and_archive_does_not_archive_when_hysteria_auth_is_invalid(
     monkeypatch.setattr(module, "AWG_USERS_JSON", tmp_path / "missing-awg.json")
     monkeypatch.setattr(module, "ARCHIVE_JSON", archive_file)
     monkeypatch.setattr(
-        "config.paths.NAIVEPROXY_CONF",
+        module,
+        "NAIVEPROXY_CONF",
         tmp_path / "missing-naiveproxy.json",
     )
+    monkeypatch.setattr(module, "AWG_CONF", tmp_path / "missing-awg.conf")
+    monkeypatch.setattr(module, "service_exists", lambda _service: False)
+
+    client = {"uplink": 100, "downlink": 200, "total": 300}
+    data = {"clients": {"alice": client.copy()}}
+
+    module.sync_and_archive(data)
+
+    assert data["clients"] == {"alice": client}
+    assert not archive_file.exists()
+
+
+
+def test_sync_and_archive_does_not_archive_when_unit_exists_but_config_is_missing(
+    monkeypatch,
+    tmp_path,
+):
+    module = _load_traffic_collector_module("missing_config_active_unit_test")
+    archive_file = tmp_path / "archive.json"
+
+    monkeypatch.setattr(module, "XRAY_CONF", tmp_path / "missing-xray.json")
+    monkeypatch.setattr(module, "AWG_USERS_JSON", tmp_path / "missing-awg.json")
+    monkeypatch.setattr(module, "AWG_CONF", tmp_path / "missing-awg.conf")
+    monkeypatch.setattr(module, "HYSTERIA_CONF", tmp_path / "missing-hysteria.json")
+    monkeypatch.setattr(
+        module,
+        "NAIVEPROXY_CONF",
+        tmp_path / "missing-naiveproxy.json",
+    )
+    monkeypatch.setattr(
+        "services.xray.config_manager.load_xray_config",
+        Mock(side_effect=FileNotFoundError("Xray config is missing")),
+    )
+    monkeypatch.setattr(
+        "services.naiveproxy.config_manager.load_naive_config",
+        Mock(side_effect=FileNotFoundError("NaiveProxy config is missing")),
+    )
+    monkeypatch.setattr(
+        module,
+        "service_exists",
+        lambda service: service == "hysteria-server.service",
+    )
+    monkeypatch.setattr(module, "ARCHIVE_JSON", archive_file)
 
     client = {"uplink": 100, "downlink": 200, "total": 300}
     data = {"clients": {"alice": client.copy()}}
@@ -475,9 +519,12 @@ def test_sync_and_archive_preserves_usage_when_archive_write_fails(
     monkeypatch.setattr(module, "HYSTERIA_CONF", tmp_path / "missing-hysteria.json")
     monkeypatch.setattr(module, "ARCHIVE_JSON", archive_file)
     monkeypatch.setattr(
-        "config.paths.NAIVEPROXY_CONF",
+        module,
+        "NAIVEPROXY_CONF",
         tmp_path / "missing-naiveproxy.json",
     )
+    monkeypatch.setattr(module, "AWG_CONF", tmp_path / "missing-awg.conf")
+    monkeypatch.setattr(module, "service_exists", lambda _service: False)
     monkeypatch.setattr(
         module,
         "atomic_write",
