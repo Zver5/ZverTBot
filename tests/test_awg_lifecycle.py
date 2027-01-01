@@ -34,12 +34,23 @@ def test_awg_add_and_delete_isolated(monkeypatch, tmp_path):
             self.returncode = returncode
             self.stderr = stderr
 
+    subprocess_calls = []
+
     def fake_run(command, *args, **kwargs):
+        subprocess_calls.append(command)
         if command == ["awg", "genkey"]:
             return FakeResult("PRIVATE_KEY\n")
         if command == ["awg", "pubkey"]:
             return FakeResult("PUBLIC_KEY\n")
-        return FakeResult()
+        if command in (
+            [
+                "awg", "set", "awg0", "peer", "PUBLIC_KEY",
+                "allowed-ips", "10.66.66.8/32",
+            ],
+            ["awg", "set", "awg0", "peer", "PUBLIC_KEY", "remove"],
+        ):
+            return FakeResult()
+        raise AssertionError(f"Unexpected subprocess command in AWG test: {command!r}")
 
     monkeypatch.setattr(cm.subprocess, "run", fake_run)
 
@@ -66,6 +77,15 @@ def test_awg_add_and_delete_isolated(monkeypatch, tmp_path):
     config_after_delete = fake_conf.read_text(encoding="utf-8")
     assert "PublicKey = PUBLIC_KEY" not in config_after_delete
     assert "# Name: test_user" not in config_after_delete
+    assert subprocess_calls == [
+        ["awg", "genkey"],
+        ["awg", "pubkey"],
+        [
+            "awg", "set", "awg0", "peer", "PUBLIC_KEY",
+            "allowed-ips", "10.66.66.8/32",
+        ],
+        ["awg", "set", "awg0", "peer", "PUBLIC_KEY", "remove"],
+    ]
 
 
 def test_awg_remove_peer_isolated(monkeypatch, tmp_path):
