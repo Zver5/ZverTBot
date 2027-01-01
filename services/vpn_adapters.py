@@ -14,7 +14,10 @@ from data.storage import load_awg_registry
 from data.traffic import load_usage_strict
 from services.awg.client_manager import awg_add_user
 from services.awg.config_generator import awg_get_config
-from services.awg.runtime import get_latest_handshakes, get_runtime_peers_snapshot
+from services.awg.runtime import (
+    get_latest_handshakes_snapshot,
+    get_runtime_peers_snapshot,
+)
 from services.awg_mutation_journal import (
     load_pending_awg_mutation,
     recover_pending_awg_mutation,
