@@ -40,6 +40,7 @@ for _name, _value in {
     "HA_MONITOR_URL": "",
     "QNAP_MONITOR_URL": "",
     "LLM_PROVIDER": "",
+    "LLM_MODEL": "openai/gpt-oss-120b",
     "LLM_MODELS": "",
 }.items():
     os.environ[_name] = _value
