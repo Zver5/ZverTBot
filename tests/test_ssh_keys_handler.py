@@ -3,7 +3,7 @@
 Проверяет callback'и SSH-ключей: menu, list, history, delete, export
 """
 
-from unittest.mock import Mock, mock_open, patch
+from unittest.mock import Mock, patch
 
 import pytest
 
@@ -218,41 +218,42 @@ class TestHandleSSHCallback:
             )
             mock_log.assert_not_called()
 
-    def test_ssh_export_returns_true(self, mock_bot, mock_call):
+    def test_ssh_export_returns_true(self, mock_bot, mock_call, tmp_path):
         """Тест: data='ssh_export' возвращает True"""
-        with (
+        authorized_keys = tmp_path / "authorized_keys"
+    authorized_keys.write_text("ssh-ed25519 AAAA...", encoding="utf-8")
+
+    with (
             patch(
                 "handlers.features.ssh_keys.get_authorized_keys_path",
-                return_value="/root/.ssh/authorized_keys",
+                return_value=str(authorized_keys),
             ),
-            patch("handlers.features.ssh_keys.os.path.exists", return_value=True),
-            patch("builtins.open", mock_open(read_data=b"ssh-ed25519 AAAA...")),
         ):
             result = handle_ssh_callback(mock_bot, 111222, mock_call, "ssh_export")
             assert result.text == "Отправляю файл..."
             assert result.show_alert is False
 
-    def test_ssh_export_sends_document(self, mock_bot, mock_call):
+    def test_ssh_export_sends_document(self, mock_bot, mock_call, tmp_path):
         """Тест: ssh_export отправляет документ"""
-        with (
+        authorized_keys = tmp_path / "authorized_keys"
+    authorized_keys.write_text("ssh-ed25519 AAAA...", encoding="utf-8")
+
+    with (
             patch(
                 "handlers.features.ssh_keys.get_authorized_keys_path",
-                return_value="/root/.ssh/authorized_keys",
+                return_value=str(authorized_keys),
             ),
-            patch("handlers.features.ssh_keys.os.path.exists", return_value=True),
-            patch("builtins.open", mock_open(read_data=b"ssh-ed25519 AAAA...")),
-        ):
+            ):
             handle_ssh_callback(mock_bot, 111222, mock_call, "ssh_export")
             mock_bot.send_document.assert_called_once()
 
-    def test_ssh_export_file_not_found(self, mock_bot, mock_call):
+    def test_ssh_export_file_not_found(self, mock_bot, mock_call, tmp_path):
         """Тест: ssh_export с отсутствующим файлом"""
         with (
             patch(
                 "handlers.features.ssh_keys.get_authorized_keys_path",
-                return_value="/root/.ssh/authorized_keys",
+                return_value=str(tmp_path / "missing_authorized_keys"),
             ),
-            patch("handlers.features.ssh_keys.os.path.exists", return_value=False),
         ):
             result = handle_ssh_callback(mock_bot, 111222, mock_call, "ssh_export")
             assert result.text == "Отправляю файл..."
@@ -285,21 +286,20 @@ def test_ssh_delete_error_edits_error_message(mock_bot, mock_call):
     )
 
 
-def test_ssh_export_edit_error_is_handled(mock_bot, mock_call):
+def test_ssh_export_edit_error_is_handled(mock_bot, mock_call, tmp_path):
     mock_bot.edit_message_text.side_effect = RuntimeError("edit failed")
+
+    authorized_keys = tmp_path / "authorized_keys"
+    authorized_keys.write_text("ssh-ed25519 AAAA...", encoding="utf-8")
 
     with (
         patch(
             "handlers.features.ssh_keys.get_authorized_keys_path",
-            return_value="/root/.ssh/authorized_keys",
+            return_value=str(authorized_keys),
         ),
         patch(
             "handlers.features.ssh_keys.os.path.exists",
             return_value=True,
-        ),
-        patch(
-            "builtins.open",
-            mock_open(read_data=b"ssh-ed25519 AAAA..."),
         ),
     ):
         result = handle_ssh_callback(
@@ -356,16 +356,14 @@ def test_handle_ssh_callback_same_current_screen_returns_notice(
     mock_render.assert_not_called()
 
 
-def test_ssh_export_navigation_error_is_logged(mock_bot, mock_call):
+def test_ssh_export_navigation_error_is_logged(mock_bot, mock_call, tmp_path):
+    authorized_keys = tmp_path / "authorized_keys"
+    authorized_keys.write_text("ssh-ed25519 AAAA...", encoding="utf-8")
+
     with (
         patch(
             "handlers.features.ssh_keys.get_authorized_keys_path",
-            return_value="/root/.ssh/authorized_keys",
-        ),
-        patch("handlers.features.ssh_keys.os.path.exists", return_value=True),
-        patch(
-            "builtins.open",
-            mock_open(read_data=b"ssh-ed25519 AAAA..."),
+            return_value=str(authorized_keys),
         ),
         patch(
             "handlers.features.ssh_keys.navigation.go",
