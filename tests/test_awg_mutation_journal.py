@@ -142,7 +142,9 @@ def test_recovery_restores_registry_config_and_removes_runtime_peer(
 
         if command == ["/usr/bin/awg", "show", "awg0"]:
             peer = (
-                "peer: PUB-BOB\n allowed ips: 10.66.66.10/32\n transfer: 0 B received, 0 B sent\n"
+                "peer: PUB-BOB\n"
+                " allowed ips: 10.66.66.10/32\n"
+                " transfer: 0 B received, 0 B sent\n"
                 if state["runtime_has_peer"]
                 else ""
             )
@@ -191,8 +193,12 @@ def test_recovery_keeps_awg_journal_when_runtime_peer_cannot_be_removed(
             returncode = 1 if command[1:3] == ["set", "awg0"] else 0
             stderr = "runtime remove failed"
             stdout = (
-                "interface: awg0\n public key: SERVER\n listening port: 58352\n"
-                "peer: PUB-BOB\n allowed ips: 10.66.66.10/32\n transfer: 0 B received, 0 B sent\n"
+                "interface: awg0\n"
+                " public key: SERVER\n"
+                " listening port: 58352\n"
+                "peer: PUB-BOB\n"
+                " allowed ips: 10.66.66.10/32\n"
+                " transfer: 0 B received, 0 B sent\n"
             )
 
         return Result()
