@@ -72,8 +72,8 @@ def test_add_user_creates_password_and_restarts(monkeypatch):
     native_result = manager.hysteria_add_user("bob")
 
     assert native_result.success
-    assert password
-    assert state["config"]["auth"]["userpass"]["bob"] == password
+    assert native_result.native_result.message
+    assert state["config"]["auth"]["userpass"]["bob"] == native_result.native_result.message
     assert state["restarts"] == 1
 
 
@@ -83,7 +83,7 @@ def test_add_user_rejects_case_insensitive_duplicate(monkeypatch):
     native_result = manager.hysteria_add_user("ALICE")
 
     assert not native_result.success
-    assert "уже существует" in message
+    assert "уже существует" in native_result.message
     assert state["restarts"] == 0
 
 
@@ -95,11 +95,11 @@ def test_rotate_credentials_changes_only_selected_user_password(monkeypatch):
     native_result = manager.hysteria_rotate_credentials("alice")
 
     assert native_result.success
-    assert isinstance(message, str)
-    assert message != original_user_password
-    assert state["config"]["auth"]["userpass"]["alice"] == message
+    assert isinstance(native_result.message, str)
+    assert native_result.message != original_user_password
+    assert state["config"]["auth"]["userpass"]["alice"] == native_result.message
     assert state["config"]["auth"]["userpass"]["alice"] != original_user_password
-    assert state["config"]["obfs"]["salamander"]["password"] == original_obfs_password
+    assert state["config"]["obfs"]["salamander"]["native_result.native_result.message"] == original_obfs_password
     assert state["restarts"] == 1
 
 
@@ -117,7 +117,7 @@ def test_rotate_credentials_keeps_inactive_service_stopped(monkeypatch):
     native_result = manager.hysteria_rotate_credentials("alice")
 
     assert native_result.success
-    assert password == state["config"]["auth"]["userpass"]["alice"]
+    assert native_result.native_result.message == state["config"]["auth"]["userpass"]["alice"]
     assert service == {"active": False, "starts": 0}
     assert state["restarts"] == 0
     assert state["journal"] is None
@@ -152,7 +152,7 @@ def test_rotate_credentials_preserves_other_users_password_and_link(monkeypatch)
 
     assert native_result.success
     assert state["config"]["auth"]["userpass"]["bob"] == bob_password
-    assert state["config"]["obfs"]["salamander"]["password"] == shared_obfs_password
+    assert state["config"]["obfs"]["salamander"]["native_result.native_result.message"] == shared_obfs_password
     assert links.hysteria_get_link("bob") == bob_link_before
     assert state["restarts"] == 1
 
@@ -172,7 +172,7 @@ def test_rotate_credentials_rolls_back_after_restart_failure(monkeypatch):
     native_result = manager.hysteria_rotate_credentials("alice")
 
     assert not native_result.success
-    assert "restart failed" in message
+    assert "restart failed" in native_result.message
     assert state["config"] == original
     assert calls["count"] == 2
 
@@ -183,7 +183,7 @@ def test_delete_user_removes_password(monkeypatch):
     native_result = manager.hysteria_delete_user("alice")
 
     assert native_result.success
-    assert native_result.message == "Клиент удалён"
+    assert native_result.native_result.message == "Клиент удалён"
     assert state["config"]["auth"]["userpass"] == {}
     assert state["restarts"] == 1
 
@@ -203,7 +203,7 @@ def test_rename_user_does_not_start_stopped_service(monkeypatch):
     monkeypatch.setattr(manager, "_service_is_active", lambda: False)
     monkeypatch.setattr(manager, "_start_service", lambda: started.append(True))
 
-    assert manager.hysteria_rename_user("alice", "alice_new")
+    assert manager.hysteria_rename_user("alice", "alice_new", operation_id="rename-test")
 
     assert state["config"]["auth"]["userpass"] == {"alice_new": "secret"}
     assert state["restarts"] == 0
@@ -225,7 +225,7 @@ def test_failed_restart_restores_previous_config(monkeypatch):
     native_result = manager.hysteria_add_user("bob")
 
     assert not native_result.success
-    assert "restart failed" in message
+    assert "restart failed" in native_result.message
     assert state["config"] == original
     assert calls["count"] == 2
 
@@ -237,7 +237,7 @@ def test_add_user_rejects_name_used_by_another_protocol(monkeypatch):
     native_result = manager.hysteria_add_user("bob")
 
     assert not native_result.success
-    assert "занято в VLESS" in message
+    assert "занято в VLESS" in native_result.message
     assert "bob" not in state["config"]["auth"]["userpass"]
 
 
@@ -252,7 +252,7 @@ def test_delete_user_rolls_back_when_metadata_commit_fails(monkeypatch):
     )
 
     assert native_result.success is False
-    assert "metadata failed" in native_result.message
+    assert "metadata failed" in native_result.native_result.message
     assert state["config"] == original
     assert state["restarts"] == 2
 
@@ -288,7 +288,7 @@ def test_delete_user_keeps_inactive_service_stopped_after_metadata_failure(
     )
 
     assert native_result.success is False
-    assert "metadata failed" in native_result.message
+    assert "metadata failed" in native_result.native_result.message
     assert state["config"] == original
     assert service == {"active": False, "starts": 0, "stops": 0}
 
@@ -301,7 +301,7 @@ def test_delete_user_rejects_case_insensitive_duplicate_names(monkeypatch):
     native_result = manager.hysteria_delete_user("alice")
 
     assert native_result.success is False
-    assert "Несколько клиентов" in native_result.message
+    assert "Несколько клиентов" in native_result.native_result.message
     assert state["restarts"] == 0
 
 
@@ -320,7 +320,7 @@ def test_delete_user_does_not_start_inactive_hysteria_service(monkeypatch):
     native_result = manager.hysteria_delete_user("alice")
 
     assert native_result.success is True
-    assert native_result.message == "Клиент удалён"
+    assert native_result.native_result.message == "Клиент удалён"
     assert state["config"]["auth"]["userpass"] == {}
     assert service == {"active": False, "starts": 0}
 
