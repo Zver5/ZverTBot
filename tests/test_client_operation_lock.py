@@ -603,3 +603,151 @@ def test_mutation_recovery_dispatch_is_not_blocked_by_other_journal_types(
         assert getattr(module, recover_name)() is False
 
 
+
+
+@pytest.mark.parametrize(
+    ("module_name", "loader_name", "recovery_name"),
+    [
+        (
+            "services.hysteria_mutation_journal",
+            "load_pending_hysteria_mutation",
+            "recover_pending_hysteria_mutation",
+        ),
+        (
+            "services.xray_mutation_journal",
+            "load_pending_xray_mutation",
+            "recover_pending_xray_mutation",
+        ),
+        (
+            "services.awg_mutation_journal",
+            "load_pending_awg_mutation",
+            "recover_pending_awg_mutation",
+        ),
+        (
+            "services.naiveproxy_mutation_journal",
+            "load_pending_naiveproxy_mutation",
+            "recover_pending_naiveproxy_mutation",
+        ),
+    ],
+)
+def test_mutation_recovery_fails_closed_when_delete_journal_is_pending(
+    monkeypatch,
+    tmp_path,
+    module_name,
+    loader_name,
+    recovery_name,
+):
+    import importlib
+
+    import utils.client_operation_lock as lock_module
+    from services import client_delete_journal, client_rename_journal
+
+    monkeypatch.setattr(lock_module, "LOCK_FILE", tmp_path / "client.lock")
+    monkeypatch.setattr(client_delete_journal, "has_pending_delete", lambda: True)
+    monkeypatch.setattr(
+        client_rename_journal,
+        "has_pending_client_rename",
+        lambda: False,
+    )
+
+    mutation_modules = (
+        "services.hysteria_mutation_journal",
+        "services.xray_mutation_journal",
+        "services.awg_mutation_journal",
+        "services.naiveproxy_mutation_journal",
+    )
+    for name in mutation_modules:
+        module = importlib.import_module(name)
+        if name != module_name:
+            pending_name = {
+                "services.hysteria_mutation_journal": "has_pending_hysteria_mutation",
+                "services.xray_mutation_journal": "has_pending_xray_mutation",
+                "services.awg_mutation_journal": "has_pending_awg_mutation",
+                "services.naiveproxy_mutation_journal": "has_pending_naiveproxy_mutation",
+            }[name]
+            monkeypatch.setattr(module, pending_name, lambda: False)
+
+    target = importlib.import_module(module_name)
+    monkeypatch.setattr(
+        target,
+        loader_name,
+        lambda: {"phase": "prepared"},
+    )
+
+    with pytest.raises(RuntimeError, match="Одновременно обнаружены журналы"):
+        getattr(target, recovery_name)()
+
+
+@pytest.mark.parametrize(
+    ("recovery_name", "loader_name"),
+    [
+        ("recover_pending_client_delete", "load_pending_delete"),
+        ("recover_pending_client_rename", "load_pending_client_rename"),
+    ],
+)
+def test_delete_and_rename_recovery_fail_closed_when_mutation_is_pending(
+    monkeypatch,
+    tmp_path,
+    recovery_name,
+    loader_name,
+):
+    import utils.client_operation_lock as lock_module
+    from services import (
+        awg_mutation_journal,
+        client_delete_journal,
+        client_rename_journal,
+        hysteria_mutation_journal,
+        naiveproxy_mutation_journal,
+        xray_mutation_journal,
+    )
+
+    monkeypatch.setattr(lock_module, "LOCK_FILE", tmp_path / "client.lock")
+    monkeypatch.setattr(
+        client_delete_journal,
+        "load_pending_delete",
+        lambda: {"operation_id": "delete"},
+    )
+    monkeypatch.setattr(
+        client_rename_journal,
+        "load_pending_client_rename",
+        lambda: {"operation_id": "rename"},
+    )
+    monkeypatch.setattr(
+        client_delete_journal,
+        "has_pending_delete",
+        lambda: False,
+    )
+    monkeypatch.setattr(
+        client_rename_journal,
+        "has_pending_client_rename",
+        lambda: False,
+    )
+
+    monkeypatch.setattr(
+        hysteria_mutation_journal,
+        "has_pending_hysteria_mutation",
+        lambda: True,
+    )
+    monkeypatch.setattr(
+        xray_mutation_journal,
+        "has_pending_xray_mutation",
+        lambda: False,
+    )
+    monkeypatch.setattr(
+        awg_mutation_journal,
+        "has_pending_awg_mutation",
+        lambda: False,
+    )
+    monkeypatch.setattr(
+        naiveproxy_mutation_journal,
+        "has_pending_naiveproxy_mutation",
+        lambda: False,
+    )
+
+    target = (
+        client_delete_journal
+        if recovery_name == "recover_pending_client_delete"
+        else client_rename_journal
+    )
+    with pytest.raises(RuntimeError, match="Hysteria 2"):
+        getattr(target, recovery_name)()
