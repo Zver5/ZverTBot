@@ -35,7 +35,7 @@ def test_add_user_persists_generated_password(monkeypatch):
     native_result = manager.naiveproxy_add_user("alice")
 
     assert native_result.success is True
-    assert password == "p" * 32
+    assert native_result.native_result.message == "p" * 32
     assert applied[0][0]["users"] == {"alice": "p" * 32}
     assert applied[0][1]["users"] == {}
 
@@ -130,7 +130,7 @@ def test_add_user_reports_duplicate_naiveproxy_account_before_cross_checks(
     native_result = manager.naiveproxy_add_user("alice")
 
     assert native_result.success is False
-    assert "уже существует" in message
+    assert "уже существует" in native_result.message
 
 
 def test_rename_user_preserves_password(monkeypatch):
@@ -147,7 +147,7 @@ def test_rename_user_preserves_password(monkeypatch):
     native_result = manager.naiveproxy_rename_user("alice", "carol", operation_id="rename-test")
 
     assert native_result.success is True
-    assert message == "Клиент переименован"
+    assert native_result.message == "Клиент переименован"
     assert applied[0][0]["users"] == {
         "carol": "secret" * 4,
         "bob": "other-secret" * 3,
@@ -167,7 +167,7 @@ def test_delete_user_refuses_to_remove_last_account(monkeypatch):
     native_result = manager.naiveproxy_delete_user("alice")
 
     assert native_result.success is False
-    assert "последнего пользователя" in native_result.message
+    assert "последнего пользователя" in native_result.native_result.message
 
 
 def test_delete_user_removes_selected_account(monkeypatch):
@@ -183,7 +183,7 @@ def test_delete_user_removes_selected_account(monkeypatch):
     native_result = manager.naiveproxy_delete_user("ALICE")
 
     assert native_result.success is True
-    assert native_result.message == "Клиент удалён"
+    assert native_result.native_result.message == "Клиент удалён"
     assert applied[0][0]["users"] == {"bob": "q" * 32}
     assert applied[0][2] == {
         "on_commit": None,
@@ -228,7 +228,7 @@ def test_add_second_user_migrates_legacy_admin_off_service(
     native_result = manager.naiveproxy_add_user("second")
 
     assert native_result.success is True
-    assert password == "q" * 32
+    assert native_result.native_result.message == "q" * 32
     assert restart_calls == [True]
     assert reload_calls == []
     assert caddyfile.read_text(encoding="utf-8") == "new-config"
@@ -342,7 +342,7 @@ def test_delete_user_rolls_back_when_metadata_commit_fails(monkeypatch, tmp_path
     )
 
     assert native_result.success is False
-    assert "metadata failed" in native_result.message
+    assert "metadata failed" in native_result.native_result.message
     assert state["config"] == config
     assert caddyfile.read_text(encoding="utf-8") == "old-config"
     assert reload_calls == ["new-config", "old-config"]
@@ -388,7 +388,7 @@ def test_delete_user_keeps_inactive_service_stopped_after_metadata_failure(
     )
 
     assert native_result.success is False
-    assert "metadata failed" in native_result.message
+    assert "metadata failed" in native_result.native_result.message
     assert state["config"] == config
     assert state["active"] is False
     assert state["stops"] == 0
@@ -431,7 +431,7 @@ def test_delete_user_rolls_back_after_successful_legacy_admin_migration(
     )
 
     assert native_result.success is False
-    assert "metadata failed" in native_result.message
+    assert "metadata failed" in native_result.native_result.message
     assert state["config"] == config
     assert caddyfile.read_text(encoding="utf-8") == old_caddyfile
     assert state["restarts"] == 2
@@ -450,7 +450,7 @@ def test_delete_user_rejects_case_insensitive_duplicate_names(monkeypatch):
     native_result = manager.naiveproxy_delete_user("ALICE")
 
     assert native_result.success is False
-    assert "Несколько клиентов" in native_result.message
+    assert "Несколько клиентов" in native_result.native_result.message
 
 
 def test_delete_user_does_not_start_inactive_naiveproxy_service(
@@ -485,7 +485,7 @@ def test_delete_user_does_not_start_inactive_naiveproxy_service(
     native_result = manager.naiveproxy_delete_user("alice")
 
     assert native_result.success is True
-    assert native_result.message == "Клиент удалён"
+    assert native_result.native_result.message == "Клиент удалён"
     assert state["config"]["users"] == {"bob": "q" * 32}
     assert state["active"] is False
     assert state["starts"] == 0
