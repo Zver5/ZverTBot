@@ -1187,3 +1187,22 @@ six CI jobs (run `53153761596`): 3584 tests passed; coverage 83.60% (80%
 required). Ruff, ShellCheck, Python compilation, strict MkDocs, NaiveProxy
 Caddy validation, dependency audit and deployment-package verification all
 passed. A documentation-only follow-up will require its own exact-HEAD CI run.
+
+
+### Hysteria Traffic Stats API secret destination hardening (2027-01-01)
+
+The local Traffic Stats API reader now sends its Authorization secret only to
+loopback. `localhost` is normalized to `127.0.0.1`; IPv4/IPv6 loopback is
+accepted; unspecified listeners are mapped to loopback; arbitrary DNS names
+and non-loopback IP addresses are rejected. This prevents a modified or
+malformed `trafficStats.listen` value from directing the bot's API secret to a
+remote HTTP endpoint.
+
+Regression tests cover localhost normalization, wildcard IPv6 mapping, and
+rejection of external IP and hostname destinations.
+
+Exact code-bearing HEAD `e61c491d8da835b08ee367f134c5bc200fb56f3a` passed all
+six CI jobs (run `53154169357`): 3585 tests passed; coverage 83.62% (80%
+required). Ruff, ShellCheck, Python compilation, strict MkDocs, NaiveProxy
+Caddy validation, dependency audit and deployment-package verification all
+passed. A documentation-only follow-up will require its own exact-HEAD CI run.
