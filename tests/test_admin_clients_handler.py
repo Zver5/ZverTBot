@@ -1244,7 +1244,7 @@ def test_conf_vless_multiple_inbounds_shows_selection_keyboard(mock_bot, monkeyp
         "conf:vless:user1*443",
         "conf:vless:user1*8443",
         "conf:vless:user1*all",
-        "nav_back",
+        "nav:back",
     }
 
 
