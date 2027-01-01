@@ -936,10 +936,6 @@ def _run_epoch_reset_collector(monkeypatch, tmp_path, protocol, raw, epoch):
             "get_service_invocation_id",
             lambda _service: epoch.split(":", 1)[0],
         )
-    elif protocol == "naiveproxy":
-        monkeypatch.setattr(module, "get_naiveproxy_raw_stats", lambda: {"alice": raw})
-        monkeypatch.setattr(module, "get_naiveproxy_counter_epoch", lambda: epoch)
-
     module.collect()
     return json.loads(writes["content"])["clients"]["alice"]
 
