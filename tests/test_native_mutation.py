@@ -99,7 +99,7 @@ def test_native_mutation_data_rejects_unpaired_awg_snapshot_and_mixed_data():
 
 @pytest.mark.parametrize(
     "operation_id",
-    ["", " ", "\\t", "\\n"],
+    ["", " ", "\t", "\n"],
 )
 def test_native_mutation_result_rejects_blank_operation_id(operation_id):
     with pytest.raises(ValueError, match="operation_id must be a non-empty"):
@@ -113,7 +113,7 @@ def test_native_mutation_result_rejects_blank_operation_id(operation_id):
 
 @pytest.mark.parametrize(
     "operation_id",
-    ["", " ", "\\t", "\\n"],
+    ["", " ", "\t", "\n"],
 )
 def test_native_rollback_error_rejects_blank_operation_id(operation_id):
     with pytest.raises(ValueError, match="operation_id must be a non-empty"):
