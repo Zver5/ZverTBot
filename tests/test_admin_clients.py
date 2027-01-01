@@ -395,7 +395,12 @@ def test_handle_add_input_success_vless(monkeypatch):
     monkeypatch.setattr(
         "services.vpn_adapters.xray_add_user",
         lambda username: NativeMutationResult(
-            True, "Xray client created", NativeMutationState.COMMITTED, data=NativeMutationData(credential="123e4567-e89b-12d3-a456-426614174000")
+            True,
+            "Xray client created",
+            NativeMutationState.COMMITTED,
+            data=NativeMutationData(
+                credential="123e4567-e89b-12d3-a456-426614174000"
+            ),
         ),
     )
     monkeypatch.setattr(clients, "safe_delete", lambda *args: None)
@@ -762,7 +767,12 @@ def test_handle_add_input_clear_step_handler_error(monkeypatch):
     monkeypatch.setattr(
         "services.vpn_adapters.xray_add_user",
         lambda username: NativeMutationResult(
-            True, "Xray client created", NativeMutationState.COMMITTED, data=NativeMutationData(credential="123e4567-e89b-12d3-a456-426614174000")
+            True,
+            "Xray client created",
+            NativeMutationState.COMMITTED,
+            data=NativeMutationData(
+                credential="123e4567-e89b-12d3-a456-426614174000"
+            ),
         ),
     )
     monkeypatch.setattr(clients, "safe_delete", lambda *args: None)
