@@ -1,5 +1,7 @@
 import subprocess
 
+import pytest
+
 import services.awg.runtime as awg_runtime
 from services.awg.runtime import (
     AwgPeerRuntime,
@@ -21,6 +23,8 @@ def test_extract_endpoint_ip():
 def test_parse_show_output():
     output = """
 interface: awg0
+  public key: SERVERKEY
+  listening port: 51820
 peer: KEY1
   endpoint: 192.0.2.10:51820
   allowed ips: 10.66.66.20/32
@@ -43,6 +47,7 @@ peer: KEY2
             rx_bytes=1572864,
             tx_bytes=2048,
             latest_handshake="1 minute, 2 seconds ago",
+            allowed_ips=("10.66.66.20/32",),
         ),
         "KEY2": AwgPeerRuntime(
             public_key="KEY2",
@@ -51,31 +56,60 @@ peer: KEY2
             rx_bytes=500,
             tx_bytes=3221225472,
             latest_handshake="never",
+            allowed_ips=("10.66.66.30/32",),
         ),
     }
 
 
-def test_parse_show_output_ignores_invalid_peer_data():
+def test_parse_show_output_rejects_malformed_peer_data():
     output = """
-peer:
-  endpoint: 192.0.2.10:51820
+interface: awg0
+  public key: SERVERKEY
+  listening port: 51820
 peer: KEY1
   allowed ips: 10.66.66.20/32
   transfer: invalid
 """
 
-    result = _parse_show_output(output)
+    with pytest.raises(ValueError, match="transfer"):
+        _parse_show_output(output)
 
-    assert result["KEY1"].allowed_ip == "10.66.66.20"
-    assert result["KEY1"].rx_bytes == 0
-    assert result["KEY1"].tx_bytes == 0
+
+def test_parse_show_output_preserves_all_allowed_ips():
+    output = """
+interface: awg0
+  public key: SERVERKEY
+  listening port: 51820
+peer: KEY1
+  allowed ips: 10.66.66.20/32, 10.66.66.0/24
+  transfer: 0 B received, 0 B sent
+"""
+
+    peer = _parse_show_output(output)["KEY1"]
+    assert peer.allowed_ip == "10.66.66.20"
+    assert peer.allowed_ips == ("10.66.66.20/32", "10.66.66.0/24")
+
+
+def test_parse_show_output_rejects_empty_or_unrecognized_interface():
+    with pytest.raises(ValueError, match="empty"):
+        _parse_show_output("")
+
+    with pytest.raises(ValueError, match="interface header"):
+        _parse_show_output("peer: KEY1\n  allowed ips: 10.66.66.20/32")
 
 
 def test_get_runtime_peers(monkeypatch):
     completed = subprocess.CompletedProcess(
         args=["awg", "show", "awg0"],
         returncode=0,
-        stdout="peer: KEY1\n  allowed ips: 10.66.66.20/32\n",
+        stdout=(
+            "interface: awg0\n"
+            "  public key: SERVERKEY\n"
+            "  listening port: 51820\n"
+            "peer: KEY1\n"
+            "  allowed ips: 10.66.66.20/32\n"
+            "  transfer: 0 B received, 0 B sent\n"
+        ),
         stderr="",
     )
 
@@ -191,8 +225,19 @@ def test_is_awg_installed_without_systemd_template(monkeypatch):
     assert awg_runtime.is_awg_installed() is False
 
 def test_get_runtime_peers_snapshot_distinguishes_empty_from_unavailable(monkeypatch):
-    monkeypatch.setattr(awg_runtime, "get_interface_output", lambda _interface: "")
+    valid_empty = (
+        "interface: awg0\n"
+        "  public key: SERVERKEY\n"
+        "  listening port: 51820\n"
+    )
+    monkeypatch.setattr(
+        awg_runtime, "get_interface_output", lambda _interface: valid_empty
+    )
     assert awg_runtime.get_runtime_peers_snapshot() == {}
+
+    monkeypatch.setattr(awg_runtime, "get_interface_output", lambda _interface: "")
+    with pytest.raises(ValueError, match="empty"):
+        awg_runtime.get_runtime_peers_snapshot()
 
     monkeypatch.setattr(awg_runtime, "get_interface_output", lambda _interface: None)
     assert awg_runtime.get_runtime_peers_snapshot() is None

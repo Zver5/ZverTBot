@@ -21,6 +21,7 @@ class AwgPeerRuntime:
     rx_bytes: int
     tx_bytes: int
     latest_handshake: str
+    allowed_ips: tuple[str, ...] = ()
 
 
 def extract_endpoint_ip(endpoint: str) -> str | None:
@@ -53,7 +54,7 @@ def _parse_transfer(value: str) -> int:
         re.IGNORECASE,
     )
     if not match:
-        return 0
+        raise ValueError("Malformed AWG transfer counter")
 
     amount = float(match.group(1))
     unit = match.group(2).lower()
@@ -76,27 +77,74 @@ def _normalize_endpoint(value: str) -> str:
 
 
 def _parse_show_output(output: str) -> dict[str, AwgPeerRuntime]:
+    if not isinstance(output, str) or not output.strip():
+        raise ValueError("AWG interface output is empty")
+
+    lines = output.splitlines()
+    interface_lines = [
+        line.strip()
+        for line in lines
+        if line.strip().lower().startswith("interface:")
+    ]
+    public_key_lines = [
+        line.strip()
+        for line in lines
+        if line.strip().lower().startswith("public key:")
+    ]
+    listening_port_lines = [
+        line.strip()
+        for line in lines
+        if line.strip().lower().startswith("listening port:")
+    ]
+    if (
+        len(interface_lines) != 1
+        or interface_lines[0].split(":", 1)[1].strip() != "awg0"
+        or len(public_key_lines) != 1
+        or not public_key_lines[0].split(":", 1)[1].strip()
+        or len(listening_port_lines) != 1
+    ):
+        raise ValueError("AWG output does not contain a valid awg0 interface header")
+    try:
+        listening_port = int(listening_port_lines[0].split(":", 1)[1].strip())
+    except ValueError as exc:
+        raise ValueError("AWG interface listening port is malformed") from exc
+    if not 1 <= listening_port <= 65535:
+        raise ValueError("AWG interface listening port is out of range")
+
     peers: dict[str, AwgPeerRuntime] = {}
     current: dict[str, object] | None = None
 
     def flush() -> None:
         nonlocal current
-        if not current:
+        if current is None:
             return
-
         public_key = str(current.get("public_key", ""))
-        if public_key:
-            peers[public_key] = AwgPeerRuntime(
-                public_key=public_key,
-                endpoint=str(current.get("endpoint", "")),
-                allowed_ip=str(current.get("allowed_ip", "")),
-                rx_bytes=int(current.get("rx_bytes", 0)),
-                tx_bytes=int(current.get("tx_bytes", 0)),
-                latest_handshake=str(current.get("latest_handshake", "never")),
-            )
+        raw_allowed = str(current.get("allowed_ip", ""))
+        allowed_ips = tuple(
+            value.strip()
+            for value in raw_allowed.split(",")
+            if value.strip()
+        )
+        if not public_key or not allowed_ips:
+            raise ValueError("AWG peer is missing PublicKey or AllowedIPs")
+        if public_key in peers:
+            raise ValueError("AWG runtime contains duplicate PublicKey entries")
+        rx_bytes = current.get("rx_bytes")
+        tx_bytes = current.get("tx_bytes")
+        if type(rx_bytes) is not int or type(tx_bytes) is not int:
+            raise ValueError("AWG peer is missing valid transfer counters")
+        peers[public_key] = AwgPeerRuntime(
+            public_key=public_key,
+            endpoint=str(current.get("endpoint", "")),
+            allowed_ip=allowed_ips[0].split("/", 1)[0],
+            rx_bytes=rx_bytes,
+            tx_bytes=tx_bytes,
+            latest_handshake=str(current.get("latest_handshake", "never")),
+            allowed_ips=allowed_ips,
+        )
         current = None
 
-    for raw_line in output.splitlines():
+    for raw_line in lines:
         line = raw_line.strip()
         lower = line.lower()
 
@@ -106,8 +154,8 @@ def _parse_show_output(output: str) -> dict[str, AwgPeerRuntime]:
                 "public_key": re.sub(r"\s+", "", line.split(":", 1)[1]),
                 "endpoint": "",
                 "allowed_ip": "",
-                "rx_bytes": 0,
-                "tx_bytes": 0,
+                "rx_bytes": None,
+                "tx_bytes": None,
                 "latest_handshake": "never",
             }
             continue
@@ -118,7 +166,7 @@ def _parse_show_output(output: str) -> dict[str, AwgPeerRuntime]:
         if lower.startswith("endpoint:"):
             current["endpoint"] = _normalize_endpoint(line.split(":", 1)[1])
         elif lower.startswith("allowed ips:"):
-            current["allowed_ip"] = line.split(":", 1)[1].strip().split("/", 1)[0]
+            current["allowed_ip"] = line.split(":", 1)[1].strip()
         elif lower.startswith("latest handshake:"):
             current["latest_handshake"] = line.split(":", 1)[1].strip()
         elif lower.startswith("transfer:"):
@@ -135,10 +183,10 @@ def _parse_show_output(output: str) -> dict[str, AwgPeerRuntime]:
                 re.IGNORECASE,
             )
 
-            if received:
-                current["rx_bytes"] = _parse_transfer(received.group(0))
-            if sent:
-                current["tx_bytes"] = _parse_transfer(sent.group(0))
+            if not received or not sent:
+                raise ValueError("AWG transfer line is incomplete or malformed")
+            current["rx_bytes"] = _parse_transfer(received.group(0))
+            current["tx_bytes"] = _parse_transfer(sent.group(0))
 
     flush()
     return peers

@@ -462,42 +462,16 @@ the native API currently swallows errors. For VpnTrafficStats, measured zero
 is 0; unavailable counters are None. The same distinction must be tested for
 all four protocols.
 
-The AWG read-failure fallback also affects address allocation, not only
-telemetry. `get_used_awg_ips()` catches a runtime-peer enumeration failure and
-sets the live-IP set to empty; `find_free_awg_ip()` can then allocate an IP
-already held by an unregistered/orphan runtime peer. This must fail closed:
-if runtime peer enumeration is unavailable, AWG client creation must stop
-before assigning an address. A valid empty peer list is different from a
-failed `awg show`/parse operation. Add a fault-injection test proving that a
-runtime-list failure never returns a free IP.
-
-There is also a parser-level ambiguity: `get_runtime_peers()` returns an empty
-mapping when `awg show awg0` exits unsuccessfully, and
-`_parse_show_output()` returns an empty mapping for any output that contains
-no recognized `peer:` blocks, including empty or malformed output. A valid
-interface with zero peers must be distinguished from output that does not
-contain a valid AWG interface header/shape. Validate the interface-level
-records before accepting an empty peer set; add tests for valid zero-peer
-output, empty stdout and malformed/unrecognized output. The latter two must
-raise/report unavailable and must never permit IP allocation.
- 
-The allocator also omits peers found only in persistent `awg0.conf`: it reads
-registry plus runtime, but never calls `get_awg_peers()`/`parse_awg_peers()`.
-If the registry is missing/stale and the interface is down or a peer is not
-currently represented in runtime, its configured `AllowedIPs` can be reused.
-Address allocation must union all three sources (registry, persistent config,
-runtime) and distinguish unreadable/malformed config from a valid empty peer
-set. Add a regression test with a config-only peer whose IP must be reserved.
-The current AWG config/runtime parsers also reduce `AllowedIPs` to a single
-address: `parse_awg_peers()` takes only the first comma-separated entry and
-strips its CIDR suffix, while the runtime parser similarly strips the prefix.
-That is insufficient for valid peers with multiple AllowedIPs or a subnet such
-as `10.66.66.0/24`: comparing only the network address against the allocator's
-individual `10.66.66.x` candidates will not reserve the addresses covered by
-that peer. The allocator must parse every AllowedIPs entry as an
-`ipaddress.ip_network` and reject candidates contained in or overlapping any
-reserved network. Add tests for a multi-entry AllowedIPs field and a subnet
-covering the allocation pool.
+The AWG address allocator now fails closed. It unions registry assignments,
+persistent \`awg0.conf\` peers and a successfully parsed runtime snapshot. Both
+config and runtime parsers preserve every comma-separated \`AllowedIPs\` entry,
+including CIDR networks; the allocator parses each with
+\`ipaddress.ip_network()\` and reserves every pool candidate contained by those
+networks. Unavailable runtime state, malformed interface output, malformed
+peer blocks, invalid networks and duplicate identities abort allocation rather
+than treating unknown state as free space. Regression tests cover config-only
+and runtime-only peers, multi-entry AllowedIPs, a subnet covering the full
+allocation pool, and unavailable/malformed runtime state.
 
 The distinction is also required per direction, not only per client. The AWG
 runtime parser initializes absent transfer values to zero and its transfer

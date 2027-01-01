@@ -69,6 +69,7 @@ class AwgConfigPeer:
     name: str
     public_key: str
     allowed_ip: str
+    allowed_ips: tuple[str, ...] = ()
 
 
 def load_awg_config() -> str:
@@ -116,11 +117,19 @@ def parse_awg_peers(content: str) -> list[AwgConfigPeer]:
     def flush() -> None:
         if current is None or not current.get("public_key"):
             return
+        raw_allowed_ips = current.get("allowed_ip", "")
+        allowed_ips = tuple(
+            value.strip()
+            for value in raw_allowed_ips.split(",")
+            if value.strip()
+        )
+        first_ip = allowed_ips[0].split("/", 1)[0] if allowed_ips else ""
         peers.append(
             AwgConfigPeer(
                 name=current_name or "Unknown",
                 public_key=current["public_key"],
-                allowed_ip=current.get("allowed_ip", ""),
+                allowed_ip=first_ip,
+                allowed_ips=allowed_ips,
             )
         )
 
@@ -152,7 +161,7 @@ def parse_awg_peers(content: str) -> list[AwgConfigPeer]:
         if key == "publickey":
             current["public_key"] = value.replace(" ", "")
         elif key == "allowedips":
-            current["allowed_ip"] = value.split(",", 1)[0].strip().split("/", 1)[0]
+            current["allowed_ip"] = value.strip()
 
     flush()
     return peers
