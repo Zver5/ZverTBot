@@ -7,7 +7,7 @@ from services.native_mutation import (
 )
 
 
-def test_native_mutation_result_preserves_legacy_tuple_behavior_and_recovery_id():
+def test_native_mutation_result_exposes_only_typed_fields():
     result = NativeMutationResult(
         False,
         "rollback incomplete",
@@ -15,25 +15,34 @@ def test_native_mutation_result_preserves_legacy_tuple_behavior_and_recovery_id(
         "a" * 32,
     )
 
-    success, message = result
-    assert success is False
-    assert message == "rollback incomplete"
-    assert len(result) == 2
-    assert result[0] is False
-    assert result[1] == "rollback incomplete"
-    assert result == (False, "rollback incomplete")
+    assert result.success is False
+    assert result.message == "rollback incomplete"
+    assert result.state is NativeMutationState.UNCERTAIN
     assert result.operation_id == "a" * 32
+    assert result.uncertain is True
+    assert result != (False, "rollback incomplete")
+    with pytest.raises(TypeError):
+        iter(result)
+    with pytest.raises(TypeError):
+        len(result)
+    with pytest.raises(TypeError):
+        result[0]
 
 
-def test_native_mutation_result_is_unhashable_because_it_compares_equal_to_tuple():
+def test_native_mutation_result_equality_is_typed_and_hashable():
     result = NativeMutationResult(
         True,
         "credential",
         NativeMutationState.COMMITTED,
     )
+    equivalent = NativeMutationResult(
+        True,
+        "credential",
+        NativeMutationState.COMMITTED,
+    )
 
-    with pytest.raises(TypeError):
-        hash(result)
+    assert result == equivalent
+    assert hash(result) == hash(equivalent)
 
 
 def test_native_rollback_error_carries_reconciliation_id():
@@ -45,7 +54,6 @@ def test_native_rollback_error_carries_reconciliation_id():
 
     assert error.operation_id == "b" * 32
     assert error.rollback_errors == ("restore config failed",)
-
 
 
 def test_native_mutation_repr_redacts_success_credential():
@@ -60,13 +68,14 @@ def test_native_mutation_repr_redacts_success_credential():
 
 
 def test_native_mutation_repr_redacts_private_payload():
+    secret_payload = "[Interface]\nPrivateKey = highly-sensitive-key"
     result = NativeMutationResult(
         True,
         "10.66.66.10",
         NativeMutationState.COMMITTED,
-        payload="[Interface]\\nPrivateKey = highly-sensitive-key",
+        payload=secret_payload,
     )
 
     assert "highly-sensitive-key" not in repr(result)
     assert "<redacted>" in repr(result)
-    assert result.payload == "[Interface]\\nPrivateKey = highly-sensitive-key"
+    assert result.payload == secret_payload

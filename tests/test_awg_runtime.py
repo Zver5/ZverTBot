@@ -250,7 +250,7 @@ def test_get_latest_handshakes_snapshot_returns_none_on_failure(monkeypatch):
         ),
     )
 
-    assert get_latest_handshakes_snapshot() == {}
+    assert get_latest_handshakes_snapshot() is None
 
 
 def test_is_awg_installed(monkeypatch):

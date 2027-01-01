@@ -1,11 +1,9 @@
-"""Typed native outcomes; tuple emulation remains only for unmigrated
- delete/rename callers."""
+"""Typed outcomes for native VPN mutations."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import StrEnum
-from typing import Iterator, overload
 
 
 class NativeMutationState(StrEnum):
@@ -16,9 +14,9 @@ class NativeMutationState(StrEnum):
     UNCERTAIN = "uncertain"
 
 
-@dataclass(frozen=True, slots=True, eq=False)
+@dataclass(frozen=True, slots=True)
 class NativeMutationResult:
-    """Typed transaction state with temporary unpacking for legacy callers."""
+    """Typed transaction state with explicit, non-positional fields."""
 
     success: bool
     message: str = field(repr=False)
@@ -47,36 +45,6 @@ class NativeMutationResult:
             f"state={self.state!r}, operation_id={self.operation_id!r}, "
             f"payload={'<redacted>' if self.payload is not None else None})"
         )
-
-    def __iter__(self) -> Iterator[bool | str]:
-        yield self.success
-        yield self.message
-
-    def __len__(self) -> int:
-        return 2
-
-    @overload
-    def __getitem__(self, index: int) -> bool | str: ...
-
-    @overload
-    def __getitem__(self, index: slice) -> tuple[bool | str, ...]: ...
-
-    def __getitem__(self, index: int | slice) -> bool | str | tuple[bool | str, ...]:
-        return (self.success, self.message)[index]
-
-    def __eq__(self, other: object) -> bool:
-        if isinstance(other, NativeMutationResult):
-            return (
-                self.success == other.success
-                and self.message == other.message
-                and self.state is other.state
-                and self.operation_id == other.operation_id
-            )
-        if isinstance(other, tuple):
-            return (self.success, self.message) == other
-        return NotImplemented
-
-    __hash__ = None
 
     @property
     def uncertain(self) -> bool:

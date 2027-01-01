@@ -921,6 +921,12 @@ def test_collect_preserves_awg_telemetry_when_runtime_is_unavailable(
 def test_collect_handles_missing_live_awg_peer(monkeypatch):
     module = load_vps_stats()
     monkeypatch.setattr(
+        "services.awg.runtime.get_runtime_peers_snapshot", lambda: {}
+    )
+    monkeypatch.setattr(
+        "services.awg.runtime.get_latest_handshakes_snapshot", lambda: {}
+    )
+    monkeypatch.setattr(
         module,
         "get_awg_peers",
         lambda: [

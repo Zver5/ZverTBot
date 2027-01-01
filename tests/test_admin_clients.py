@@ -3,6 +3,7 @@ from pathlib import Path
 import pytest
 
 from handlers.admin import clients as clients_module
+from services.native_mutation import NativeMutationResult, NativeMutationState
 from tests import make_vpn_clients
 
 
@@ -276,7 +277,9 @@ def test_handle_add_input_vless_creation_error_result(monkeypatch):
     )
     monkeypatch.setattr(
         "services.vpn_adapters.xray_add_user",
-        lambda username: (False, "VLESS error"),
+        lambda username: NativeMutationResult(
+            False, "VLESS error", NativeMutationState.NOT_COMMITTED
+        ),
     )
     monkeypatch.setattr(
         clients,
@@ -333,7 +336,9 @@ def test_handle_add_input_success_deletes_input_message(monkeypatch):
     )
     monkeypatch.setattr(
         "services.vpn_adapters.xray_add_user",
-        lambda username: (True, "OK"),
+        lambda username: NativeMutationResult(
+            True, "OK", NativeMutationState.COMMITTED
+        ),
     )
 
     calls = []
@@ -380,7 +385,9 @@ def test_handle_add_input_success_vless(monkeypatch):
     )
     monkeypatch.setattr(
         "services.vpn_adapters.xray_add_user",
-        lambda username: (True, "created"),
+        lambda username: NativeMutationResult(
+            True, "created", NativeMutationState.COMMITTED
+        ),
     )
     monkeypatch.setattr(clients, "safe_delete", lambda *args: None)
     monkeypatch.setattr(
