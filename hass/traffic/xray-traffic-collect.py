@@ -98,11 +98,21 @@ def sync_and_archive(data):
             try:
                 with open(HYSTERIA_CONF, encoding="utf-8") as hysteria_file:
                     hysteria_config = json.load(hysteria_file)
-                auth = hysteria_config.get("auth", {})
-                users = auth.get("userpass", {}) if isinstance(auth, dict) else {}
+                auth = hysteria_config.get("auth")
+                if not isinstance(auth, dict) or auth.get("type") != "userpass":
+                    raise ValueError("Hysteria auth.type must be userpass")
+                users = auth.get("userpass")
                 if not isinstance(users, dict):
                     raise ValueError("Hysteria auth.userpass must be an object")
-                hysteria_users = {name for name in users if isinstance(name, str)}
+                if any(
+                    not isinstance(name, str)
+                    or not name.strip()
+                    or not isinstance(password, str)
+                    or not password
+                    for name, password in users.items()
+                ):
+                    raise ValueError("Hysteria auth.userpass contains invalid users")
+                hysteria_users = set(users)
                 active_users.update(hysteria_users)
                 hysteria_config_loaded = True
             except Exception as exc:
@@ -154,11 +164,15 @@ def sync_and_archive(data):
                     archive = json.load(archive_file_obj)
             else:
                 archive = {}
+            # Persist the archive before removing entries from usage.json.
+            # If the archive write fails, the caller must retain every client.
             for ghost in ghosts:
-                archive[ghost] = clients.pop(ghost)
-                print(f"📦 {ghost} перенесен в архив")
+                archive[ghost] = clients[ghost]
             content = json.dumps(archive, indent=2)
             atomic_write(archive_file, content)
+            for ghost in ghosts:
+                clients.pop(ghost, None)
+                print(f"📦 {ghost} перенесен в архив")
 
         # Add clients missing from usage.json and retain their protocol label.
         for user in active_users:
