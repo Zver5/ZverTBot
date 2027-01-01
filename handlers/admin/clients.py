@@ -305,18 +305,18 @@ def handle_hysteria_rotate_callback(bot, cid, call, data):
                     rotation.connection_links[0],
                 )
 
-                log_action(
-                    "HYSTERIA ROTATION",
-                    username,
-                    "SUCCESS",
-                    "Credentials rotated",
-                )
-
                 bot.edit_message_text(
                     f"✅ Данные клиента <b>{html.escape(username)}</b> обновлены.",
                     cid,
                     call.message.message_id,
                     parse_mode="HTML",
+                )
+
+                log_action(
+                    "HYSTERIA ROTATION",
+                    username,
+                    "SUCCESS",
+                    "Credentials rotated",
                 )
 
             except Exception:
