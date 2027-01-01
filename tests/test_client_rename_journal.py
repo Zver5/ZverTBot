@@ -546,3 +546,63 @@ def test_naiveproxy_traffic_recovery_rejects_corrupt_counters_without_mutation(
 
     assert state == original
     save.assert_not_called()
+
+
+
+def test_loads_legacy_schema_v1_pending_rename_journal(monkeypatch, tmp_path):
+    import json
+
+    path = tmp_path / "client_rename_journal.json"
+    record = {
+        "schema_version": 1,
+        "operation_id": "a" * 32,
+        "action": "rename_client",
+        "old_name": "alice",
+        "new_name": "bob",
+        "created_at": "2027-01-01T00:00:00+00:00",
+        "targets": _targets(naiveproxy_traffic=True),
+    }
+    path.write_text(json.dumps(record), encoding="utf-8")
+    path.chmod(0o600)
+    monkeypatch.setattr(journal, "JOURNAL_PATH", path)
+
+    assert journal.load_pending_client_rename() == record
+
+
+def test_legacy_schema_v1_traffic_recovery_merges_old_and_new_keys(
+    monkeypatch,
+):
+    from services.naiveproxy import traffic
+
+    state = {
+        "clients": {
+            "alice": {"uplink": 100, "downlink": 200},
+            "bob": {"uplink": 10, "downlink": 20},
+        }
+    }
+    saved = []
+    monkeypatch.setattr(
+        traffic,
+        "collect_access_log_traffic",
+        lambda *_args: None,
+    )
+    monkeypatch.setattr(traffic, "load_naiveproxy_traffic_state", lambda: state)
+    monkeypatch.setattr(
+        traffic,
+        "save_naiveproxy_traffic_state",
+        lambda value: saved.append(value),
+    )
+
+    journal._restore_naiveproxy_traffic(
+        {
+            "schema_version": 1,
+            "old_name": "alice",
+            "new_name": "bob",
+            "targets": {"naiveproxy_traffic": True},
+        }
+    )
+
+    assert saved == [state]
+    assert state["clients"] == {
+        "alice": {"uplink": 110, "downlink": 220},
+    }
