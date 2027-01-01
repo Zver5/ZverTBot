@@ -307,7 +307,11 @@ def clear_pending_hysteria_mutation(operation_id: str) -> None:
     finally:
         os.close(directory_fd)
 
-@client_operation_lock(allow_pending_mutation=True)
+@client_operation_lock(
+    allow_pending_delete=True,
+    allow_pending_rename=True,
+    allow_pending_mutation=True,
+)
 def recover_pending_hysteria_mutation() -> bool:
     """Roll back an interrupted create/rotation before normal client operations."""
     record = load_pending_hysteria_mutation()
