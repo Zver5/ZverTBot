@@ -187,7 +187,10 @@ def test_rename_preserves_naiveproxy_traffic_failure_and_runs_recovery(monkeypat
 
     errors = client_service.rename_client("alice", "bob")
 
-    assert any("Не удалось перенести накопленный трафик NaiveProxy" in e for e in errors)
+    assert any(
+        "Не удалось перенести накопленный трафик NaiveProxy" in error
+        for error in errors
+    )
     assert not any("Клиент не найден" in error for error in errors)
     recovery.assert_called_once_with()
 
