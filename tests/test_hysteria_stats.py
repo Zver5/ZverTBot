@@ -151,3 +151,27 @@ def test_get_hysteria_online_rejects_boolean_device_count(monkeypatch):
     )
 
     assert stats.get_hysteria_online() is None
+
+def test_api_settings_maps_localhost_to_loopback_and_rejects_remote_hosts(
+    monkeypatch, tmp_path
+):
+    config_path = tmp_path / "hysteria.json"
+    monkeypatch.setattr(stats, "HYSTERIA_CONF", config_path)
+
+    for listen in ("localhost:9999", "example.com:9999", "192.0.2.10:9999"):
+        config_path.write_text(
+            json.dumps(
+                {
+                    "trafficStats": {
+                        "listen": listen,
+                        "secret": "local-secret",
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
+        result = stats._api_settings()
+        if listen.startswith("localhost:"):
+            assert result == ("http://127.0.0.1:9999", "local-secret")
+        else:
+            assert result is None

@@ -43,15 +43,19 @@ def _api_settings() -> tuple[str, str] | None:
     if not host:
         host = "127.0.0.1"
 
-    try:
-        address = ipaddress.ip_address(host)
-    except ValueError:
-        if bracketed or any(char in host for char in "/?#[]@"):
-            return None
-        authority = host
+    if host.casefold() == "localhost":
+        authority = "127.0.0.1"
     else:
+        try:
+            address = ipaddress.ip_address(host)
+        except ValueError:
+            # Never send the Traffic Stats API secret to an arbitrary hostname.
+            return None
         if address.is_unspecified:
             host = "::1" if address.version == 6 else "127.0.0.1"
+            address = ipaddress.ip_address(host)
+        if not address.is_loopback:
+            return None
         authority = f"[{host}]" if address.version == 6 else host
 
     return f"http://{authority}:{port}", secret
