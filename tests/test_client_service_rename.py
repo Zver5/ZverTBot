@@ -143,6 +143,55 @@ def test_rename_naiveproxy_client_uses_typed_result_and_journal_id(monkeypatch):
     assert calls == [("alice", "bob", "test-operation")]
 
 
+
+def test_rename_preserves_naiveproxy_traffic_failure_and_runs_recovery(monkeypatch):
+    from unittest.mock import Mock
+
+    monkeypatch.setattr(client_service, "list_vpn_clients", lambda _protocol: ())
+    monkeypatch.setattr(client_service, "load_awg_registry", lambda: {})
+    monkeypatch.setattr(client_service, "load_xray_config", lambda: {"inbounds": []})
+    monkeypatch.setattr(client_service, "load_client_bindings", lambda: {})
+    monkeypatch.setattr(
+        client_service,
+        "load_usage_strict",
+        lambda: {"clients": {}},
+    )
+    monkeypatch.setattr(
+        client_service,
+        "load_naiveproxy_traffic_state",
+        lambda: {
+            "clients": {
+                "alice": {"uplink": 10, "downlink": 20},
+            }
+        },
+    )
+    monkeypatch.setattr(client_service, "rename_client_in_usage", lambda *_args: False)
+    monkeypatch.setattr(
+        client_service,
+        "rename_naiveproxy_traffic_user",
+        lambda *_args: False,
+    )
+    recovery = Mock(return_value=True)
+    monkeypatch.setattr(
+        client_service,
+        "recover_pending_client_rename",
+        recovery,
+    )
+    for name in (
+        "is_username_unique_vless",
+        "is_username_unique_awg",
+        "is_username_unique_hysteria",
+        "is_username_unique_naiveproxy",
+    ):
+        monkeypatch.setattr(f"utils.validators.{name}", lambda _name: True)
+
+    errors = client_service.rename_client("alice", "bob")
+
+    assert any("Не удалось перенести накопленный трафик NaiveProxy" in e for e in errors)
+    assert not any("Клиент не найден" in error for error in errors)
+    recovery.assert_called_once_with()
+
+
 def test_rename_moves_naiveproxy_traffic_state(monkeypatch):
     traffic_state = {
         "files": {"inode": 1024},
