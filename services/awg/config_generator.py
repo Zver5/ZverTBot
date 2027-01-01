@@ -12,7 +12,6 @@ from utils.logger import logger
 from utils.perf import profile
 
 
-
 def _format_endpoint_host(server_ip: str) -> str:
     """Format a DNS/IPv4/IPv6 endpoint host for WireGuard syntax."""
     if not isinstance(server_ip, str) or not server_ip.strip():
