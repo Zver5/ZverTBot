@@ -250,19 +250,22 @@ def validate_awg_client_config(content: str, assigned_address: str) -> None:
             )
         try:
             parsed_endpoint = urlsplit(f"//{endpoint}")
+            hostname = parsed_endpoint.hostname
             port = parsed_endpoint.port
+            username = parsed_endpoint.username
+            password = parsed_endpoint.password
         except ValueError as exc:
             raise ValueError("AWG client config contains an invalid Endpoint") from exc
         if (
-            not parsed_endpoint.hostname
-            or any(char.isspace() for char in parsed_endpoint.hostname)
+            not hostname
+            or any(char.isspace() for char in hostname)
             or parsed_endpoint.path
             or parsed_endpoint.query
             or parsed_endpoint.fragment
             or port is None
             or not 1 <= port <= 65535
-            or parsed_endpoint.username is not None
-            or parsed_endpoint.password is not None
+            or username is not None
+            or password is not None
         ):
             raise ValueError("AWG client config contains an invalid Endpoint")
 
