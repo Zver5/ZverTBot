@@ -383,6 +383,18 @@ def test_get_xray_clients_from_config_deduplicates_same_uuid():
     ]
 
 
+
+def _load_traffic_collector_module():
+    import importlib.util
+    from pathlib import Path
+
+    path = Path(__file__).resolve().parents[1] / "hass/traffic/xray-traffic-collect.py"
+    spec = importlib.util.spec_from_file_location("xray_traffic_collect_test", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def test_sync_and_archive_preserves_vless_when_xray_config_unavailable(
     monkeypatch, tmp_path
 ):
@@ -418,6 +430,73 @@ def test_sync_and_archive_preserves_vless_when_xray_config_unavailable(
     assert data["clients"]["ZverX"] == client_data
     assert not archive_file.exists()
 
+
+
+def test_sync_and_archive_does_not_archive_when_hysteria_auth_is_invalid(
+    monkeypatch,
+    tmp_path,
+):
+    module = _load_traffic_collector_module()
+    hysteria_file = tmp_path / "hysteria.json"
+    hysteria_file.write_text(json.dumps({"auth": {}}), encoding="utf-8")
+    archive_file = tmp_path / "archive.json"
+
+    monkeypatch.setattr(module, "HYSTERIA_CONF", hysteria_file)
+    monkeypatch.setattr(module, "XRAY_CONF", tmp_path / "missing-xray.json")
+    monkeypatch.setattr(
+        module,
+        "load_xray_config",
+        Mock(side_effect=FileNotFoundError("Xray is not installed")),
+    )
+    monkeypatch.setattr(module, "AWG_USERS_JSON", tmp_path / "missing-awg.json")
+    monkeypatch.setattr(module, "ARCHIVE_JSON", archive_file)
+    monkeypatch.setattr(
+        "config.paths.NAIVEPROXY_CONF",
+        tmp_path / "missing-naiveproxy.json",
+    )
+
+    client = {"uplink": 100, "downlink": 200, "total": 300}
+    data = {"clients": {"alice": client.copy()}}
+
+    module.sync_and_archive(data)
+
+    assert data["clients"] == {"alice": client}
+    assert not archive_file.exists()
+
+
+def test_sync_and_archive_preserves_usage_when_archive_write_fails(
+    monkeypatch,
+    tmp_path,
+):
+    module = _load_traffic_collector_module()
+    archive_file = tmp_path / "archive.json"
+
+    monkeypatch.setattr(module, "XRAY_CONF", tmp_path / "missing-xray.json")
+    monkeypatch.setattr(
+        module,
+        "load_xray_config",
+        Mock(side_effect=FileNotFoundError("Xray is not installed")),
+    )
+    monkeypatch.setattr(module, "AWG_USERS_JSON", tmp_path / "missing-awg.json")
+    monkeypatch.setattr(module, "HYSTERIA_CONF", tmp_path / "missing-hysteria.json")
+    monkeypatch.setattr(module, "ARCHIVE_JSON", archive_file)
+    monkeypatch.setattr(
+        "config.paths.NAIVEPROXY_CONF",
+        tmp_path / "missing-naiveproxy.json",
+    )
+    monkeypatch.setattr(
+        module,
+        "atomic_write",
+        Mock(side_effect=OSError("disk full")),
+    )
+
+    client = {"uplink": 100, "downlink": 200, "total": 300}
+    data = {"clients": {"alice": client.copy()}}
+
+    module.sync_and_archive(data)
+
+    assert data["clients"] == {"alice": client}
+    assert not archive_file.exists()
 
 def test_collect_deduplicates_xray_client_across_inbounds(monkeypatch, tmp_path):
     import importlib.util
