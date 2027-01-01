@@ -553,3 +553,53 @@ def test_naiveproxy_recovery_lock_bypasses_its_own_journal_only(
     recovery()
 
     assert called == [True]
+
+def test_mutation_recovery_dispatch_is_not_blocked_by_other_journal_types(
+    monkeypatch,
+    tmp_path,
+):
+    from services import (
+        awg_mutation_journal,
+        client_delete_journal,
+        client_rename_journal,
+        hysteria_mutation_journal,
+        naiveproxy_mutation_journal,
+        xray_mutation_journal,
+    )
+    import utils.client_operation_lock as lock_module
+
+    monkeypatch.setattr(lock_module, "LOCK_FILE", tmp_path / "client.lock")
+    monkeypatch.setattr(client_delete_journal, "has_pending_delete", lambda: True)
+    monkeypatch.setattr(
+        client_rename_journal,
+        "has_pending_client_rename",
+        lambda: True,
+    )
+
+    recoveries = (
+        (
+            hysteria_mutation_journal,
+            "load_pending_hysteria_mutation",
+            "recover_pending_hysteria_mutation",
+        ),
+        (
+            xray_mutation_journal,
+            "load_pending_xray_mutation",
+            "recover_pending_xray_mutation",
+        ),
+        (
+            awg_mutation_journal,
+            "load_pending_awg_mutation",
+            "recover_pending_awg_mutation",
+        ),
+        (
+            naiveproxy_mutation_journal,
+            "load_pending_naiveproxy_mutation",
+            "recover_pending_naiveproxy_mutation",
+        ),
+    )
+    for module, load_name, recover_name in recoveries:
+        monkeypatch.setattr(module, load_name, lambda: None)
+        assert getattr(module, recover_name)() is False
+
+
