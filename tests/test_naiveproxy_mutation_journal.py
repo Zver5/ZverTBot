@@ -181,3 +181,32 @@ def test_recovery_failure_keeps_naiveproxy_journal_for_retry(
     assert pending is not None
     assert pending["operation_id"] == record["operation_id"]
     assert pending["phase"] == "prepared"
+
+
+def test_prepare_preserves_snapshot_if_journal_write_fails_after_publish(
+    tmp_path, monkeypatch
+):
+    import pytest
+
+    setup_paths(tmp_path, monkeypatch)
+    original_write = journal.atomic_write
+
+    def fail_after_journal_publish(path, content, *, mode=None):
+        original_write(path, content, mode=mode)
+        if path == journal.JOURNAL_PATH:
+            raise OSError("directory fsync failed after journal replacement")
+
+    monkeypatch.setattr(journal, "atomic_write", fail_after_journal_publish)
+
+    with pytest.raises(OSError, match="after journal replacement"):
+        journal.prepare_naiveproxy_mutation(
+            "bob", sample_config(), "old Caddyfile", service_was_active=False
+        )
+
+    pending = journal.load_pending_naiveproxy_mutation()
+    assert pending is not None
+    assert journal.load_naiveproxy_snapshot(pending) == {
+        "config": sample_config(),
+        "caddyfile": "old Caddyfile",
+    }
+

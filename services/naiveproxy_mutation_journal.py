@@ -249,7 +249,21 @@ def prepare_naiveproxy_mutation(
             mode=0o600,
         )
     except Exception:
-        snapshot_path.unlink(missing_ok=True)
+        # atomic_write may fail after os.replace(), for example when the
+        # directory fsync fails. Keep the snapshot whenever publication may
+        # have happened; deleting it could strand a visible journal.
+        try:
+            published_record = load_pending_naiveproxy_mutation()
+        except Exception:
+            published_record = None
+            publication_uncertain = True
+        else:
+            publication_uncertain = (
+                published_record is not None
+                and published_record["operation_id"] == operation_id
+            )
+        if not publication_uncertain:
+            snapshot_path.unlink(missing_ok=True)
         raise
     return record
 

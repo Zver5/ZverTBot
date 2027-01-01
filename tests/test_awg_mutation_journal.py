@@ -260,3 +260,32 @@ def test_runtime_peer_rollback_is_idempotent_when_peer_is_absent(monkeypatch):
     journal.remove_awg_runtime_peer("PUB-BOB")
 
     assert commands == [["/usr/bin/awg", "show", "awg0"]]
+
+
+def test_prepare_preserves_snapshot_if_journal_write_fails_after_publish(
+    tmp_path, monkeypatch
+):
+    import pytest
+
+    setup_paths(tmp_path, monkeypatch)
+    original_write = journal.atomic_write
+
+    def fail_after_journal_publish(path, content, *, mode=None):
+        original_write(path, content, mode=mode)
+        if path == journal.JOURNAL_PATH:
+            raise OSError("directory fsync failed after journal replacement")
+
+    monkeypatch.setattr(journal, "atomic_write", fail_after_journal_publish)
+
+    with pytest.raises(OSError, match="after journal replacement"):
+        journal.prepare_awg_mutation(
+            "bob", "PUB-BOB", "10.66.66.10", sample_config(), sample_registry()
+        )
+
+    pending = journal.load_pending_awg_mutation()
+    assert pending is not None
+    assert journal.load_awg_snapshot(pending) == {
+        "config": sample_config(),
+        "registry": sample_registry(),
+    }
+
