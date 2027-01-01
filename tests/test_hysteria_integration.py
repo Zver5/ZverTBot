@@ -5,6 +5,7 @@ import pytest
 from core import callback_router
 from handlers import client_delivery
 from services import client_service
+from services.native_mutation import NativeMutationResult, NativeMutationState
 from tests import make_vpn_clients
 from ui import keyboards
 
@@ -74,10 +75,10 @@ def test_delete_client_removes_hysteria_user_and_commits_metadata(monkeypatch):
         lambda username, proto=None: calls.append(("metadata", username, proto)),
     )
 
-    def fake_delete(username, *, on_commit=None):
+    def fake_delete(username, *, on_commit=None, operation_id=None):
         calls.append(("delete", username))
         on_commit()
-        return True, "deleted"
+        return NativeMutationResult(True, "deleted", NativeMutationState.COMMITTED)
 
     monkeypatch.setattr(client_service, "hysteria_delete_user", fake_delete)
 
@@ -168,7 +169,12 @@ def test_rename_hysteria_only_client_works_without_xray_config(
     monkeypatch.setattr(
         client_service,
         "hysteria_rename_user",
-        lambda old, new: calls.append(("hysteria", old, new)) or (True, "ok"),
+        lambda old, new, **kwargs: (
+            calls.append(("hysteria", old, new))
+            or NativeMutationResult(
+                True, "ok", NativeMutationState.COMMITTED
+            )
+        ),
     )
     monkeypatch.setattr(
         client_service,
@@ -193,7 +199,7 @@ def test_failed_hysteria_rename_rolls_back_usage(monkeypatch, _isolated_client_r
     monkeypatch.setattr(
         client_service,
         "list_vpn_clients",
-        lambda protocol: ["alice"] if protocol == "hysteria" else [],
+        lambda protocol: make_vpn_clients(["alice"], protocol) if protocol == "hysteria" else (),
     )
     monkeypatch.setattr(client_service, "load_awg_registry", lambda: {})
     monkeypatch.setattr(
@@ -210,7 +216,9 @@ def test_failed_hysteria_rename_rolls_back_usage(monkeypatch, _isolated_client_r
     monkeypatch.setattr(
         client_service,
         "hysteria_rename_user",
-        lambda _old, _new: False,
+        lambda _old, _new, **kwargs: NativeMutationResult(
+            False, "rename failed", NativeMutationState.NOT_COMMITTED
+        ),
     )
     monkeypatch.setattr("utils.validators.is_username_unique_vless", lambda _name: True)
     monkeypatch.setattr("utils.validators.is_username_unique_awg", lambda _name: True)
