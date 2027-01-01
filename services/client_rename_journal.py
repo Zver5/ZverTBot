@@ -319,7 +319,9 @@ def _restore_naiveproxy_traffic(record: dict) -> None:
             old_counters = clients[old_name]
             new_counters = clients.pop(new_name)
             if not isinstance(old_counters, dict) or not isinstance(new_counters, dict):
-                raise RuntimeError("Некорректные счётчики NaiveProxy traffic при откате")
+                raise RuntimeError(
+                    "Некорректные счётчики NaiveProxy traffic при откате"
+                )
             for key in ("uplink", "downlink"):
                 old_counters[key] = _counter(old_counters.get(key)) + _counter(
                     new_counters.get(key)
