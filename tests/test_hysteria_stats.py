@@ -55,6 +55,43 @@ def test_get_hysteria_online_returns_device_counts(monkeypatch):
     assert stats.get_hysteria_online() == {"alice": 2}
 
 
+
+def test_api_settings_brackets_ipv6_listener_and_uses_loopback(monkeypatch, tmp_path):
+    config_path = tmp_path / "hysteria.json"
+    config_path.write_text(
+        json.dumps(
+            {
+                "trafficStats": {
+                    "listen": "[::]:9999",
+                    "secret": "local-secret",
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(stats, "HYSTERIA_CONF", config_path)
+
+    assert stats._api_settings() == ("http://[::1]:9999", "local-secret")
+
+
+def test_api_settings_rejects_out_of_range_port(tmp_path, monkeypatch):
+    config_path = tmp_path / "hysteria.json"
+    config_path.write_text(
+        json.dumps(
+            {
+                "trafficStats": {
+                    "listen": "127.0.0.1:70000",
+                    "secret": "local-secret",
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(stats, "HYSTERIA_CONF", config_path)
+
+    assert stats._api_settings() is None
+
+
 def test_api_settings_rejects_missing_secret(tmp_path, monkeypatch):
     config_path = tmp_path / "hysteria.json"
     config_path.write_text(
