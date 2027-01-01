@@ -894,3 +894,153 @@ def test_collect_preserves_awg_snapshots_when_runtime_is_unavailable(
     assert client["_snap_up"] == 900
     assert client["_snap_down"] == 1800
 
+
+
+def _run_epoch_reset_collector(monkeypatch, tmp_path, protocol, raw, epoch):
+    module = _load_traffic_collector_module(f"{protocol}_epoch_reset_collector")
+    old_usage = {
+        "clients": {
+            "alice": {
+                "uplink": 1000,
+                "downlink": 2000,
+                "total": 3000,
+                "_snap_up": 100,
+                "_snap_down": 200,
+                "_counter_epoch": "old-generation:alice",
+                "proto": protocol,
+            }
+        }
+    }
+    writes = {}
+    monkeypatch.setattr(module, "OUT", tmp_path / f"{protocol}-usage.json")
+    monkeypatch.setattr(module, "load_usage_strict", lambda _path: old_usage)
+    monkeypatch.setattr(module, "get_xray_last_ips", lambda: {})
+    monkeypatch.setattr(module, "load_xray_config", lambda: {"inbounds": []})
+    monkeypatch.setattr(module, "get_vless_clients", lambda _config: [])
+    monkeypatch.setattr(module, "get_awg_raw_stats", lambda: {})
+    monkeypatch.setattr(module, "get_hysteria_raw_stats", lambda: None)
+    monkeypatch.setattr(module, "get_naiveproxy_raw_stats", lambda: None)
+    monkeypatch.setattr(module, "sync_and_archive", lambda _data: None)
+    monkeypatch.setattr(
+        module,
+        "atomic_write",
+        lambda _path, content: writes.update(content=content),
+    )
+
+    if protocol == "awg":
+        monkeypatch.setattr(module, "get_awg_raw_stats", lambda: {"alice": raw})
+    elif protocol == "hysteria":
+        monkeypatch.setattr(module, "get_hysteria_raw_stats", lambda: {"alice": raw})
+        monkeypatch.setattr(
+            module,
+            "get_service_invocation_id",
+            lambda _service: epoch.split(":", 1)[0],
+        )
+    elif protocol == "naiveproxy":
+        monkeypatch.setattr(module, "get_naiveproxy_raw_stats", lambda: {"alice": raw})
+        monkeypatch.setattr(module, "get_naiveproxy_counter_epoch", lambda: epoch)
+
+    module.collect()
+    return json.loads(writes["content"])["clients"]["alice"]
+
+
+def test_awg_counter_epoch_detects_reset_that_overtakes_previous_snapshot(
+    monkeypatch,
+    tmp_path,
+):
+    client = _run_epoch_reset_collector(
+        monkeypatch,
+        tmp_path,
+        "awg",
+        {"up": 500, "down": 600, "epoch": "new-generation:alice"},
+        "new-generation:alice",
+    )
+
+    assert client["uplink"] == 1500
+    assert client["downlink"] == 2600
+    assert client["_counter_epoch"] == "new-generation:alice"
+
+
+def test_hysteria_counter_epoch_detects_reset_that_overtakes_previous_snapshot(
+    monkeypatch,
+    tmp_path,
+):
+    client = _run_epoch_reset_collector(
+        monkeypatch,
+        tmp_path,
+        "hysteria",
+        {"tx": 500, "rx": 600},
+        "new-generation:alice",
+    )
+
+    assert client["uplink"] == 1500
+    assert client["downlink"] == 2600
+    assert client["_counter_epoch"] == "new-generation:alice"
+
+
+def test_naiveproxy_counter_epoch_detects_reset_that_overtakes_previous_snapshot(
+    monkeypatch,
+    tmp_path,
+):
+    client = _run_epoch_reset_collector(
+        monkeypatch,
+        tmp_path,
+        "naiveproxy",
+        {"uplink": 500, "downlink": 600},
+        "new-generation:alice",
+    )
+
+    assert client["uplink"] == 1500
+    assert client["downlink"] == 2600
+    assert client["_counter_epoch"] == "new-generation:alice"
+
+
+def test_xray_counter_epoch_detects_reset_that_overtakes_previous_snapshot(
+    monkeypatch,
+    tmp_path,
+):
+    module = _load_traffic_collector_module("xray_epoch_reset_collector")
+    old_usage = {
+        "clients": {
+            "alice": {
+                "uplink": 1000,
+                "downlink": 2000,
+                "total": 3000,
+                "_snap_up": 100,
+                "_snap_down": 200,
+                "_counter_epoch": "old-generation:old-uuid",
+                "proto": "vless",
+            }
+        }
+    }
+    writes = {}
+    channel = __import__("unittest.mock", fromlist=["Mock"]).Mock()
+    monkeypatch.setattr(module, "OUT", tmp_path / "xray-usage.json")
+    monkeypatch.setattr(module, "load_usage_strict", lambda _path: old_usage)
+    monkeypatch.setattr(module, "get_xray_last_ips", lambda: {})
+    monkeypatch.setattr(module, "load_xray_config", lambda: {"inbounds": []})
+    monkeypatch.setattr(
+        module,
+        "get_vless_clients",
+        lambda _config: [{"name": "alice", "id": "new-uuid"}],
+    )
+    monkeypatch.setattr(module, "get_service_invocation_id", lambda _service: "new-generation")
+    monkeypatch.setattr(module.grpc, "insecure_channel", lambda *_args: channel)
+    raw = iter([500, 600])
+    monkeypatch.setattr(module, "query_xray_stat", lambda _name: next(raw))
+    monkeypatch.setattr(module, "get_awg_raw_stats", lambda: {})
+    monkeypatch.setattr(module, "get_hysteria_raw_stats", lambda: None)
+    monkeypatch.setattr(module, "get_naiveproxy_raw_stats", lambda: None)
+    monkeypatch.setattr(module, "sync_and_archive", lambda _data: None)
+    monkeypatch.setattr(
+        module,
+        "atomic_write",
+        lambda _path, content: writes.update(content=content),
+    )
+
+    module.collect()
+
+    client = json.loads(writes["content"])["clients"]["alice"]
+    assert client["uplink"] == 1500
+    assert client["downlink"] == 2600
+    assert client["_counter_epoch"] == "new-generation:new-uuid"
