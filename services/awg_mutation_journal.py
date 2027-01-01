@@ -13,8 +13,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from config.paths import DATA_DIR
-from utils.atomic import atomic_write
 from services.native_mutation import NativeJournalPublicationError
+from utils.atomic import atomic_write
 from utils.client_operation_lock import client_operation_lock
 
 JOURNAL_PATH = DATA_DIR / "awg_mutation_journal.json"

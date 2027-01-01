@@ -1025,7 +1025,10 @@ def test_awg_add_returns_uncertain_when_journal_publication_is_uncertain(
     from types import SimpleNamespace
 
     from services.awg import client_manager as cm
-    from services.native_mutation import NativeJournalPublicationError, NativeMutationState
+    from services.native_mutation import (
+        NativeJournalPublicationError,
+        NativeMutationState,
+    )
 
     monkeypatch.setattr(cm, "is_username_unique_awg", lambda _username: True)
     monkeypatch.setattr(cm, "load_awg_config", lambda: "valid awg config")

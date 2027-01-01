@@ -2,8 +2,8 @@ import json
 import stat
 from copy import deepcopy
 
-from services.native_mutation import NativeJournalPublicationError
 from services import xray_mutation_journal as journal
+from services.native_mutation import NativeJournalPublicationError
 
 
 def sample_config():
