@@ -1147,3 +1147,24 @@ audit (run `53151517225`). The full suite passed: 3580 tests; coverage 83.57%
 Caddy validation, dependency audit and deployment-package verification all
 passed. A documentation-only follow-up will require its own exact-HEAD CI run.
 Isolated VPS upgrade/runtime validation has not started.
+
+
+### AWG recovery when the journal cannot be read (2027-01-01)
+
+The AWG provisioning adapter no longer converts an unreadable or missing
+recovery journal into an uncaught exception after the native operation has
+already returned `RECOVERY_REQUIRED`. It preserves the operation's
+reconciliation ID and returns the client identity even when the assigned IP
+cannot be established. The creation contract therefore permits an AWG
+`RECOVERY_REQUIRED` result without `assigned_address`; when an address is
+available it is still validated. Confirmed `SUCCEEDED` and `PARTIAL` AWG
+creations continue to require an assigned address and immutable client config.
+
+Regression tests cover the contract and adapter behavior with an unreadable
+journal, plus validation of a known address.
+
+Exact code-bearing HEAD `1220526b1156fddc5da939367fab23e9251ad241` passed all
+six CI jobs (run `53152807659`): 3582 tests passed; coverage 83.58% (80%
+required). Ruff, ShellCheck, Python compilation, strict MkDocs, NaiveProxy
+Caddy validation, dependency audit and deployment-package verification all
+passed. A documentation-only follow-up will require its own exact-HEAD CI run.
