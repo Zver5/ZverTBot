@@ -281,13 +281,6 @@ def hysteria_add_user(username: str) -> NativeMutationResult:
             NativeMutationState.UNCERTAIN,
             exc.operation_id,
         )
-    except NativeJournalPublicationError as exc:
-        return NativeMutationResult(
-            False,
-            str(exc),
-            NativeMutationState.UNCERTAIN,
-            exc.operation_id,
-        )
     except NativeRollbackError as exc:
         return NativeMutationResult(
             False,
@@ -335,6 +328,13 @@ def hysteria_rotate_credentials(username: str) -> NativeMutationResult:
             "Hysteria credentials rotated",
             NativeMutationState.COMMITTED,
             data=NativeMutationData(credential=password),
+        )
+    except NativeJournalPublicationError as exc:
+        return NativeMutationResult(
+            False,
+            str(exc),
+            NativeMutationState.UNCERTAIN,
+            exc.operation_id,
         )
     except NativeRollbackError as exc:
         return NativeMutationResult(
