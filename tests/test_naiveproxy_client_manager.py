@@ -157,6 +157,46 @@ def test_rename_user_preserves_password(monkeypatch):
     assert applied[0][2]["start_if_inactive"] is False
 
 
+
+def test_rename_user_missing_returns_not_committed(monkeypatch):
+    from services.native_mutation import NativeMutationState
+
+    monkeypatch.setattr(manager, "load_naive_config", lambda: sample_config())
+    result = manager.naiveproxy_rename_user(
+        "missing", "alice", operation_id="rename-operation"
+    )
+
+    assert result.success is False
+    assert result.state is NativeMutationState.NOT_COMMITTED
+    assert "не найден" in result.message
+
+
+def test_rename_user_rollback_failure_returns_uncertain(monkeypatch):
+    from services.native_mutation import NativeMutationState, NativeRollbackError
+
+    config = sample_config({"alice": "secret" * 4})
+    monkeypatch.setattr(manager, "load_naive_config", lambda: deepcopy(config))
+    monkeypatch.setattr(
+        manager,
+        "_apply",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(
+            NativeRollbackError(
+                "NaiveProxy rename rollback incomplete",
+                ("Caddy reload restore failed",),
+            )
+        ),
+    )
+    allow_cross_protocol_names(monkeypatch)
+
+    result = manager.naiveproxy_rename_user(
+        "alice", "carol", operation_id="rename-operation"
+    )
+
+    assert result.success is False
+    assert result.state is NativeMutationState.UNCERTAIN
+    assert result.operation_id == "rename-operation"
+
+
 def test_delete_user_refuses_to_remove_last_account(monkeypatch):
     config = sample_config({"alice": "p" * 32})
     monkeypatch.setattr(manager, "load_naive_config", lambda: deepcopy(config))
