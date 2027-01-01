@@ -110,9 +110,9 @@ def test_awg_add_user_not_ready(monkeypatch):
 
     monkeypatch.setattr(cm.subprocess, "run", fake_run)
 
-    ok, result = cm.awg_add_user("testuser")
+    native_result = cm.awg_add_user("testuser")
 
-    assert ok is False
+    assert native_result.success is False
     assert "Конфигурация AWG не готова" in result
     assert "PrivateKey содержит шаблонное значение" in result
     assert "не указан ListenPort" in result
@@ -129,9 +129,9 @@ def test_awg_add_user_rejects_invalid_username_before_side_effects(monkeypatch):
 
     monkeypatch.setattr(cm.subprocess, "run", unexpected_command)
 
-    ok, message = cm.awg_add_user("alice\n[Peer]")
+    native_result = cm.awg_add_user("alice\n[Peer]")
 
-    assert ok is False
+    assert native_result.success is False
     assert "Некорректное имя клиента" in message
 
 
@@ -172,9 +172,9 @@ def test_awg_add_user_success(monkeypatch):
 
     monkeypatch.setattr(cm, "add_peer_to_config", lambda *args: None)
 
-    ok, result = cm.awg_add_user("testuser")
+    native_result = cm.awg_add_user("testuser")
 
-    assert ok is True
+    assert native_result.success is True
     assert result == "10.66.66.10"
     assert "testuser" in registry
     assert registry["testuser"]["ip"] == "10.66.66.10"
@@ -212,9 +212,9 @@ def test_awg_add_user_config_export_failure_rolls_back_before_commit(monkeypatch
 
     monkeypatch.setattr(cm.subprocess, "run", fake_run)
 
-    ok, message = cm.awg_add_user("testuser")
+    native_result = cm.awg_add_user("testuser")
 
-    assert ok is False
+    assert native_result.success is False
     assert "конфигурацию клиента AWG" in message
     assert registry == {}
     assert calls[-1] == ["awg", "set", "awg0", "peer", "PUBKEY", "remove"]
@@ -266,9 +266,9 @@ def test_awg_add_user_rejects_nonempty_invalid_snapshot_before_commit(monkeypatc
 
     monkeypatch.setattr(cm.subprocess, "run", fake_run)
 
-    ok, message = cm.awg_add_user("testuser")
+    native_result = cm.awg_add_user("testuser")
 
-    assert ok is False
+    assert native_result.success is False
     assert "invalid Endpoint" in message
     assert registry == {}
     assert calls[-1] == ["awg", "set", "awg0", "peer", "PUBKEY", "remove"]
@@ -297,9 +297,9 @@ def test_awg_add_user_runtime_failure_rolls_back_registry(monkeypatch):
 
     monkeypatch.setattr(cm.subprocess, "run", fake_run)
 
-    ok, result = cm.awg_add_user("testuser")
+    native_result = cm.awg_add_user("testuser")
 
-    assert ok is False
+    assert native_result.success is False
     assert "Ошибка AWG runtime" in result
     assert "testuser" not in registry
 
@@ -359,9 +359,9 @@ def test_awg_add_user_config_failure_does_not_leave_partial_state(monkeypatch):
         fail_add_peer,
     )
 
-    ok, result = cm.awg_add_user("testuser")
+    native_result = cm.awg_add_user("testuser")
 
-    assert ok is False
+    assert native_result.success is False
     assert "Ошибка AWG" in result
     assert "testuser" not in registry
     assert calls[-1] == [
@@ -379,9 +379,9 @@ def test_awg_add_user_duplicate(monkeypatch):
 
     monkeypatch.setattr(cm, "is_username_unique_awg", lambda username: False)
 
-    ok, result = cm.awg_add_user("testuser")
+    native_result = cm.awg_add_user("testuser")
 
-    assert ok is False
+    assert native_result.success is False
     assert "Уже существует" in result
 
 
@@ -400,9 +400,9 @@ def test_awg_add_user_without_free_ip(monkeypatch):
 
     monkeypatch.setattr(cm.subprocess, "run", fake_run)
 
-    ok, result = cm.awg_add_user("testuser")
+    native_result = cm.awg_add_user("testuser")
 
-    assert ok is False
+    assert native_result.success is False
     assert "Нет свободных IP" in result
 
 
@@ -636,9 +636,9 @@ def test_awg_add_user_awg_not_installed(monkeypatch):
     monkeypatch.setattr(cm, "is_username_unique_awg", lambda u: True)
     monkeypatch.setattr(cm.shutil, "which", lambda cmd: None)
 
-    ok, msg = cm.awg_add_user("test_user")
+    native_result = cm.awg_add_user("test_user")
 
-    assert ok is False
+    assert native_result.success is False
     assert "AWG не установлен" in msg
 
 
@@ -649,9 +649,9 @@ def test_awg_add_user_conf_not_found(monkeypatch, tmp_path):
     monkeypatch.setattr(cm.shutil, "which", lambda cmd: "/usr/bin/awg")
     monkeypatch.setattr(cm, "AWG_CONF", tmp_path / "nonexistent.conf")
 
-    ok, msg = cm.awg_add_user("test_user")
+    native_result = cm.awg_add_user("test_user")
 
-    assert ok is False
+    assert native_result.success is False
     assert "Путь AWG не найден" in msg
 
 
@@ -701,9 +701,9 @@ def test_awg_add_user_config_failure_rollback_fails(monkeypatch, tmp_path):
         lambda u, p, i: (_ for _ in ()).throw(Exception("config add failed")),
     )
 
-    ok, msg = cm.awg_add_user("test_user")
+    native_result = cm.awg_add_user("test_user")
 
-    assert ok is False
+    assert native_result.success is False
     assert "Ошибка AWG" in msg
     assert call_count["rollback"] == 1
 
@@ -724,9 +724,9 @@ def test_awg_add_user_unexpected_exception(monkeypatch, tmp_path):
         cm.subprocess, "run", Mock(side_effect=RuntimeError("unexpected"))
     )
 
-    ok, msg = cm.awg_add_user("test_user")
+    native_result = cm.awg_add_user("test_user")
 
-    assert ok is False
+    assert native_result.success is False
     assert "Ошибка AWG" in msg
 
 
@@ -756,9 +756,9 @@ def test_awg_add_user_duplicate_in_vless(monkeypatch):
     monkeypatch.setattr(cm, "is_username_unique_awg", lambda username: True)
     monkeypatch.setattr(cm, "is_username_unique_vless", lambda username: False)
 
-    ok, result = cm.awg_add_user("testuser")
+    native_result = cm.awg_add_user("testuser")
 
-    assert ok is False
+    assert native_result.success is False
     assert "Уже существует" in result
 
 
