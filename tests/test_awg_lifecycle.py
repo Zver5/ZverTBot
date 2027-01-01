@@ -75,7 +75,7 @@ def test_awg_add_and_delete_isolated(monkeypatch, tmp_path):
     native_result = cm.awg_add_user("test_user")
 
     assert native_result.success is True
-    assert result == "10.66.66.8"
+    assert native_result.message == "10.66.66.8"
 
     assert "test_user" in registry
 
