@@ -891,13 +891,16 @@ passes `start_if_inactive=False`. A regression test verifies that rotating
 credentials does not start a stopped service.
 
 
-AWG's PARTIAL create result is intentionally narrower than SUCCEEDED: the peer
-and registry entry are committed, the assigned IP is retained, but initial
-config export failed. The private key remains in the persistent AWG registry,
-so the existing explicit client-card config action can regenerate a config
-later. The creation handler does not attempt delivery without a snapshot and
-does not repeat the mutation. Only SUCCEEDED carries the immutable config
-snapshot that is reused byte-for-byte for immediate QR and document delivery.
+AWG client-config export is now part of the native create transaction,
+before the durable journal is marked committed. The manager returns the exact
+generated config as a redacted native-result payload; the adapter wraps that
+same value in the immutable client-config contract. If export fails, the
+manager compensates the runtime peer, persistent config and registry while the
+prepared journal is still present. A verified rollback is a normal failure;
+an incomplete rollback remains UNCERTAIN with its durable operation ID.
+Consequently, a committed AWG creation cannot be represented as PARTIAL without
+a client-config snapshot. Regression tests cover export failure and verify
+rollback before commit, plus payload redaction.
 
 ### Rename identity validation follow-up
 
