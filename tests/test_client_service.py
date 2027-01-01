@@ -2,8 +2,9 @@
 Тесты для services/client_service.py — работа с VPN-клиентами.
 """
 
+from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock, mock_open, patch
+from unittest.mock import Mock, patch
 
 import pytest
 
@@ -34,6 +35,16 @@ def _isolate_durable_rename_journal(monkeypatch, request):
         ],
     )
 
+def _configure_qr_tempdir(monkeypatch, tmp_path):
+    monkeypatch.setattr(delivery.tempfile, "tempdir", str(tmp_path))
+
+
+def _fake_qrencode(command, *args, **kwargs):
+    output_path = command[command.index("-o") + 1]
+    Path(output_path).write_bytes(b"fake_image")
+    return SimpleNamespace(returncode=0)
+
+
 # ==========================================================
 # get_users_list
 # ==========================================================
@@ -63,18 +74,6 @@ def test_get_users_list_vless_without_xray_config(monkeypatch):
 
 def test_get_users_list_awg(monkeypatch):
     """Список AWG клиентов из реестра"""
-    monkeypatch.setattr(
-        cs,
-        "load_awg_registry",
-        lambda: {"awg_user1": {}, "awg_user2": {}},
-    )
-
-    result = cs.get_users_list("awg")
-
-    assert sorted(result) == ["awg_user1", "awg_user2"]
-
-
-def test_get_users_list_awg_uses_storage_loader(monkeypatch):
     monkeypatch.setattr(
         cs,
         "load_awg_registry",
@@ -299,40 +298,37 @@ def test_rename_client_updates_binding_string():
         assert saved["100"] == ["new"]
 
 
-def test_send_qr_or_conf_vless_success():
+def test_send_qr_or_conf_vless_success(monkeypatch, tmp_path):
     bot = Mock()
+    _configure_qr_tempdir(monkeypatch, tmp_path)
 
     with (
         patch("handlers.client_delivery.xray_get_link", return_value="vless://test"),
-        patch("handlers.client_delivery.subprocess.run"),
-        patch("builtins.open", mock_open(read_data=b"qr")),
-        patch("handlers.client_delivery.os.path.exists", return_value=False),
+        patch(
+            "handlers.client_delivery.subprocess.run",
+            side_effect=_fake_qrencode,
+        ),
     ):
         delivery.send_qr_or_conf(bot, 100, "client1", "vless")
 
-        bot.send_photo.assert_called_once()
+    bot.send_photo.assert_called_once()
+    assert list(tmp_path.iterdir()) == []
 
-
-def test_send_qr_or_conf_hysteria_sends_qr_before_link(monkeypatch):
+def test_send_qr_or_conf_hysteria_sends_qr_before_link(monkeypatch, tmp_path):
     bot = Mock()
     link = (
         "hysteria2://user:pass@1.2.3.4:53743/"
         "?obfs=salamander&obfs-password=secret&sni=1.2.3.4&insecure=0#user"
     )
-
-    qr_file = Mock()
-    qr_file.name = "/tmp/qr_hysteria_order_test.png"
-
     monkeypatch.setattr(delivery, "SERVER_IP", "1.2.3.4")
+    _configure_qr_tempdir(monkeypatch, tmp_path)
 
     with (
         patch("handlers.client_delivery.hysteria_get_link", return_value=link),
         patch(
-            "handlers.client_delivery.tempfile.NamedTemporaryFile", return_value=qr_file
+            "handlers.client_delivery.subprocess.run",
+            side_effect=_fake_qrencode,
         ),
-        patch("handlers.client_delivery.subprocess.run"),
-        patch("builtins.open", mock_open(read_data=b"qr")),
-        patch("handlers.client_delivery.os.path.exists", return_value=False),
     ):
         delivery.send_qr_or_conf(bot, 100, "user", "hysteria")
 
@@ -340,16 +336,14 @@ def test_send_qr_or_conf_hysteria_sends_qr_before_link(monkeypatch):
         "send_photo",
         "send_message",
     ]
-
     caption = bot.send_photo.call_args.kwargs["caption"]
     assert "Сервер: `1.2.3.4:53743`" in caption
     assert "Транспорт: `UDP`" in caption
     assert "SNI: `1.2.3.4`" in caption
     assert "Поток:" not in caption
-
     link_message = bot.send_message.call_args.args[1]
     assert "hysteria2://" in link_message
-
+    assert list(tmp_path.iterdir()) == []
 
 def test_send_qr_or_conf_vless_no_link():
     bot = Mock()
@@ -361,20 +355,24 @@ def test_send_qr_or_conf_vless_no_link():
             delivery.send_qr_or_conf(bot, 100, "client1", "vless")
 
 
-def test_send_qr_or_conf_vless_escapes_username_in_markdown():
+def test_send_qr_or_conf_vless_escapes_username_in_markdown(
+    monkeypatch, tmp_path
+):
     bot = Mock()
+    _configure_qr_tempdir(monkeypatch, tmp_path)
 
     with (
         patch("handlers.client_delivery.xray_get_link", return_value="vless://test"),
-        patch("handlers.client_delivery.subprocess.run"),
-        patch("builtins.open", mock_open(read_data=b"qr")),
-        patch("handlers.client_delivery.os.path.exists", return_value=False),
+        patch(
+            "handlers.client_delivery.subprocess.run",
+            side_effect=_fake_qrencode,
+        ),
     ):
         delivery.send_qr_or_conf(bot, 100, "user_test", "vless")
 
     caption = bot.send_photo.call_args.kwargs["caption"]
     assert "*VLESS QR:* `user_test`" in caption
-
+    assert list(tmp_path.iterdir()) == []
 
 def test_send_qr_or_conf_awg_no_config():
     bot = Mock()
@@ -472,17 +470,12 @@ def test_send_qr_or_conf_vless_multiple_links():
     bot.send_message.assert_called_once()
 
 
-def _fake_qr_open(path, mode="r", *args, **kwargs):
-    if "qr_" in str(path) and "b" in mode:
-        from io import BytesIO
-
-        return BytesIO(b"fake_image")
-    return open(path, mode, *args, **kwargs)
-
-
-def test_send_qr_or_conf_awg_escapes_username_in_markdown(monkeypatch):
+def test_send_qr_or_conf_awg_escapes_username_in_markdown(
+    monkeypatch, tmp_path
+):
     bot = Mock()
     monkeypatch.setattr(delivery, "get_awg_listen_port", lambda: "58352")
+    _configure_qr_tempdir(monkeypatch, tmp_path)
 
     with (
         patch("handlers.client_delivery.awg_get_config", return_value="awg-config"),
@@ -490,20 +483,21 @@ def test_send_qr_or_conf_awg_escapes_username_in_markdown(monkeypatch):
             "handlers.client_delivery.load_awg_registry",
             return_value={"user_test": {"ip": "10.66.66.10"}},
         ),
-        patch("handlers.client_delivery.subprocess.run"),
-        patch("builtins.open", side_effect=_fake_qr_open),
-        patch("handlers.client_delivery.os.path.exists", return_value=False),
+        patch(
+            "handlers.client_delivery.subprocess.run",
+            side_effect=_fake_qrencode,
+        ),
     ):
         delivery.send_qr_or_conf(bot, 100, "user_test", "awg")
 
     caption = bot.send_photo.call_args.kwargs["caption"]
     assert "*AWG QR + Конфиг:* `user_test`" in caption
+    assert list(tmp_path.iterdir()) == []
 
-
-def test_send_qr_or_conf_awg_success():
+def test_send_qr_or_conf_awg_success(monkeypatch, tmp_path):
     bot = Mock()
-    monkeypatch = __import__("pytest").MonkeyPatch()
     monkeypatch.setattr(delivery, "get_awg_listen_port", lambda: "58352")
+    _configure_qr_tempdir(monkeypatch, tmp_path)
 
     with (
         patch("handlers.client_delivery.awg_get_config", return_value="awg-config"),
@@ -511,36 +505,33 @@ def test_send_qr_or_conf_awg_success():
             "handlers.client_delivery.load_awg_registry",
             return_value={"client1": {"ip": "10.66.66.10"}},
         ),
-        patch("handlers.client_delivery.subprocess.run"),
-        patch("builtins.open", side_effect=_fake_qr_open),
-        patch("handlers.client_delivery.os.path.exists", return_value=False),
+        patch(
+            "handlers.client_delivery.subprocess.run",
+            side_effect=_fake_qrencode,
+        ),
     ):
         delivery.send_qr_or_conf(bot, 100, "client1", "awg")
 
     bot.send_photo.assert_called_once()
     bot.send_document.assert_called_once()
+    assert list(tmp_path.iterdir()) == []
 
-
-def test_send_qr_or_conf_send_vless_links():
+def test_send_qr_or_conf_send_vless_links(monkeypatch, tmp_path):
     bot = Mock()
-
-    def fake_qrencode(*args, **kwargs):
-        with open("/tmp/qr_client1.png", "wb") as f:
-            f.write(b"qr")
+    _configure_qr_tempdir(monkeypatch, tmp_path)
 
     with (
         patch("handlers.client_delivery.xray_get_link", return_value="vless://test"),
         patch(
             "handlers.client_delivery.subprocess.run",
-            side_effect=fake_qrencode,
+            side_effect=_fake_qrencode,
         ),
     ):
         delivery.send_qr_or_conf(bot, 100, "client1", "vless")
 
-    # Отправляется только QR-код.
     bot.send_photo.assert_called_once()
     bot.send_message.assert_not_called()
-
+    assert list(tmp_path.iterdir()) == []
 
 def test_rename_client_xray_exception():
     """
@@ -1189,25 +1180,24 @@ def test_send_qr_or_conf_vless_config_only_urlsplit_exception(monkeypatch):
     assert "🔗 VLESS" in call_args[0][1]
 
 
-def test_send_qr_or_conf_awg_oserror(monkeypatch):
+def test_send_qr_or_conf_awg_missing_listen_port(monkeypatch, tmp_path):
     bot = Mock()
     monkeypatch.setattr(delivery, "get_awg_listen_port", lambda: "N/A")
-
-    monkeypatch.setattr(delivery, "awg_get_config", lambda u: "awg-config")
+    monkeypatch.setattr(delivery, "awg_get_config", lambda username: "awg-config")
     monkeypatch.setattr(
-        delivery, "load_awg_registry", lambda: {"client1": {"ip": "10.66.66.10"}}
+        delivery,
+        "load_awg_registry",
+        lambda: {"client1": {"ip": "10.66.66.10"}},
     )
-    monkeypatch.setattr(delivery.subprocess, "run", lambda *a, **kw: None)
-    monkeypatch.setattr(delivery.os.path, "exists", lambda p: False)
+    _configure_qr_tempdir(monkeypatch, tmp_path)
+    monkeypatch.setattr(delivery.subprocess, "run", _fake_qrencode)
 
-    with patch("builtins.open", side_effect=_fake_qr_open):
-        delivery.send_qr_or_conf(bot, 100, "client1", "awg")
+    delivery.send_qr_or_conf(bot, 100, "client1", "awg")
 
     bot.send_photo.assert_called_once()
     bot.send_document.assert_called_once()
-    call_args = bot.send_photo.call_args
-    assert "N/A" in call_args[1]["caption"]
-
+    assert "N/A" in bot.send_photo.call_args.kwargs["caption"]
+    assert list(tmp_path.iterdir()) == []
 
 def test_send_qr_or_conf_unknown_proto():
     bot = Mock()
@@ -1359,23 +1349,22 @@ def test_send_qr_or_conf_vless_config_only_ports(monkeypatch):
     assert "conf:vless:client1*all" in callback_data
 
 
-def test_send_qr_or_conf_awg_listen_port_success(monkeypatch):
+def test_send_qr_or_conf_awg_listen_port_success(monkeypatch, tmp_path):
     bot = Mock()
     monkeypatch.setattr(delivery, "get_awg_listen_port", lambda: "12345")
-
-    monkeypatch.setattr(delivery, "awg_get_config", lambda u: "awg-config")
+    monkeypatch.setattr(delivery, "awg_get_config", lambda username: "awg-config")
     monkeypatch.setattr(
-        delivery, "load_awg_registry", lambda: {"client1": {"ip": "10.66.66.10"}}
+        delivery,
+        "load_awg_registry",
+        lambda: {"client1": {"ip": "10.66.66.10"}},
     )
-    monkeypatch.setattr(delivery.subprocess, "run", lambda *a, **kw: None)
-    monkeypatch.setattr(delivery.os.path, "exists", lambda p: False)
+    _configure_qr_tempdir(monkeypatch, tmp_path)
+    monkeypatch.setattr(delivery.subprocess, "run", _fake_qrencode)
 
-    with patch("builtins.open", side_effect=_fake_qr_open):
-        delivery.send_qr_or_conf(bot, 100, "client1", "awg")
+    delivery.send_qr_or_conf(bot, 100, "client1", "awg")
 
-    call_args = bot.send_photo.call_args
-    assert "12345" in call_args[1]["caption"]
-
+    assert "12345" in bot.send_photo.call_args.kwargs["caption"]
+    assert list(tmp_path.iterdir()) == []
 
 def test_show_history_action_send_exception_with_mid(monkeypatch):
     monkeypatch.setattr(delivery, "load_history", lambda: 1 / 0)
@@ -1650,21 +1639,20 @@ def test_send_qr_or_conf_vless_config_caption_escapes_username(monkeypatch):
     print("Передано в Telegram:", repr(args[1].splitlines()[0]))
 
 
-def test_send_qr_or_conf_naiveproxy_caption_uses_real_line_breaks(monkeypatch):
+def test_send_qr_or_conf_naiveproxy_caption_uses_real_line_breaks(
+    monkeypatch, tmp_path
+):
     bot = Mock()
     link = "naive+https://user:password@1.2.3.4:8443?padding=true#NaiveProxy"
-    qr_file = Mock()
-    qr_file.name = "/tmp/qr_naiveproxy_linebreak_test.png"
     monkeypatch.setattr(delivery, "SERVER_IP", "1.2.3.4")
+    _configure_qr_tempdir(monkeypatch, tmp_path)
 
     with (
         patch("handlers.client_delivery.naiveproxy_get_link", return_value=link),
         patch(
-            "handlers.client_delivery.tempfile.NamedTemporaryFile", return_value=qr_file
+            "handlers.client_delivery.subprocess.run",
+            side_effect=_fake_qrencode,
         ),
-        patch("handlers.client_delivery.subprocess.run"),
-        patch("builtins.open", mock_open(read_data=b"qr")),
-        patch("handlers.client_delivery.os.path.exists", return_value=False),
     ):
         delivery.send_qr_or_conf(bot, 100, "user", "naiveproxy")
 
@@ -1672,3 +1660,5 @@ def test_send_qr_or_conf_naiveproxy_caption_uses_real_line_breaks(monkeypatch):
     assert "NaiveProxy QR:* `user`\n" in caption
     assert "Сервер: `1.2.3.4`\n" in caption
     assert r"\n" not in caption
+    assert list(tmp_path.iterdir()) == []
+

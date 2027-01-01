@@ -59,16 +59,22 @@ def test_awg_registry_isolation(monkeypatch, tmp_path):
     Проверка, что реестр AWG можно полностью заменить.
     """
 
+    import data.storage as storage
     import services.awg.client_manager as cm
 
     fake_registry = tmp_path / "awg_users.json"
-
-    fake_registry.write_text('{"test": {"ip": "10.66.66.8"}}', encoding="utf-8")
-
-    registry = {"test": {"ip": "10.66.66.8"}}
-
-    monkeypatch.setattr(cm, "load_awg_registry", lambda: registry.copy())
+    fake_registry.write_text(
+        '{"test": {"ip": "10.66.66.8"}}',
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(storage, "AWG_USERS_JSON", fake_registry)
 
     data = cm.load_awg_registry()
+    assert data == {"test": {"ip": "10.66.66.8"}}
 
-    assert data["test"]["ip"] == "10.66.66.8"
+    data["another"] = {"ip": "10.66.66.9"}
+    cm.save_awg_registry(data)
+
+    reloaded = cm.load_awg_registry()
+    assert reloaded == data
+    assert '"another"' in fake_registry.read_text(encoding="utf-8")

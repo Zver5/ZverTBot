@@ -1,3 +1,5 @@
+"""Mocked Hysteria workflow tests; no installed daemon or live service is required."""
+
 from unittest.mock import Mock
 
 import pytest

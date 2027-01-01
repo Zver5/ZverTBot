@@ -156,7 +156,25 @@ def test_missing_optional_service_is_skipped(mock_systemctl):
     )
 
     assert result.skipped is True
+    assert result.healthy is True
+    assert result.failure is None
     assert result.details == "service not installed"
+
+
+def test_missing_optional_service_can_be_explicitly_down():
+    with patch(
+        "services.vps_monitor._systemctl",
+        return_value=completed(""),
+    ):
+        result = check_long_running_service(
+            "custom-agent",
+            MonitorCategory.OPTIONAL,
+            missing_is_healthy=False,
+        )
+
+    assert result.healthy is False
+    assert result.skipped is False
+    assert result.failure == MonitorFailure.NOT_INSTALLED
 
 
 @patch("services.vps_monitor._systemctl")
@@ -523,6 +541,7 @@ def test_awg_without_installation_is_skipped():
         result = check_awg_service()
 
     assert result.skipped is True
+    assert result.healthy is True
     assert result.failure is None
     assert result.details == "AWG service not installed"
 
@@ -570,7 +589,8 @@ def test_awg_active_and_interface_is_healthy(mock_port, mock_discover, mock_syst
     mock_systemctl.return_value = completed("active\n")
     mock_port.return_value = 58352
 
-    result = check_awg_service()
+    with patch("services.vps_monitor.is_awg_installed", return_value=True):
+        result = check_awg_service()
 
     assert result.healthy is True
     assert "awg-quick@awg1" in result.details
@@ -596,7 +616,8 @@ def test_awg_multiple_units_are_all_checked():
             side_effect=[58352, 58353],
         ) as mock_port,
     ):
-        result = check_awg_service()
+        with patch("services.vps_monitor.is_awg_installed", return_value=True):
+            result = check_awg_service()
 
     assert result.healthy is True
     assert "awg-quick@awg0" in result.details
@@ -625,7 +646,8 @@ def test_awg_one_failed_unit_makes_aggregate_down():
             return_value=58352,
         ),
     ):
-        result = check_awg_service()
+        with patch("services.vps_monitor.is_awg_installed", return_value=True):
+            result = check_awg_service()
 
     assert result.healthy is False
     assert "awg-quick@awg0" in result.details
@@ -641,7 +663,8 @@ def test_awg_interface_failure_is_down(mock_port, mock_discover, mock_systemctl)
     mock_systemctl.return_value = completed("active\n")
     mock_port.return_value = None
 
-    result = check_awg_service()
+    with patch("services.vps_monitor.is_awg_installed", return_value=True):
+        result = check_awg_service()
 
     assert result.healthy is False
     assert "unavailable" in result.details
@@ -774,6 +797,36 @@ def test_ssh_requires_tcp_22(mock_systemctl):
 
 
 @patch("services.vps_monitor._systemctl")
+def test_missing_fail2ban_service_skips_client_probe(mock_systemctl):
+    mock_systemctl.return_value = completed("")
+
+    with patch(
+        "services.vps_monitor.subprocess.run",
+        side_effect=AssertionError("client probe must not run"),
+    ):
+        result = check_fail2ban()
+
+    assert result.skipped is True
+    assert result.healthy is True
+    assert result.failure is None
+
+
+def test_missing_ssh_service_skips_tcp_probe():
+    with (
+        patch("services.vps_monitor._systemctl", return_value=completed("")),
+        patch(
+            "services.vps_monitor._tcp_check",
+            side_effect=AssertionError("TCP probe must not run"),
+        ),
+    ):
+        result = check_ssh()
+
+    assert result.skipped is True
+    assert result.healthy is True
+    assert result.failure is None
+
+
+@patch("services.vps_monitor._systemctl")
 def test_fail2ban_client_must_respond(mock_systemctl):
     mock_systemctl.side_effect = [
         completed("fail2ban.service enabled\n"),
@@ -805,6 +858,24 @@ def test_fail2ban_client_failure_is_down(mock_systemctl):
 
     assert result.healthy is False
     assert "failed" in result.details
+
+
+@patch("services.vps_monitor._systemctl")
+def test_fail2ban_missing_client_binary_is_reported(mock_systemctl):
+    mock_systemctl.side_effect = [
+        completed("fail2ban.service enabled\n"),
+        completed("active\n"),
+    ]
+
+    with patch(
+        "services.vps_monitor.subprocess.run",
+        side_effect=FileNotFoundError("fail2ban-client not found"),
+    ):
+        result = check_fail2ban()
+
+    assert result.healthy is False
+    assert result.failure == MonitorFailure.CLIENT_FAILED
+    assert "fail2ban-client unavailable" in result.details
 
 
 @patch("services.vps_monitor.check_external_monitors")
@@ -935,6 +1006,105 @@ def test_backup_cloud_skipped_without_configuration(monkeypatch):
     assert result.name == "backup_cloud"
     assert result.healthy is True
     assert result.skipped is True
+
+
+
+def test_hysteria_missing_binary_is_skipped():
+    with patch("services.vps_monitor.is_hysteria_installed", return_value=False):
+        result = __import__(
+            "services.vps_monitor", fromlist=["check_hysteria"]
+        ).check_hysteria()
+
+    assert result.skipped is True
+    assert result.healthy is True
+    assert result.failure is None
+
+
+def test_hysteria_missing_unit_preserves_skipped_state(monkeypatch, tmp_path):
+    from services.vps_monitor import check_hysteria
+
+    config = tmp_path / "hysteria.json"
+    config.write_text("{}", encoding="utf-8")
+    monkeypatch.setattr("services.vps_monitor.HYSTERIA_CONF", config)
+    monkeypatch.setattr("services.vps_monitor.is_hysteria_installed", lambda: True)
+    monkeypatch.setattr(
+        "services.vps_monitor.check_long_running_service",
+        lambda *_args, **_kwargs: MonitorResult(
+            name="hysteria-server",
+            category=MonitorCategory.OPTIONAL,
+            healthy=True,
+            details="service not installed",
+            skipped=True,
+        ),
+    )
+
+    result = check_hysteria()
+
+    assert result.skipped is True
+    assert result.healthy is True
+    assert result.failure is None
+
+
+def test_naiveproxy_missing_binary_is_skipped():
+    from services.vps_monitor import check_naiveproxy
+
+    with patch("services.vps_monitor.is_naiveproxy_installed", return_value=False):
+        result = check_naiveproxy()
+
+    assert result.skipped is True
+    assert result.healthy is True
+    assert result.failure is None
+
+
+def test_naiveproxy_missing_unit_preserves_skipped_state(monkeypatch, tmp_path):
+    from services.vps_monitor import check_naiveproxy
+
+    config = tmp_path / "naiveproxy.json"
+    config.write_text("{}", encoding="utf-8")
+    monkeypatch.setattr("services.vps_monitor.NAIVEPROXY_CONF", config)
+    monkeypatch.setattr("services.vps_monitor.is_naiveproxy_installed", lambda: True)
+    monkeypatch.setattr(
+        "services.vps_monitor.check_long_running_service",
+        lambda *_args, **_kwargs: MonitorResult(
+            name="naiveproxy",
+            category=MonitorCategory.OPTIONAL,
+            healthy=True,
+            details="service not installed",
+            skipped=True,
+        ),
+    )
+
+    result = check_naiveproxy()
+
+    assert result.skipped is True
+    assert result.healthy is True
+    assert result.failure is None
+
+
+def test_check_all_continues_after_unexpected_optional_check_error(monkeypatch):
+    from services.vps_monitor import check_all
+
+    healthy = MonitorResult(
+        name="naiveproxy",
+        category=MonitorCategory.OPTIONAL,
+        healthy=True,
+    )
+    monkeypatch.setattr(
+        "services.vps_monitor.check_hysteria",
+        lambda: (_ for _ in ()).throw(RuntimeError("broken hysteria probe")),
+    )
+    monkeypatch.setattr(
+        "services.vps_monitor.check_naiveproxy",
+        lambda: healthy,
+    )
+    monkeypatch.setattr("services.vps_monitor.check_external_monitors", lambda: [])
+
+    results = check_all()
+    by_name = {item.name: item for item in results}
+
+    assert by_name["hysteria"].failure == MonitorFailure.CHECK_FAILED
+    assert "broken hysteria probe" in by_name["hysteria"].details
+    assert by_name["naiveproxy"] is healthy
 
 
 def test_backup_cloud_skipped_when_remote_is_missing(monkeypatch):

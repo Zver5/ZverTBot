@@ -46,50 +46,62 @@ def test_lock_is_reentrant_in_same_thread():
 
 
 def test_lock_blocks_other_process(tmp_path):
+    import os
+
     marker = tmp_path / "entered"
-
+    ready = tmp_path / "ready"
     child_code = """
-import time
+import os
 from pathlib import Path
-from utils.client_operation_lock import client_operation_lock
+import utils.client_operation_lock as lock_module
 
-marker = Path(__import__("os").environ["LOCK_TEST_MARKER"])
+lock_module.LOCK_FILE = Path(os.environ["ZVERTBOT_TEST_LOCK_FILE"])
+marker = Path(os.environ["LOCK_TEST_MARKER"])
+ready = Path(os.environ["LOCK_TEST_READY"])
 
-@client_operation_lock
+@lock_module.client_operation_lock
 def worker():
     marker.write_text("entered")
-    time.sleep(0.3)
 
+ready.write_text("ready")
 worker()
 """
 
-    import os
-
     env = os.environ.copy()
     env["LOCK_TEST_MARKER"] = str(marker)
+    env["LOCK_TEST_READY"] = str(ready)
 
     process = None
 
     @client_operation_lock
     def first():
         nonlocal process
-
         process = subprocess.Popen(
             [sys.executable, "-c", child_code],
             env=env,
         )
 
+        deadline = time.monotonic() + 3
+        while not ready.exists() and process.poll() is None:
+            if time.monotonic() >= deadline:
+                raise AssertionError("Child process did not reach lock attempt")
+            time.sleep(0.01)
+
+        assert ready.exists(), "Child process exited before attempting the lock"
         time.sleep(0.15)
+        assert not marker.exists(), "Child entered the critical section while lock held"
+        assert process.poll() is None, "Child should be blocked waiting for the lock"
 
-        # Независимый процесс должен ждать освобождения flock.
-        assert not marker.exists()
-
-    first()
-
-    process.wait(timeout=3)
+    try:
+        first()
+        process.wait(timeout=3)
+    finally:
+        if process is not None and process.poll() is None:
+            process.terminate()
+            process.wait(timeout=3)
 
     assert process.returncode == 0
-    assert marker.read_text() == "entered"
+    assert marker.read_text(encoding="utf-8") == "entered"
 
 
 def test_lock_file_is_not_truncated_and_permissions_are_private(tmp_path, monkeypatch):

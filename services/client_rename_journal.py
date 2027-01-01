@@ -14,7 +14,12 @@ from utils.atomic import atomic_write
 from utils.client_operation_lock import client_operation_lock
 from utils.logger import logger
 
-JOURNAL_PATH = DATA_DIR / "client_rename_journal.json"
+JOURNAL_PATH = Path(
+    os.getenv(
+        "ZVERTBOT_CLIENT_RENAME_JOURNAL",
+        str(DATA_DIR / "client_rename_journal.json"),
+    )
+)
 _SCHEMA_VERSION = 1
 _MAX_JOURNAL_SIZE = 1024 * 1024
 

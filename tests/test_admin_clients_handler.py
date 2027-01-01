@@ -193,7 +193,7 @@ class TestHandleListsDeleteCallback:
         ):
             handle_qr_config_callback(mock_bot, 111222, mock_call, "conf:vless:user1")
 
-    def test_conf_awg(self, mock_bot, mock_call):
+    def test_conf_awg(self, mock_bot, mock_call, tmp_path):
         with (
             patch(
                 "handlers.client_delivery.awg_get_config",
@@ -203,17 +203,19 @@ class TestHandleListsDeleteCallback:
                 "handlers.client_delivery.load_awg_registry",
                 return_value={"user1": {"ip": "10.66.66.10"}},
             ),
+            patch("handlers.client_delivery.get_awg_listen_port", return_value=58352),
+            patch.object(
+                __import__("handlers.client_delivery", fromlist=["tempfile"]).tempfile,
+                "tempdir",
+                str(tmp_path),
+            ),
             patch(
                 "handlers.client_delivery.subprocess.run",
                 side_effect=lambda *args, **kwargs: Path(
                     args[0][args[0].index("-o") + 1]
                 ).write_bytes(b"fake qr"),
             ),
-            patch(
-                "handlers.client_delivery.os.path.exists",
-                side_effect=lambda path: Path(path).exists(),
-            ),
-            patch("handlers.client_delivery.os.remove"),
+
         ):
             result = handle_qr_config_callback(
                 mock_bot, 111222, mock_call, "conf:awg:user1"
@@ -223,6 +225,7 @@ class TestHandleListsDeleteCallback:
         mock_bot.answer_callback_query.assert_not_called()
         mock_bot.send_photo.assert_called_once()
         mock_bot.send_document.assert_called_once()
+        assert list(tmp_path.iterdir()) == []
 
     def test_search_vless(self, mock_bot, mock_call):
         result = handle_search_callback(

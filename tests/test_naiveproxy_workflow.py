@@ -1,3 +1,5 @@
+"""Mocked NaiveProxy workflow tests; no installed daemon or live service is required."""
+
 from unittest.mock import Mock
 
 from core import callback_router
