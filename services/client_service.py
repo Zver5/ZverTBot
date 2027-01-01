@@ -500,8 +500,11 @@ def rename_client(old_name, new_name):
             errors.append(f"bindings: {e}")
             raise
 
-    except Exception:
-        # Rollback в обратном порядке.
+    except Exception as original_error:
+        if not errors:
+            errors.append(f"rename: {original_error}")
+        # First attempt the explicit compensating actions below, then reconcile
+        # every store against the durable pre-operation snapshot.
         if awg_changed:
             try:
                 save_awg_registry(copy.deepcopy(original_awg))
@@ -569,7 +572,8 @@ def rename_client(old_name, new_name):
                 errors.append(f"rollback usage: {rollback_error}")
 
         try:
-            recover_pending_client_rename()
+            if not recover_pending_client_rename():
+                raise RuntimeError("Журнал переименования не найден при восстановлении")
         except Exception as recovery_error:
             errors.append(
                 "durable rename recovery required: "
