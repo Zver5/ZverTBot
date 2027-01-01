@@ -18,7 +18,25 @@ def allow_vless_username(monkeypatch, tmp_path):
     monkeypatch.setattr(cm, "AWG_CONF", conf)
     monkeypatch.setattr(cm.shutil, "which", lambda name: "/usr/bin/awg")
     monkeypatch.setattr(cm, "get_awg_readiness", lambda config: (True, []))
-    monkeypatch.setattr(cm, "awg_get_config", lambda _username: "client config")
+
+    def valid_client_config(username):
+        registry = cm.load_awg_registry()
+        record = registry.get(username, {}) if isinstance(registry, dict) else {}
+        address = record.get("ip", "10.66.66.10") if isinstance(record, dict) else "10.66.66.10"
+        return (
+            "[Interface]\\n"
+            "PrivateKey = CLIENT_PRIVATE_KEY\\n"
+            f"Address = {address}/24\\n"
+            "Jc = 5\\nJmin = 10\\nJmax = 50\\n"
+            "S1 = 1\\nS2 = 2\\nS3 = 3\\nS4 = 4\\n"
+            "H1 = 5\\nH2 = 6\\nH3 = 7\\nH4 = 8\\n"
+            "[Peer]\\n"
+            "PublicKey = SERVER_PUBLIC_KEY\\n"
+            "Endpoint = vpn.example:58352\\n"
+            "AllowedIPs = 0.0.0.0/0, ::/0\\n"
+        )
+
+    monkeypatch.setattr(cm, "awg_get_config", valid_client_config)
 
     journal = {"record": None}
 
@@ -194,6 +212,60 @@ def test_awg_add_user_config_export_failure_rolls_back_before_commit(monkeypatch
 
     assert ok is False
     assert "конфигурацию клиента AWG" in message
+    assert registry == {}
+    assert calls[-1] == ["awg", "set", "awg0", "peer", "PUBKEY", "remove"]
+
+
+
+def test_awg_add_user_rejects_nonempty_invalid_snapshot_before_commit(monkeypatch):
+    from services.awg import client_manager as cm
+
+    registry = {}
+    calls = []
+    monkeypatch.setattr(cm, "is_username_unique_awg", lambda _username: True)
+    monkeypatch.setattr(cm, "find_free_awg_ip", lambda: "10.66.66.10")
+    monkeypatch.setattr(cm, "load_awg_registry", lambda: registry)
+
+    def save_registry(data):
+        registry.clear()
+        registry.update(data)
+
+    monkeypatch.setattr(cm, "save_awg_registry", save_registry)
+    monkeypatch.setattr(cm, "add_peer_to_config", lambda *_args: None)
+    monkeypatch.setattr(cm, "save_awg_config", lambda _config: None)
+    monkeypatch.setattr(
+        cm,
+        "awg_get_config",
+        lambda _username: (
+            "[Interface]\\n"
+            "PrivateKey = CLIENT_PRIVATE_KEY\\n"
+            "Address = 10.66.66.10/24\\n"
+            "Jc = 5\\nJmin = 10\\nJmax = 50\\n"
+            "S1 = 1\\nS2 = 2\\nS3 = 3\\nS4 = 4\\n"
+            "H1 = 5\\nH2 = 6\\nH3 = 7\\nH4 = 8\\n"
+            "[Peer]\\n"
+            "PublicKey = SERVER_PUBLIC_KEY\\n"
+            "Endpoint = :58352\\n"
+            "AllowedIPs = 0.0.0.0/0, ::/0\\n"
+        ),
+    )
+
+    def fake_run(args, **kwargs):
+        calls.append(args)
+
+        class Result:
+            returncode = 0
+            stderr = ""
+            stdout = "PRIVKEY" if args == ["awg", "genkey"] else "PUBKEY"
+
+        return Result()
+
+    monkeypatch.setattr(cm.subprocess, "run", fake_run)
+
+    ok, message = cm.awg_add_user("testuser")
+
+    assert ok is False
+    assert "invalid Endpoint" in message
     assert registry == {}
     assert calls[-1] == ["awg", "set", "awg0", "peer", "PUBKEY", "remove"]
 
