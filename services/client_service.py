@@ -588,7 +588,10 @@ def rename_client(old_name, new_name):
         except Exception as journal_error:
             errors.append(f"commit rename journal: {journal_error}")
             try:
-                recover_pending_client_rename()
+                if not recover_pending_client_rename():
+                    raise RuntimeError(
+                        "Журнал переименования не найден после ошибки фиксации"
+                    )
             except Exception as recovery_error:
                 errors.append(
                     "durable rename recovery required: "
