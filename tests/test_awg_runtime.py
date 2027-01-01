@@ -7,8 +7,8 @@ from services.awg.runtime import (
     AwgPeerRuntime,
     _parse_show_output,
     extract_endpoint_ip,
-    get_latest_handshakes,
-    get_runtime_peers,
+    get_latest_handshakes_snapshot,
+    get_runtime_peers_snapshot,
 )
 
 
@@ -138,7 +138,7 @@ def test_parse_show_output_rejects_empty_or_unrecognized_interface():
         _parse_show_output("peer: KEY1\n  allowed ips: 10.66.66.20/32")
 
 
-def test_get_runtime_peers(monkeypatch):
+def test_get_runtime_peers_snapshot(monkeypatch):
     completed = subprocess.CompletedProcess(
         args=["awg", "show", "awg0"],
         returncode=0,
@@ -158,12 +158,12 @@ def test_get_runtime_peers(monkeypatch):
         lambda *args, **kwargs: completed,
     )
 
-    result = get_runtime_peers()
+    result = get_runtime_peers_snapshot()
 
     assert result["KEY1"].allowed_ip == "10.66.66.20"
 
 
-def test_get_runtime_peers_returns_empty_on_command_failure(monkeypatch):
+def test_get_runtime_peers_snapshot_returns_none_on_command_failure(monkeypatch):
     def raise_error(*args, **kwargs):
         raise subprocess.CalledProcessError(1, args[0])
 
@@ -172,10 +172,10 @@ def test_get_runtime_peers_returns_empty_on_command_failure(monkeypatch):
         raise_error,
     )
 
-    assert get_runtime_peers() == {}
+    assert get_runtime_peers_snapshot() is None
 
 
-def test_get_runtime_peers_returns_empty_on_timeout(monkeypatch):
+def test_get_runtime_peers_snapshot_returns_none_on_timeout(monkeypatch):
     def raise_error(*args, **kwargs):
         raise subprocess.TimeoutExpired(args[0], 5)
 
@@ -184,10 +184,10 @@ def test_get_runtime_peers_returns_empty_on_timeout(monkeypatch):
         raise_error,
     )
 
-    assert get_runtime_peers() == {}
+    assert get_runtime_peers_snapshot() is None
 
 
-def test_get_latest_handshakes(monkeypatch):
+def test_get_latest_handshakes_snapshot(monkeypatch):
     completed = subprocess.CompletedProcess(
         args=["awg", "show", "awg0", "latest-handshakes"],
         returncode=0,
@@ -200,7 +200,7 @@ def test_get_latest_handshakes(monkeypatch):
         lambda *args, **kwargs: completed,
     )
 
-    assert get_latest_handshakes() == {
+    assert get_latest_handshakes_snapshot() == {
         "KEY1": 1757800000,
         "KEY2": 1757800010,
     }
@@ -242,7 +242,7 @@ def test_get_latest_handshakes_snapshot_returns_valid_empty_and_data(monkeypatch
     assert awg_runtime.get_latest_handshakes_snapshot() == {}
 
 
-def test_get_latest_handshakes_returns_empty_on_failure(monkeypatch):
+def test_get_latest_handshakes_snapshot_returns_none_on_failure(monkeypatch):
     monkeypatch.setattr(
         "services.awg.runtime.subprocess.run",
         lambda *args, **kwargs: (_ for _ in ()).throw(
@@ -250,7 +250,7 @@ def test_get_latest_handshakes_returns_empty_on_failure(monkeypatch):
         ),
     )
 
-    assert get_latest_handshakes() == {}
+    assert get_latest_handshakes_snapshot() == {}
 
 
 def test_is_awg_installed(monkeypatch):

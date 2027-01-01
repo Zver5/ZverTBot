@@ -3,6 +3,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from handlers import commands
+from tests import make_vpn_clients
 
 
 @pytest.fixture(autouse=True)
@@ -544,7 +545,10 @@ def test_bind_limit_exceeded(mock_bot):
         patch("handlers.commands.validate_username", return_value=True),
         patch("handlers.commands.validate_chat_id", return_value=True),
         patch("handlers.commands.get_client_protocol") as mock_protocol,
-        patch("handlers.commands.get_users_list", return_value=["user"]),
+        patch(
+            "handlers.commands.list_vpn_clients",
+            return_value=make_vpn_clients(["user"]),
+        ),
         patch(
             "services.bindings.load_client_bindings",
             return_value={"123": ["u1", "u2", "u3", "u4"]},
@@ -566,7 +570,10 @@ def test_bind_duplicate(mock_bot):
         patch("handlers.commands.validate_username", return_value=True),
         patch("handlers.commands.validate_chat_id", return_value=True),
         patch("handlers.commands.get_client_protocol") as mock_protocol,
-        patch("handlers.commands.get_users_list", return_value=["user"]),
+        patch(
+            "handlers.commands.list_vpn_clients",
+            return_value=make_vpn_clients(["user"]),
+        ),
         patch("services.bindings.load_client_bindings", return_value={"123": ["user"]}),
     ):
         mock_protocol.return_value = "naiveproxy"
@@ -585,7 +592,10 @@ def test_bind_success_new_chat(mock_bot):
         patch("handlers.commands.validate_username", return_value=True),
         patch("handlers.commands.validate_chat_id", return_value=True),
         patch("handlers.commands.get_client_protocol") as mock_protocol,
-        patch("handlers.commands.get_users_list", return_value=["user"]),
+        patch(
+            "handlers.commands.list_vpn_clients",
+            return_value=make_vpn_clients(["user"]),
+        ),
         patch("services.bindings.load_client_bindings", return_value={}),
         patch("services.bindings.save_client_bindings") as mock_save,
         patch("handlers.commands.log_action") as mock_log,
@@ -608,7 +618,10 @@ def test_bind_success_existing_chat(mock_bot):
         patch("handlers.commands.validate_username", return_value=True),
         patch("handlers.commands.validate_chat_id", return_value=True),
         patch("handlers.commands.get_client_protocol") as mock_protocol,
-        patch("handlers.commands.get_users_list", return_value=["user2"]),
+        patch(
+            "handlers.commands.list_vpn_clients",
+            return_value=make_vpn_clients(["user2"]),
+        ),
         patch(
             "services.bindings.load_client_bindings", return_value={"123": ["user1"]}
         ),

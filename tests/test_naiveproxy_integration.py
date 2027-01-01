@@ -6,6 +6,7 @@ from handlers.admin.vpn_config import _format_summary, _parameter_text
 from handlers.client import menu as client_menu
 from services import client_service
 from ui import keyboards, messages
+from tests import make_vpn_clients
 
 
 def test_naiveproxy_callbacks_are_registered():
@@ -20,8 +21,12 @@ def test_naiveproxy_callbacks_are_registered():
 def test_get_client_protocol_detects_naiveproxy_user(monkeypatch):
     monkeypatch.setattr(
         client_service,
-        "get_users_list",
-        lambda protocol: ["alice"] if protocol == "naiveproxy" else [],
+        "list_vpn_clients",
+        lambda protocol: (
+            make_vpn_clients(["alice"], protocol)
+            if protocol == "naiveproxy"
+            else ()
+        ),
     )
 
     assert client_service.get_client_protocol("alice") == "naiveproxy"
@@ -147,7 +152,7 @@ def test_naiveproxy_client_help_uses_real_line_breaks(monkeypatch):
     )
     monkeypatch.setattr(
         client_menu,
-        "get_users_list",
+        "list_vpn_clients",
         lambda protocol: ["alice"] if protocol == "naiveproxy" else [],
     )
     monkeypatch.setattr(

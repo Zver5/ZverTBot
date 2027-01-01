@@ -298,3 +298,4 @@ def isolate_awg_mutation_journal(tmp_path, monkeypatch):
         "SNAPSHOT_DIR",
         tmp_path / "awg_mutation_snapshots",
     )
+

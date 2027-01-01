@@ -1,4 +1,5 @@
-"""Typed native transaction outcomes with legacy tuple compatibility."""
+"""Typed native outcomes; tuple emulation remains only for unmigrated
+ delete/rename callers."""
 
 from __future__ import annotations
 
@@ -17,7 +18,7 @@ class NativeMutationState(StrEnum):
 
 @dataclass(frozen=True, slots=True, eq=False)
 class NativeMutationResult:
-    """Immutable two-item result that preserves legacy unpacking semantics."""
+    """Typed transaction state with temporary unpacking for legacy callers."""
 
     success: bool
     message: str = field(repr=False)
@@ -80,6 +81,15 @@ class NativeMutationResult:
     @property
     def uncertain(self) -> bool:
         return self.state is NativeMutationState.UNCERTAIN
+
+
+def native_not_committed(message: str) -> NativeMutationResult:
+    """Build a typed result when the manager can prove no mutation was applied."""
+    return NativeMutationResult(
+        success=False,
+        message=message,
+        state=NativeMutationState.NOT_COMMITTED,
+    )
 
 
 class NativeRollbackError(RuntimeError):

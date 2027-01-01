@@ -119,9 +119,10 @@ protocol.
 
 The current cross-protocol client service is services/client_service.py:
 
-- get_users_list(proto) remains a compatibility facade returning names, not
-  rich client records. The first adapter stage preserves canonical stored
-  usernames and protocol identity.
+- The application query service list_vpn_clients(proto) returns typed
+  VpnClient records from the protocol adapter. Presentation layers may extract
+  username strings at the UI boundary; no bare-name compatibility facade is
+  retained in the service layer.
 - get_client_protocol(username) resolves names case-insensitively and raises
   if the same name exists in more than one protocol.
 - The legacy list implementation used list(set(users)), so its ordering was
@@ -144,12 +145,10 @@ The current cross-protocol client service is services/client_service.py:
 - Username uniqueness is global and case-insensitive. Existing validators
   cross-check VLESS, AWG, Hysteria and NaiveProxy. Do not replace them with
   protocol-local duplicate checks or silently normalize the stored name.
-- Protocol creation currently returns different second tuple values:
-  - VLESS/Xray: generated UUID;
-  - AWG: assigned client IP; private key is in the AWG registry and the client
-    config is generated separately;
-  - Hysteria: generated user password;
-  - NaiveProxy: generated password.
+- Historical baseline: protocol creation exposed different second tuple values
+  (VLESS UUID, AWG assigned IP, Hysteria/NaiveProxy password). Current
+  provisioning managers return NativeMutationResult; the adapters consume its
+  explicit state and extract the credential/address from the typed result.
 - Existing managers perform native validation and runtime/config changes.
   Adapters must preserve their username rules, credential formats, error
   behavior and global uniqueness checks.
@@ -279,7 +278,7 @@ suite is required before those operations can move.
 - Existing managers and config helpers already use the re-entrant lock.
   Preserve the same lock boundary; do not move a write outside it.
 - The first read-only adapter stage now guards list_clients(),
-  get_users_list() and get_client_protocol() with the existing re-entrant
+  list_vpn_clients() and get_client_protocol() with the existing re-entrant
   client_operation_lock. Cross-protocol identity resolution holds one outer
   lock across all four protocol reads; nested adapter/facade calls reuse that
   same lock. Do not introduce another lock or change lock ordering.
@@ -420,12 +419,12 @@ Telemetry APIs also use inconsistent failure sentinels today:
 
 - Xray's per-counter query and Hysteria's traffic API return None on transport
   failure, while Hysteria's valid empty mapping means no reported counters.
-- The legacy AWG get_runtime_peers() wrapper still exposes an empty mapping
-  on command failure for compatibility, but the typed adapter and lifetime
-  traffic collector now use get_runtime_peers_snapshot(): unavailable runtime
-  returns None, a valid zero-peer interface returns an empty mapping, and
-  malformed interface/peer/transfer output raises. The AWG lifetime collector
-  preserves prior snapshots when the runtime read is unavailable or malformed.
+- Resolved: the ambiguous AWG get_runtime_peers() wrapper is removed. All
+  consumers use get_runtime_peers_snapshot(): unavailable runtime returns
+  None, a valid zero-peer interface returns an empty mapping, and malformed
+  interface/peer/transfer output raises. IP allocation fails closed; VPS,
+  GeoIP and lifetime traffic collectors preserve previous AWG telemetry when
+  runtime reads are unavailable or malformed.
 - NaiveProxy's get_naiveproxy_raw_stats() returns None on collector/state
   errors, preserving the previous usage snapshots instead of replacing them
   with a valid-looking empty result.
@@ -543,7 +542,7 @@ can map it. These are migration blockers, not reasons to guess from message text
   whose peer was never confirmed in runtime or persistent config. The same
   ghost registry state can occur after a successful runtime removal when
   `awg0.conf` persistence fails but registry cleanup then fails. Because
-  `get_users_list("awg")` reads the registry, this can appear as a provisioned
+  `list_vpn_clients("awg")` reads the registry, this can appear as a provisioned
   client and reserve its IP despite incomplete creation. Add fault-injection
   tests for registry cleanup write failure after both failure paths; preserve
   the public key, private key, username and assigned IP in a recovery record,
@@ -558,7 +557,11 @@ The original mutation-boundary requirement is now implemented for create
 operations across all four protocols. Native outcomes distinguish committed,
 verified not-committed and uncertain states; adapters map uncertain outcomes
 to recovery-required results only when a matching durable operation ID exists.
-The legacy two-item unpacking contract remains available to existing callers.
+The adapter-facing create and credential-rotation paths no longer accept or
+return legacy tuples. NativeMutationResult still emulates two-item unpacking
+for the not-yet-migrated delete/rename coordinator and direct native callers;
+that compatibility surface is an explicit removal blocker, not an accepted
+long-term interface.
 
 ### Credential rotation and delivery
 
@@ -569,9 +572,9 @@ The legacy two-item unpacking contract remains available to existing callers.
   shared interface supports it; capability is declared per concrete adapter.
 
 - `hysteria_rotate_credentials` returns the exact newly generated password
-  in its tuple-compatible typed success result. The adapter passes that exact
-  password into the link generator; it does not re-read the credential from
-  mutable config when building the delivery snapshot.
+  in its typed NativeMutationResult. The adapter passes that exact password
+  into the link generator; it does not re-read the credential from mutable
+  config when building the delivery snapshot.
 - Hysteria create and rotation now write a private snapshot (0600) and a
   metadata-only write-ahead journal (0600) before the config mutation. Startup
   recovery restores and verifies the previous config and service active state
@@ -621,8 +624,9 @@ adapter is wired into production handlers, complete these gates:
    to the new result, including partial mutation and recovery-required states.
 2. Read-only parity: compare adapter lists, canonical usernames and protocol
    resolution against the current functions on the same fixtures. The four
-   list adapters and compatibility facade are implemented. Typed status and
-   traffic adapters now exist for the protocols with validated authoritative
+   list adapters and the typed list_vpn_clients query service are implemented;
+   the bare-name compatibility facade is removed. Typed status and traffic
+   adapters now exist for the protocols with validated authoritative
    sources (AWG, Hysteria, VLESS traffic and NaiveProxy traffic); AWG/Hysteria
    status consumers and VLESS/NaiveProxy traffic collectors still need a
    complete application-consumer parity pass. No writes in shadow mode.
@@ -661,15 +665,18 @@ adapter is wired into production handlers, complete these gates:
 ## Current decision
 
 PR #122 now contains the shared contracts and four protocol list adapters,
-with `services/client_service.get_users_list()` retained as a compatibility
-facade. It also contains typed create adapters for VLESS, AWG, Hysteria and
+with `services/client_service.list_vpn_clients()` returning typed
+`VpnClient` records; the bare-name compatibility facade has been removed.
+It also contains typed create adapters for VLESS, AWG, Hysteria and
 NaiveProxy, plus Hysteria credential rotation. The admin create flow and AWG
 first-client setup use the provisioning adapters; Hysteria rotation uses the
 typed rotation adapter and an immutable link snapshot. All four create paths
 have protocol-specific durable recovery journals and startup reconciliation.
 
 Delete and rename remain in the existing application coordinator; they are
-not exposed through the new mutation adapters. Typed status and traffic
+not exposed through the new mutation adapters and still use legacy tuple/bool
+native outcomes in parts of the path. This is unfinished migration work, not
+an approved permanent compatibility boundary. Typed status and traffic
 adapters are implemented for the available native sources, with AWG/Hysteria
 status and traffic snapshot contracts plus VLESS/NaiveProxy traffic contracts.
 Existing lifetime-usage presentation and collection paths remain authoritative
@@ -684,8 +691,10 @@ success is necessary but does not by itself authorize merging.
 
 ## First native mutation outcome slice
 
-The first mutation-boundary change is now implemented for NaiveProxy while
-preserving the legacy two-item return contract:
+Historical first mutation-boundary change: NaiveProxy initially introduced
+typed mutation states while preserving two-item unpacking for existing
+coordinator callers. That transitional behavior is no longer used by the
+create adapter path and must be removed after delete/rename callers migrate.
 
 - A successful create/delete/rename returns a tuple-compatible
   `NativeMutationResult` marked `COMMITTED`.
@@ -702,8 +711,11 @@ preserving the legacy two-item return contract:
 
 ## Native mutation outcomes across the four protocols
 
-The existing native create paths now expose a shared typed transaction outcome
-while preserving legacy two-value unpacking for current application callers:
+The native create and Hysteria rotation paths now expose shared typed
+transaction outcomes. The adapter-facing path no longer supports tuple
+normalization. The NativeMutationResult class still implements two-value
+unpacking only because delete/rename and other direct native callers have not
+yet completed migration:
 
 - Xray and Hysteria distinguish a verified rollback from a rollback failure.
 - Xray create and Hysteria create/rotation now write protocol-specific

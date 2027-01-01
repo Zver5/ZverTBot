@@ -22,6 +22,7 @@ from services.naiveproxy_mutation_journal import (
 from services.native_mutation import (
     NativeMutationResult,
     NativeMutationState,
+    native_not_committed,
     NativeRollbackError,
 )
 from utils.atomic import atomic_write
@@ -303,20 +304,22 @@ def _valid_username(username: str) -> bool:
 
 
 @client_operation_lock
-def naiveproxy_add_user(username: str) -> tuple[bool, str]:
+def naiveproxy_add_user(username: str) -> NativeMutationResult:
     if not _valid_username(username):
-        return False, "Имя клиента: латиница, цифры, _ и -, максимум 64 символа"
+        return native_not_committed(
+            "Имя клиента: латиница, цифры, _ и -, максимум 64 символа"
+        )
     try:
         config = load_naive_config()
         previous = deepcopy(config)
         if any(name.casefold() == username.casefold() for name in config["users"]):
-            return False, f"Клиент {username} уже существует"
+            return native_not_committed(f"Клиент {username} уже существует")
         if not is_username_unique_vless(username):
-            return False, f"Имя {username} уже занято в другом протоколе"
+            return native_not_committed(f"Имя {username} уже занято в другом протоколе")
         if not is_username_unique_awg(username):
-            return False, f"Имя {username} уже занято в другом протоколе"
+            return native_not_committed(f"Имя {username} уже занято в другом протоколе")
         if not is_username_unique_hysteria(username):
-            return False, f"Имя {username} уже занято в другом протоколе"
+            return native_not_committed(f"Имя {username} уже занято в другом протоколе")
 
         password = secrets.token_urlsafe(32)
         config["users"][username] = password
@@ -334,7 +337,7 @@ def naiveproxy_add_user(username: str) -> tuple[bool, str]:
             operation_id=exc.operation_id,
         )
     except Exception as exc:
-        return False, str(exc)
+        return native_not_committed(str(exc))
 
 @client_operation_lock
 def naiveproxy_delete_user(

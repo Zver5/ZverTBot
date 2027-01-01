@@ -333,11 +333,6 @@ def get_runtime_peers_snapshot() -> dict[str, AwgPeerRuntime] | None:
     return _parse_show_output(output)
 
 
-def get_runtime_peers() -> dict[str, AwgPeerRuntime]:
-    """Return normalized runtime state for all AWG peers."""
-    return get_runtime_peers_snapshot() or {}
-
-
 def get_latest_handshakes_snapshot() -> dict[str, int] | None:
     """Return a complete handshake snapshot, or None when unavailable/malformed."""
     try:
@@ -363,8 +358,3 @@ def get_latest_handshakes_snapshot() -> dict[str, int] | None:
             return None
         handshakes[public_key] = int(raw_timestamp)
     return handshakes
-
-
-def get_latest_handshakes() -> dict[str, int]:
-    """Legacy wrapper; use the snapshot API when absence and failure differ."""
-    return get_latest_handshakes_snapshot() or {}

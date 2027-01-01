@@ -566,6 +566,7 @@ def recover_pending_client_rename() -> bool:
             "автоматическое восстановление остановлено"
         )
 
+
     # Restore local metadata first, then protocol managers. Each step is
     # idempotent, so an interrupted recovery can safely be retried at startup.
     _restore_bindings(record)

@@ -179,7 +179,9 @@ def sync_and_archive(data):
                     registry_name = registry_by_public_key.get(peer.public_key)
                     if registry_name is not None:
                         if peer.name not in {"Unknown", registry_name}:
-                            raise ValueError("AWG peer name differs from its registry entry")
+                            raise ValueError(
+                                "AWG peer name differs from its registry entry"
+                            )
                         active_users.add(registry_name)
                     elif peer.name != "Unknown":
                         active_users.add(peer.name)

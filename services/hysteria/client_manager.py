@@ -20,6 +20,7 @@ from services.hysteria_mutation_journal import (
 from services.native_mutation import (
     NativeMutationResult,
     NativeMutationState,
+    native_not_committed,
     NativeRollbackError,
 )
 from utils.client_operation_lock import client_operation_lock
@@ -236,21 +237,27 @@ def _valid_username(username: str) -> bool:
 
 
 @client_operation_lock
-def hysteria_add_user(username: str) -> tuple[bool, str]:
+def hysteria_add_user(username: str) -> NativeMutationResult:
     if not _valid_username(username):
-        return False, "Имя клиента: только латиница, цифры, _ и -"
+        return native_not_committed("Имя клиента: только латиница, цифры, _ и -")
     try:
         if not is_username_unique_vless(username):
-            return False, f"Имя {username} уже занято в VLESS (без учёта регистра)"
+            return native_not_committed(
+                f"Имя {username} уже занято в VLESS (без учёта регистра)"
+            )
         if not is_username_unique_awg(username):
-            return False, f"Имя {username} уже занято в AWG (без учёта регистра)"
+            return native_not_committed(
+                f"Имя {username} уже занято в AWG (без учёта регистра)"
+            )
         if not is_username_unique_hysteria(username):
-            return False, f"Имя {username} уже занято в Hysteria 2 (без учёта регистра)"
+            return native_not_committed(
+                f"Имя {username} уже занято в Hysteria 2 (без учёта регистра)"
+            )
         config = load_hysteria_config()
         previous = deepcopy(config)
         users = get_hysteria_users(config)
         if any(name.casefold() == username.casefold() for name in users):
-            return False, f"Клиент {username} уже существует"
+            return native_not_committed(f"Клиент {username} уже существует")
         password = secrets.token_urlsafe(24)
         config["auth"]["userpass"][username] = password
         _apply_journaled_credentials(
@@ -272,11 +279,11 @@ def hysteria_add_user(username: str) -> tuple[bool, str]:
             exc.operation_id,
         )
     except Exception as exc:
-        return False, str(exc)
+        return native_not_committed(str(exc))
 
 
 @client_operation_lock
-def hysteria_rotate_credentials(username: str) -> tuple[bool, str]:
+def hysteria_rotate_credentials(username: str) -> NativeMutationResult:
     """Rotate only the selected user's password, preserving shared settings."""
     try:
         config = load_hysteria_config()
@@ -287,12 +294,14 @@ def hysteria_rotate_credentials(username: str) -> tuple[bool, str]:
             None,
         )
         if actual is None:
-            return False, f"Клиент {username} не найден"
+            return native_not_committed(f"Клиент {username} не найден")
 
         auth = config.get("auth")
         userpass = auth.get("userpass") if isinstance(auth, dict) else None
         if not isinstance(userpass, dict):
-            return False, "Некорректная конфигурация авторизации Hysteria"
+            return native_not_committed(
+                "Некорректная конфигурация авторизации Hysteria"
+            )
 
         password = secrets.token_urlsafe(32)
         userpass[actual] = password
@@ -317,7 +326,7 @@ def hysteria_rotate_credentials(username: str) -> tuple[bool, str]:
             exc.operation_id,
         )
     except Exception as exc:
-        return False, str(exc)
+        return native_not_committed(str(exc))
 
 
 @client_operation_lock

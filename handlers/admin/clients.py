@@ -39,7 +39,7 @@ from handlers.admin.menu_keyboards import (
 )
 from handlers.client_delivery import send_connection_link_snapshot, send_qr_or_conf
 from services.client_service import delete_client as delete_client_service
-from services.client_service import get_users_list, rename_client
+from services.client_service import list_vpn_clients, rename_client
 from services.vpn_adapters import (
     get_vpn_client_provision_service,
     get_vpn_credential_rotation_service,
@@ -113,7 +113,7 @@ def handle_lists_delete_callback(bot, cid, call, data):
         def delete_client():
             try:
                 delete_client_service(username, proto)
-                users = get_users_list(proto)
+                users = [client.username for client in list_vpn_clients(proto)]
                 kb = build_protocol_list_keyboard(proto, users)
 
                 log_action("УДАЛЕНИЕ", username, "SUCCESS", f"Protocol: {proto}")
@@ -368,7 +368,7 @@ def handle_hysteria_rotate_callback(bot, cid, call, data):
 def render_protocol_screen(bot, cid, message_id, proto):
     """Отрисовать список клиентов выбранного протокола."""
     try:
-        users = get_users_list(proto)
+        users = [client.username for client in list_vpn_clients(proto)]
     except Exception:
         logger.exception("admin_clients.list.failed | protocol=%s", proto)
         users = None
@@ -491,7 +491,7 @@ def process_search_input(message, proto):
             safe_delete(bot, cid, input_message_id)
         except Exception as e:
             logger.exception("admin_clients.operation.failed | error=%s", e)
-    users = get_users_list(proto)
+    users = [client.username for client in list_vpn_clients(proto)]
     filtered = [u for u in users if query in u.lower()]
     if filtered:
         bot.send_message(
@@ -818,13 +818,17 @@ def process_rename_menu(message):
         bot.register_next_step_handler_by_chat_id(cid, process_rename_menu)
         return
 
-    users_vless = get_users_list("vless")
-    users_awg = get_users_list("awg")
-    users_hysteria = get_users_list("hysteria")
+    users_vless = {client.username for client in list_vpn_clients("vless")}
+    users_awg = {client.username for client in list_vpn_clients("awg")}
+    users_hysteria = {client.username for client in list_vpn_clients("hysteria")}
+    users_naiveproxy = {
+        client.username for client in list_vpn_clients("naiveproxy")
+    }
     if (
         old_name not in users_vless
         and old_name not in users_awg
         and old_name not in users_hysteria
+        and old_name not in users_naiveproxy
     ):
         error = f"❌ Клиент `{old_name}` не найден"
         if input_message_id is not None:
@@ -837,6 +841,7 @@ def process_rename_menu(message):
         any(new_name.lower() == u.lower() for u in users_vless)
         or any(new_name.lower() == u.lower() for u in users_awg)
         or any(new_name.lower() == u.lower() for u in users_hysteria)
+        or any(new_name.lower() == u.lower() for u in users_naiveproxy)
     ):
         error = f"❌ Имя `{new_name}` уже занято (без учёта регистра)"
         if input_message_id is not None:

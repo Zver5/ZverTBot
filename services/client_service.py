@@ -48,6 +48,7 @@ from services.naiveproxy.traffic import (
     save_naiveproxy_traffic_state,
 )
 from services.vpn_adapters import get_vpn_client_list_service
+from services.vpn_contracts import VpnClient
 from services.xray.config_manager import (
     get_all_vless_clients,
     load_xray_config,
@@ -63,23 +64,19 @@ from utils.service_control import get_service_state
 
 @profile()
 @client_operation_lock
-def get_users_list(proto):
-    """Получить стабильный список имён клиентов через протокольный адаптер."""
-    try:
-        adapter = get_vpn_client_list_service(proto)
-    except ValueError:
-        return []
-    return [client.username for client in adapter.list_clients()]
+def list_vpn_clients(proto: str) -> tuple[VpnClient, ...]:
+    """Return the validated, typed client snapshot for one protocol."""
+    return get_vpn_client_list_service(proto).list_clients()
 
 
 @profile()
 @client_operation_lock
 def get_client_protocol(username: str) -> str | None:
     """Определить протокол клиента по его имени."""
-    vless_users = set(get_users_list("vless"))
-    awg_users = set(get_users_list("awg"))
-    hysteria_users = set(get_users_list("hysteria"))
-    naiveproxy_users = set(get_users_list("naiveproxy"))
+    vless_users = {client.username for client in list_vpn_clients("vless")}
+    awg_users = {client.username for client in list_vpn_clients("awg")}
+    hysteria_users = {client.username for client in list_vpn_clients("hysteria")}
+    naiveproxy_users = {client.username for client in list_vpn_clients("naiveproxy")}
 
     target = username.casefold()
     protocols = [
@@ -170,12 +167,14 @@ def rename_client(old_name, new_name):
     hysteria_users = set()
     naiveproxy_users = set()
     try:
-        hysteria_users = set(get_users_list("hysteria"))
+        hysteria_users = {client.username for client in list_vpn_clients("hysteria")}
     except Exception as e:
         errors.append(f"Hysteria 2: {e}")
 
     try:
-        naiveproxy_users = set(get_users_list("naiveproxy"))
+        naiveproxy_users = {
+            client.username for client in list_vpn_clients("naiveproxy")
+        }
     except Exception as e:
         errors.append(f"NaiveProxy: {e}")
 

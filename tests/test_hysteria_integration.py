@@ -6,6 +6,7 @@ from core import callback_router
 from handlers import client_delivery
 from services import client_service
 from ui import keyboards
+from tests import make_vpn_clients
 
 
 @pytest.fixture
@@ -38,8 +39,12 @@ def test_hysteria_callbacks_are_registered():
 def test_get_client_protocol_detects_hysteria_user(monkeypatch):
     monkeypatch.setattr(
         client_service,
-        "get_users_list",
-        lambda protocol: ["alice"] if protocol == "hysteria" else [],
+        "list_vpn_clients",
+        lambda protocol: (
+            make_vpn_clients(["alice"], protocol)
+            if protocol == "hysteria"
+            else ()
+        ),
     )
 
     assert client_service.get_client_protocol("alice") == "hysteria"
@@ -139,7 +144,7 @@ def test_rename_hysteria_only_client_works_without_xray_config(
     calls = []
     monkeypatch.setattr(
         client_service,
-        "get_users_list",
+        "list_vpn_clients",
         lambda protocol: ["alice"] if protocol == "hysteria" else [],
     )
     monkeypatch.setattr(client_service, "load_awg_registry", lambda: {})
@@ -185,7 +190,7 @@ def test_failed_hysteria_rename_rolls_back_usage(monkeypatch, _isolated_client_r
     calls = []
     monkeypatch.setattr(
         client_service,
-        "get_users_list",
+        "list_vpn_clients",
         lambda protocol: ["alice"] if protocol == "hysteria" else [],
     )
     monkeypatch.setattr(client_service, "load_awg_registry", lambda: {})

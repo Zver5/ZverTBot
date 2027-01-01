@@ -517,6 +517,7 @@ def recover_pending_client_delete() -> bool:
             "автоматическое восстановление остановлено"
         )
 
+
     operation_id = record["operation_id"]
     if record["phase"] in {"metadata_applied", "committed"}:
         if record["phase"] == "metadata_applied":

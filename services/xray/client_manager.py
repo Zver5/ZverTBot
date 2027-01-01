@@ -10,6 +10,7 @@ from config.paths import XRAY_CONF
 from services.native_mutation import (
     NativeMutationResult,
     NativeMutationState,
+    native_not_committed,
     NativeRollbackError,
 )
 from services.xray.config_manager import (
@@ -101,7 +102,7 @@ def _apply_journaled_create(config: dict, previous: dict, username: str) -> None
 
 
 @client_operation_lock
-def xray_add_user(username: str) -> tuple[bool, str]:
+def xray_add_user(username: str) -> NativeMutationResult:
     """
     Создаёт нового клиента Xray (VLESS+Reality).
 
@@ -109,17 +110,17 @@ def xray_add_user(username: str) -> tuple[bool, str]:
         username: Имя клиента (латиница, цифры, _ -)
 
     Returns:
-        (success, message): Кортеж (True, UUID) или (False, ошибка)
+        NativeMutationResult with committed, not-committed or uncertain state.
     """
     try:
         if shutil.which("xray") is None:
-            return False, "❌ Xray не установлен"
+            return native_not_committed("❌ Xray не установлен")
 
         if not XRAY_CONF.is_file():
-            return False, f"❌ Путь Xray не найден: {XRAY_CONF}"
+            return native_not_committed(f"❌ Путь Xray не найден: {XRAY_CONF}")
 
         if not validate_username(username):
-            return False, "❌ Только латиница, цифры, _ -"
+            return native_not_committed("❌ Только латиница, цифры, _ -")
 
         config = load_xray_config()
         original_config = deepcopy(config)
@@ -127,19 +128,18 @@ def xray_add_user(username: str) -> tuple[bool, str]:
         ready, problems = get_xray_readiness(config)
         if not ready:
             details = "\n".join(f"• {problem}" for problem in problems)
-            return (
-                False,
+            return native_not_committed(
                 "❌ Конфигурация Xray не готова к созданию клиента.\n\n"
                 f"Причина:\n{details}\n\n"
-                "⚙️ Настройте config.json и повторите создание клиента.",
+                "⚙️ Настройте config.json и повторите создание клиента."
             )
 
         # Проверка на существование во всех VLESS inbound'ах
         if not is_username_unique_vless(username):
-            return False, "❌ Уже существует (без учёта регистра)"
+            return native_not_committed("❌ Уже существует (без учёта регистра)")
 
         if not is_username_unique_awg(username):
-            return False, "❌ Уже существует (без учёта регистра)"
+            return native_not_committed("❌ Уже существует (без учёта регистра)")
 
         # Генерация UUID через xray uuid
         uuid = subprocess.run(
@@ -150,7 +150,7 @@ def xray_add_user(username: str) -> tuple[bool, str]:
         added_count = add_client_to_all_inbounds(config, username, uuid)
 
         if added_count == 0:
-            return False, "🚫 VLESS inbound не найден"
+            return native_not_committed("🚫 VLESS inbound не найден")
 
         # Общая транзакция проверяет candidate, сохраняет конфиг и
         # откатывает его, если Xray не поднимается после перезапуска.
@@ -180,4 +180,4 @@ def xray_add_user(username: str) -> tuple[bool, str]:
             username,
             e,
         )
-        return False, f"❌ Ошибка Xray: {e}"
+        return native_not_committed(f"❌ Ошибка Xray: {e}")

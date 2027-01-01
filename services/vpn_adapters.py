@@ -78,11 +78,11 @@ from utils.service_control import get_service_invocation_id
 
 
 def _native_operation(
-    result: object,
+    result: NativeMutationResult,
     recover: Callable[[], bool] | None = None,
     load_journal: Callable[[], dict | None] | None = None,
 ) -> tuple[VpnOperationResult, str | None]:
-    """Translate a legacy tuple or typed native outcome without parsing text."""
+    """Translate a typed native outcome without parsing message text."""
     if isinstance(result, NativeMutationResult):
         if result.state is NativeMutationState.COMMITTED:
             return (
@@ -165,28 +165,7 @@ def _native_operation(
             None,
         )
 
-    if (
-        isinstance(result, tuple)
-        and len(result) == 2
-        and type(result[0]) is bool
-        and isinstance(result[1], str)
-    ):
-        success, message = result
-        if success:
-            return (
-                VpnOperationResult(
-                    VpnOperationStatus.SUCCEEDED,
-                    "VPN mutation committed",
-                ),
-                message,
-            )
-        return (
-            VpnOperationResult(
-                VpnOperationStatus.FAILED,
-                "VPN mutation failed; inspect server logs for details",
-            ),
-            None,
-        )
+    raise TypeError("Native protocol mutations must return NativeMutationResult")
 
     raise TypeError("Native VPN manager returned an unsupported mutation outcome")
 

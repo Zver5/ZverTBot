@@ -1087,7 +1087,7 @@ def test_naiveproxy_traffic_adapter_returns_none_without_observed_snapshot(monke
     )
 
 
-def test_native_failure_messages_are_redacted_from_contract_results():
+def test_native_failure_messages_are_redacted_and_legacy_tuples_rejected():
     from services.native_mutation import NativeMutationResult, NativeMutationState
     from services.vpn_contracts import VpnOperationStatus
 
@@ -1102,20 +1102,16 @@ def test_native_failure_messages_are_redacted_from_contract_results():
             NativeMutationState.NOT_COMMITTED,
         )
     )
-    legacy_result, legacy_credential = adapters._native_operation(
-        (False, secret_message)
+    assert typed_result.status is VpnOperationStatus.FAILED
+    assert typed_result.message == (
+        "VPN mutation failed; inspect server logs for details"
     )
-
-    for result in (typed_result, legacy_result):
-        assert result.status is VpnOperationStatus.FAILED
-        assert result.message == (
-            "VPN mutation failed; inspect server logs for details"
-        )
-        assert "client-secret" not in result.message
-        assert "token-secret" not in result.message
-
+    assert "client-secret" not in typed_result.message
+    assert "token-secret" not in typed_result.message
     assert credential is None
-    assert legacy_credential is None
+
+    with pytest.raises(TypeError, match="must return NativeMutationResult"):
+        adapters._native_operation((False, secret_message))
 
 
 def test_awg_status_adapter_rejects_future_and_exact_threshold_handshakes(

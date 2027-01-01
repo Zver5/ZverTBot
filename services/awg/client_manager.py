@@ -28,6 +28,7 @@ from services.awg_mutation_journal import (
 from services.native_mutation import (
     NativeMutationResult,
     NativeMutationState,
+    native_not_committed,
 )
 from utils.client_operation_lock import client_operation_lock
 from utils.logger import logger
@@ -39,7 +40,7 @@ from utils.validators import (
 
 
 @client_operation_lock
-def awg_add_user(username: str) -> tuple[bool, str]:
+def awg_add_user(username: str) -> NativeMutationResult:
     """Create an AWG peer across runtime, persistent config and registry."""
     original_registry = None
     original_config = None
@@ -50,25 +51,24 @@ def awg_add_user(username: str) -> tuple[bool, str]:
 
     try:
         if not validate_username(username):
-            return False, "❌ Некорректное имя клиента"
+            return native_not_committed("❌ Некорректное имя клиента")
         if not is_username_unique_awg(username):
-            return False, "❌ Уже существует (без учёта регистра)"
+            return native_not_committed("❌ Уже существует (без учёта регистра)")
         if not is_username_unique_vless(username):
-            return False, "❌ Уже существует (без учёта регистра)"
+            return native_not_committed("❌ Уже существует (без учёта регистра)")
         if shutil.which("awg") is None:
-            return False, "❌ AWG не установлен"
+            return native_not_committed("❌ AWG не установлен")
         if not AWG_CONF.is_file():
-            return False, f"❌ Путь AWG не найден: {AWG_CONF}"
+            return native_not_committed(f"❌ Путь AWG не найден: {AWG_CONF}")
 
         original_config = load_awg_config()
         ready, problems = get_awg_readiness(original_config)
         if not ready:
             details = "\n".join(f"• {problem}" for problem in problems)
-            return (
-                False,
+            return native_not_committed(
                 "❌ Конфигурация AWG не готова к созданию клиента.\n\n"
                 f"Причина:\n{details}\n\n"
-                "⚙️ Настройте awg0.conf и повторите создание клиента.",
+                "⚙️ Настройте awg0.conf и повторите создание клиента."
             )
 
         original_registry = load_awg_registry()
@@ -78,7 +78,7 @@ def awg_add_user(username: str) -> tuple[bool, str]:
             isinstance(name, str) and name.casefold() == username.casefold()
             for name in original_registry
         ):
-            return False, "❌ Уже существует (без учёта регистра)"
+            return native_not_committed("❌ Уже существует (без учёта регистра)")
 
         private_key = subprocess.run(
             ["awg", "genkey"], capture_output=True, text=True, check=True
@@ -95,7 +95,7 @@ def awg_add_user(username: str) -> tuple[bool, str]:
 
         ip = find_free_awg_ip()
         if not ip:
-            return False, "❌ Нет свободных IP (8-99)"
+            return native_not_committed("❌ Нет свободных IP (8-99)")
 
         journal_record = prepare_awg_mutation(
             username,
@@ -209,7 +209,7 @@ def awg_add_user(username: str) -> tuple[bool, str]:
                 NativeMutationState.UNCERTAIN,
                 journal_record["operation_id"] if journal_record else None,
             )
-        return False, f"❌ Ошибка AWG: {error!s}"
+        return native_not_committed(f"❌ Ошибка AWG: {error!s}")
 
 
 @client_operation_lock

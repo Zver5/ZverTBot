@@ -3,6 +3,7 @@ from pathlib import Path
 import pytest
 
 from handlers.admin import clients as clients_module
+from tests import make_vpn_clients
 
 
 @pytest.fixture(autouse=True)
@@ -20,7 +21,11 @@ def test_render_protocol_screen_with_users(monkeypatch):
     bot = type("Bot", (), {})()
     bot.edit_message_text = lambda *args, **kwargs: None
 
-    monkeypatch.setattr(clients, "get_users_list", lambda proto: ["alice", "bob"])
+    monkeypatch.setattr(
+        clients,
+        "list_vpn_clients",
+        lambda proto: make_vpn_clients(["alice", "bob"], proto),
+    )
     monkeypatch.setattr(
         clients,
         "build_protocol_list_keyboard",
@@ -38,7 +43,11 @@ def test_render_protocol_screen_empty_users(monkeypatch):
     bot = type("Bot", (), {})()
     bot.edit_message_text = lambda *args, **kwargs: calls.append((args, kwargs))
 
-    monkeypatch.setattr(clients, "get_users_list", lambda proto: [])
+    monkeypatch.setattr(
+        clients,
+        "list_vpn_clients",
+        lambda proto: make_vpn_clients([], proto),
+    )
     monkeypatch.setattr(
         clients,
         "build_protocol_list_keyboard",
@@ -62,7 +71,7 @@ def test_render_protocol_screen_get_users_error(monkeypatch):
     def fail(proto):
         raise RuntimeError("boom")
 
-    monkeypatch.setattr(clients, "get_users_list", fail)
+    monkeypatch.setattr(clients, "list_vpn_clients", fail)
     monkeypatch.setattr(
         clients,
         "build_protocol_list_keyboard",
@@ -86,7 +95,11 @@ def test_render_protocol_screen_edit_error_returns_false(monkeypatch):
 
     bot.edit_message_text = fail
 
-    monkeypatch.setattr(clients, "get_users_list", lambda proto: ["alice"])
+    monkeypatch.setattr(
+        clients,
+        "list_vpn_clients",
+        lambda proto: make_vpn_clients(["alice"], proto),
+    )
     monkeypatch.setattr(
         clients,
         "build_protocol_list_keyboard",
@@ -106,7 +119,11 @@ def test_render_protocol_screen_message_not_modified_is_ignored(monkeypatch):
 
     bot.edit_message_text = fail
 
-    monkeypatch.setattr(clients, "get_users_list", lambda proto: ["alice"])
+    monkeypatch.setattr(
+        clients,
+        "list_vpn_clients",
+        lambda proto: make_vpn_clients(["alice"], proto),
+    )
     monkeypatch.setattr(
         clients,
         "build_protocol_list_keyboard",
@@ -486,8 +503,10 @@ def test_process_rename_menu_rejects_missing_client(monkeypatch):
     monkeypatch.setattr(clients, "validate_username", lambda name: True)
     monkeypatch.setattr(
         clients,
-        "get_users_list",
-        lambda proto: ["alice"] if proto == "vless" else [],
+        "list_vpn_clients",
+        lambda proto: (
+            make_vpn_clients(["alice"], proto) if proto == "vless" else ()
+        ),
     )
 
     calls = []
@@ -517,8 +536,12 @@ def test_process_rename_menu_rejects_taken_name_case_insensitive(monkeypatch):
     monkeypatch.setattr(clients, "validate_username", lambda name: True)
     monkeypatch.setattr(
         clients,
-        "get_users_list",
-        lambda proto: ["alice", "Bob"] if proto == "vless" else [],
+        "list_vpn_clients",
+        lambda proto: (
+            make_vpn_clients(["alice", "Bob"], proto)
+            if proto == "vless"
+            else ()
+        ),
     )
 
     calls = []
@@ -548,8 +571,8 @@ def test_process_rename_menu_success(monkeypatch):
     monkeypatch.setattr(clients, "validate_username", lambda name: True)
     monkeypatch.setattr(
         clients,
-        "get_users_list",
-        lambda proto: ["alice"] if proto == "vless" else [],
+        "list_vpn_clients",
+        lambda proto: make_vpn_clients(["alice"], proto) if proto == "vless" else (),
     )
     monkeypatch.setattr(clients, "rename_client", lambda old, new: [])
     monkeypatch.setattr(clients, "log_action", lambda *args: None)
@@ -589,8 +612,8 @@ def test_process_rename_menu_reports_partial_failure(monkeypatch):
     monkeypatch.setattr(clients, "validate_username", lambda name: True)
     monkeypatch.setattr(
         clients,
-        "get_users_list",
-        lambda proto: ["alice"] if proto == "vless" else [],
+        "list_vpn_clients",
+        lambda proto: make_vpn_clients(["alice"], proto) if proto == "vless" else (),
     )
     monkeypatch.setattr(
         clients,
@@ -855,8 +878,8 @@ def test_handle_lists_delete_callback_confirm_success(monkeypatch):
     )
     monkeypatch.setattr(
         clients,
-        "get_users_list",
-        lambda proto: ["bob"],
+        "list_vpn_clients",
+        lambda proto: make_vpn_clients(["bob"], proto),
     )
     monkeypatch.setattr(
         clients,
@@ -904,7 +927,11 @@ def test_duplicate_delete_callback_is_ignored_while_in_progress(monkeypatch):
         return object()
 
     monkeypatch.setattr(clients, "delete_client_service", service)
-    monkeypatch.setattr(clients, "get_users_list", lambda proto: [])
+    monkeypatch.setattr(
+        clients,
+        "list_vpn_clients",
+        lambda proto: make_vpn_clients([], proto),
+    )
     monkeypatch.setattr(
         clients, "build_protocol_list_keyboard", lambda proto, users: "KB"
     )
@@ -1029,7 +1056,11 @@ def test_process_search_input_found(monkeypatch):
     message.text = "AL"
 
     monkeypatch.setattr(clients, "is_admin_actor", lambda *args: True)
-    monkeypatch.setattr(clients, "get_users_list", lambda proto: ["alice", "bob"])
+    monkeypatch.setattr(
+        clients,
+        "list_vpn_clients",
+        lambda proto: make_vpn_clients(["alice", "bob"], proto),
+    )
     monkeypatch.setattr(
         clients, "build_protocol_list_keyboard", lambda proto, users: "KB"
     )
@@ -1079,7 +1110,11 @@ def test_process_search_input_not_found(monkeypatch):
     message.text = "zzz"
 
     monkeypatch.setattr(clients, "is_admin_actor", lambda *args: True)
-    monkeypatch.setattr(clients, "get_users_list", lambda proto: ["alice"])
+    monkeypatch.setattr(
+        clients,
+        "list_vpn_clients",
+        lambda proto: make_vpn_clients(["alice"], proto),
+    )
     monkeypatch.setattr(clients, "safe_delete", lambda *args: None)
 
     clients.bot = type("Bot", (), {})()
@@ -1187,8 +1222,12 @@ def test_process_rename_menu_reply_to_message_missing_and_taken(monkeypatch):
 
     monkeypatch.setattr(
         clients,
-        "get_users_list",
-        lambda proto: ["alice", "bob"] if proto == "vless" else [],
+        "list_vpn_clients",
+        lambda proto: (
+            make_vpn_clients(["alice", "bob"], proto)
+            if proto == "vless"
+            else ()
+        ),
     )
 
     clients.INPUT_REQUEST_MSGS.pop(123, None)
@@ -1352,7 +1391,11 @@ def test_render_protocol_screen_helpers_and_unknown_callback(monkeypatch):
             self.calls = (args, kwargs)
 
     bot = Bot()
-    monkeypatch.setattr(clients, "get_users_list", lambda proto: ["alice"])
+    monkeypatch.setattr(
+        clients,
+        "list_vpn_clients",
+        lambda proto: make_vpn_clients(["alice"], proto),
+    )
 
     assert clients._render_vless_screen(bot, 123, 10) is True
     assert clients._render_awg_screen(bot, 123, 11) is True
@@ -1368,7 +1411,11 @@ def test_render_protocol_screen_edit_error(monkeypatch):
         def edit_message_text(self, *args, **kwargs):
             raise RuntimeError("edit failed")
 
-    monkeypatch.setattr(clients, "get_users_list", lambda proto: ["alice"])
+    monkeypatch.setattr(
+        clients,
+        "list_vpn_clients",
+        lambda proto: make_vpn_clients(["alice"], proto),
+    )
 
     assert clients.render_protocol_screen(Bot(), 123, 10, "vless") is False
 
@@ -1391,7 +1438,11 @@ def test_process_search_input_safe_delete_error(monkeypatch):
         raise RuntimeError("delete failed")
 
     monkeypatch.setattr(clients, "safe_delete", broken_delete)
-    monkeypatch.setattr(clients, "get_users_list", lambda proto: ["alice"])
+    monkeypatch.setattr(
+        clients,
+        "list_vpn_clients",
+        lambda proto: make_vpn_clients(["alice"], proto),
+    )
 
     message = type(
         "Message",
@@ -1595,7 +1646,11 @@ def test_render_protocol_screen_message_not_modified(monkeypatch):
         def edit_message_text(self, *args, **kwargs):
             raise RuntimeError("message is not modified")
 
-    monkeypatch.setattr(clients, "get_users_list", lambda proto: ["alice"])
+    monkeypatch.setattr(
+        clients,
+        "list_vpn_clients",
+        lambda proto: make_vpn_clients(["alice"], proto),
+    )
 
     assert clients.render_protocol_screen(Bot(), 123, 10, "vless") is True
 

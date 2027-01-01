@@ -3,6 +3,7 @@ from unittest.mock import Mock, patch
 import pytest
 
 from services import client_service
+from tests import make_vpn_clients
 
 
 @pytest.fixture(autouse=True)
@@ -30,9 +31,9 @@ def _isolate_durable_rename_journal(monkeypatch):
 def _patch_hysteria_only_client():
     return (
         patch(
-            "services.client_service.get_users_list",
+            "services.client_service.list_vpn_clients",
             side_effect=lambda protocol: (
-                ["alice"] if protocol == "hysteria" else []
+                make_vpn_clients(["alice"], protocol) if protocol == "hysteria" else ()
             ),
         ),
         patch("services.client_service.load_awg_registry", return_value={}),
@@ -95,7 +96,7 @@ def test_rename_moves_naiveproxy_traffic_state(monkeypatch):
         "clients": {"alice": {"uplink": 100, "downlink": 200}},
     }
 
-    monkeypatch.setattr(client_service, "get_users_list", lambda _protocol: [])
+    monkeypatch.setattr(client_service, "list_vpn_clients", lambda _protocol: [])
     monkeypatch.setattr(client_service, "load_awg_registry", lambda: {})
     monkeypatch.setattr(client_service, "load_xray_config", lambda: {"inbounds": []})
     monkeypatch.setattr(client_service, "get_all_vless_clients", lambda _config: [])
@@ -141,7 +142,7 @@ def test_rename_moves_naiveproxy_traffic_state(monkeypatch):
 def test_rename_rejects_ambiguous_naiveproxy_traffic_target(monkeypatch):
     from unittest.mock import Mock
 
-    monkeypatch.setattr(client_service, "get_users_list", lambda _protocol: [])
+    monkeypatch.setattr(client_service, "list_vpn_clients", lambda _protocol: [])
     monkeypatch.setattr(client_service, "load_awg_registry", lambda: {})
     monkeypatch.setattr(client_service, "load_xray_config", lambda: {"inbounds": []})
     monkeypatch.setattr(client_service, "get_all_vless_clients", lambda _config: [])
@@ -193,8 +194,12 @@ def test_rename_writes_durable_intent_before_first_store_mutation(
     )
     monkeypatch.setattr(
         client_service,
-        "get_users_list",
-        lambda protocol: ["alice"] if protocol == "hysteria" else [],
+        "list_vpn_clients",
+        lambda protocol: (
+            make_vpn_clients(["alice"], protocol)
+            if protocol == "hysteria"
+            else ()
+        ),
     )
     monkeypatch.setattr(
         client_service,
@@ -233,8 +238,12 @@ def test_rename_does_not_mutate_stores_when_intent_cannot_be_persisted(
 ):
     monkeypatch.setattr(
         client_service,
-        "get_users_list",
-        lambda protocol: ["alice"] if protocol == "hysteria" else [],
+        "list_vpn_clients",
+        lambda protocol: (
+            make_vpn_clients(["alice"], protocol)
+            if protocol == "hysteria"
+            else ()
+        ),
     )
     monkeypatch.setattr(
         client_service,

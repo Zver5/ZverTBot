@@ -9,6 +9,7 @@ import pytest
 
 import services.client_service as cs
 from handlers import client_delivery as delivery
+from tests import make_vpn_clients
 
 
 @pytest.fixture(autouse=True)
@@ -36,28 +37,34 @@ def _isolate_durable_rename_journal(monkeypatch, request):
     )
 
 # ==========================================================
-# get_users_list
+# list_vpn_clients
 # ==========================================================
 
 
-def test_get_users_list_delegates_to_protocol_adapter(monkeypatch):
+def test_list_vpn_clients_delegates_to_protocol_adapter(monkeypatch):
     adapter = SimpleNamespace(
-        list_clients=lambda: (
-            SimpleNamespace(username="alice"),
-            SimpleNamespace(username="bob"),
-        )
+        list_clients=lambda: make_vpn_clients(["alice", "bob"], "vless")
     )
-    monkeypatch.setattr(cs, "get_vpn_client_list_service", lambda _proto: adapter)
+    monkeypatch.setattr(
+        cs,
+        "get_vpn_client_list_service",
+        lambda _proto: adapter,
+    )
 
-    assert cs.get_users_list("vless") == ["alice", "bob"]
+    clients = cs.list_vpn_clients("vless")
+
+    assert [client.username for client in clients] == ["alice", "bob"]
+    assert all(isinstance(client, cs.VpnClient) for client in clients)
+    assert not hasattr(cs, "get_users_list")
 
 
-def test_get_users_list_unknown_proto(monkeypatch):
+def test_list_vpn_clients_unknown_proto(monkeypatch):
     def unknown(_protocol):
         raise ValueError("unknown protocol")
 
     monkeypatch.setattr(cs, "get_vpn_client_list_service", unknown)
-    assert cs.get_users_list("unknown") == []
+    with pytest.raises(ValueError, match="unknown protocol"):
+        cs.list_vpn_clients("unknown")
 
 
 # ==========================================================
@@ -933,8 +940,12 @@ def test_delete_client_awg_failure_keeps_journal_when_recovery_fails(monkeypatch
 def test_get_client_protocol_in_both(monkeypatch):
     monkeypatch.setattr(
         cs,
-        "get_users_list",
-        lambda proto: ["user1"] if proto in ("vless", "awg") else [],
+        "list_vpn_clients",
+        lambda proto: (
+            make_vpn_clients(["user1"], proto)
+            if proto in ("vless", "awg")
+            else ()
+        ),
     )
     import pytest
 
@@ -943,7 +954,7 @@ def test_get_client_protocol_in_both(monkeypatch):
 
 
 def test_get_client_protocol_in_neither(monkeypatch):
-    monkeypatch.setattr(cs, "get_users_list", lambda proto: [])
+    monkeypatch.setattr(cs, "list_vpn_clients", lambda proto: [])
     assert cs.get_client_protocol("user1") is None
 
 
@@ -1273,26 +1284,40 @@ def test_show_history_action_remaining_action_types(monkeypatch):
 
 def test_get_client_protocol_vless_success(monkeypatch):
     monkeypatch.setattr(
-        cs, "get_users_list", lambda proto: ["user1"] if proto == "vless" else []
+        cs,
+        "list_vpn_clients",
+        lambda proto: (
+            make_vpn_clients(["user1"], proto) if proto == "vless" else ()
+        )
     )
     assert cs.get_client_protocol("user1") == "vless"
 
 
 
-def test_get_users_list_naiveproxy(monkeypatch):
+def test_list_vpn_clients_naiveproxy(monkeypatch):
     adapter = SimpleNamespace(
         list_clients=lambda: (SimpleNamespace(username="naive_user"),)
     )
-    monkeypatch.setattr(cs, "get_vpn_client_list_service", lambda _proto: adapter)
+    monkeypatch.setattr(
+        cs,
+        "get_vpn_client_list_service",
+        lambda _proto: adapter,
+    )
 
-    assert cs.get_users_list("naiveproxy") == ["naive_user"]
+    assert [
+        client.username for client in cs.list_vpn_clients("naiveproxy")
+    ] == ["naive_user"]
 
 
 def test_get_client_protocol_naiveproxy_success(monkeypatch):
     monkeypatch.setattr(
         cs,
-        "get_users_list",
-        lambda proto: ["Naive_User"] if proto == "naiveproxy" else [],
+        "list_vpn_clients",
+        lambda proto: (
+            make_vpn_clients(["Naive_User"], proto)
+            if proto == "naiveproxy"
+            else ()
+        ),
     )
 
     assert cs.get_client_protocol("naive_user") == "naiveproxy"
@@ -1301,7 +1326,11 @@ def test_get_client_protocol_naiveproxy_success(monkeypatch):
 
 def test_get_client_protocol_awg_success(monkeypatch):
     monkeypatch.setattr(
-        cs, "get_users_list", lambda proto: ["user1"] if proto == "awg" else []
+        cs,
+        "list_vpn_clients",
+        lambda proto: (
+            make_vpn_clients(["user1"], proto) if proto == "awg" else ()
+        )
     )
     assert cs.get_client_protocol("user1") == "awg"
 
@@ -1768,7 +1797,7 @@ def test_rename_client_xray_rollback_preserves_inactive_service(monkeypatch):
     ):
         monkeypatch.setattr(validators, validator_name, lambda _name: True)
 
-    monkeypatch.setattr(cs, "get_users_list", lambda _proto: [])
+    monkeypatch.setattr(cs, "list_vpn_clients", lambda _proto: [])
     monkeypatch.setattr(cs, "load_naiveproxy_traffic_state", lambda: {"clients": {}})
     monkeypatch.setattr(cs, "load_usage_strict", lambda: {"clients": {}})
     monkeypatch.setattr(cs, "load_xray_config", lambda: original_xray)

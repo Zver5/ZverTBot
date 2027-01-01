@@ -18,6 +18,7 @@ from handlers.admin.clients import (
     process_search_input,
 )
 from handlers.admin.management import handle_management_part4_callback
+from tests import make_vpn_clients
 
 
 @pytest.fixture(autouse=True)
@@ -97,8 +98,12 @@ class TestClientsMarkdownEscaping:
             patch("handlers.admin.clients.safe_delete"),
             patch("handlers.admin.clients.validate_username", return_value=True),
             patch(
-                "handlers.admin.clients.get_users_list",
-                side_effect=lambda proto: ["old_test"] if proto == "vless" else [],
+                "handlers.admin.clients.list_vpn_clients",
+                side_effect=lambda proto: (
+                    make_vpn_clients(["old_test"], proto)
+                    if proto == "vless"
+                    else ()
+                ),
             ),
             patch("handlers.admin.clients.rename_client"),
             patch("handlers.admin.clients.log_action"),
@@ -125,7 +130,10 @@ class TestHandleListsDeleteCallback:
                 "handlers.admin.clients.submit_background_task",
                 return_value=Mock(),
             ) as mock_task,
-            patch("handlers.admin.clients.get_users_list", return_value=[]),
+            patch(
+                "handlers.admin.clients.list_vpn_clients",
+                return_value=make_vpn_clients([]),
+            ),
             patch(
                 "handlers.admin.clients.build_protocol_list_keyboard",
                 return_value="KB",
@@ -144,7 +152,10 @@ class TestHandleListsDeleteCallback:
                 "handlers.admin.clients.submit_background_task",
                 return_value=Mock(),
             ) as mock_task,
-            patch("handlers.admin.clients.get_users_list", return_value=[]),
+            patch(
+                "handlers.admin.clients.list_vpn_clients",
+                return_value=make_vpn_clients([]),
+            ),
             patch(
                 "handlers.admin.clients.build_protocol_list_keyboard",
                 return_value="KB",
@@ -481,7 +492,10 @@ class TestProcessRename:
                 patch("handlers.admin.clients.INPUT_REQUEST_MSGS", {}),
                 patch("handlers.admin.clients.safe_delete"),
                 patch("handlers.admin.clients.validate_username", return_value=True),
-                patch("handlers.admin.clients.get_users_list", return_value=[]),
+                patch(
+                    "handlers.admin.clients.list_vpn_clients",
+                    return_value=make_vpn_clients([]),
+                ),
             ):
                 process_rename_menu(message)
                 mock_bot.reply_to.assert_called_once()
@@ -500,10 +514,12 @@ class TestProcessRename:
                 patch("handlers.admin.clients.INPUT_REQUEST_MSGS", {}),
                 patch("handlers.admin.clients.safe_delete"),
                 patch("handlers.admin.clients.validate_username", return_value=True),
-                patch("handlers.admin.clients.get_users_list") as mock_cache,
+                patch("handlers.admin.clients.list_vpn_clients") as mock_cache,
             ):
                 mock_cache.side_effect = lambda proto: (
-                    ["old", "new"] if proto == "vless" else []
+                    make_vpn_clients(["old", "new"], proto)
+                    if proto == "vless"
+                    else ()
                 )
                 process_rename_menu(message)
                 mock_bot.reply_to.assert_called_once()
@@ -522,7 +538,7 @@ class TestProcessRename:
                 patch("handlers.admin.clients.INPUT_REQUEST_MSGS", {}),
                 patch("handlers.admin.clients.safe_delete"),
                 patch("handlers.admin.clients.validate_username", return_value=True),
-                patch("handlers.admin.clients.get_users_list") as mock_cache,
+                patch("handlers.admin.clients.list_vpn_clients") as mock_cache,
                 patch("handlers.admin.clients.rename_client", return_value=None),
                 patch("handlers.admin.clients.log_action") as mock_log,
                 patch(
@@ -535,7 +551,9 @@ class TestProcessRename:
                 ) as mock_render,
             ):
                 mock_cache.side_effect = lambda proto: (
-                    ["old"] if proto == "vless" else []
+                    make_vpn_clients(["old"], proto)
+                    if proto == "vless"
+                    else ()
                 )
 
                 input_messages = {
@@ -584,14 +602,16 @@ class TestProcessRename:
                 patch("handlers.admin.clients.INPUT_REQUEST_MSGS", {}),
                 patch("handlers.admin.clients.safe_delete"),
                 patch("handlers.admin.clients.validate_username", return_value=True),
-                patch("handlers.admin.clients.get_users_list") as mock_cache,
+                patch("handlers.admin.clients.list_vpn_clients") as mock_cache,
                 patch(
                     "handlers.admin.clients.rename_client",
                     return_value=["Ошибка 1", "Ошибка 2"],
                 ),
             ):
                 mock_cache.side_effect = lambda proto: (
-                    ["old"] if proto == "vless" else []
+                    make_vpn_clients(["old"], proto)
+                    if proto == "vless"
+                    else ()
                 )
                 process_rename_menu(message)
                 mock_bot.reply_to.assert_not_called()
@@ -693,8 +713,8 @@ def test_confirm_delete_success(mock_bot, mock_call):
             "handlers.admin.clients.delete_client_service",
         ),
         patch(
-            "handlers.admin.clients.get_users_list",
-            return_value=["user2"],
+            "handlers.admin.clients.list_vpn_clients",
+            return_value=make_vpn_clients(["user2"]),
         ),
         patch(
             "handlers.admin.clients.build_protocol_list_keyboard",
@@ -795,8 +815,8 @@ def test_process_search_input_sends_filtered_clients(mock_bot):
     with (
         patch("handlers.admin.clients.is_admin_actor", return_value=True),
         patch(
-            "handlers.admin.clients.get_users_list",
-            return_value=["user1", "other", "testuser"],
+            "handlers.admin.clients.list_vpn_clients",
+            return_value=make_vpn_clients(["user1", "other", "testuser"]),
         ),
         patch(
             "handlers.admin.clients.build_protocol_list_keyboard",
@@ -828,8 +848,8 @@ def test_process_search_input_sends_not_found_message(mock_bot):
     with (
         patch("handlers.admin.clients.is_admin_actor", return_value=True),
         patch(
-            "handlers.admin.clients.get_users_list",
-            return_value=["user1", "other"],
+            "handlers.admin.clients.list_vpn_clients",
+            return_value=make_vpn_clients(["user1", "other"]),
         ),
     ):
         clients_module.bot = mock_bot
@@ -849,8 +869,8 @@ def test_process_search_input_handles_delete_error_and_no_results(mock_bot):
     with (
         patch("handlers.admin.clients.is_admin_actor", return_value=True),
         patch(
-            "handlers.admin.clients.get_users_list",
-            return_value=[],
+            "handlers.admin.clients.list_vpn_clients",
+            return_value=make_vpn_clients([]),
         ),
         patch(
             "handlers.admin.clients.safe_delete",

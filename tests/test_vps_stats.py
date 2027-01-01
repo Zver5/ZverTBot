@@ -1,4 +1,5 @@
 import importlib
+import json
 import sys
 from pathlib import Path
 from unittest.mock import Mock, patch
@@ -785,7 +786,7 @@ def test_collect_logs_awg_handshake_command_error(monkeypatch, caplog):
         module = load_vps_stats()
         module.collect_stats()
 
-    assert module.hs_times == {}
+    assert module.hs_times is None
     assert "vps_stats.awg_runtime.load_failed" in caplog.text
     assert "awg failed" in caplog.text
 
@@ -863,10 +864,22 @@ def test_collect_logs_usage_read_error(monkeypatch, caplog):
     assert "usage read failed" in caplog.text
 
 
-def test_collect_handles_awg_handshake_command_error(monkeypatch):
+def test_collect_preserves_awg_telemetry_when_runtime_is_unavailable(
+    monkeypatch,
+    tmp_path,
+):
     import subprocess
 
     real_run = subprocess.run
+    previous_awg_clients = [
+        {
+            "name": "Alice",
+            "ip": "10.0.0.2",
+            "endpoint": "192.0.2.10:51820",
+            "online": True,
+            "last_seen": "01.01.2027 10:00:00",
+        }
+    ]
 
     def fake_run(cmd, *args, **kwargs):
         if cmd[:2] == ["awg", "show"]:
@@ -877,6 +890,12 @@ def test_collect_handles_awg_handshake_command_error(monkeypatch):
     sys.modules.pop(MODULE_NAME, None)
 
     module = load_vps_stats()
+    stats_path = tmp_path / "stats.json"
+    stats_path.write_text(
+        json.dumps({"awg_clients": previous_awg_clients}),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(module, "STATS_JSON", stats_path)
     monkeypatch.setattr(
         module,
         "get_awg_peers",
@@ -894,8 +913,9 @@ def test_collect_handles_awg_handshake_command_error(monkeypatch):
     )
     module.collect_stats()
 
-    assert module.awg_clients
-    assert all(peer["online"] is False for peer in module.awg_clients)
+    assert module.live_peers is None
+    assert module.hs_times is None
+    assert module.awg_clients == previous_awg_clients
 
 
 def test_collect_handles_missing_live_awg_peer(monkeypatch):
