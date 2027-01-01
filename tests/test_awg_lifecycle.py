@@ -72,9 +72,9 @@ def test_awg_add_and_delete_isolated(monkeypatch, tmp_path):
     monkeypatch.setattr(cfg.logger, "info", lambda *a, **kw: None)
 
     # Добавление клиента
-    ok, result = cm.awg_add_user("test_user")
+    native_result = cm.awg_add_user("test_user")
 
-    assert ok is True
+    assert native_result.success is True
     assert result == "10.66.66.8"
 
     assert "test_user" in registry
