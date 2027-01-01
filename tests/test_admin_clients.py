@@ -749,7 +749,9 @@ def test_handle_add_input_clear_step_handler_error(monkeypatch):
     )
     monkeypatch.setattr(
         "services.vpn_adapters.xray_add_user",
-        lambda username: (True, "created"),
+        lambda username: NativeMutationResult(
+            True, "created", NativeMutationState.COMMITTED
+        ),
     )
     monkeypatch.setattr(clients, "safe_delete", lambda *args: None)
     monkeypatch.setattr(
