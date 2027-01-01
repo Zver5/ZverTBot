@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ipaddress
 import json
 import urllib.error
 import urllib.request
@@ -28,11 +29,32 @@ def _api_settings() -> tuple[str, str] | None:
         or not secret
     ):
         return None
-    host, separator, port = listen.rpartition(":")
-    if not separator or not port.isdigit():
+    host, separator, raw_port = listen.strip().rpartition(":")
+    if not separator or not raw_port.isdigit():
         return None
-    host = host.strip("[]") or "127.0.0.1"
-    return f"http://{host}:{int(port)}", secret
+    port = int(raw_port)
+    if not 1 <= port <= 65535:
+        return None
+
+    host = host.strip()
+    bracketed = host.startswith("[") and host.endswith("]")
+    if bracketed:
+        host = host[1:-1]
+    if not host:
+        host = "127.0.0.1"
+
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        if bracketed or any(char in host for char in "/?#[]@"):
+            return None
+        authority = host
+    else:
+        if address.is_unspecified:
+            host = "::1" if address.version == 6 else "127.0.0.1"
+        authority = f"[{host}]" if address.version == 6 else host
+
+    return f"http://{authority}:{port}", secret
 
 
 def _get_api(path: str) -> dict | None:
