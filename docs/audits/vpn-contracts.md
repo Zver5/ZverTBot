@@ -847,6 +847,11 @@ application-level coordinator and are not part of this migration slice.
 
 The protocol adapters now expose typed create outcomes for VLESS, AWG,
 Hysteria and NaiveProxy. Hysteria also exposes typed credential rotation.
+
+
+Native operation identifiers are validated as non-blank strings. Regression
+coverage exercises empty, whitespace-only, tab and newline identifiers for
+both `NativeMutationResult` and `NativeRollbackError`.
 Native managers return typed `NativeMutationResult` outcomes directly; no
 legacy two-value return path remains beneath the adapters. Adapters translate
 typed \`UNCERTAIN\` results only when a real durable operation ID is present.
