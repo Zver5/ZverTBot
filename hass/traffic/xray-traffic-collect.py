@@ -12,6 +12,7 @@ from data.traffic import load_usage_strict
 from utils.atomic import atomic_write
 from utils.client_operation_lock import client_operation_lock
 from utils.logger import logger
+from utils.service_control import get_service_invocation_id
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
@@ -65,6 +66,24 @@ def get_naiveproxy_raw_stats() -> dict | None:
     except Exception as exc:
         logger.warning("naiveproxy_traffic.collect_failed | error=%s", exc)
         return None
+
+
+def get_naiveproxy_counter_epoch() -> str | None:
+    """Return the durable NaiveProxy sidecar generation identifier."""
+    try:
+        from services.naiveproxy.traffic import load_naiveproxy_traffic_state
+
+        generation_id = load_naiveproxy_traffic_state().get("generation_id")
+    except Exception as exc:
+        logger.warning("naiveproxy_traffic.epoch_unavailable | error=%s", exc)
+        return None
+    if (
+        not isinstance(generation_id, str)
+        or len(generation_id) != 32
+        or any(char not in "0123456789abcdef" for char in generation_id)
+    ):
+        return None
+    return generation_id
 
 
 def sync_and_archive(data):
@@ -201,6 +220,7 @@ def get_awg_raw_stats() -> dict | None:
         if peers is None:
             log("AWG runtime telemetry unavailable; retaining previous snapshots")
             return None
+        invocation_id = get_service_invocation_id("awg-quick@awg0.service")
         result = {}
         for username, client in registry.items():
             if not isinstance(username, str) or not isinstance(client, dict):
@@ -221,6 +241,11 @@ def get_awg_raw_stats() -> dict | None:
             result[username] = {
                 "up": peer.rx_bytes,
                 "down": peer.tx_bytes,
+                "epoch": (
+                    f"{invocation_id}:{public_key}"
+                    if invocation_id is not None
+                    else None
+                ),
             }
         return result
     except Exception as exc:
@@ -384,13 +409,30 @@ def collect():
     old_cl = old.get("clients", {})
 
     # Динамическое получение уникальных Xray-клиентов из config.json.
-    xray_users = []
+    xray_user_ids = {}
     try:
-        xray_users = [
-            client["name"] for client in get_vless_clients(load_xray_config())
-        ]
+        for client in get_vless_clients(load_xray_config()):
+            username = client.get("name")
+            client_id = client.get("id")
+            if (
+                not isinstance(username, str)
+                or not username
+                or not isinstance(client_id, str)
+                or not client_id
+            ):
+                raise ValueError("Xray VLESS client identity is incomplete")
+            previous_id = xray_user_ids.get(username)
+            if previous_id is not None and previous_id != client_id:
+                raise ValueError("Xray VLESS username maps to multiple UUIDs")
+            xray_user_ids[username] = client_id
     except (FileNotFoundError, ValueError) as exc:
         logger.warning("xray_traffic.config.load_failed | error=%s", exc)
+        xray_user_ids = {}
+
+    xray_users = list(xray_user_ids)
+    xray_invocation_id = (
+        get_service_invocation_id("xray.service") if xray_users else None
+    )
 
     global _XRAY_CHANNEL
     _XRAY_CHANNEL = grpc.insecure_channel(API) if xray_users else None
@@ -404,18 +446,38 @@ def collect():
             ls_up = h.get("_snap_up", r_up if r_up is not None else 0)
             ls_dn = h.get("_snap_down", r_dn if r_dn is not None else 0)
 
+            counter_epoch = (
+                f"{xray_invocation_id}:{xray_user_ids[u]}"
+                if xray_invocation_id is not None
+                else None
+            )
+            previous_epoch = h.get("_counter_epoch")
+            epoch_changed = (
+                counter_epoch is not None
+                and previous_epoch is not None
+                and counter_epoch != previous_epoch
+            )
+
             if r_up is None:
                 d_up = 0
                 next_snap_up = ls_up
             else:
-                d_up = r_up - ls_up if r_up >= ls_up else r_up
+                d_up = (
+                    r_up
+                    if epoch_changed
+                    else r_up - ls_up if r_up >= ls_up else r_up
+                )
                 next_snap_up = r_up
 
             if r_dn is None:
                 d_dn = 0
                 next_snap_dn = ls_dn
             else:
-                d_dn = r_dn - ls_dn if r_dn >= ls_dn else r_dn
+                d_dn = (
+                    r_dn
+                    if epoch_changed
+                    else r_dn - ls_dn if r_dn >= ls_dn else r_dn
+                )
                 next_snap_dn = r_dn
 
             f_up = s_up + d_up
@@ -430,6 +492,7 @@ def collect():
                 "_snap_up": next_snap_up,
                 "_snap_down": next_snap_dn,
                 "_delta": delta,
+                "_counter_epoch": counter_epoch or h.get("_counter_epoch"),
                 "proto": "vless",
                 "_source_observed_at": (
                     datetime.now(timezone.utc).isoformat()
@@ -473,15 +536,24 @@ def collect():
             snap_up = h.get("_snap_up", r_up)
             snap_dn = h.get("_snap_down", r_dn)
     
-            delta_up = r_up - snap_up
-            delta_dn = r_dn - snap_dn
-    
-            if delta_up < 0:
-                delta_up = r_up
-    
-            if delta_dn < 0:
-                delta_dn = r_dn
-    
+            counter_epoch = stat.get("epoch")
+            previous_epoch = h.get("_counter_epoch")
+            epoch_changed = (
+                isinstance(counter_epoch, str)
+                and previous_epoch is not None
+                and counter_epoch != previous_epoch
+            )
+            delta_up = (
+                r_up
+                if epoch_changed
+                else r_up - snap_up if r_up >= snap_up else r_up
+            )
+            delta_dn = (
+                r_dn
+                if epoch_changed
+                else r_dn - snap_dn if r_dn >= snap_dn else r_dn
+            )
+
             total_up = old_up + delta_up
             total_dn = old_dn + delta_dn
     
@@ -492,6 +564,7 @@ def collect():
                 "_snap_up": r_up,
                 "_snap_down": r_dn,
                 "_delta": delta_up + delta_dn,
+                "_counter_epoch": counter_epoch or h.get("_counter_epoch"),
                 "proto": "awg",
             }
     
@@ -503,6 +576,11 @@ def collect():
             )
     
     hysteria = get_hysteria_raw_stats()
+    hysteria_invocation_id = (
+        get_service_invocation_id("hysteria-server.service")
+        if hysteria is not None
+        else None
+    )
     if hysteria is not None:
         for username, stat in hysteria.items():
             # TrafficLogger uses server-remote perspective:
@@ -514,8 +592,27 @@ def collect():
             old_dn = history.get("downlink", 0)
             snap_up = history.get("_snap_up", r_up)
             snap_dn = history.get("_snap_down", r_dn)
-            delta_up = r_up - snap_up if r_up >= snap_up else r_up
-            delta_dn = r_dn - snap_dn if r_dn >= snap_dn else r_dn
+            counter_epoch = (
+                f"{hysteria_invocation_id}:{username}"
+                if hysteria_invocation_id is not None
+                else None
+            )
+            previous_epoch = history.get("_counter_epoch")
+            epoch_changed = (
+                counter_epoch is not None
+                and previous_epoch is not None
+                and counter_epoch != previous_epoch
+            )
+            delta_up = (
+                r_up
+                if epoch_changed
+                else r_up - snap_up if r_up >= snap_up else r_up
+            )
+            delta_dn = (
+                r_dn
+                if epoch_changed
+                else r_dn - snap_dn if r_dn >= snap_dn else r_dn
+            )
             total_up = old_up + delta_up
             total_dn = old_dn + delta_dn
             delta = delta_up + delta_dn
@@ -526,6 +623,7 @@ def collect():
                 "_snap_up": r_up,
                 "_snap_down": r_dn,
                 "_delta": delta,
+                "_counter_epoch": counter_epoch or history.get("_counter_epoch"),
                 "proto": "hysteria",
             }
             client_data["last_seen"] = (
@@ -538,6 +636,9 @@ def collect():
             )
 
     naiveproxy = get_naiveproxy_raw_stats()
+    naiveproxy_epoch = (
+        get_naiveproxy_counter_epoch() if naiveproxy is not None else None
+    )
     if naiveproxy is None:
         log("NaiveProxy traffic unavailable; preserving previous snapshots")
     else:
@@ -550,17 +651,25 @@ def collect():
             previous_snap_up = max(0, int(history.get("_snap_up", old_up)))
             previous_snap_dn = max(0, int(history.get("_snap_down", old_dn)))
 
-            # The NaiveProxy sidecar is cumulative, but it can be rebuilt
-            # after its state file is lost. Treat a decreasing sidecar counter
-            # as a source reset and preserve the already accumulated lifetime
-            # usage instead of replacing it with the smaller raw value.
+            previous_epoch = history.get("_counter_epoch")
+            epoch_changed = (
+                naiveproxy_epoch is not None
+                and previous_epoch is not None
+                and naiveproxy_epoch != previous_epoch
+            )
+            # A generation change detects a sidecar rebuild even when the new
+            # cumulative value has already overtaken the old baseline.
             delta_up = (
-                raw_up - previous_snap_up
+                raw_up
+                if epoch_changed
+                else raw_up - previous_snap_up
                 if raw_up >= previous_snap_up
                 else raw_up
             )
             delta_dn = (
-                raw_dn - previous_snap_dn
+                raw_dn
+                if epoch_changed
+                else raw_dn - previous_snap_dn
                 if raw_dn >= previous_snap_dn
                 else raw_dn
             )
@@ -574,6 +683,7 @@ def collect():
                 "_snap_up": raw_up,
                 "_snap_down": raw_dn,
                 "_delta": delta,
+                "_counter_epoch": naiveproxy_epoch or history.get("_counter_epoch"),
                 "proto": "naiveproxy",
                 "last_seen": ts if delta > 100 else history.get("last_seen", "never"),
             }
