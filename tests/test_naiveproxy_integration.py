@@ -5,8 +5,8 @@ from handlers import client_delivery
 from handlers.admin.vpn_config import _format_summary, _parameter_text
 from handlers.client import menu as client_menu
 from services import client_service
-from ui import keyboards, messages
 from tests import make_vpn_clients
+from ui import keyboards, messages
 
 
 def test_naiveproxy_callbacks_are_registered():
