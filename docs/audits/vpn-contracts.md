@@ -1220,3 +1220,25 @@ The merge commit and its resulting tree still require a fresh exact-HEAD CI run 
 The upgrade audit found a persistent-state compatibility regression: the rename journal schema had been advanced from version 1 to version 2, while the loader rejected every version except the new one. An installation interrupted during a pre-upgrade rename could therefore fail startup recovery after upgrading. The loader now accepts both schema versions. Version 1 journals use their original NaiveProxy traffic reconciliation semantics because they do not contain the new before-image; version 2 journals continue to require and validate that before-image. Regression tests cover loading a private schema-1 journal and recovering its old/new traffic keys. This fix preserves recovery of pending rename operations created by the previous release.
 
 The new compatibility tests and code have not yet been executed on the synchronized exact HEAD; fresh CI is still required. Preserved-installation upgrade and isolated VPS validation remain outstanding.
+
+
+## Validation after complete main synchronization (2027-01-01)
+
+The full 20-file delta from the PR base to current `main` was reconciled, including the Fail2ban allowlist service and handlers, navigation registry, VPS backup status fields, VLESS multi-inbound selection, and their associated tests. The earlier partial merge had omitted the second page of the GitHub compare response; those remaining files are now restored from current main, with the VPN-specific test migration retained in `tests/test_client_service.py`.
+
+Exact code-bearing validation head: `1218403912c30410d1cd47d19199491fe9031747`.
+
+- Ruff: passed.
+- First-party Python compile: passed.
+- ShellCheck and GitHub Actions SHA pin audit: passed.
+- Full pytest suite: 3,603 passed; coverage 83.57%.
+- Deployment package build and verification: passed.
+- Locked dependency vulnerability audit: passed.
+- MkDocs strict build: passed.
+- NaiveProxy Caddy build and Caddyfile validation: passed.
+- CodeQL and Python/Actions static analysis: passed.
+- Deployment: skipped intentionally; no production server was changed.
+
+The PR is mergeable against current main and remains Draft. GitHub reports 665 commits ahead; use **squash merge** when all release gates are complete to avoid importing the long feature-branch commit history into main.
+
+Still outstanding: a preserved-installation upgrade rehearsal using a copy of a real previous-release installation, and an isolated VPS runtime test under `/opt/ZverTBot-pr122` with separate config, state, ports and Telegram token. Neither has been performed against production. Keep `/opt/ZverTBot` untouched until those checks pass.
