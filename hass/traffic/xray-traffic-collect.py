@@ -12,7 +12,7 @@ from data.traffic import load_usage_strict
 from utils.atomic import atomic_write
 from utils.client_operation_lock import client_operation_lock
 from utils.logger import logger
-from utils.service_control import get_service_invocation_id
+from utils.service_control import get_service_invocation_id, service_exists
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
@@ -31,6 +31,8 @@ API = "127.0.0.1:10085"
 _XRAY_CHANNEL = None
 ARCHIVE_JSON = paths.ARCHIVE_JSON
 AWG_USERS_JSON = paths.AWG_USERS_JSON
+AWG_CONF = paths.AWG_CONF
+NAIVEPROXY_CONF = paths.NAIVEPROXY_CONF
 HYSTERIA_CONF = paths.HYSTERIA_CONF
 XRAY_CONF = paths.XRAY_CONF
 
@@ -76,19 +78,31 @@ def sync_and_archive(data):
         awg_users = set()
         naiveproxy_users = set()
 
-        # A missing config means the protocol is not configured on this VPS.
-        # A present but unreadable config blocks archiving to avoid false deletions.
+        # A missing config is safe to ignore only when its systemd unit is
+        # also absent. A deleted config for an installed protocol must block
+        # archiving, otherwise all of that protocol's users look like ghosts.
         xray_config_loaded = False
-        awg_config_loaded = not AWG_USERS_JSON.exists()
-        hysteria_config_loaded = not HYSTERIA_CONF.exists()
-        from config.paths import NAIVEPROXY_CONF
-        naiveproxy_config_loaded = not NAIVEPROXY_CONF.exists()
+        awg_config_loaded = (
+            not AWG_USERS_JSON.exists()
+            and not AWG_CONF.exists()
+            and not service_exists("awg-quick@awg0.service")
+        )
+        hysteria_config_loaded = (
+            not HYSTERIA_CONF.exists()
+            and not service_exists("hysteria-server.service")
+        )
+        naiveproxy_config_loaded = (
+            not NAIVEPROXY_CONF.exists()
+            and not service_exists("naiveproxy.service")
+        )
 
         try:
             active_users.update(get_vless_client_names(load_xray_config()))
             xray_config_loaded = True
         except FileNotFoundError as exc:
-            xray_config_loaded = not XRAY_CONF.exists()
+            xray_config_loaded = (
+                not XRAY_CONF.exists() and not service_exists("xray.service")
+            )
             if not xray_config_loaded:
                 logger.warning("xray_traffic.config.load_failed | error=%s", exc)
         except (OSError, ValueError) as exc:
