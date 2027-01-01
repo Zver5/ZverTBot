@@ -676,7 +676,8 @@ def handle_add_input(message, add_type):
             card_text = build_client_card(username, proto)
         except Exception as exc:
             logger.warning(
-                "admin_clients.card.build_failed | protocol=%s | username=%s | error=%s",
+                "admin_clients.card.build_failed | protocol=%s | "
+                "username=%s | error=%s",
                 proto,
                 username,
                 exc,

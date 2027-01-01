@@ -480,7 +480,12 @@ def collect():
                 "_delta": delta,
                 "_counter_epoch": (
                     counter_epoch
-                    if type(r_up) is int and r_up >= 0 and type(r_dn) is int and r_dn >= 0
+                    if (
+                        type(r_up) is int
+                        and r_up >= 0
+                        and type(r_dn) is int
+                        and r_dn >= 0
+                    )
                     else h.get("_counter_epoch")
                 ),
                 "proto": "vless",

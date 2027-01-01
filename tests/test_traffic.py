@@ -1049,7 +1049,11 @@ def test_xray_counter_epoch_detects_reset_that_overtakes_previous_snapshot(
         "get_vless_clients",
         lambda _config: [{"name": "alice", "id": "new-uuid"}],
     )
-    monkeypatch.setattr(module, "get_service_invocation_id", lambda _service: "new-generation")
+    monkeypatch.setattr(
+        module,
+        "get_service_invocation_id",
+        lambda _service: "new-generation",
+    )
     monkeypatch.setattr(module.grpc, "insecure_channel", lambda *_args: channel)
     raw = iter([500, 600])
     monkeypatch.setattr(module, "query_xray_stat", lambda _name: next(raw))
