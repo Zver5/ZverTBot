@@ -139,7 +139,7 @@ def test_xray_add_user_success(monkeypatch):
     native_result = cm.xray_add_user("user")
 
     assert native_result.success is True
-    assert native_result.message == "native_result.message-test"
+    assert native_result.message == "uuid-test"
     assert saved
 
 
@@ -240,7 +240,7 @@ def test_xray_add_user_uuid_command(monkeypatch):
     native_result = cm.xray_add_user("user")
 
     assert native_result.success is True
-    assert native_result.message == "native_result.message-test"
+    assert native_result.message == "uuid-test"
     assert calls == [
         (
             ["xray", "uuid"],
