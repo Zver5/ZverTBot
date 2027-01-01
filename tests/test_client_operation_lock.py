@@ -1,7 +1,8 @@
-import pytest
 import subprocess
 import sys
 import time
+
+import pytest
 
 from utils.client_operation_lock import client_operation_lock
 
