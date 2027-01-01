@@ -4,7 +4,7 @@
 
 Интеграция публикует в Home Assistant данные о VPS и работающих на нём сервисах. Она развивается отдельно от основного бота: [репозиторий ZverTBot-ha](https://github.com/Zver5/ZverTBot-ha).
 
-![Home Assistant dashboard](images/dashboard.png)
+![Home Assistant dashboard](images/dashboard.webp)
 
 ## Что передаётся
 
