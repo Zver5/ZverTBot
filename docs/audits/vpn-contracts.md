@@ -1168,3 +1168,22 @@ six CI jobs (run `53152807659`): 3582 tests passed; coverage 83.58% (80%
 required). Ruff, ShellCheck, Python compilation, strict MkDocs, NaiveProxy
 Caddy validation, dependency audit and deployment-package verification all
 passed. A documentation-only follow-up will require its own exact-HEAD CI run.
+
+
+### NaiveProxy traffic counter epoch propagation (2027-01-01)
+
+The NaiveProxy access-log collector persists a validated `generation_id` so
+consumers can distinguish a rebuilt/reset cumulative counter store from a
+monotonic increase. The typed traffic adapter now validates and exposes that
+value as `VpnTrafficStats.counter_epoch`. Legacy states without a generation
+remain readable with an unknown epoch; malformed generation IDs make the
+snapshot unavailable rather than silently dropping reset information.
+
+Regression tests assert the epoch is propagated and malformed values are
+rejected.
+
+Exact code-bearing HEAD `e0aa18afe4fdb707dae4271549c173ed5ca6e791` passed all
+six CI jobs (run `53153761596`): 3584 tests passed; coverage 83.60% (80%
+required). Ruff, ShellCheck, Python compilation, strict MkDocs, NaiveProxy
+Caddy validation, dependency audit and deployment-package verification all
+passed. A documentation-only follow-up will require its own exact-HEAD CI run.
