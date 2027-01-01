@@ -615,6 +615,7 @@ def test_process_rename_menu_reports_partial_failure(monkeypatch):
 
 def test_handle_add_input_success_awg(monkeypatch):
     from handlers.admin import clients
+    from services.native_mutation import NativeMutationResult, NativeMutationState
 
     message = type("Message", (), {})()
     message.chat = type("Chat", (), {"id": 123})()
@@ -636,7 +637,12 @@ def test_handle_add_input_success_awg(monkeypatch):
 
     monkeypatch.setattr(
         "services.vpn_adapters.awg_add_user",
-        lambda username: (True, "10.66.66.8"),
+        lambda username: NativeMutationResult(
+            True,
+            "10.66.66.8",
+            NativeMutationState.COMMITTED,
+            payload="CLIENT_CONFIG",
+        ),
     )
     monkeypatch.setattr(clients, "safe_delete", lambda *args: None)
     monkeypatch.setattr(
