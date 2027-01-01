@@ -69,9 +69,9 @@ def setup_manager(monkeypatch):
 def test_add_user_creates_password_and_restarts(monkeypatch):
     state = setup_manager(monkeypatch)
 
-    ok, password = manager.hysteria_add_user("bob")
+    native_result = manager.hysteria_add_user("bob")
 
-    assert ok
+    assert native_result.success
     assert password
     assert state["config"]["auth"]["userpass"]["bob"] == password
     assert state["restarts"] == 1
@@ -80,9 +80,9 @@ def test_add_user_creates_password_and_restarts(monkeypatch):
 def test_add_user_rejects_case_insensitive_duplicate(monkeypatch):
     state = setup_manager(monkeypatch)
 
-    ok, message = manager.hysteria_add_user("ALICE")
+    native_result = manager.hysteria_add_user("ALICE")
 
-    assert not ok
+    assert not native_result.success
     assert "уже существует" in message
     assert state["restarts"] == 0
 
@@ -92,9 +92,9 @@ def test_rotate_credentials_changes_only_selected_user_password(monkeypatch):
     original_user_password = state["config"]["auth"]["userpass"]["alice"]
     original_obfs_password = state["config"]["obfs"]["salamander"]["password"]
 
-    ok, message = manager.hysteria_rotate_credentials("alice")
+    native_result = manager.hysteria_rotate_credentials("alice")
 
-    assert ok
+    assert native_result.success
     assert isinstance(message, str)
     assert message != original_user_password
     assert state["config"]["auth"]["userpass"]["alice"] == message
@@ -114,9 +114,9 @@ def test_rotate_credentials_keeps_inactive_service_stopped(monkeypatch):
 
     monkeypatch.setattr(manager, "_start_service", start_service)
 
-    ok, password = manager.hysteria_rotate_credentials("alice")
+    native_result = manager.hysteria_rotate_credentials("alice")
 
-    assert ok
+    assert native_result.success
     assert password == state["config"]["auth"]["userpass"]["alice"]
     assert service == {"active": False, "starts": 0}
     assert state["restarts"] == 0
@@ -148,9 +148,9 @@ def test_rotate_credentials_preserves_other_users_password_and_link(monkeypatch)
     bob_link_before = links.hysteria_get_link("bob")
     shared_obfs_password = state["config"]["obfs"]["salamander"]["password"]
 
-    ok, _message = manager.hysteria_rotate_credentials("alice")
+    native_result = manager.hysteria_rotate_credentials("alice")
 
-    assert ok
+    assert native_result.success
     assert state["config"]["auth"]["userpass"]["bob"] == bob_password
     assert state["config"]["obfs"]["salamander"]["password"] == shared_obfs_password
     assert links.hysteria_get_link("bob") == bob_link_before
@@ -169,9 +169,9 @@ def test_rotate_credentials_rolls_back_after_restart_failure(monkeypatch):
 
     monkeypatch.setattr(manager, "_restart_service", restart)
 
-    ok, message = manager.hysteria_rotate_credentials("alice")
+    native_result = manager.hysteria_rotate_credentials("alice")
 
-    assert not ok
+    assert not native_result.success
     assert "restart failed" in message
     assert state["config"] == original
     assert calls["count"] == 2
@@ -191,7 +191,7 @@ def test_delete_user_removes_password(monkeypatch):
 def test_rename_user_preserves_password(monkeypatch):
     state = setup_manager(monkeypatch)
 
-    assert manager.hysteria_rename_user("alice", "alice_new")
+    assert manager.hysteria_rename_user("alice", "alice_new", operation_id="rename-test")
 
     assert state["config"]["auth"]["userpass"] == {"alice_new": "secret"}
     assert state["restarts"] == 1
@@ -222,9 +222,9 @@ def test_failed_restart_restores_previous_config(monkeypatch):
 
     monkeypatch.setattr(manager, "_restart_service", restart)
 
-    ok, message = manager.hysteria_add_user("bob")
+    native_result = manager.hysteria_add_user("bob")
 
-    assert not ok
+    assert not native_result.success
     assert "restart failed" in message
     assert state["config"] == original
     assert calls["count"] == 2
@@ -234,9 +234,9 @@ def test_add_user_rejects_name_used_by_another_protocol(monkeypatch):
     state = setup_manager(monkeypatch)
     monkeypatch.setattr(manager, "is_username_unique_vless", lambda _username: False)
 
-    ok, message = manager.hysteria_add_user("bob")
+    native_result = manager.hysteria_add_user("bob")
 
-    assert not ok
+    assert not native_result.success
     assert "занято в VLESS" in message
     assert "bob" not in state["config"]["auth"]["userpass"]
 
@@ -396,8 +396,8 @@ def test_rotate_credentials_returns_the_new_password_for_delivery(monkeypatch):
 
     assert isinstance(result, NativeMutationResult)
     assert result.state is NativeMutationState.COMMITTED
-    ok, password = result
-    assert ok is True
+    password = result.message
+    assert result.success is True
     assert password == state["config"]["auth"]["userpass"]["alice"]
     assert password != "secret"
 
@@ -424,13 +424,12 @@ def test_hysteria_create_reports_uncertain_when_rollback_fails(monkeypatch):
     result = manager.hysteria_add_user("bob")
 
     assert isinstance(result, NativeMutationResult)
-    assert result == (False, result.message)
     assert result.state is NativeMutationState.UNCERTAIN
     assert "restore config failed" in result.message
     assert "bob" in state["config"]["auth"]["userpass"]
 
 
-def test_hysteria_rotation_uncertain_result_keeps_legacy_unpacking(monkeypatch):
+def test_hysteria_rotation_uncertain_result_is_typed(monkeypatch):
     state = setup_manager(monkeypatch)
     monkeypatch.setattr(
         manager,
@@ -446,9 +445,8 @@ def test_hysteria_rotation_uncertain_result_keeps_legacy_unpacking(monkeypatch):
     result = manager.hysteria_rotate_credentials("alice")
 
     assert isinstance(result, NativeMutationResult)
-    ok, message = result
-    assert ok is False
-    assert "rollback incomplete" in message
+    assert result.success is False
+    assert "rollback incomplete" in result.message
     assert result.state is NativeMutationState.UNCERTAIN
     assert state["config"]["auth"]["userpass"]["alice"] == "secret"
 
