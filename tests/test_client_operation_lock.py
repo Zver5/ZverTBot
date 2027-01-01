@@ -639,6 +639,7 @@ def test_mutation_recovery_fails_closed_when_delete_journal_is_pending(
 ):
     import importlib
 
+    import pytest
     import utils.client_operation_lock as lock_module
     from services import client_delete_journal, client_rename_journal
 
@@ -679,18 +680,18 @@ def test_mutation_recovery_fails_closed_when_delete_journal_is_pending(
 
 
 @pytest.mark.parametrize(
-    ("recovery_name", "loader_name"),
+    "recovery_name",
     [
-        ("recover_pending_client_delete", "load_pending_delete"),
-        ("recover_pending_client_rename", "load_pending_client_rename"),
+        "recover_pending_client_delete",
+        "recover_pending_client_rename",
     ],
 )
 def test_delete_and_rename_recovery_fail_closed_when_mutation_is_pending(
     monkeypatch,
     tmp_path,
     recovery_name,
-    loader_name,
 ):
+    import pytest
     import utils.client_operation_lock as lock_module
     from services import (
         awg_mutation_journal,
