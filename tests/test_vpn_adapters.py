@@ -568,6 +568,7 @@ def test_awg_provision_adapter_exports_config_and_reconciles_uncertain_ip(
             True,
             "10.66.66.10",
             NativeMutationState.COMMITTED,
+            payload=config,
         ),
     )
     monkeypatch.setattr(adapters, "awg_get_config", lambda _username: config)
@@ -608,9 +609,8 @@ def test_awg_provision_adapter_exports_config_and_reconciles_uncertain_ip(
     assert uncertain.assigned_address == "10.66.66.11"
 
 
-def test_awg_provision_adapter_reports_partial_if_export_fails(monkeypatch):
+def test_awg_provision_adapter_rejects_committed_result_without_snapshot(monkeypatch):
     from services.native_mutation import NativeMutationResult, NativeMutationState
-    from services.vpn_contracts import VpnOperationStatus
 
     monkeypatch.setattr(
         adapters,
@@ -621,13 +621,9 @@ def test_awg_provision_adapter_reports_partial_if_export_fails(monkeypatch):
             NativeMutationState.COMMITTED,
         ),
     )
-    monkeypatch.setattr(adapters, "awg_get_config", lambda _username: None)
 
-    result = adapters.get_vpn_client_provision_service("awg").create_client("alice")
-
-    assert result.operation.status is VpnOperationStatus.PARTIAL
-    assert result.assigned_address == "10.66.66.10"
-    assert result.client_config is None
+    with pytest.raises(RuntimeError, match="immutable client config snapshot"):
+        adapters.get_vpn_client_provision_service("awg").create_client("alice")
 
 
 def test_naiveproxy_provision_adapter_returns_fresh_link(monkeypatch):
