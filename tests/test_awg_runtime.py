@@ -64,34 +64,34 @@ peer: KEY2
 
 def test_parse_show_output_accepts_native_optional_fields_and_omitted_zero_transfer():
     output = (
-        "interface: awg0\\n"
-        "  public key: SERVERKEY\\n"
-        "  private key: (hidden)\\n"
-        "  listening port: 51820\\n"
-        "  fwmark: off\\n"
-        "  jc: 4\\n"
-        "  jmin: 40\\n"
-        "  jmax: 70\\n"
-        "  s1: 1\\n"
-        "  s2: 2\\n"
-        "  s3: 3\\n"
-        "  s4: 4\\n"
-        "  h1: 1\\n"
-        "  h2: 2\\n"
-        "  h3: 3\\n"
-        "  h4: 4\\n"
-        "  i1: <b 0x1234>\\n"
-        "  header protection key: (hidden)\\n"
-        "  content padding addition: 1-2\\n"
-        "  rekey after time: 10-20\\n"
-        "  rekey timeout: 5-10\\n"
-        "  reject after time: 30-40\\n"
-        "  keepalive timeout: 10-20\\n"
-        "  max handshake attempts: 5-10\\n"
-        "  random trailers: on\\n"
-        "  disable cookies: off\\n"
-        "peer: KEY1\\n"
-        "  allowed ips: 10.66.66.20/32\\n"
+        "interface: awg0\n"
+        "  public key: SERVERKEY\n"
+        "  private key: (hidden)\n"
+        "  listening port: 51820\n"
+        "  fwmark: off\n"
+        "  jc: 4\n"
+        "  jmin: 40\n"
+        "  jmax: 70\n"
+        "  s1: 1\n"
+        "  s2: 2\n"
+        "  s3: 3\n"
+        "  s4: 4\n"
+        "  h1: 1\n"
+        "  h2: 2\n"
+        "  h3: 3\n"
+        "  h4: 4\n"
+        "  i1: <b 0x1234>\n"
+        "  header protection key: (hidden)\n"
+        "  content padding addition: 1-2\n"
+        "  rekey after time: 10-20\n"
+        "  rekey timeout: 5-10\n"
+        "  reject after time: 30-40\n"
+        "  keepalive timeout: 10-20\n"
+        "  max handshake attempts: 5-10\n"
+        "  random trailers: on\n"
+        "  disable cookies: off\n"
+        "peer: KEY1\n"
+        "  allowed ips: 10.66.66.20/32\n"
     )
 
     result = _parse_show_output(output)
@@ -261,7 +261,7 @@ def test_is_awg_installed(monkeypatch):
     )
 
     class Result:
-        stdout = "awg-quick@.service disabled enabled\\n"
+        stdout = "awg-quick@.service disabled enabled\n"
         returncode = 0
 
     monkeypatch.setattr(awg_runtime.subprocess, "run", lambda *args, **kwargs: Result())
@@ -277,7 +277,7 @@ def test_is_awg_installed_without_systemd_template(monkeypatch):
     )
 
     class Result:
-        stdout = "awg-quick.target static -\\n"
+        stdout = "awg-quick.target static -\n"
         returncode = 0
 
     monkeypatch.setattr(awg_runtime.subprocess, "run", lambda *args, **kwargs: Result())
