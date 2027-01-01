@@ -444,9 +444,12 @@ def test_sync_and_archive_does_not_archive_when_hysteria_auth_is_invalid(
     monkeypatch.setattr(module, "HYSTERIA_CONF", hysteria_file)
     monkeypatch.setattr(module, "XRAY_CONF", tmp_path / "missing-xray.json")
     monkeypatch.setattr(
-        module,
-        "load_xray_config",
+        "services.xray.config_manager.load_xray_config",
         Mock(side_effect=FileNotFoundError("Xray is not installed")),
+    )
+    monkeypatch.setattr(
+        "services.naiveproxy.config_manager.load_naive_config",
+        Mock(side_effect=FileNotFoundError("NaiveProxy is not installed")),
     )
     monkeypatch.setattr(module, "AWG_USERS_JSON", tmp_path / "missing-awg.json")
     monkeypatch.setattr(module, "ARCHIVE_JSON", archive_file)
@@ -473,9 +476,12 @@ def test_sync_and_archive_preserves_usage_when_archive_write_fails(
 
     monkeypatch.setattr(module, "XRAY_CONF", tmp_path / "missing-xray.json")
     monkeypatch.setattr(
-        module,
-        "load_xray_config",
+        "services.xray.config_manager.load_xray_config",
         Mock(side_effect=FileNotFoundError("Xray is not installed")),
+    )
+    monkeypatch.setattr(
+        "services.naiveproxy.config_manager.load_naive_config",
+        Mock(side_effect=FileNotFoundError("NaiveProxy is not installed")),
     )
     monkeypatch.setattr(module, "AWG_USERS_JSON", tmp_path / "missing-awg.json")
     monkeypatch.setattr(module, "HYSTERIA_CONF", tmp_path / "missing-hysteria.json")
