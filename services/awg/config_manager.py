@@ -149,7 +149,9 @@ def parse_awg_peers(content: str) -> list[AwgConfigPeer]:
             continue
 
         if line.lower() == "[peer]":
-            flush()
+            if current is not None:
+                flush()
+                current_name = None
             current = {"public_key": "", "allowed_ip": ""}
             continue
 
