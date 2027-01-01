@@ -1075,7 +1075,34 @@ def test_naiveproxy_traffic_adapter_reads_cumulative_access_log_counters(monkeyp
     assert snapshot.upload_bytes == 2048
     assert snapshot.download_bytes == 4096
     assert snapshot.observed_at.isoformat() == "2026-12-31T18:10:00+00:00"
-    assert snapshot.counter_epoch is None
+    assert snapshot.counter_epoch == "a" * 32
+
+
+def test_naiveproxy_traffic_adapter_rejects_invalid_generation_id(monkeypatch):
+    monkeypatch.setattr(
+        adapters,
+        "load_naive_config",
+        lambda: {"users": {"alice": "secret"}},
+    )
+    monkeypatch.setattr(
+        adapters,
+        "collect_access_log_traffic",
+        lambda *_args: {"alice": {"uplink": 2048, "downlink": 4096}},
+    )
+    monkeypatch.setattr(
+        adapters,
+        "load_naiveproxy_traffic_state",
+        lambda *_args: {
+            "observed_at": "2026-12-31T18:10:00+00:00",
+            "generation_id": "not-a-generation",
+        },
+    )
+
+    assert (
+        adapters.get_vpn_traffic_stats_service(VpnProtocol.NAIVEPROXY)
+        .get_traffic_stats("alice")
+        is None
+    )
 
 
 def test_naiveproxy_traffic_adapter_returns_none_without_observed_snapshot(monkeypatch):

@@ -780,6 +780,13 @@ class NaiveProxyClientListAdapter(_BaseVpnClientListAdapter):
             return None
         if observed_at.tzinfo is None or observed_at.utcoffset() is None:
             return None
+        generation_id = state.get("generation_id")
+        if generation_id is not None and (
+            not isinstance(generation_id, str)
+            or len(generation_id) != 32
+            or any(char not in "0123456789abcdef" for char in generation_id)
+        ):
+            return None
         upload = counters.get("uplink")
         download = counters.get("downlink")
         if (
@@ -793,6 +800,7 @@ class NaiveProxyClientListAdapter(_BaseVpnClientListAdapter):
             upload_bytes=upload,
             download_bytes=download,
             observed_at=observed_at,
+            counter_epoch=generation_id,
         )
 
     @client_operation_lock
