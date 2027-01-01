@@ -19,6 +19,10 @@ def _config(allowed_ips: str) -> str:
     )
 
 
+def _interface_only_config() -> str:
+    return "[Interface]\\nPrivateKey = server-key\\nAddress = 10.66.66.1/24\\n"
+
+
 def _runtime_peer(public_key: str, allowed_ips: tuple[str, ...]):
     return AwgPeerRuntime(
         public_key=public_key,
@@ -72,7 +76,9 @@ def test_allocator_reserves_config_only_peer_and_entire_allowedips_subnet(monkey
 
 def test_allocator_fails_closed_when_runtime_enumeration_is_unavailable(monkeypatch):
     monkeypatch.setattr(ip_manager, "load_awg_registry", lambda: {})
-    monkeypatch.setattr(ip_manager, "load_awg_config", lambda: _config(""))
+    monkeypatch.setattr(
+        ip_manager, "load_awg_config", _interface_only_config
+    )
     monkeypatch.setattr(ip_manager, "get_runtime_peers_snapshot", lambda: None)
 
     with pytest.raises(RuntimeError, match="refusing IP allocation"):
