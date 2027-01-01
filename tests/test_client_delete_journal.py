@@ -147,6 +147,7 @@ def test_awg_recovery_finishes_runtime_config_and_registry_cleanup(
 
     registry = {"alice": {"pubkey": "PUBLIC_KEY", "ip": "10.66.66.10"}}
     configured_peer = SimpleNamespace(public_key="PUBLIC_KEY")
+    configured_peers = [configured_peer]
     calls = []
 
     monkeypatch.setattr(storage, "load_awg_registry", lambda: dict(registry))
@@ -159,12 +160,16 @@ def test_awg_recovery_finishes_runtime_config_and_registry_cleanup(
     monkeypatch.setattr(
         config_manager,
         "parse_awg_peers",
-        lambda _config: [configured_peer],
+        lambda _config: list(configured_peers),
     )
     monkeypatch.setattr(
         config_manager,
         "remove_peer_from_config",
-        lambda public_key: calls.append(("config", public_key)) or True,
+        lambda public_key: (
+            calls.append(("config", public_key)),
+            configured_peers.clear(),
+            True,
+        )[-1],
     )
     monkeypatch.setattr(
         runtime,
