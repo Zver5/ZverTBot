@@ -7,8 +7,8 @@ from unittest.mock import Mock, mock_open, patch
 
 import pytest
 
-from handlers import client_delivery as delivery
 import services.client_service as cs
+from handlers import client_delivery as delivery
 from services.native_mutation import NativeMutationResult, NativeMutationState
 from tests import make_vpn_clients
 
