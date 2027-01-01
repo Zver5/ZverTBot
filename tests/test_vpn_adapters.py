@@ -870,19 +870,36 @@ def test_awg_status_adapter_distinguishes_online_offline_and_unknown(monkeypatch
     assert isinstance(service, VpnClientStatusService)
     assert service.get_client_status("alice").online is False
 
-    monkeypatch.setattr(adapters, "get_latest_handshakes", lambda: {"public-key": 1})
+    monkeypatch.setattr(
+        adapters, "get_latest_handshakes_snapshot", lambda: {"public-key": 1}
+    )
     monkeypatch.setattr(adapters.time, "time", lambda: 100)
     fresh = service.get_client_status("alice")
     assert fresh.online is True
     assert fresh.last_activity_at is not None
 
-    monkeypatch.setattr(adapters, "get_latest_handshakes", lambda: {})
+    monkeypatch.setattr(
+        adapters, "get_latest_handshakes_snapshot", lambda: None
+    )
     unknown = service.get_client_status("alice")
     assert unknown.online is None
 
     monkeypatch.setattr(adapters, "get_runtime_peers_snapshot", lambda: None)
     unavailable = service.get_client_status("alice")
     assert unavailable.online is None
+
+    monkeypatch.setattr(
+        adapters,
+        "get_runtime_peers_snapshot",
+        lambda: {"public-key": Mock(public_key="public-key")},
+    )
+    monkeypatch.setattr(
+        adapters,
+        "get_latest_handshakes_snapshot",
+        lambda: (_ for _ in ()).throw(ValueError("malformed output")),
+    )
+    malformed = service.get_client_status("alice")
+    assert malformed.online is None
 
     assert service.get_client_status("missing") is None
 
