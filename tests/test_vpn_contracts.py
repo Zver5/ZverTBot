@@ -1151,3 +1151,16 @@ def test_partial_awg_creation_requires_immutable_config_snapshot() -> None:
             client=VpnClient("alice", VpnProtocol.AWG),
             assigned_address="10.66.66.8",
         )
+
+def test_awg_recovery_result_allows_unknown_address_when_journal_is_unreadable() -> None:
+    result = VpnClientCreationResult(
+        VpnOperationResult(
+            VpnOperationStatus.RECOVERY_REQUIRED,
+            "journal could not be read",
+            reconciliation_id="a" * 32,
+        ),
+        client=VpnClient("alice", VpnProtocol.AWG),
+    )
+
+    assert result.assigned_address is None
+    assert result.operation.reconciliation_id == "a" * 32

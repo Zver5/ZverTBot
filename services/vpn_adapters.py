@@ -543,16 +543,19 @@ class AwgClientListAdapter(_BaseVpnClientListAdapter):
             return VpnClientCreationResult(result)
         client = VpnClient(username, self.protocol)
         if result.status is VpnOperationStatus.RECOVERY_REQUIRED:
-            record = load_pending_awg_mutation()
+            try:
+                record = load_pending_awg_mutation()
+            except Exception:
+                # The reconciliation ID remains actionable even if the journal
+                # is unreadable. Do not turn a typed recovery outcome into an
+                # uncaught adapter exception or guess the assigned address.
+                record = None
             if (
-                record is None
-                or record["operation_id"] != result.reconciliation_id
-                or record["username"].casefold() != username.casefold()
+                record is not None
+                and record["operation_id"] == result.reconciliation_id
+                and record["username"].casefold() == username.casefold()
             ):
-                raise RuntimeError(
-                    "AWG recovery journal does not match the uncertain create result"
-                )
-            assigned_address = record["ip"]
+                assigned_address = record["ip"]
             return VpnClientCreationResult(
                 result,
                 client=client,

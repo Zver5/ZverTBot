@@ -1159,3 +1159,34 @@ def test_awg_status_adapter_rejects_future_and_exact_threshold_handshakes(
     future = service.get_client_status("alice")
     assert future.online is None
     assert future.last_activity_at is None
+
+def test_awg_adapter_preserves_recovery_result_when_journal_is_unreadable(
+    monkeypatch,
+):
+    from services.native_mutation import NativeMutationResult, NativeMutationState
+    from services.vpn_contracts import VpnOperationStatus
+
+    operation_id = "a" * 32
+    monkeypatch.setattr(
+        adapters,
+        "awg_add_user",
+        lambda _username: NativeMutationResult(
+            False,
+            "AWG create journal publication is uncertain",
+            NativeMutationState.UNCERTAIN,
+            operation_id,
+        ),
+    )
+
+    def unreadable_journal():
+        raise RuntimeError("journal JSON is corrupted")
+
+    monkeypatch.setattr(adapters, "load_pending_awg_mutation", unreadable_journal)
+
+    result = adapters.get_vpn_client_provision_service("awg").create_client("alice")
+
+    assert result.operation.status is VpnOperationStatus.RECOVERY_REQUIRED
+    assert result.operation.reconciliation_id == operation_id
+    assert result.client.username == "alice"
+    assert result.assigned_address is None
+    assert result.client_config is None

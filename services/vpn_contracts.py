@@ -238,22 +238,25 @@ class VpnClientCreationResult:
             )
         if self.client is not None and self.client.protocol is VpnProtocol.AWG:
             if self.operation.status is not VpnOperationStatus.FAILED:
-                if self.assigned_address is None:
+                if (
+                    self.operation.status is not VpnOperationStatus.RECOVERY_REQUIRED
+                    and self.assigned_address is None
+                ):
                     raise ValueError(
-                        "non-failed AWG creation must include assigned_address "
-                        "for reconciliation"
+                        "committed AWG creation must include assigned_address"
                     )
-                try:
-                    ipaddress.ip_address(self.assigned_address)
-                except ValueError as exc:
-                    raise ValueError(
-                        "AWG assigned_address must be a valid IP address"
-                    ) from exc
-                if self.client_config is not None:
-                    _validate_awg_client_config(
-                        self.client_config,
-                        self.assigned_address,
-                    )
+                if self.assigned_address is not None:
+                    try:
+                        ipaddress.ip_address(self.assigned_address)
+                    except ValueError as exc:
+                        raise ValueError(
+                            "AWG assigned_address must be a valid IP address"
+                        ) from exc
+                    if self.client_config is not None:
+                        _validate_awg_client_config(
+                            self.client_config,
+                            self.assigned_address,
+                        )
         elif self.assigned_address is not None:
             raise ValueError("assigned_address is only valid for AWG clients")
         if self.client is not None and self.client.protocol is VpnProtocol.AWG:
