@@ -95,6 +95,54 @@ def test_failed_hysteria_rename_is_reported_without_unpacking_error():
     assert any("Hysteria" in error for error in errors)
     rename.assert_called_once_with("alice", "bob", operation_id="test-operation")
 
+
+def test_rename_naiveproxy_client_uses_typed_result_and_journal_id(monkeypatch):
+    monkeypatch.setattr(
+        client_service,
+        "list_vpn_clients",
+        lambda protocol: (
+            make_vpn_clients(["alice"], protocol) if protocol == "naiveproxy" else ()
+        ),
+    )
+    monkeypatch.setattr(client_service, "load_awg_registry", lambda: {})
+    monkeypatch.setattr(
+        client_service,
+        "load_xray_config",
+        lambda: (_ for _ in ()).throw(FileNotFoundError("Xray config not found")),
+    )
+    monkeypatch.setattr(client_service, "load_client_bindings", lambda: {})
+    monkeypatch.setattr(
+        client_service,
+        "load_usage_strict",
+        lambda: {"clients": {}},
+    )
+    monkeypatch.setattr(client_service, "rename_client_in_usage", lambda *_args: False)
+    monkeypatch.setattr(client_service, "load_naiveproxy_traffic_state", lambda: {})
+    calls = []
+
+    def rename_naiveproxy(old_name, new_name, *, operation_id):
+        calls.append((old_name, new_name, operation_id))
+        return NativeMutationResult(
+            True, "renamed", NativeMutationState.COMMITTED
+        )
+
+    monkeypatch.setattr(
+        client_service,
+        "naiveproxy_rename_user",
+        rename_naiveproxy,
+    )
+    for name in (
+        "is_username_unique_vless",
+        "is_username_unique_awg",
+        "is_username_unique_hysteria",
+        "is_username_unique_naiveproxy",
+    ):
+        monkeypatch.setattr(f"utils.validators.{name}", lambda _name: True)
+
+    assert client_service.rename_client("alice", "bob") == []
+    assert calls == [("alice", "bob", "test-operation")]
+
+
 def test_rename_moves_naiveproxy_traffic_state(monkeypatch):
     traffic_state = {
         "files": {"inode": 1024},
