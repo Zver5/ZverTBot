@@ -448,7 +448,7 @@ def naiveproxy_rename_user(
 ) -> NativeMutationResult:
     if not _valid_username(old_name) or not _valid_username(new_name):
         return native_not_committed("Некорректное имя клиента")
-    if not operation_id:
+    if not isinstance(operation_id, str) or not operation_id:
         raise ValueError("NaiveProxy rename requires a durable operation ID")
     try:
         config = load_naive_config()
