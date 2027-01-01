@@ -1217,7 +1217,7 @@ def test_conf_vless_multiple_inbounds_shows_selection_keyboard(mock_bot, monkeyp
         "handlers.client_delivery.xray_get_link",
         lambda _username: (
             "vless://uuid@server.example:443?security=reality"
-            "\\nvless://uuid@server.example:8443?security=reality"
+            "\nvless://uuid@server.example:8443?security=reality"
         ),
     )
     monkeypatch.setattr(
