@@ -145,7 +145,9 @@ def test_rename_hysteria_only_client_works_without_xray_config(
     monkeypatch.setattr(
         client_service,
         "list_vpn_clients",
-        lambda protocol: make_vpn_clients(["alice"], protocol) if protocol == "hysteria" else (),
+        lambda protocol: (
+            make_vpn_clients(["alice"], protocol) if protocol == "hysteria" else ()
+        ),
     )
     monkeypatch.setattr(client_service, "load_awg_registry", lambda: {})
 

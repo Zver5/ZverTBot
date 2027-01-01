@@ -153,7 +153,9 @@ def test_naiveproxy_client_help_uses_real_line_breaks(monkeypatch):
     monkeypatch.setattr(
         client_menu,
         "list_vpn_clients",
-        lambda protocol: make_vpn_clients(["alice"], protocol) if protocol == "naiveproxy" else (),
+        lambda protocol: (
+            make_vpn_clients(["alice"], protocol) if protocol == "naiveproxy" else ()
+        ),
     )
     monkeypatch.setattr(
         client_menu,

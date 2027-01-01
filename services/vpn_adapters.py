@@ -167,8 +167,6 @@ def _native_operation(
 
     raise TypeError("Native protocol mutations must return NativeMutationResult")
 
-    raise TypeError("Native VPN manager returned an unsupported mutation outcome")
-
 
 def _connection_links(
     protocol: VpnProtocol,
