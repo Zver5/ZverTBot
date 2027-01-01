@@ -550,15 +550,15 @@ def test_sync_and_archive_blocks_when_awg_registry_and_config_disagree(
         encoding="utf-8",
     )
     config.write_text(
-        "[Interface]\\n"
-        "PrivateKey = SERVER_PRIVATE_KEY\\n"
-        "Address = 10.66.66.1/24\\n"
-        "ListenPort = 51820\\n"
-        "\\n"
-        "# Name: alice\\n"
-        "[Peer]\\n"
-        "PublicKey = CONFIG_PUBLIC_KEY\\n"
-        "AllowedIPs = 10.66.66.8/32\\n",
+        "[Interface]\n"
+        "PrivateKey = SERVER_PRIVATE_KEY\n"
+        "Address = 10.66.66.1/24\n"
+        "ListenPort = 51820\n"
+        "\n"
+        "# Name: alice\n"
+        "[Peer]\n"
+        "PublicKey = CONFIG_PUBLIC_KEY\n"
+        "AllowedIPs = 10.66.66.8/32\n",
         encoding="utf-8",
     )
 
