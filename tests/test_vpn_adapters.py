@@ -776,6 +776,7 @@ def test_hysteria_traffic_adapter_returns_typed_cumulative_snapshot(monkeypatch)
         "get_hysteria_traffic",
         lambda: {"alice": {"tx": 300, "rx": 100}},
     )
+    monkeypatch.setattr(adapters, "get_service_invocation_id", lambda _service: "b" * 32)
     adapter = adapters.get_vpn_traffic_stats_service(VpnProtocol.HYSTERIA)
     assert isinstance(adapter, VpnTrafficStatsService)
 
@@ -785,6 +786,7 @@ def test_hysteria_traffic_adapter_returns_typed_cumulative_snapshot(monkeypatch)
     assert snapshot.upload_bytes == 300
     assert snapshot.download_bytes == 100
     assert snapshot.observed_at is not None
+    assert snapshot.counter_epoch == "b" * 32 + ":alice"
     assert adapter.get_traffic_stats("missing") is None
 
 
@@ -895,6 +897,7 @@ def test_awg_traffic_adapter_returns_runtime_counters_in_bytes(monkeypatch):
         "get_runtime_peers_snapshot",
         lambda: {"public-key": peer},
     )
+    monkeypatch.setattr(adapters, "get_service_invocation_id", lambda _service: "a" * 32)
     service = adapters.get_vpn_traffic_stats_service(VpnProtocol.AWG)
     assert isinstance(service, VpnTrafficStatsService)
     snapshot = service.get_traffic_stats("alice")
@@ -903,6 +906,7 @@ def test_awg_traffic_adapter_returns_runtime_counters_in_bytes(monkeypatch):
     assert snapshot.upload_bytes == 5678
     assert snapshot.download_bytes == 1234
     assert snapshot.observed_at is not None
+    assert snapshot.counter_epoch == "a" * 32 + ":public-key"
 
     monkeypatch.setattr(adapters, "get_runtime_peers_snapshot", lambda: None)
     assert service.get_traffic_stats("alice") is None
@@ -943,6 +947,7 @@ def test_vless_traffic_adapter_uses_last_successful_xray_snapshot(monkeypatch):
                     "_snap_up": 1234,
                     "_snap_down": 5678,
                     "_source_observed_at": "2026-12-31T18:00:00+00:00",
+                    "_counter_epoch": "xray-invocation:uuid-alice",
                 }
             }
         },
@@ -954,6 +959,7 @@ def test_vless_traffic_adapter_uses_last_successful_xray_snapshot(monkeypatch):
     assert snapshot.upload_bytes == 1234
     assert snapshot.download_bytes == 5678
     assert snapshot.observed_at.isoformat() == "2026-12-31T18:00:00+00:00"
+    assert snapshot.counter_epoch == "xray-invocation:uuid-alice"
     assert service.get_traffic_stats("missing") is None
 
 

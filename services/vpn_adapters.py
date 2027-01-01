@@ -71,6 +71,7 @@ from services.xray_mutation_journal import (
     recover_pending_xray_mutation,
 )
 from utils.client_operation_lock import client_operation_lock
+from utils.service_control import get_service_invocation_id
 
 
 def _native_operation(
@@ -532,10 +533,15 @@ class AwgClientListAdapter(_BaseVpnClientListAdapter):
             or peer.rx_bytes < 0
         ):
             return None
+        invocation_id = get_service_invocation_id("awg-quick@awg0.service")
+        counter_epoch = (
+            f"{invocation_id}:{public_key}" if invocation_id is not None else None
+        )
         return VpnTrafficStats(
             upload_bytes=peer.rx_bytes,
             download_bytes=peer.tx_bytes,
             observed_at=datetime.now(timezone.utc),
+            counter_epoch=counter_epoch,
         )
 
     @client_operation_lock
@@ -649,10 +655,15 @@ class HysteriaClientListAdapter(_BaseVpnClientListAdapter):
             # A valid API response without this client's row is not a measured
             # zero: it may be an incomplete snapshot or an API-side omission.
             return None
+        invocation_id = get_service_invocation_id("hysteria-server.service")
+        counter_epoch = (
+            f"{invocation_id}:{username}" if invocation_id is not None else None
+        )
         return VpnTrafficStats(
             upload_bytes=client_counters["tx"],
             download_bytes=client_counters["rx"],
             observed_at=datetime.now(timezone.utc),
+            counter_epoch=counter_epoch,
         )
 
     @client_operation_lock
@@ -782,10 +793,16 @@ class NaiveProxyClientListAdapter(_BaseVpnClientListAdapter):
             or download < 0
         ):
             return None
+        counter_epoch = record.get("_counter_epoch")
+        if counter_epoch is not None and (
+            not isinstance(counter_epoch, str) or not counter_epoch.strip()
+        ):
+            return None
         return VpnTrafficStats(
             upload_bytes=upload,
             download_bytes=download,
             observed_at=observed_at,
+            counter_epoch=counter_epoch,
         )
 
     @client_operation_lock
