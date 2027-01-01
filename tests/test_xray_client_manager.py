@@ -65,10 +65,10 @@ def test_xray_add_user_not_ready(monkeypatch):
     native_result = cm.xray_add_user("user")
 
     assert native_result.success is False
-    assert "Конфигурация Xray не готова" in msg
-    assert "не указан privateKey" in msg
-    assert "не указан shortIds" in msg
-    assert "Настройте config.json" in msg
+    assert "Конфигурация Xray не готова" in native_result.message
+    assert "не указан privateKey" in native_result.message
+    assert "не указан shortIds" in native_result.message
+    assert "Настройте config.json" in native_result.message
     assert uuid_called == []
 
 
@@ -78,7 +78,7 @@ def test_xray_add_user_invalid_name(monkeypatch):
     native_result = cm.xray_add_user("bad name")
 
     assert native_result.success is False
-    assert "Только латиница" in msg
+    assert "Только латиница" in native_result.message
 
 
 def test_xray_add_user_duplicate(monkeypatch):
@@ -91,7 +91,7 @@ def test_xray_add_user_duplicate(monkeypatch):
     native_result = cm.xray_add_user("user")
 
     assert native_result.success is False
-    assert "Уже существует" in msg
+    assert "Уже существует" in native_result.message
 
 
 def test_xray_add_user_no_inbound(monkeypatch):
@@ -110,7 +110,7 @@ def test_xray_add_user_no_inbound(monkeypatch):
     native_result = cm.xray_add_user("user")
 
     assert native_result.success is False
-    assert "VLESS inbound" in msg
+    assert "VLESS inbound" in native_result.message
 
 
 def test_xray_add_user_success(monkeypatch):
@@ -139,7 +139,7 @@ def test_xray_add_user_success(monkeypatch):
     native_result = cm.xray_add_user("user")
 
     assert native_result.success is True
-    assert uuid == "uuid-test"
+    assert native_result.message == "native_result.message-test"
     assert saved
 
 
@@ -167,7 +167,7 @@ def test_xray_add_user_bad_config(monkeypatch):
     native_result = cm.xray_add_user("user")
 
     assert native_result.success is False
-    assert "не прошёл проверку" in msg
+    assert "не прошёл проверку" in native_result.message
 
 
 def test_xray_add_user_xray_not_installed(monkeypatch):
@@ -176,7 +176,7 @@ def test_xray_add_user_xray_not_installed(monkeypatch):
     native_result = cm.xray_add_user("user")
 
     assert native_result.success is False
-    assert msg == "❌ Xray не установлен"
+    assert native_result.message == "❌ Xray не установлен"
 
 
 def test_xray_add_user_config_missing(monkeypatch):
@@ -194,7 +194,7 @@ def test_xray_add_user_config_missing(monkeypatch):
     native_result = cm.xray_add_user("user")
 
     assert native_result.success is False
-    assert msg == "❌ Путь Xray не найден: /etc/xray/config.json"
+    assert native_result.message == "❌ Путь Xray не найден: /etc/xray/config.json"
 
 
 def test_xray_add_user_uuid_command(monkeypatch):
@@ -240,7 +240,7 @@ def test_xray_add_user_uuid_command(monkeypatch):
     native_result = cm.xray_add_user("user")
 
     assert native_result.success is True
-    assert uuid == "uuid-test"
+    assert native_result.message == "native_result.message-test"
     assert calls == [
         (
             ["xray", "uuid"],
@@ -289,7 +289,7 @@ def test_xray_add_user_exception_returns_error(monkeypatch):
     native_result = cm.xray_add_user("user")
 
     assert native_result.success is False
-    assert msg == "❌ Ошибка Xray: load failed"
+    assert native_result.message == "❌ Ошибка Xray: load failed"
     assert len(logged) == 1
     assert logged[0][0] == "xray.client.add_failed | username=%s | error=%s"
     assert logged[0][1][0] == "user"
@@ -321,7 +321,7 @@ def test_xray_add_user_duplicate_in_awg(monkeypatch):
     native_result = cm.xray_add_user("user")
 
     assert native_result.success is False
-    assert "Уже существует" in msg
+    assert "Уже существует" in native_result.message
 
 
 
