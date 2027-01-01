@@ -1075,3 +1075,16 @@ as unavailable. This is traffic telemetry, not authoritative online presence.
   from deleting VPN registries, traffic counters or recovery journals on an
   existing installation. Release-package tests also verify runtime state is
   excluded while journal source modules remain included.
+
+
+## Exact-head validation (2027-01-01)
+
+- Current validated branch head: `ac22e4a35769ebd606943f9326da7d0e54119a9f`.
+- CI run `53136625637`: all six jobs passed.
+- Full test suite: 3564 passed; coverage 83.56% (80% required).
+- Ruff, ShellCheck, Python compilation, MkDocs strict, NaiveProxy Caddy
+  validation, dependency audit and deployment-package verification: PASS.
+- Dead-code audit run `53136625703` and documentation workflow run
+  `53136626089`: PASS.
+- Isolated VPS upgrade/runtime validation has not started. It remains gated on
+  completion of the code and compatibility audit.
