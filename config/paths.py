@@ -23,14 +23,23 @@ BACKUP_DIR = HASS_DIR / "backup"
 # JSON
 # -----------------------
 
-STATS_JSON = STATS_DIR / "stats.json"
+STATS_JSON = Path(os.getenv("ZVERTBOT_STATS_JSON", str(STATS_DIR / "stats.json")))
 
-USAGE_JSON = TRAFFIC_DIR / "usage.json"
-ARCHIVE_JSON = TRAFFIC_DIR / "archive.json"
+USAGE_JSON = Path(os.getenv("ZVERTBOT_USAGE_JSON", str(TRAFFIC_DIR / "usage.json")))
+ARCHIVE_JSON = Path(
+    os.getenv("ZVERTBOT_ARCHIVE_JSON", str(TRAFFIC_DIR / "archive.json"))
+)
 
-GEOIP_JSON = GEO_DIR / "geoip.json"
+GEOIP_JSON = Path(
+    os.getenv("ZVERTBOT_GEOIP_JSON", str(GEO_DIR / "geoip.json"))
+)
 
-RCLONE_STATUS_JSON = BACKUP_DIR / "rclone_backup_status.json"
+RCLONE_STATUS_JSON = Path(
+    os.getenv(
+        "ZVERTBOT_RCLONE_STATUS_JSON",
+        str(BACKUP_DIR / "rclone_backup_status.json"),
+    )
+)
 
 # -----------------------
 # Scripts
@@ -50,15 +59,19 @@ GEOIP_COLLECT_SCRIPT = GEO_DIR / "geoip-collect.py"
 DATA_DIR = PROJECT_ROOT / "data"
 
 
-AWG_USERS_JSON = DATA_DIR / "awg_users.json"
-CLIENT_BINDINGS = DATA_DIR / "client_bindings.json"
-TICKETS_JSON = DATA_DIR / "tickets.json"
-PENDING_BINDINGS = DATA_DIR / "pending_bindings.json"
-BOT_HISTORY = DATA_DIR / "bot_history.json"
+AWG_USERS_JSON = Path(os.getenv("AWG_USERS_JSON", str(DATA_DIR / "awg_users.json")))
+CLIENT_BINDINGS = Path(
+    os.getenv("CLIENT_BINDINGS", str(DATA_DIR / "client_bindings.json"))
+)
+TICKETS_JSON = Path(os.getenv("TICKETS_JSON", str(DATA_DIR / "tickets.json")))
+PENDING_BINDINGS = Path(
+    os.getenv("PENDING_BINDINGS", str(DATA_DIR / "pending_bindings.json"))
+)
+BOT_HISTORY = Path(os.getenv("BOT_HISTORY", str(DATA_DIR / "bot_history.json")))
 
 RU_GEO_CONF = DATA_DIR / "ru_geo.conf"
 
-BOT_STATS_FILE = DATA_DIR / "bot_stats.json"
+BOT_STATS_FILE = Path(os.getenv("BOT_STATS_FILE", str(DATA_DIR / "bot_stats.json")))
 ASN_DB_PATH = DATA_DIR / "asn_types.json"
 
 # Local GeoIP MMDB databases
@@ -85,9 +98,13 @@ NAIVEPROXY_ACCESS_LOG = Path(
 )
 
 # Hysteria 2
-HYSTERIA_CONF = Path("/etc/hysteria/config.json")
-HYSTERIA_CERT = Path("/etc/hysteria/certs/current/fullchain.pem")
-HYSTERIA_KEY = Path("/etc/hysteria/certs/current/privkey.pem")
+HYSTERIA_CONF = Path(os.getenv("HYSTERIA_CONF", "/etc/hysteria/config.json"))
+HYSTERIA_CERT = Path(
+    os.getenv("HYSTERIA_CERT", "/etc/hysteria/certs/current/fullchain.pem")
+)
+HYSTERIA_KEY = Path(
+    os.getenv("HYSTERIA_KEY", "/etc/hysteria/certs/current/privkey.pem")
+)
 
 # AmneziaWG
 AWG_DEFAULT_CONF = Path("/etc/amnezia/amneziawg/awg0.conf")
@@ -136,14 +153,14 @@ SSH_AUTHORIZED_KEYS = SSH_HOME / ".ssh" / "authorized_keys"
 # TEMP FILES
 # -----------------------
 
-TMP_DIR = Path("/tmp")
+TMP_DIR = Path(os.getenv("ZVERTBOT_TMP_DIR", "/tmp"))
 
 
 # -----------------------
 # LOGS
 # -----------------------
 
-LOG_DIR = Path("/var/log")
+LOG_DIR = Path(os.getenv("ZVERTBOT_LOG_DIR", "/var/log"))
 
 LOG_FILE = LOG_DIR / "zvertbot.log"
 AUTH_LOG = LOG_DIR / "auth.log"

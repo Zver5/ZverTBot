@@ -1,13 +1,11 @@
 def test_awg_add_and_delete_isolated(monkeypatch, tmp_path):
-    """
-    Проверка полного цикла AWG:
-    создание клиента -> запись -> удаление.
-    Реальные конфиги не используются.
-    """
+    """Exercise a real add/remove lifecycle using only temporary state."""
+    import data.storage as storage
+    import services.awg.client_manager as cm
+    import services.awg.config_manager as cfg
 
     fake_conf = tmp_path / "awg0.conf"
     fake_registry = tmp_path / "awg_users.json"
-
     fake_conf.write_text(
         "[Interface]\n"
         "PrivateKey = SERVER_KEY\n"
@@ -15,86 +13,95 @@ def test_awg_add_and_delete_isolated(monkeypatch, tmp_path):
         "ListenPort = 58352\n\n",
         encoding="utf-8",
     )
-
     fake_registry.write_text("{}", encoding="utf-8")
 
-    import services.awg.client_manager as cm
-    import services.awg.config_manager as cfg
-
-    # Подмена реального awg0.conf
+    monkeypatch.setattr(cm, "AWG_CONF", fake_conf)
     monkeypatch.setattr(cfg, "AWG_CONF", fake_conf)
-
-    # Подмена хранилища
-    registry = {}
-
-    monkeypatch.setattr(cm, "load_awg_registry", lambda: registry.copy())
-
-    monkeypatch.setattr(cm, "save_awg_registry", lambda data: registry.update(data))
-
-    # Подмена проверки имени
+    monkeypatch.setattr(storage, "AWG_USERS_JSON", fake_registry)
     monkeypatch.setattr(cm, "is_username_unique_awg", lambda username: True)
+    monkeypatch.setattr(cm, "is_username_unique_vless", lambda username: True)
+    monkeypatch.setattr(cm, "find_free_awg_ip", lambda: "10.66.66.8")
+    monkeypatch.setattr(
+        cm.shutil,
+        "which",
+        lambda name: "/usr/bin/awg" if name == "awg" else None,
+    )
+    monkeypatch.setattr(cm, "get_awg_readiness", lambda config: (True, []))
 
-    # Подмена генерации ключей awg
     class FakeResult:
-        def __init__(self, out):
-            self.stdout = out
+        def __init__(self, stdout="", returncode=0, stderr=""):
+            self.stdout = stdout
+            self.returncode = returncode
+            self.stderr = stderr
 
-    def fake_run(cmd, *args, **kwargs):
-        if cmd == ["awg", "genkey"]:
-            return FakeResult("PRIVATE_KEY")
-        if cmd == ["awg", "pubkey"]:
-            return FakeResult("PUBLIC_KEY")
-        return FakeResult("")
+    subprocess_calls = []
+
+    def fake_run(command, *args, **kwargs):
+        subprocess_calls.append(command)
+        if command == ["awg", "genkey"]:
+            return FakeResult("PRIVATE_KEY\n")
+        if command == ["awg", "pubkey"]:
+            return FakeResult("PUBLIC_KEY\n")
+        if command in (
+            [
+                "awg", "set", "awg0", "peer", "PUBLIC_KEY",
+                "allowed-ips", "10.66.66.8/32",
+            ],
+            ["awg", "set", "awg0", "peer", "PUBLIC_KEY", "remove"],
+        ):
+            return FakeResult()
+        raise AssertionError(f"Unexpected subprocess command in AWG test: {command!r}")
 
     monkeypatch.setattr(cm.subprocess, "run", fake_run)
 
-    # Свободный IP
-    monkeypatch.setattr(cm, "find_free_awg_ip", lambda: "10.66.66.8")
-
-    monkeypatch.setattr(cfg.logger, "info", lambda *a, **kw: None)
-
-    # Добавление клиента
     ok, result = cm.awg_add_user("test_user")
-
-    assert ok is True
+    assert ok is True, result
     assert result == "10.66.66.8"
+    assert cm.load_awg_registry() == {
+        "test_user": {
+            "privkey": "PRIVATE_KEY",
+            "pubkey": "PUBLIC_KEY",
+            "ip": "10.66.66.8",
+        }
+    }
 
-    assert "test_user" in registry
+    config_after_add = fake_conf.read_text(encoding="utf-8")
+    assert "# Name: test_user" in config_after_add
+    assert "PublicKey = PUBLIC_KEY" in config_after_add
+    assert "AllowedIPs = 10.66.66.8/32" in config_after_add
 
-    conf = fake_conf.read_text(encoding="utf-8")
-
-    assert "# Name: test_user" in conf
-    assert "PublicKey = PUBLIC_KEY" in conf
-    assert "AllowedIPs = 10.66.66.8/32" in conf
+    ok, result = cm.awg_del_user("test_user")
+    assert ok is True
+    assert result == "Удалён"
+    assert cm.load_awg_registry() == {}
+    config_after_delete = fake_conf.read_text(encoding="utf-8")
+    assert "PublicKey = PUBLIC_KEY" not in config_after_delete
+    assert "# Name: test_user" not in config_after_delete
+    assert subprocess_calls == [
+        ["awg", "genkey"],
+        ["awg", "pubkey"],
+        [
+            "awg", "set", "awg0", "peer", "PUBLIC_KEY",
+            "allowed-ips", "10.66.66.8/32",
+        ],
+        ["awg", "set", "awg0", "peer", "PUBLIC_KEY", "remove"],
+    ]
 
 
 def test_awg_remove_peer_isolated(monkeypatch, tmp_path):
-    """
-    Проверка удаления Peer только из тестового конфига.
-    """
-
-    fake_conf = tmp_path / "awg0.conf"
-
-    fake_conf.write_text(
-        """
-[Interface]
-PrivateKey = SERVER_KEY
-
-# Name: user1
-[Peer]
-PublicKey = PUBLIC_KEY
-AllowedIPs = 10.66.66.8/32
-""",
-        encoding="utf-8",
-    )
-
+    """Removing a peer only modifies the temporary AWG config."""
     import services.awg.config_manager as cfg
 
+    fake_conf = tmp_path / "awg0.conf"
+    fake_conf.write_text(
+        "[Interface]\nPrivateKey = SERVER_KEY\n\n"
+        "# Name: user1\n[Peer]\nPublicKey = PUBLIC_KEY\n"
+        "AllowedIPs = 10.66.66.8/32\n",
+        encoding="utf-8",
+    )
     monkeypatch.setattr(cfg, "AWG_CONF", fake_conf)
 
     assert cfg.remove_peer_from_config("PUBLIC_KEY") is True
-
     result = fake_conf.read_text(encoding="utf-8")
-
     assert "PUBLIC_KEY" not in result
     assert "user1" not in result

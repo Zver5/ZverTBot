@@ -32,8 +32,12 @@ def test_disk_cleanup_success(mock_stat, mock_run):
 @patch("services.system.subprocess.run")
 @patch("services.system.os.statvfs")
 def test_disk_cleanup_only_removes_old_zvertbot_compressed_logs(
-    mock_stat, mock_run
+    mock_stat, mock_run, monkeypatch, tmp_path
 ):
+    log_dir = tmp_path / "logs"
+    log_dir.mkdir()
+    monkeypatch.setattr("services.system.LOG_DIR", log_dir)
+
     mock_stat.side_effect = [
         FakeStat(1000, 200, 1024),
         FakeStat(1000, 300, 1024),
@@ -45,7 +49,7 @@ def test_disk_cleanup_only_removes_old_zvertbot_compressed_logs(
     commands = [call.args[0] for call in mock_run.call_args_list]
     assert commands[0] == ["apt-get", "clean"]
     assert commands[1][0] == "find"
-    assert str(commands[1][1]) == "/var/log"
+    assert str(commands[1][1]) == str(log_dir)
     assert commands[1][2:] == [
         "-maxdepth",
         "1",

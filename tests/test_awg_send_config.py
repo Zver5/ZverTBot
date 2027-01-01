@@ -21,6 +21,7 @@ def test_send_awg_qr_success(monkeypatch, tmp_path):
     bot = FakeBot()
 
     monkeypatch.setattr(delivery, "awg_get_config", lambda username: "AWG TEST CONFIG")
+    monkeypatch.setattr(delivery, "get_awg_listen_port", lambda: 58352)
 
     monkeypatch.setattr(
         delivery, "load_awg_registry", lambda: {"test": {"ip": "10.66.66.8"}}
@@ -34,15 +35,16 @@ def test_send_awg_qr_success(monkeypatch, tmp_path):
 
     monkeypatch.setattr(delivery.subprocess, "run", fake_run)
 
-    monkeypatch.setattr(delivery.os.path, "exists", lambda p: False)
+    monkeypatch.setattr(delivery.tempfile, "tempdir", str(tmp_path))
 
     delivery.send_qr_or_conf(bot, 123, "test", "awg")
 
     assert len(bot.photos) == 1
     assert "AWG QR + Конфиг" in bot.photos[0]["caption"]
+    assert list(tmp_path.iterdir()) == []
 
 
-def test_send_awg_qrencode_uses_size_option(monkeypatch):
+def test_send_awg_qrencode_uses_size_option(monkeypatch, tmp_path):
     bot = FakeBot()
     calls = []
 
@@ -51,6 +53,7 @@ def test_send_awg_qrencode_uses_size_option(monkeypatch):
         "awg_get_config",
         lambda username: "AWG TEST CONFIG",
     )
+    monkeypatch.setattr(delivery, "get_awg_listen_port", lambda: 58352)
 
     monkeypatch.setattr(
         delivery,
@@ -75,11 +78,7 @@ def test_send_awg_qrencode_uses_size_option(monkeypatch):
         fake_run,
     )
 
-    monkeypatch.setattr(
-        delivery.os.path,
-        "exists",
-        lambda p: False,
-    )
+    monkeypatch.setattr(delivery.tempfile, "tempdir", str(tmp_path))
 
     delivery.send_qr_or_conf(
         bot,
@@ -95,6 +94,7 @@ def test_send_awg_qrencode_uses_size_option(monkeypatch):
     assert command[command.index("-s") + 1] == "3"
     assert "-r" not in command
     assert "AWG TEST CONFIG" in command
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_send_awg_config_not_found(monkeypatch):

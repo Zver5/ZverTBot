@@ -71,6 +71,7 @@ class MonitorFailure(StrEnum):
     BACKUP_STALE = "backup_stale"
     BACKUP_TIMESTAMP = "backup_timestamp"
     CONFIG_FAILED = "config_failed"
+    CHECK_FAILED = "check_failed"
 
 
 @dataclass(frozen=True)
@@ -342,11 +343,11 @@ def check_long_running_service(
         if missing_is_healthy is None:
             missing_is_healthy = category == MonitorCategory.OPTIONAL
 
-        if category == MonitorCategory.OPTIONAL:
+        if missing_is_healthy:
             return MonitorResult(
                 name=name,
                 category=category,
-                healthy=False,
+                healthy=True,
                 details="service not installed",
                 skipped=True,
             )
@@ -392,7 +393,7 @@ def check_stats_http() -> MonitorResult:
         MonitorCategory.CRITICAL,
     )
 
-    if not service.healthy:
+    if not service.healthy or service.skipped:
         return service
 
     healthy, details = _http_check("http://127.0.0.1:8080/vps-status.json")
@@ -430,7 +431,7 @@ def check_xray() -> MonitorResult:
         MonitorCategory.OPTIONAL,
     )
 
-    if not service.healthy:
+    if not service.healthy or service.skipped:
         return service
 
     port = _xray_listen_port()
@@ -466,19 +467,20 @@ def check_naiveproxy() -> MonitorResult:
         return MonitorResult(
             name="naiveproxy",
             category=MonitorCategory.OPTIONAL,
-            healthy=False,
+            healthy=True,
             details="NaiveProxy not installed or not configured",
             skipped=True,
         )
 
     service = check_long_running_service("naiveproxy", MonitorCategory.OPTIONAL)
-    if not service.healthy:
+    if not service.healthy or service.skipped:
         return MonitorResult(
             name="naiveproxy",
             category=MonitorCategory.OPTIONAL,
-            healthy=False,
+            healthy=service.healthy,
             details=service.details,
             failure=service.failure,
+            skipped=service.skipped,
         )
 
     try:
@@ -517,7 +519,7 @@ def check_hysteria() -> MonitorResult:
         return MonitorResult(
             name="hysteria",
             category=MonitorCategory.OPTIONAL,
-            healthy=False,
+            healthy=True,
             details="Hysteria 2 not installed",
             skipped=True,
         )
@@ -525,19 +527,20 @@ def check_hysteria() -> MonitorResult:
         return MonitorResult(
             name="hysteria",
             category=MonitorCategory.OPTIONAL,
-            healthy=False,
+            healthy=True,
             details="Hysteria 2 installed but not configured",
             skipped=True,
         )
 
     service = check_long_running_service("hysteria-server", MonitorCategory.OPTIONAL)
-    if not service.healthy:
+    if not service.healthy or service.skipped:
         return MonitorResult(
             name="hysteria",
             category=MonitorCategory.OPTIONAL,
-            healthy=False,
+            healthy=service.healthy,
             details=service.details,
             failure=service.failure,
+            skipped=service.skipped,
         )
 
     renew_timer = _systemctl("is-active", "zvertbot-hysteria-cert-renew.timer")
@@ -616,7 +619,7 @@ def check_awg_service(
             return MonitorResult(
                 name="awg",
                 category=MonitorCategory.OPTIONAL,
-                healthy=False,
+                healthy=True,
                 details="AWG service not installed",
                 skipped=True,
             )
@@ -838,7 +841,7 @@ def check_ssh() -> MonitorResult:
         MonitorCategory.OPTIONAL,
     )
 
-    if not service.healthy:
+    if not service.healthy or service.skipped:
         return service
 
     if _tcp_check("127.0.0.1", 22):
@@ -865,16 +868,25 @@ def check_fail2ban() -> MonitorResult:
         MonitorCategory.OPTIONAL,
     )
 
-    if not service.healthy:
+    if not service.healthy or service.skipped:
         return service
 
-    result = subprocess.run(
-        ["fail2ban-client", "status"],
-        capture_output=True,
-        text=True,
-        timeout=5,
-        check=False,
-    )
+    try:
+        result = subprocess.run(
+            ["fail2ban-client", "status"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return MonitorResult(
+            name="fail2ban",
+            category=MonitorCategory.OPTIONAL,
+            healthy=False,
+            details=f"active; fail2ban-client unavailable: {exc}",
+            failure=MonitorFailure.CLIENT_FAILED,
+        )
 
     if result.returncode == 0:
         return MonitorResult(
@@ -1054,25 +1066,68 @@ def check_backup_cloud(
     )
 
 
+def _safe_monitor_check(
+    name: str,
+    category: MonitorCategory,
+    checker,
+) -> MonitorResult:
+    """Keep one unexpected component error from aborting the whole monitor run."""
+    try:
+        return checker()
+    except Exception as exc:
+        logger.exception("monitor.check.unhandled | component=%s", name)
+        return MonitorResult(
+            name=name,
+            category=category,
+            healthy=False,
+            details=f"check failed: {exc}",
+            failure=MonitorFailure.CHECK_FAILED,
+        )
+
+
 def check_all() -> list[MonitorResult]:
-    """Run all currently defined VPS monitoring checks."""
-    return [
-        check_long_running_service(
+    """Run each monitor independently, even if an optional check fails."""
+    checks = (
+        (
             "zvertbot",
             MonitorCategory.CRITICAL,
+            lambda: check_long_running_service("zvertbot", MonitorCategory.CRITICAL),
         ),
-        check_long_running_service(
+        (
             "zvertbot-vps-monitor",
             MonitorCategory.OPTIONAL,
+            lambda: check_long_running_service(
+                "zvertbot-vps-monitor", MonitorCategory.OPTIONAL
+            ),
         ),
-        check_stats_http(),
-        check_backup(),
-        check_backup_cloud(),
-        check_xray(),
-        check_awg_service(),
-        check_hysteria(),
-        check_naiveproxy(),
-        check_ssh(),
-        check_fail2ban(),
-        *check_external_monitors(),
+        ("stats-http", MonitorCategory.CRITICAL, check_stats_http),
+        ("backup", MonitorCategory.OPTIONAL, check_backup),
+        ("backup_cloud", MonitorCategory.OPTIONAL, check_backup_cloud),
+        ("xray", MonitorCategory.OPTIONAL, check_xray),
+        ("awg", MonitorCategory.OPTIONAL, check_awg_service),
+        ("hysteria", MonitorCategory.OPTIONAL, check_hysteria),
+        ("naiveproxy", MonitorCategory.OPTIONAL, check_naiveproxy),
+        ("ssh", MonitorCategory.OPTIONAL, check_ssh),
+        ("fail2ban", MonitorCategory.OPTIONAL, check_fail2ban),
+    )
+
+    results = [
+        _safe_monitor_check(name, category, checker)
+        for name, category, checker in checks
     ]
+
+    try:
+        results.extend(check_external_monitors())
+    except Exception as exc:
+        logger.exception("monitor.check.unhandled | component=external_monitors")
+        results.append(
+            MonitorResult(
+                name="external_monitors",
+                category=MonitorCategory.OPTIONAL,
+                healthy=False,
+                details=f"check failed: {exc}",
+                failure=MonitorFailure.CHECK_FAILED,
+            )
+        )
+
+    return results

@@ -17,6 +17,15 @@ def _prepare_backup_history(monkeypatch, tmp_path):
     return backup, backup_dir, status_file
 
 
+
+def _configure_backup_remote(monkeypatch):
+    from services import backup
+
+    monkeypatch.setattr(backup, "BACKUP_REMOTE", "test-remote")
+    monkeypatch.setattr(backup, "BACKUP_ROOT_DIR", "test-root")
+    return backup.get_backup_remote_size
+
+
 def _create_sparse_backup(path, size_bytes, modified_at):
     path.touch()
     with path.open("wb") as file:
@@ -127,8 +136,8 @@ def test_backup_history_displays_only_the_five_most_recent(monkeypatch, tmp_path
 
 
 @patch("services.backup.subprocess.run")
-def test_get_backup_remote_size_gigabytes(mock_run):
-    from services.backup import get_backup_remote_size
+def test_get_backup_remote_size_gigabytes(mock_run, monkeypatch):
+    get_backup_remote_size = _configure_backup_remote(monkeypatch)
 
     mock_run.return_value = Mock(
         returncode=0,
@@ -138,57 +147,65 @@ def test_get_backup_remote_size_gigabytes(mock_run):
 
 
 @patch("services.backup.subprocess.run")
-def test_get_backup_remote_size_megabytes(mock_run):
-    from services.backup import get_backup_remote_size
+def test_get_backup_remote_size_megabytes(mock_run, monkeypatch):
+    get_backup_remote_size = _configure_backup_remote(monkeypatch)
 
     mock_run.return_value = Mock(returncode=0, stdout='{"bytes": 5242880, "count": 4}')
     assert get_backup_remote_size() == "5.0 MB (4 шт.)"
 
 
 @patch("services.backup.subprocess.run")
-def test_get_backup_remote_size_kilobytes(mock_run):
-    from services.backup import get_backup_remote_size
+def test_get_backup_remote_size_kilobytes(mock_run, monkeypatch):
+    get_backup_remote_size = _configure_backup_remote(monkeypatch)
 
     mock_run.return_value = Mock(returncode=0, stdout='{"bytes": 3072, "count": 2}')
     assert get_backup_remote_size() == "3.0 KB (2 шт.)"
 
 
 @patch("services.backup.subprocess.run")
-def test_get_backup_remote_size_bytes(mock_run):
-    from services.backup import get_backup_remote_size
+def test_get_backup_remote_size_bytes(mock_run, monkeypatch):
+    get_backup_remote_size = _configure_backup_remote(monkeypatch)
 
     mock_run.return_value = Mock(returncode=0, stdout='{"bytes": 512, "count": 1}')
     assert get_backup_remote_size() == "512 B (1 шт.)"
 
 
 @patch("services.backup.subprocess.run")
-def test_get_backup_remote_size_returns_na_on_rclone_failure(mock_run):
-    from services.backup import get_backup_remote_size
+def test_get_backup_remote_size_returns_na_on_rclone_failure(mock_run, monkeypatch):
+    get_backup_remote_size = _configure_backup_remote(monkeypatch)
 
     mock_run.return_value = Mock(returncode=1, stdout="")
     assert get_backup_remote_size() == "N/A"
+    mock_run.assert_called_once()
 
 
 @patch("services.backup.subprocess.run")
-def test_get_backup_remote_size_returns_na_on_invalid_json(mock_run):
-    from services.backup import get_backup_remote_size
+def test_get_backup_remote_size_returns_na_on_invalid_json(mock_run, monkeypatch):
+    get_backup_remote_size = _configure_backup_remote(monkeypatch)
 
     mock_run.return_value = Mock(returncode=0, stdout="{invalid json")
     assert get_backup_remote_size() == "N/A"
+    mock_run.assert_called_once()
 
 
 @patch("services.backup.subprocess.run")
-def test_get_backup_remote_size_returns_na_on_rclone_exception(mock_run):
-    from services.backup import get_backup_remote_size
+def test_get_backup_remote_size_returns_na_on_rclone_exception(mock_run, monkeypatch):
+    get_backup_remote_size = _configure_backup_remote(monkeypatch)
 
     mock_run.side_effect = Exception("rclone failed")
     assert get_backup_remote_size() == "N/A"
+    mock_run.assert_called_once()
 
 
-def test_get_backup_remote_size_returns_na_when_remote_not_configured(monkeypatch):
+@patch("services.backup.subprocess.run")
+def test_get_backup_remote_size_returns_na_when_remote_not_configured(
+    mock_run,
+    monkeypatch,
+):
     from services import backup
 
     monkeypatch.setattr(backup, "BACKUP_REMOTE", "")
     monkeypatch.setattr(backup, "BACKUP_ROOT_DIR", "/backups")
 
     assert backup.get_backup_remote_size() == "N/A"
+    mock_run.assert_not_called()

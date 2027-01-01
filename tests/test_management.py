@@ -103,6 +103,10 @@ class TestHandleManagementPart1Callback:
         with (
             patch("handlers.admin.management._run_service_restart") as mock_restart,
             patch(
+                "handlers.admin.management.get_installed_protocols",
+                return_value=["awg"],
+            ),
+            patch(
                 "handlers.admin.management.submit_background_task",
                 side_effect=_run_background_task_inline,
             ),

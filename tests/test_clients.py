@@ -71,8 +71,6 @@ class TestHandleListsDeleteCallback:
         with (
             patch("handlers.admin.clients.delete_client_service") as delete_client,
             patch("handlers.admin.clients.get_users_list", return_value=[]),
-            patch("handlers.admin.clients.os.path.exists", return_value=True),
-            patch("handlers.admin.clients.os.remove"),
             patch("handlers.admin.clients.log_action"),
             patch(
                 "handlers.admin.clients.submit_background_task",

@@ -17,7 +17,12 @@ from utils.atomic import atomic_write
 from utils.client_operation_lock import client_operation_lock
 from utils.logger import logger
 
-JOURNAL_PATH = DATA_DIR / "client_delete_journal.json"
+JOURNAL_PATH = Path(
+    os.getenv(
+        "ZVERTBOT_CLIENT_DELETE_JOURNAL",
+        str(DATA_DIR / "client_delete_journal.json"),
+    )
+)
 _SCHEMA_VERSION = 1
 _PROTOCOLS = {"vless", "awg", "hysteria", "naiveproxy"}
 _PHASES = {"prepared", "protocol_applied", "metadata_applied", "committed"}

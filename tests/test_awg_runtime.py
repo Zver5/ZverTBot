@@ -159,6 +159,19 @@ def test_get_latest_handshakes_returns_empty_on_failure(monkeypatch):
     assert get_latest_handshakes() == {}
 
 
+def test_is_awg_installed_without_binary(monkeypatch):
+    monkeypatch.setattr(awg_runtime.shutil, "which", lambda command: None)
+    monkeypatch.setattr(
+        awg_runtime.subprocess,
+        "run",
+        lambda *args, **kwargs: (_ for _ in ()).throw(
+            AssertionError("systemctl must not run when awg binary is missing")
+        ),
+    )
+
+    assert awg_runtime.is_awg_installed() is False
+
+
 def test_is_awg_installed(monkeypatch):
     monkeypatch.setattr(
         awg_runtime.shutil,

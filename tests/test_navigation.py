@@ -121,12 +121,16 @@ class TestHandleNavigationCallback:
         """Тест: nav:* navigation callback обрабатывается единым handler."""
         navigation.start(111222, "main")
 
-        result = handle_navigation_callback(
-            mock_bot,
-            111222,
-            mock_call,
-            callback_data,
-        )
+        with patch(
+            "handlers.admin.navigation.get_llm_configuration_error",
+            return_value=None,
+        ):
+            result = handle_navigation_callback(
+                mock_bot,
+                111222,
+                mock_call,
+                callback_data,
+            )
 
         assert result is True
         assert navigation.current(111222) == screen_id

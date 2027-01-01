@@ -52,6 +52,29 @@ def mock_call():
     return call
 
 
+def test_admin_command_rejects_group_member_even_when_chat_is_allowlisted(
+    monkeypatch, mock_bot
+):
+    from core.access import clear_admin_actor_cache, is_admin_actor
+
+    message = Mock()
+    message.chat.id = 123
+    message.from_user.id = 456
+    mock_bot.get_chat_member.return_value.status = "member"
+
+    clear_admin_actor_cache()
+    monkeypatch.setattr(tickets_module, "is_admin_actor", is_admin_actor)
+    monkeypatch.setattr(tickets_module, "bot", mock_bot)
+
+    cmd_admin_tickets(message)
+
+    mock_bot.get_chat_member.assert_called_once_with(123, 456)
+    mock_bot.send_message.assert_called_once_with(
+        123,
+        "⛔ Доступ запрещён.",
+    )
+
+
 class TestCmdAdminTickets:
     def test_not_admin_with_message(self, mock_bot):
         message = Mock()

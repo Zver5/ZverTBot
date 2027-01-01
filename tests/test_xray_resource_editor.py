@@ -1,4 +1,5 @@
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
@@ -62,6 +63,25 @@ def allow_legacy_admin_actor_checks(monkeypatch):
         "is_admin_actor",
         lambda chat_id, user_id, bot: editor.is_admin(chat_id),
     )
+
+
+def test_editor_text_input_rejects_non_admin_group_actor(monkeypatch):
+    from core.access import clear_admin_actor_cache, is_admin_actor
+
+    bot = Mock()
+    bot.get_chat_member.return_value.status = "member"
+    message = _message("8443")
+    message.chat.id = 123
+    message.from_user = SimpleNamespace(id=456)
+
+    clear_admin_actor_cache()
+    monkeypatch.setattr(editor, "is_admin_actor", is_admin_actor)
+
+    editor._receive_value(bot, message)
+
+    bot.register_next_step_handler_by_chat_id.assert_called_once()
+    bot.send_message.assert_not_called()
+    bot.edit_message_text.assert_not_called()
 
 
 def test_structured_editor_updates_inbound_scalar_transactionally(monkeypatch):

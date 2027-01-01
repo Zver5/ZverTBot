@@ -39,7 +39,7 @@ jobs:
   quality:
     name: Ruff, compile and pytest
     needs: dependency-lock
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
 
     steps:
@@ -59,19 +59,19 @@ jobs:
           name: zvertbot-dependency-locks
           path: .
 
-      - name: Install project and test dependencies
+      - name: Create isolated Python environment and install test dependencies
         run: |
-          python -m pip install --upgrade "pip==26.3.1"
-          python -m pip install --require-hashes -r requirements-dev.lock
           python -m venv .venv
+          .venv/bin/python -m pip install --upgrade "pip==26.3.1"
+          .venv/bin/python -m pip install --require-hashes -r requirements-dev.lock
           sudo apt-get update
           sudo apt-get install --yes rsync shellcheck
 
       - name: Check code style with Ruff
-        run: ruff check .
+        run: .venv/bin/ruff check .
 
       - name: Verify GitHub Actions are pinned to commit SHAs
-        run: python scripts/check_action_pins.py
+        run: .venv/bin/python scripts/check_action_pins.py
 
       - name: Check shell scripts with ShellCheck
         run: |
@@ -82,67 +82,16 @@ jobs:
 
       - name: Compile all first-party Python sources
         run: |
-          python -m compileall -q \
+          .venv/bin/python -m compileall -q \
             main.py config core data handlers hass scripts services ui utils
 
-      - name: Prepare isolated test environment
-        run: |
-          sudo install -o "$USER" -g "$USER" /dev/null /var/log/zvertbot.log
-          sudo install -o "$USER" -g "$USER" /dev/null /var/log/zvertbot-errors.log
-          sudo install -o "$USER" -g "$USER" /dev/null /var/log/zvertbot-test.log
-
-          mkdir -p "$RUNNER_TEMP/zvertbot-ci/bin" "$RUNNER_TEMP/zvertbot-ci/etc"
-          cat > "$RUNNER_TEMP/zvertbot-ci/etc/awg0.conf" <<'EOF'
-          [Interface]
-          PrivateKey = CI_TEST_PRIVATE_KEY
-          Address = 10.66.66.1/24
-          ListenPort = 58352
-          Jc = 4
-          Jmin = 40
-          Jmax = 70
-          S1 = 117
-          S2 = 74
-          S3 = 63
-          S4 = 82
-          H1 = 1
-          H2 = 2
-          H3 = 3
-          H4 = 4
-          EOF
-
-          cat > "$RUNNER_TEMP/zvertbot-ci/bin/awg" <<'EOF'
-          #!/usr/bin/env bash
-          case "$1" in
-            genkey) printf '%s\n' 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=' ;;
-            pubkey) printf '%s\n' 'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=' ;;
-            show) exit 0 ;;
-            *) exit 0 ;;
-          esac
-          EOF
-          chmod +x "$RUNNER_TEMP/zvertbot-ci/bin/awg"
-
-          cat > "$RUNNER_TEMP/zvertbot-ci/bin/systemctl" <<'EOF'
-          #!/usr/bin/env bash
-          case "$1" in
-            list-unit-files)
-              printf '%s\n' 'awg-quick@.service enabled'
-              ;;
-            list-units)
-              printf '%s\n' 'awg-quick@awg0.service loaded active running AmneziaWG'
-              ;;
-            is-active) printf '%s\n' 'active' ;;
-            is-enabled) printf '%s\n' 'enabled' ;;
-            show) printf '%s\n' '1' ;;
-            *) exit 0 ;;
-          esac
-          EOF
-          chmod +x "$RUNNER_TEMP/zvertbot-ci/bin/systemctl"
-          echo "AWG_CONF=$RUNNER_TEMP/zvertbot-ci/etc/awg0.conf" >> "$GITHUB_ENV"
-          echo "PATH=$RUNNER_TEMP/zvertbot-ci/bin:$PATH" >> "$GITHUB_ENV"
+      # tests/conftest.py creates temporary state/config/log paths and models
+      # optional services as absent. CI must not pre-install fake VPN binaries
+      # or report AWG as active for the whole suite.
 
       - name: Run full test suite with coverage report
         run: |
-          pytest -q --cov-fail-under=80 \
+          .venv/bin/python -m pytest -q --cov-fail-under=80 \
             --cov=core \
             --cov=data \
             --cov=handlers \
@@ -159,10 +108,7 @@ jobs:
           LLM_API_KEY: "ci-test-api-key"
           LLM_PROVIDER: "openai"
           LLM_API_URL: "https://example.invalid/v1/chat/completions"
-          LLM_MODEL: "openai/gpt-oss-120b"
           LLM_MODELS: "openai/gpt-oss-120b,gpt-4.1"
-          BACKUP_REMOTE: "ci-test"
-          BACKUP_ROOT_DIR: "ci-test-backups"
 
       - name: Upload coverage report
         if: always()

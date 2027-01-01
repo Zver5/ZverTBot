@@ -10,8 +10,8 @@ def make_config(**overrides):
     values = {
         "host": "203.0.113.10",
         "port": 8443,
-        "certificate": "/etc/hysteria/certs/current/fullchain.pem",
-        "private_key": "/etc/hysteria/certs/current/privkey.pem",
+        "certificate": str(cm.HYSTERIA_CERT),
+        "private_key": str(cm.HYSTERIA_KEY),
         "web_root": "/var/www/naiveproxy",
         "users": {"alice": "a" * 32},
     }
