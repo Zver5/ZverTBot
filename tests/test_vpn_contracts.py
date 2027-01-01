@@ -766,7 +766,7 @@ def test_partial_creation_requires_client_identity_for_reconciliation() -> None:
         )
 
 
-def test_partial_awg_creation_requires_valid_address_for_reconciliation() -> None:
+def test_awg_recovery_allows_missing_but_validates_known_address() -> None:
     operation = VpnOperationResult(
         VpnOperationStatus.RECOVERY_REQUIRED,
         "AWG runtime peer rollback failed",
@@ -774,8 +774,9 @@ def test_partial_awg_creation_requires_valid_address_for_reconciliation() -> Non
     )
     client = VpnClient("alice", VpnProtocol.AWG)
 
-    with pytest.raises(ValueError, match="assigned_address"):
-        VpnClientCreationResult(operation, client=client)
+    unknown_address = VpnClientCreationResult(operation, client=client)
+    assert unknown_address.assigned_address is None
+
     with pytest.raises(ValueError, match="valid IP address"):
         VpnClientCreationResult(
             operation,
