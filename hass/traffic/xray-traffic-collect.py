@@ -186,8 +186,8 @@ def sync_and_archive(data):
         logger.exception("sync_and_archive error: %s", e)
 
 
-def get_awg_raw_stats():
-    """Return cumulative AWG peer counters keyed by ZverTBot username."""
+def get_awg_raw_stats() -> dict | None:
+    """Return cumulative AWG peer counters, or None when runtime is unavailable."""
     if not AWG_USERS_JSON.is_file():
         return {}
     try:
@@ -195,26 +195,37 @@ def get_awg_raw_stats():
             registry = json.load(awg_users_file)
         if not isinstance(registry, dict):
             raise ValueError("AWG users registry must be an object")
-        from services.awg.runtime import get_runtime_peers
+        from services.awg.runtime import get_runtime_peers_snapshot
 
-        peers = get_runtime_peers()
+        peers = get_runtime_peers_snapshot()
+        if peers is None:
+            log("AWG runtime telemetry unavailable; retaining previous snapshots")
+            return None
         result = {}
         for username, client in registry.items():
             if not isinstance(username, str) or not isinstance(client, dict):
-                continue
+                raise ValueError("AWG users registry contains a malformed client")
             public_key = client.get("pubkey")
-            peer = peers.get(public_key) if isinstance(public_key, str) else None
+            if not isinstance(public_key, str) or not public_key:
+                raise ValueError("AWG registry client has no valid PublicKey")
+            peer = peers.get(public_key)
             if peer is None:
                 continue
+            if (
+                type(peer.rx_bytes) is not int
+                or peer.rx_bytes < 0
+                or type(peer.tx_bytes) is not int
+                or peer.tx_bytes < 0
+            ):
+                raise ValueError("AWG runtime contains invalid traffic counters")
             result[username] = {
-                "up": max(0, int(peer.rx_bytes)),
-                "down": max(0, int(peer.tx_bytes)),
+                "up": peer.rx_bytes,
+                "down": peer.tx_bytes,
             }
         return result
     except Exception as exc:
         logger.warning("awg_traffic.stats.load_failed | error=%s", exc)
-        return {}
-
+        return None
 
 def get_hysteria_raw_stats():
     """Read cumulative Hysteria counters; do not clear them before saving."""
@@ -231,10 +242,6 @@ def get_hysteria_raw_stats():
             config = json.load(hysteria_file)
         auth = config.get("auth", {})
         users = auth.get("userpass", {}) if isinstance(auth, dict) else {}
-        if isinstance(users, dict):
-            for username in users:
-                if isinstance(username, str):
-                    stats.setdefault(username, {"tx": 0, "rx": 0})
         return stats
     except Exception as exc:
         log(f"Hysteria stats error: {exc}")
@@ -451,47 +458,50 @@ def collect():
 
     awg = get_awg_raw_stats()
 
-    for u, stat in awg.items():
-        r_up = stat["up"]
-        r_dn = stat["down"]
-
-        h = old_cl.get(u, {})
-
-        old_up = h.get("uplink", 0)
-        old_dn = h.get("downlink", 0)
-
-        snap_up = h.get("_snap_up", r_up)
-        snap_dn = h.get("_snap_down", r_dn)
-
-        delta_up = r_up - snap_up
-        delta_dn = r_dn - snap_dn
-
-        if delta_up < 0:
-            delta_up = r_up
-
-        if delta_dn < 0:
-            delta_dn = r_dn
-
-        total_up = old_up + delta_up
-        total_dn = old_dn + delta_dn
-
-        new["clients"][u] = {
-            "uplink": total_up,
-            "downlink": total_dn,
-            "total": total_up + total_dn,
-            "_snap_up": r_up,
-            "_snap_down": r_dn,
-            "_delta": delta_up + delta_dn,
-            "proto": "awg",
-        }
-
-        log(
-            f"AWG {u}: "
-            f"raw={r_up}/{r_dn} "
-            f"delta={delta_up}/{delta_dn} "
-            f"total={total_up}/{total_dn}"
-        )
-
+    if awg is None:
+        log("AWG traffic unavailable; retaining previous snapshots")
+    else:
+        for u, stat in awg.items():
+            r_up = stat["up"]
+            r_dn = stat["down"]
+    
+            h = old_cl.get(u, {})
+    
+            old_up = h.get("uplink", 0)
+            old_dn = h.get("downlink", 0)
+    
+            snap_up = h.get("_snap_up", r_up)
+            snap_dn = h.get("_snap_down", r_dn)
+    
+            delta_up = r_up - snap_up
+            delta_dn = r_dn - snap_dn
+    
+            if delta_up < 0:
+                delta_up = r_up
+    
+            if delta_dn < 0:
+                delta_dn = r_dn
+    
+            total_up = old_up + delta_up
+            total_dn = old_dn + delta_dn
+    
+            new["clients"][u] = {
+                "uplink": total_up,
+                "downlink": total_dn,
+                "total": total_up + total_dn,
+                "_snap_up": r_up,
+                "_snap_down": r_dn,
+                "_delta": delta_up + delta_dn,
+                "proto": "awg",
+            }
+    
+            log(
+                f"AWG {u}: "
+                f"raw={r_up}/{r_dn} "
+                f"delta={delta_up}/{delta_dn} "
+                f"total={total_up}/{total_dn}"
+            )
+    
     hysteria = get_hysteria_raw_stats()
     if hysteria is not None:
         for username, stat in hysteria.items():
