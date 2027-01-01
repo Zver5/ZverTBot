@@ -549,7 +549,7 @@ can map it. These are migration blockers, not reasons to guess from message text
   and classify the outcome as recovery-required rather than a clean failure.
 - Historical note: the NaiveProxy manager initially collapsed rollback
   failures into ordinary failure tuples. This was subsequently replaced by
-  tuple-compatible `NativeMutationResult` outcomes and a durable
+  typed `NativeMutationResult` outcomes without tuple compatibility and a durable
   create-recovery journal. The current adapter maps an uncertain result with a
   real operation ID to `RECOVERY_REQUIRED`.
 
@@ -847,9 +847,9 @@ application-level coordinator and are not part of this migration slice.
 
 The protocol adapters now expose typed create outcomes for VLESS, AWG,
 Hysteria and NaiveProxy. Hysteria also exposes typed credential rotation.
-Legacy native two-value return behavior remains available underneath the
-adapters, but the adapter translates typed \`UNCERTAIN\` results only when a
-real durable operation ID is present.
+Native managers return typed `NativeMutationResult` outcomes directly; no
+legacy two-value return path remains beneath the adapters. Adapters translate
+typed \`UNCERTAIN\` results only when a real durable operation ID is present.
 
 - Successful creates return a client identity plus protocol-appropriate
   credential/link snapshots. AWG returns the immutable client config snapshot
@@ -1079,13 +1079,17 @@ as unavailable. This is traffic telemetry, not authoritative online presence.
 
 ## Exact-head validation (2027-01-01)
 
-- Current validated branch head: `ac22e4a35769ebd606943f9326da7d0e54119a9f`.
-- CI run `53136625637`: all six jobs passed.
+- Validated branch head at this checkpoint: `158a1f5eda655618ce18c3371651d666c7ffc3c6`.
+- CI run `53136913776`: all six jobs passed.
 - Full test suite: 3564 passed; coverage 83.56% (80% required).
 - Ruff, ShellCheck, Python compilation, MkDocs strict, NaiveProxy Caddy
   validation, dependency audit and deployment-package verification: PASS.
-- Dead-code audit run `53136625703` and documentation workflow run
-  `53136626089`: PASS.
+- Dead-code audit run `53136913773` and documentation workflow run
+  `53136913817`: PASS.
+
+This documentation update creates a new branch HEAD, so these results are a
+baseline for the preceding code-bearing commit. CI must pass again on the
+resulting exact HEAD before the PR can be considered validated.
 - Isolated VPS upgrade/runtime validation has not started. It remains gated on
   completion of the code and compatibility audit.
 
