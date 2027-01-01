@@ -513,72 +513,10 @@ def _validate_awg_client_config(
     config: VpnClientConfig,
     assigned_address: str,
 ) -> None:
-    """Reject incomplete AWG exports or a config for a different assigned IP."""
-    sections: dict[str, list[dict[str, str]]] = {}
-    current: dict[str, str] | None = None
+    """Delegate AWG export validation to the protocol-specific parser."""
+    from services.awg.config_manager import validate_awg_client_config
 
-    for raw_line in config.content.reveal().splitlines():
-        line = raw_line.strip()
-        if not line or line.startswith("#"):
-            continue
-        if line.startswith("[") and line.endswith("]"):
-            section = line[1:-1].strip().casefold()
-            current = {}
-            sections.setdefault(section, []).append(current)
-            continue
-        if current is None or "=" not in line:
-            raise ValueError("AWG client config contains malformed lines")
-        key, value = line.split("=", 1)
-        key = key.strip().casefold()
-        value = value.strip()
-        if not key or not value:
-            raise ValueError("AWG client config contains empty fields")
-        current[key] = value
-
-    interfaces = sections.get("interface", [])
-    peers = sections.get("peer", [])
-    if len(interfaces) != 1 or not peers:
-        raise ValueError(
-            "AWG client config must contain one Interface and at least one Peer"
-        )
-    interface = interfaces[0]
-    required_interface_fields = {
-        "privatekey",
-        "address",
-        "jc",
-        "jmin",
-        "jmax",
-        "s1",
-        "s2",
-        "s3",
-        "s4",
-        "h1",
-        "h2",
-        "h3",
-        "h4",
-    }
-    missing_fields = required_interface_fields - interface.keys()
-    if missing_fields:
-        raise ValueError(
-            "AWG client config is missing required AmneziaWG Interface fields"
-        )
-    addresses = interface.get("address", "").split(",")
-    try:
-        configured_addresses = {
-            ipaddress.ip_interface(value.strip()).ip
-            for value in addresses
-            if value.strip()
-        }
-        expected_address = ipaddress.ip_address(assigned_address)
-    except ValueError as exc:
-        raise ValueError("AWG client config contains an invalid Address") from exc
-    if expected_address not in configured_addresses:
-        raise ValueError("AWG client config Address does not match assigned_address")
-    for peer in peers:
-        if not all(peer.get(key) for key in ("publickey", "endpoint", "allowedips")):
-            raise ValueError(
-                "AWG client config Peer must include PublicKey, Endpoint and AllowedIPs"
-            )
+    validate_awg_client_config(config.content.reveal(), assigned_address)
 
 
 @dataclass(frozen=True, slots=True)
