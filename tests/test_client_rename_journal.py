@@ -152,7 +152,14 @@ def test_naiveproxy_traffic_recovery_merges_events_after_forward_rename(
         {
             "old_name": "alice",
             "new_name": "bob",
-            "targets": {"naiveproxy_traffic": True},
+            "targets": {
+                "naiveproxy_traffic": True,
+                "naiveproxy_traffic_before": {
+                    "old": {"uplink": 100, "downlink": 250},
+                    "new_exists": False,
+                    "new": None,
+                },
+            },
         }
     )
 
@@ -160,6 +167,48 @@ def test_naiveproxy_traffic_recovery_merges_events_after_forward_rename(
         "files": {"123": 789},
         "clients": {"alice": {"uplink": 105, "downlink": 260}},
     }
+    assert saved == [state]
+
+
+def test_naiveproxy_traffic_recovery_restores_preexisting_target_and_new_events(
+    monkeypatch,
+):
+    from services.naiveproxy import traffic
+
+    state = {
+        "files": {"123": 789},
+        "generation_id": "a" * 32,
+        "clients": {"bob": {"uplink": 110, "downlink": 270}},
+    }
+    saved = []
+    monkeypatch.setattr(traffic, "collect_access_log_traffic", lambda *_args: None)
+    monkeypatch.setattr(traffic, "load_naiveproxy_traffic_state", lambda: state)
+    monkeypatch.setattr(
+        traffic,
+        "save_naiveproxy_traffic_state",
+        lambda current: saved.append(current.copy()),
+    )
+
+    journal._restore_naiveproxy_traffic(
+        {
+            "old_name": "alice",
+            "new_name": "bob",
+            "targets": {
+                "naiveproxy_traffic": True,
+                "naiveproxy_traffic_before": {
+                    "old": {"uplink": 100, "downlink": 250},
+                    "new_exists": True,
+                    "new": {"uplink": 5, "downlink": 10},
+                },
+            },
+        }
+    )
+
+    assert state["clients"] == {
+        "alice": {"uplink": 105, "downlink": 260},
+        "bob": {"uplink": 5, "downlink": 10},
+    }
+    assert state["generation_id"] == "a" * 32
     assert saved == [state]
 
 
@@ -182,7 +231,14 @@ def test_naiveproxy_traffic_recovery_restores_key_after_partial_write(monkeypatc
         {
             "old_name": "alice",
             "new_name": "bob",
-            "targets": {"naiveproxy_traffic": True},
+            "targets": {
+                "naiveproxy_traffic": True,
+                "naiveproxy_traffic_before": {
+                    "old": {"uplink": 100, "downlink": 250},
+                    "new_exists": False,
+                    "new": None,
+                },
+            },
         }
     )
 
@@ -478,7 +534,14 @@ def test_naiveproxy_traffic_recovery_rejects_corrupt_counters_without_mutation(
             {
                 "old_name": "alice",
                 "new_name": "bob",
-                "targets": {"naiveproxy_traffic": True},
+                "targets": {
+                "naiveproxy_traffic": True,
+                "naiveproxy_traffic_before": {
+                    "old": {"uplink": 100, "downlink": 250},
+                    "new_exists": False,
+                    "new": None,
+                },
+            },
             }
         )
 

@@ -317,6 +317,40 @@ def rename_client(old_name, new_name):
 
     if usage_new_exists:
         targets["usage_new_value"] = copy.deepcopy(usage_clients[new_name])
+    if targets["naiveproxy_traffic"]:
+        from services.naiveproxy.traffic import _counter
+
+        traffic_clients = original_naiveproxy_traffic["clients"]
+        old_counters = traffic_clients[old_name]
+        if not isinstance(old_counters, dict):
+            return ["❌ Некорректные счётчики исходного клиента NaiveProxy traffic"]
+        new_exists = new_name in traffic_clients
+        new_counters = traffic_clients.get(new_name)
+        try:
+            old_snapshot = {
+                "uplink": _counter(old_counters.get("uplink")),
+                "downlink": _counter(old_counters.get("downlink")),
+            }
+            new_snapshot = (
+                {
+                    "uplink": _counter(new_counters.get("uplink")),
+                    "downlink": _counter(new_counters.get("downlink")),
+                }
+                if new_exists and isinstance(new_counters, dict)
+                else None
+            )
+            if new_exists and new_snapshot is None:
+                raise ValueError("Некорректная запись нового имени")
+        except (AttributeError, ValueError) as snapshot_error:
+            return [
+                "❌ Некорректные счётчики NaiveProxy traffic: "
+                f"{snapshot_error}"
+            ]
+        targets["naiveproxy_traffic_before"] = {
+            "old": old_snapshot,
+            "new_exists": new_exists,
+            "new": new_snapshot,
+        }
     if targets["awg"]:
         peer = original_awg[old_name]
         public_key = peer.get("pubkey") if isinstance(peer, dict) else None
