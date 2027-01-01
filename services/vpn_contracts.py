@@ -258,11 +258,12 @@ class VpnClientCreationResult:
             raise ValueError("assigned_address is only valid for AWG clients")
         if self.client is not None and self.client.protocol is VpnProtocol.AWG:
             if (
-                self.operation.status is VpnOperationStatus.SUCCEEDED
+                self.operation.status
+                in {VpnOperationStatus.SUCCEEDED, VpnOperationStatus.PARTIAL}
                 and self.client_config is None
             ):
                 raise ValueError(
-                    "successful AWG creation must include an immutable "
+                    "committed AWG creation must include an immutable "
                     "client_config snapshot"
                 )
         elif self.operation.status in {
