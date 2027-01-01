@@ -57,3 +57,16 @@ def test_native_mutation_repr_redacts_success_credential():
 
     assert "highly-sensitive-password" not in repr(result)
     assert "<redacted>" in repr(result)
+
+
+def test_native_mutation_repr_redacts_private_payload():
+    result = NativeMutationResult(
+        True,
+        "10.66.66.10",
+        NativeMutationState.COMMITTED,
+        payload="[Interface]\\nPrivateKey = highly-sensitive-key",
+    )
+
+    assert "highly-sensitive-key" not in repr(result)
+    assert "<redacted>" in repr(result)
+    assert result.payload == "[Interface]\\nPrivateKey = highly-sensitive-key"
