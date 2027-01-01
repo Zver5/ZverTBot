@@ -363,7 +363,9 @@ def naiveproxy_delete_user(
         actual = matches[0]
         del config["users"][actual]
         if not config["users"]:
-            return native_not_committed("Нельзя удалить последнего пользователя NaiveProxy")
+            return native_not_committed(
+                "Нельзя удалить последнего пользователя NaiveProxy"
+            )
         _apply(
             config,
             previous,

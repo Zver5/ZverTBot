@@ -228,7 +228,9 @@ def awg_del_user(
             if isinstance(name, str) and name.casefold() == username.casefold()
         ]
         if len(matching_names) > 1:
-            return native_not_committed("❌ В реестре AWG найдено несколько клиентов с таким именем")
+            return native_not_committed(
+                "❌ В реестре AWG найдено несколько клиентов с таким именем"
+            )
         if not matching_names:
             return native_not_committed("❌ Не найден")
         actual_username = matching_names[0]
@@ -243,7 +245,9 @@ def awg_del_user(
             item for item in parse_awg_peers(original_config) if item.public_key == pub
         ]
         if len(configured_peers) > 1:
-            return native_not_committed("❌ В awg0.conf найдено несколько peer с этим PublicKey")
+            return native_not_committed(
+                "❌ В awg0.conf найдено несколько peer с этим PublicKey"
+            )
 
         # Prefer the persistent config as the source of truth. Older registry
         # entries may not contain an IP, but the peer block does.
