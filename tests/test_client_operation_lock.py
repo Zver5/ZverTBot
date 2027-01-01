@@ -641,7 +641,6 @@ def test_mutation_recovery_fails_closed_when_delete_journal_is_pending(
 ):
     import importlib
 
-    import pytest
     import utils.client_operation_lock as lock_module
     from services import client_delete_journal, client_rename_journal
 
@@ -662,12 +661,17 @@ def test_mutation_recovery_fails_closed_when_delete_journal_is_pending(
     for name in mutation_modules:
         module = importlib.import_module(name)
         if name != module_name:
-            pending_name = {
-                "services.hysteria_mutation_journal": "has_pending_hysteria_mutation",
+            pending_names = {
+                "services.hysteria_mutation_journal": (
+                    "has_pending_hysteria_mutation"
+                ),
                 "services.xray_mutation_journal": "has_pending_xray_mutation",
                 "services.awg_mutation_journal": "has_pending_awg_mutation",
-                "services.naiveproxy_mutation_journal": "has_pending_naiveproxy_mutation",
-            }[name]
+                "services.naiveproxy_mutation_journal": (
+                    "has_pending_naiveproxy_mutation"
+                ),
+            }
+            pending_name = pending_names[name]
             monkeypatch.setattr(module, pending_name, lambda: False)
 
     target = importlib.import_module(module_name)
@@ -693,7 +697,6 @@ def test_delete_and_rename_recovery_fail_closed_when_mutation_is_pending(
     tmp_path,
     recovery_name,
 ):
-    import pytest
     import utils.client_operation_lock as lock_module
     from services import (
         awg_mutation_journal,
