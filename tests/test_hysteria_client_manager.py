@@ -191,7 +191,10 @@ def test_delete_user_removes_password(monkeypatch):
 def test_rename_user_preserves_password(monkeypatch):
     state = setup_manager(monkeypatch)
 
-    assert manager.hysteria_rename_user("alice", "alice_new", operation_id="rename-test")
+    result = manager.hysteria_rename_user(
+        "alice", "alice_new", operation_id="rename-test"
+    )
+    assert result.success
 
     assert state["config"]["auth"]["userpass"] == {"alice_new": "secret"}
     assert state["restarts"] == 1
@@ -203,7 +206,10 @@ def test_rename_user_does_not_start_stopped_service(monkeypatch):
     monkeypatch.setattr(manager, "_service_is_active", lambda: False)
     monkeypatch.setattr(manager, "_start_service", lambda: started.append(True))
 
-    assert manager.hysteria_rename_user("alice", "alice_new", operation_id="rename-test")
+    result = manager.hysteria_rename_user(
+        "alice", "alice_new", operation_id="rename-test"
+    )
+    assert result.success
 
     assert state["config"]["auth"]["userpass"] == {"alice_new": "secret"}
     assert state["restarts"] == 0
