@@ -269,15 +269,53 @@ def test_collect_access_log_traffic_rejects_invalid_persisted_counters(
     assert json.loads(state.read_text(encoding="utf-8")) == payload
 
 
-def test_collect_access_log_traffic_does_not_advance_without_client_identity(
+def test_collect_access_log_traffic_rejects_successful_connect_without_identity(
     tmp_path,
 ):
     log = tmp_path / "access.log"
     state = tmp_path / "traffic-state.json"
-    log.write_text(json.dumps({"bytes_read": 100, "size": 200}) + "\n")
-    with pytest.raises(ValueError, match="отсутствует user_id"):
+    event = {
+        "request": {"method": "CONNECT"},
+        "status": 200,
+        "bytes_read": 100,
+        "size": 200,
+    }
+    log.write_text(json.dumps(event) + "\n")
+    with pytest.raises(ValueError, match="успешной CONNECT-записи"):
         collect_access_log_traffic(log, state)
     assert not state.exists()
+
+
+def test_collect_access_log_traffic_skips_probe_events_without_identity(tmp_path):
+    log = tmp_path / "access.log"
+    state = tmp_path / "traffic-state.json"
+    probe = {
+        "request": {"method": "GET"},
+        "status": 200,
+        "bytes_read": 0,
+        "size": 128,
+    }
+    rejected_auth = {
+        "request": {"method": "CONNECT"},
+        "status": 407,
+        "bytes_read": 0,
+        "size": 64,
+    }
+    log.write_text(
+        json.dumps(probe)
+        + "\n"
+        + json.dumps(rejected_auth)
+        + "\n"
+        + _event("alice", 100, 200)
+        + "\n",
+        encoding="utf-8",
+    )
+
+    clients = collect_access_log_traffic(log, state)
+
+    assert clients == {"alice": {"uplink": 100, "downlink": 200}}
+    saved = json.loads(state.read_text(encoding="utf-8"))
+    assert saved["files"]
 
  
 @pytest.mark.parametrize(
