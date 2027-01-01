@@ -491,6 +491,11 @@ of connected devices. The contract now names this optional field
 active_devices; do not reinterpret it as a transport-connection count. Keep
 the boolean online decision independent of the count representation.
 
+Rename recovery also snapshots the pre-existing NaiveProxy traffic entries for
+both old and new names. On rollback it separates the original counters from
+events written during the Caddy reload, restoring the prior target entry
+instead of merging two unrelated identities into one.
+
 ## Configuration and service identity
 
 - VpnProtocol.VLESS is correct for a client identity; get_installed_protocols,

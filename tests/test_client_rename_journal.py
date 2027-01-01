@@ -535,13 +535,13 @@ def test_naiveproxy_traffic_recovery_rejects_corrupt_counters_without_mutation(
                 "old_name": "alice",
                 "new_name": "bob",
                 "targets": {
-                "naiveproxy_traffic": True,
-                "naiveproxy_traffic_before": {
-                    "old": {"uplink": 100, "downlink": 250},
-                    "new_exists": False,
-                    "new": None,
+                    "naiveproxy_traffic": True,
+                    "naiveproxy_traffic_before": {
+                        "old": {"uplink": 100, "downlink": 250},
+                        "new_exists": False,
+                        "new": None,
+                    },
                 },
-            },
             }
         )
 
