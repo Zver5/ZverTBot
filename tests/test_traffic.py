@@ -1019,6 +1019,61 @@ def _run_epoch_reset_collector(monkeypatch, tmp_path, protocol, raw, epoch):
     return json.loads(writes["content"])["clients"]["alice"]
 
 
+
+def test_naiveproxy_sidecar_rebuild_below_previous_baseline_does_not_double_count(
+    monkeypatch,
+    tmp_path,
+):
+    module = _load_traffic_collector_module()
+    usage_file = tmp_path / "usage.json"
+    old_client = {
+        "uplink": 1200,
+        "downlink": 2400,
+        "total": 3600,
+        "_snap_up": 1000,
+        "_snap_down": 2000,
+        "_delta": 0,
+        "proto": "naiveproxy",
+    }
+    usage_file.write_text(
+        json.dumps({"clients": {"alice": old_client}}),
+        encoding="utf-8",
+    )
+    writes = {}
+    monkeypatch.setattr(module, "OUT", str(usage_file))
+    monkeypatch.setattr(module, "XRAY_CONF", tmp_path / "missing-xray.json")
+    monkeypatch.setattr(
+        module,
+        "load_xray_config",
+        Mock(side_effect=FileNotFoundError("Xray is not installed")),
+    )
+    monkeypatch.setattr(module, "AWG_USERS_JSON", tmp_path / "missing-awg.json")
+    monkeypatch.setattr(module, "HYSTERIA_CONF", tmp_path / "missing-hysteria.json")
+    monkeypatch.setattr(module, "get_vless_clients", lambda _config: [])
+    monkeypatch.setattr(module, "get_awg_raw_stats", lambda: {})
+    monkeypatch.setattr(module, "get_hysteria_raw_stats", lambda: None)
+    monkeypatch.setattr(
+        module,
+        "get_naiveproxy_raw_stats",
+        lambda: {"alice": {"uplink": 500, "downlink": 800}},
+    )
+    monkeypatch.setattr(module, "sync_and_archive", lambda _data: None)
+    monkeypatch.setattr(
+        module,
+        "atomic_write",
+        lambda _path, content: writes.update(content=content),
+    )
+
+    module.collect()
+
+    client = json.loads(writes["content"])["clients"]["alice"]
+    assert client["uplink"] == 1200
+    assert client["downlink"] == 2400
+    assert client["_snap_up"] == 1000
+    assert client["_snap_down"] == 2000
+    assert client["_delta"] == 0
+
+
 def test_awg_counter_epoch_detects_reset_that_overtakes_previous_snapshot(
     monkeypatch,
     tmp_path,
