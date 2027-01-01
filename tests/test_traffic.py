@@ -499,6 +499,94 @@ def test_sync_and_archive_does_not_archive_when_unit_exists_but_config_is_missin
     assert not archive_file.exists()
 
 
+
+def test_sync_and_archive_blocks_when_awg_registry_has_no_server_config(
+    monkeypatch,
+    tmp_path,
+):
+    module = _load_traffic_collector_module("awg_registry_without_config_test")
+    archive_file = tmp_path / "archive.json"
+    registry = tmp_path / "awg-users.json"
+    registry.write_text(
+        json.dumps({"alice": {"pubkey": "ALICE_PUBLIC_KEY"}}),
+        encoding="utf-8",
+    )
+
+    monkeypatch.setattr(module, "XRAY_CONF", tmp_path / "missing-xray.json")
+    monkeypatch.setattr(module, "AWG_USERS_JSON", registry)
+    monkeypatch.setattr(module, "AWG_CONF", tmp_path / "missing-awg.conf")
+    monkeypatch.setattr(module, "HYSTERIA_CONF", tmp_path / "missing-hysteria.json")
+    monkeypatch.setattr(
+        module,
+        "NAIVEPROXY_CONF",
+        tmp_path / "missing-naiveproxy.json",
+    )
+    monkeypatch.setattr(module, "service_exists", lambda _service: False)
+    monkeypatch.setattr(module, "ARCHIVE_JSON", archive_file)
+    monkeypatch.setattr(
+        "services.xray.config_manager.load_xray_config",
+        Mock(side_effect=FileNotFoundError("Xray config is missing")),
+    )
+
+    client = {"uplink": 100, "downlink": 200, "total": 300}
+    data = {"clients": {"alice": client.copy()}}
+
+    module.sync_and_archive(data)
+
+    assert data["clients"] == {"alice": client}
+    assert not archive_file.exists()
+
+
+def test_sync_and_archive_blocks_when_awg_registry_and_config_disagree(
+    monkeypatch,
+    tmp_path,
+):
+    module = _load_traffic_collector_module("awg_registry_config_mismatch_test")
+    archive_file = tmp_path / "archive.json"
+    registry = tmp_path / "awg-users.json"
+    config = tmp_path / "awg0.conf"
+    registry.write_text(
+        json.dumps({"alice": {"pubkey": "REGISTRY_PUBLIC_KEY"}}),
+        encoding="utf-8",
+    )
+    config.write_text(
+        "[Interface]\\n"
+        "PrivateKey = SERVER_PRIVATE_KEY\\n"
+        "Address = 10.66.66.1/24\\n"
+        "ListenPort = 51820\\n"
+        "\\n"
+        "# Name: alice\\n"
+        "[Peer]\\n"
+        "PublicKey = CONFIG_PUBLIC_KEY\\n"
+        "AllowedIPs = 10.66.66.8/32\\n",
+        encoding="utf-8",
+    )
+
+    monkeypatch.setattr(module, "XRAY_CONF", tmp_path / "missing-xray.json")
+    monkeypatch.setattr(module, "AWG_USERS_JSON", registry)
+    monkeypatch.setattr(module, "AWG_CONF", config)
+    monkeypatch.setattr(module, "HYSTERIA_CONF", tmp_path / "missing-hysteria.json")
+    monkeypatch.setattr(
+        module,
+        "NAIVEPROXY_CONF",
+        tmp_path / "missing-naiveproxy.json",
+    )
+    monkeypatch.setattr(module, "service_exists", lambda _service: False)
+    monkeypatch.setattr(module, "ARCHIVE_JSON", archive_file)
+    monkeypatch.setattr(
+        "services.xray.config_manager.load_xray_config",
+        Mock(side_effect=FileNotFoundError("Xray config is missing")),
+    )
+
+    client = {"uplink": 100, "downlink": 200, "total": 300}
+    data = {"clients": {"alice": client.copy()}}
+
+    module.sync_and_archive(data)
+
+    assert data["clients"] == {"alice": client}
+    assert not archive_file.exists()
+
+
 def test_sync_and_archive_preserves_usage_when_archive_write_fails(
     monkeypatch,
     tmp_path,
