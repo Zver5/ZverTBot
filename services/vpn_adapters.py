@@ -587,7 +587,8 @@ class AwgClientListAdapter(_BaseVpnClientListAdapter):
         )
         if not isinstance(content, str) or not content.strip():
             raise RuntimeError(
-                "AWG native create committed without an immutable client config snapshot"
+                "AWG native create committed without an immutable "
+                "client config snapshot"
             )
         client_config = VpnClientConfig(
             self.protocol,
