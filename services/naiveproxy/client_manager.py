@@ -22,8 +22,8 @@ from services.naiveproxy_mutation_journal import (
 from services.native_mutation import (
     NativeMutationResult,
     NativeMutationState,
-    native_not_committed,
     NativeRollbackError,
+    native_not_committed,
 )
 from utils.atomic import atomic_write
 from utils.client_operation_lock import client_operation_lock
