@@ -125,14 +125,28 @@ def _parse_show_output(output: str) -> dict[str, AwgPeerRuntime]:
             for value in raw_allowed.split(",")
             if value.strip()
         )
-        if not public_key or not allowed_ips:
+        if (
+            not public_key
+            or not allowed_ips
+            or any(value.casefold() in {"(none)", "-"} for value in allowed_ips)
+        ):
             raise ValueError("AWG peer is missing PublicKey or AllowedIPs")
         if public_key in peers:
             raise ValueError("AWG runtime contains duplicate PublicKey entries")
+        try:
+            for allowed_ip in allowed_ips:
+                ipaddress.ip_network(allowed_ip, strict=False)
+        except ValueError as exc:
+            raise ValueError("AWG peer contains malformed AllowedIPs") from exc
         rx_bytes = current.get("rx_bytes")
         tx_bytes = current.get("tx_bytes")
-        if type(rx_bytes) is not int or type(tx_bytes) is not int:
-            raise ValueError("AWG peer is missing valid transfer counters")
+        if (
+            type(rx_bytes) is not int
+            or rx_bytes < 0
+            or type(tx_bytes) is not int
+            or tx_bytes < 0
+        ):
+            raise ValueError("AWG peer contains invalid transfer counters")
         peers[public_key] = AwgPeerRuntime(
             public_key=public_key,
             endpoint=str(current.get("endpoint", "")),
@@ -156,8 +170,9 @@ def _parse_show_output(output: str) -> dict[str, AwgPeerRuntime]:
                 "public_key": re.sub(r"\s+", "", line.split(":", 1)[1]),
                 "endpoint": "",
                 "allowed_ip": "",
-                "rx_bytes": None,
-                "tx_bytes": None,
+                # awg show omits transfer when both counters are zero.
+                "rx_bytes": 0,
+                "tx_bytes": 0,
                 "latest_handshake": "never",
             }
             continue
@@ -174,10 +189,26 @@ def _parse_show_output(output: str) -> dict[str, AwgPeerRuntime]:
                 "jmax:",
                 "s1:",
                 "s2:",
+                "s3:",
+                "s4:",
                 "h1:",
                 "h2:",
                 "h3:",
                 "h4:",
+                "i1:",
+                "i2:",
+                "i3:",
+                "i4:",
+                "i5:",
+                "header protection key:",
+                "content padding addition:",
+                "rekey after time:",
+                "rekey timeout:",
+                "reject after time:",
+                "keepalive timeout:",
+                "max handshake attempts:",
+                "random trailers:",
+                "disable cookies:",
             )
             if not lower.startswith(interface_fields):
                 raise ValueError("AWG interface output contains an unknown field")
