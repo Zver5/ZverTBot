@@ -2,6 +2,10 @@
 
 from core.callback_types import CallbackAccess, CallbackRoute
 from core.navigation import (
+    FAIL2BAN_ALLOWLIST_ADD_CALLBACK,
+    FAIL2BAN_ALLOWLIST_CALLBACK,
+    FAIL2BAN_ALLOWLIST_CANCEL_CALLBACK,
+    FAIL2BAN_ALLOWLIST_REMOVE_CALLBACK,
     FAIL2BAN_LOGS_CALLBACK,
     FAIL2BAN_MENU_CALLBACK,
     FAIL2BAN_UNBAN_CALLBACK,
@@ -37,6 +41,26 @@ SYSTEM_ROUTES = (
     ),
     CallbackRoute(
         FAIL2BAN_UNBAN_CALLBACK,
+        handle_fail2ban_callback,
+        CallbackAccess.ADMIN,
+    ),
+    CallbackRoute(
+        FAIL2BAN_ALLOWLIST_CALLBACK,
+        handle_fail2ban_callback,
+        CallbackAccess.ADMIN,
+    ),
+    CallbackRoute(
+        FAIL2BAN_ALLOWLIST_ADD_CALLBACK,
+        handle_fail2ban_callback,
+        CallbackAccess.ADMIN,
+    ),
+    CallbackRoute(
+        FAIL2BAN_ALLOWLIST_REMOVE_CALLBACK,
+        handle_fail2ban_callback,
+        CallbackAccess.ADMIN,
+    ),
+    CallbackRoute(
+        FAIL2BAN_ALLOWLIST_CANCEL_CALLBACK,
         handle_fail2ban_callback,
         CallbackAccess.ADMIN,
     ),

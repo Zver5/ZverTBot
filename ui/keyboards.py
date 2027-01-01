@@ -20,6 +20,9 @@ from core.navigation import (
     CASCADE_WIZARD_START_CALLBACK,
     CLIENT_CONF_CALLBACK_PREFIX,
     CLIENT_CONF_RU_CALLBACK_PREFIX,
+    FAIL2BAN_ALLOWLIST_ADD_CALLBACK,
+    FAIL2BAN_ALLOWLIST_CALLBACK,
+    FAIL2BAN_ALLOWLIST_REMOVE_CALLBACK,
     FAIL2BAN_LOGS_CALLBACK,
     FAIL2BAN_MENU_CALLBACK,
     FAIL2BAN_UNBAN_CALLBACK,
@@ -454,9 +457,39 @@ def fail2ban_menu_kb():
     )
     kb.add(
         types.InlineKeyboardButton(
+            "🛡 Белый список",
+            callback_data=FAIL2BAN_ALLOWLIST_CALLBACK,
+        ),
+        types.InlineKeyboardButton(
             "↩️ Назад",
             callback_data=NAV_BACK_CALLBACK,
-        )
+        ),
+    )
+    return kb
+
+
+def fail2ban_allowlist_kb():
+    """Клавиатура управления белым списком: строго две кнопки в строке."""
+    kb = types.InlineKeyboardMarkup(row_width=2)
+    kb.add(
+        types.InlineKeyboardButton(
+            "➕ Добавить IP/CIDR",
+            callback_data=FAIL2BAN_ALLOWLIST_ADD_CALLBACK,
+        ),
+        types.InlineKeyboardButton(
+            "➖ Удалить IP/CIDR",
+            callback_data=FAIL2BAN_ALLOWLIST_REMOVE_CALLBACK,
+        ),
+    )
+    kb.add(
+        types.InlineKeyboardButton(
+            "🔄 Обновить",
+            callback_data=FAIL2BAN_ALLOWLIST_CALLBACK,
+        ),
+        types.InlineKeyboardButton(
+            "↩️ Назад",
+            callback_data=NAV_BACK_CALLBACK,
+        ),
     )
     return kb
 

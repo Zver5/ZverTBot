@@ -32,6 +32,7 @@ from handlers.client.menu import (
 )
 from handlers.client.navigation import _render_client_account
 from handlers.features.fail2ban import (
+    render_fail2ban_allowlist,
     render_fail2ban_logs,
     render_fail2ban_menu,
     render_fail2ban_unban_input,
@@ -72,6 +73,7 @@ from ui.screens import (
     CLIENT_ACCOUNT,
     CLIENT_HELP,
     CLIENT_HOME,
+    FAIL2BAN_ALLOWLIST,
     FAIL2BAN_LOGS,
     FAIL2BAN_MENU,
     FAIL2BAN_UNBAN_INPUT,
@@ -132,6 +134,7 @@ def register_navigation_screens():
     navigation.register(FAIL2BAN_MENU, render_fail2ban_menu)
     navigation.register(FAIL2BAN_LOGS, render_fail2ban_logs)
     navigation.register(FAIL2BAN_UNBAN_INPUT, render_fail2ban_unban_input)
+    navigation.register(FAIL2BAN_ALLOWLIST, render_fail2ban_allowlist)
 
     # Network.
     navigation.register(NET_MTR, render_net_mtr)

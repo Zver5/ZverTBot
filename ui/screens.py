@@ -60,6 +60,7 @@ ADMIN_AI_LOGS = "ai_logs_menu"
 FAIL2BAN_MENU = "fail2ban_menu"
 FAIL2BAN_LOGS = "fail2ban_logs"
 FAIL2BAN_UNBAN_INPUT = "fail2ban_unban_input"
+FAIL2BAN_ALLOWLIST = "fail2ban_allowlist"
 
 PROCESS_MENU = "processes_menu"
 PROCESS_TOP = "processes_top"

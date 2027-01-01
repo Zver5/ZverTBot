@@ -37,7 +37,7 @@ from handlers.admin.menu_keyboards import (
     build_main_menu_keyboard,
     build_protocol_list_keyboard,
 )
-from handlers.client_delivery import send_qr_or_conf
+from handlers.client_delivery import send_qr_or_conf, vless_inbound_label
 from services.client_service import delete_client as delete_client_service
 from services.client_service import get_users_list, rename_client
 from services.hysteria.client_manager import hysteria_rotate_credentials
@@ -877,6 +877,39 @@ def handle_qr_config_callback(bot, cid, call, data):
 
         if proto not in ("vless", "awg", "hysteria"):
             return CallbackResponse("❌ Неизвестный протокол")
+
+        if proto == "vless" and "*" in username:
+            username, selection = username.rsplit("*", 1)
+            if selection == "all":
+                send_qr_or_conf(
+                    bot,
+                    cid,
+                    username,
+                    proto,
+                    config_only=True,
+                    force_all=True,
+                )
+                return CallbackResponse(
+                    f"📄 Отправляю все конфигурации для {username}"
+                )
+            if not selection.isdigit():
+                return CallbackResponse("❌ Некорректный порт inbound")
+            port = int(selection)
+            link = xray_get_link_for_port(username, port)
+            if not link:
+                return CallbackResponse(
+                    "❌ Для этого inbound конфигурация не найдена"
+                )
+            title = escape_md(vless_inbound_label(port))
+            bot.send_message(
+                cid,
+                (
+                    f"🔗 *Конфигурация для {escape_md(username)}*\n\n"
+                    f"*{title}:*\n```{link}```"
+                ),
+                parse_mode="Markdown",
+            )
+            return CallbackResponse(f"📄 Отправлена конфигурация {port}")
 
         callback_response = CallbackResponse(f"📄 Отправляю конфиг для {username}")
 

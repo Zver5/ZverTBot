@@ -10,7 +10,9 @@ import pytest
 import handlers.features.fail2ban as fail2ban_module
 from handlers.features.fail2ban import (
     handle_fail2ban_callback,
+    process_fail2ban_allowlist_input,
     process_fail2ban_unban,
+    render_fail2ban_allowlist,
     render_fail2ban_logs,
     render_fail2ban_menu,
     render_fail2ban_unban_input,
@@ -327,11 +329,10 @@ def test_render_fail2ban_unban_input_edits_message(mock_bot):
         result = render_fail2ban_unban_input(mock_bot, 111222, 67890)
 
     assert result is mock_bot.edit_message_text.return_value
-    mock_kb.assert_called_once_with(row_width=1)
-    mock_button.assert_called_once_with(
-        "↩️ Назад",
-        callback_data="nav:back",
-    )
+    mock_kb.assert_called_once_with(row_width=2)
+    assert mock_button.call_count == 2
+    assert mock_button.call_args_list[0].args[0] == "↩️ Назад"
+    assert mock_button.call_args_list[1].args[0] == "🏠 Главное меню"
     mock_bot.edit_message_text.assert_called_once_with(
         "🔓 *Введите IP для разбана:*\nПример: `192.168.1.100`",
         111222,
@@ -426,3 +427,98 @@ def test_process_fail2ban_unban_delete_ip_error_is_logged(
     assert args[0] == "fail2ban.handler.ip_message_cleanup_failed | error=%s"
     assert isinstance(args[1], RuntimeError)
     assert str(args[1]) == "ip delete failed"
+
+
+
+def test_render_fail2ban_allowlist_shows_entries(mock_bot):
+    with (
+        patch(
+            "handlers.features.fail2ban.get_fail2ban_allowlist",
+            return_value=["127.0.0.1/8", "203.0.113.7"],
+        ),
+        patch(
+            "handlers.features.fail2ban.fail2ban_allowlist_kb",
+            return_value=Mock(),
+        ) as mock_keyboard,
+    ):
+        render_fail2ban_allowlist(mock_bot, 111222, 67890)
+
+    text = mock_bot.edit_message_text.call_args.args[0]
+    assert "127.0.0.1/8" in text
+    assert "203.0.113.7" in text
+    assert "ignoreip" in text
+    mock_keyboard.assert_called_once()
+
+
+def test_fail2ban_allowlist_add_callback_registers_input_handler(
+    mock_bot,
+    mock_call,
+):
+    result = handle_fail2ban_callback(
+        mock_bot,
+        111222,
+        mock_call,
+        "fail2ban_allowlist_add",
+    )
+
+    assert result.text is None
+    mock_bot.register_next_step_handler.assert_called_once()
+
+
+def test_fail2ban_allowlist_cancel_clears_pending_input(
+    mock_bot,
+    mock_call,
+    mock_navigation,
+):
+    mock_navigation.back.return_value = "fail2ban_menu"
+
+    result = handle_fail2ban_callback(
+        mock_bot,
+        111222,
+        mock_call,
+        "fail2ban_allowlist_cancel",
+    )
+
+    assert result.text is None
+    mock_bot.clear_step_handler_by_chat_id.assert_called_once_with(111222)
+    mock_navigation.back.assert_called_once_with(111222)
+    mock_navigation.render.assert_called_once_with(
+        "fail2ban_menu",
+        mock_bot,
+        111222,
+        mock_call.message.message_id,
+    )
+
+
+def test_process_fail2ban_allowlist_input_adds_entry_and_refreshes(
+    mock_message,
+    mock_bot,
+    mock_navigation,
+):
+    with (
+        patch(
+            "handlers.features.fail2ban.is_admin_actor",
+            return_value=True,
+        ),
+        patch(
+            "handlers.features.fail2ban.add_fail2ban_allowlist_entry",
+            return_value=(True, "✅ Добавлено"),
+        ) as mock_add,
+        patch("handlers.features.fail2ban.log_action") as mock_log,
+    ):
+        process_fail2ban_allowlist_input(
+            mock_bot,
+            67890,
+            "add",
+            mock_message,
+        )
+
+    mock_add.assert_called_once_with("192.168.1.100")
+    mock_navigation.render.assert_called_once_with(
+        "fail2ban_allowlist",
+        mock_bot,
+        111222,
+        67890,
+    )
+    mock_log.assert_called_once()
+    mock_bot.send_message.assert_called_once_with(111222, "✅ Добавлено")
