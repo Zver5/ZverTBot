@@ -311,7 +311,11 @@ def clear_pending_awg_mutation(operation_id: str) -> None:
     finally:
         os.close(directory_fd)
 
-@client_operation_lock(allow_pending_mutation=True)
+@client_operation_lock(
+    allow_pending_delete=True,
+    allow_pending_rename=True,
+    allow_pending_mutation=True,
+)
 def remove_awg_runtime_peer(public_key: str) -> None:
     """Remove a peer from the live AWG interface during rollback, if present."""
     if (
