@@ -956,12 +956,14 @@ continues to produce an unknown status.
 ### NaiveProxy traffic sidecar reset handling
 
 NaiveProxy access-log counters are cumulative in a separate sidecar state file.
-The sidecar now persists a non-secret `generation_id` and the typed traffic
-adapter exposes it as `counter_epoch`. Normal scans and client renames retain
-the generation; rebuilding the sidecar creates a new generation, so consumers
-can distinguish a reset that has already overtaken the previous counter
-baseline from ordinary monotonic growth. Invalid generation IDs fail closed.
-The generation ID is not a credential and contains no user data.
+If that sidecar is rebuilt and its counters restart below the last persisted
+snapshot, the traffic collector now treats the decrease as a source reset,
+adds the new raw counters to the existing lifetime totals, and advances the
+new snapshot baseline. This prevents a sidecar reset from reducing the
+administrator-visible lifetime usage. A reset that has already accumulated
+past the previous snapshot cannot be distinguished from normal monotonic
+growth without a persisted counter epoch; adding that epoch is part of the
+remaining traffic-adapter work.
 
 ### Hysteria telemetry payload validation
 
@@ -979,10 +981,9 @@ The Hysteria client adapter now also implements the optional
 `VpnClientStatusService` and `VpnTrafficStatsService` contracts. Presence
 uses the authoritative `/online` response: an API failure yields
 `online=None`, while a valid response without the username means zero active
-devices. Traffic returns a typed cumulative tx/rx snapshot; API failure or a
-missing per-client row remains unavailable (`None`) rather than being
-fabricated as a measured zero. Both resolvers reject protocols that have not
-declared the corresponding capability. This is the
+devices. Traffic returns a typed cumulative tx/rx snapshot; API failure remains
+`None`, and the adapter does not invent a zero snapshot. Both resolvers reject
+protocols that have not declared the corresponding capability. This is the
 first protocol implementation of the status/traffic contracts; other protocol
 adapters and application consumer migration remain outstanding.
 
