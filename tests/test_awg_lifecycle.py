@@ -38,6 +38,8 @@ def test_awg_add_and_delete_isolated(monkeypatch, tmp_path):
     class FakeResult:
         def __init__(self, out):
             self.stdout = out
+            self.stderr = ""
+            self.returncode = 0
 
     def fake_run(cmd, *args, **kwargs):
         if cmd == ["awg", "genkey"]:
@@ -50,6 +52,7 @@ def test_awg_add_and_delete_isolated(monkeypatch, tmp_path):
 
     # Свободный IP
     monkeypatch.setattr(cm, "find_free_awg_ip", lambda: "10.66.66.8")
+    monkeypatch.setattr(cm, "awg_get_config", lambda username: "CLIENT_CONFIG")
 
     monkeypatch.setattr(cfg.logger, "info", lambda *a, **kw: None)
 
