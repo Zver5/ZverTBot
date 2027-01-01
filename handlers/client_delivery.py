@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 from telebot import types
 
 from config import SERVER_IP
-from core.callback_prefixes import QR_SELECT_PREFIX
+from core.callback_prefixes import CONF_PREFIX, QR_SELECT_PREFIX
 from core.navigation import NAV_BACK_CALLBACK
 from data.storage import load_awg_registry, load_history
 from services.awg.config_generator import awg_get_config
@@ -22,6 +22,34 @@ from utils.helpers import escape_md
 from utils.logger import logger
 from utils.perf import profile
 
+def vless_inbound_label(port):
+    """Build a human-readable protocol/port/purpose label for one inbound."""
+    try:
+        inbounds = get_vless_inbounds(load_xray_config())
+    except Exception as exc:
+        logger.warning("xray.delivery.inbound_label_failed | error=%s", exc)
+        inbounds = []
+    for inbound in inbounds:
+        if inbound.get("port") != port:
+            continue
+        protocol = str(inbound.get("protocol") or "vless").upper()
+        purpose = (
+            inbound.get("tag")
+            or inbound.get("remark")
+            or inbound.get("purpose")
+        )
+        if not purpose:
+            stream = inbound.get("streamSettings")
+            stream = stream if isinstance(stream, dict) else {}
+            security = str(stream.get("security") or "").strip()
+            network = str(stream.get("network") or "").strip()
+            purpose = "/".join(part for part in (security, network) if part)
+        purpose = str(purpose or "основной").strip()[:28]
+        return f"{protocol} · {port} · {purpose}"
+    return f"VLESS · {port} · назначение не указано"
+
+
+
 
 @profile()
 def send_qr_or_conf(
@@ -30,6 +58,7 @@ def send_qr_or_conf(
     username,
     proto,
     config_only=False,
+    force_all=False,
     *,
     config_snapshot=None,
     assigned_address=None,
@@ -73,28 +102,68 @@ def send_qr_or_conf(
                 if not links:
                     raise ValueError("VLESS links not found")
 
-                message_parts = [f"🔗 *Конфигурация для {escape_md(username)}*"]
+                if len(links) > 1 and not force_all:
+                    keyboard = types.InlineKeyboardMarkup(row_width=2)
+                    buttons = []
+                    for item in links:
+                        try:
+                            port = urlsplit(item).port
+                        except ValueError:
+                            port = None
+                        if port is None:
+                            continue
+                        buttons.append(
+                            types.InlineKeyboardButton(
+                                vless_inbound_label(port),
+                                callback_data=f"{CONF_PREFIX}vless:{username}*{port}",
+                            )
+                        )
+                    buttons.append(
+                        types.InlineKeyboardButton(
+                            "📄 Все конфигурации",
+                            callback_data=f"{CONF_PREFIX}vless:{username}*all",
+                        )
+                    )
+                    buttons.append(
+                        types.InlineKeyboardButton(
+                            "↩️ Назад",
+                            callback_data=NAV_BACK_CALLBACK,
+                        )
+                    )
+                    if len(buttons) % 2:
+                        buttons.append(
+                            types.InlineKeyboardButton(
+                                "❌ Закрыть",
+                                callback_data=NAV_BACK_CALLBACK,
+                            )
+                        )
+                    for index in range(0, len(buttons), 2):
+                        keyboard.row(*buttons[index : index + 2])
+                    bot.send_message(
+                        chat_id,
+                        (
+                            f"📄 *Выберите конфигурацию для {escape_md(username)}:*\n"
+                            "Указаны протокол, порт и назначение inbound."
+                        ),
+                        parse_mode="Markdown",
+                        reply_markup=keyboard,
+                    )
+                    return
 
+                message_parts = [f"🔗 *Конфигурация для {escape_md(username)}*"]
                 for item in links:
                     try:
                         port = urlsplit(item).port
-
-                        if port == 443:
-                            title = "📱 VLESS 443"
-                        elif port == 2096:
-                            title = "📱 VLESS 2096"
-                        else:
-                            title = f"📱 VLESS {port}"
-
+                        title = f"📱 VLESS {port}" if port else "🔗 VLESS"
                     except Exception:
                         title = "🔗 VLESS"
-
-                    message_parts.append(f"\n*{title}:*\n```{item}```")
+                    message_parts.append(
+                        f"\n*{escape_md(title)}:*\n```{item}```"
+                    )
 
                 message_parts.append(
                     "\n💡 Скопируйте нужную ссылку и добавьте её в Shadowrocket."
                 )
-
                 bot.send_message(
                     chat_id,
                     "\n".join(message_parts),
@@ -106,7 +175,7 @@ def send_qr_or_conf(
             # У VLESS может быть несколько inbound/link.
             # В этом случае сначала выбираем нужный QR.
             if "\n" in link:
-                kb = types.InlineKeyboardMarkup(row_width=1)
+                kb = types.InlineKeyboardMarkup(row_width=2)
 
                 vless_inbounds = get_vless_inbounds(load_xray_config())
                 vless_ports = [
@@ -139,8 +208,15 @@ def send_qr_or_conf(
                             callback_data=f"{QR_SELECT_PREFIX}{username}_both",
                         )
                     )
+                if len(buttons) % 2:
+                    buttons.append(
+                        types.InlineKeyboardButton(
+                            "↩️ Назад",
+                            callback_data=NAV_BACK_CALLBACK,
+                        )
+                    )
 
-                kb.add(*buttons)
+                kb.add(*buttons, row_width=2)
 
                 bot.send_message(
                     chat_id,
