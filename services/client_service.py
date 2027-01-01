@@ -436,11 +436,16 @@ def rename_client(old_name, new_name):
         # Hysteria 2
         if old_name in hysteria_users:
             try:
-                renamed = hysteria_rename_user(old_name, new_name)
-                if not renamed:
-                    raise RuntimeError(
-                        f"Не удалось переименовать клиента Hysteria 2 {old_name!r}"
-                    )
+                renamed = hysteria_rename_user(
+                    old_name,
+                    new_name,
+                    operation_id=rename_record["operation_id"],
+                )
+                _require_native_rename_commit(
+                    renamed,
+                    protocol="Hysteria 2",
+                    operation_id=rename_record["operation_id"],
+                )
                 hysteria_changed = True
                 success = True
             except Exception as e:
@@ -450,9 +455,16 @@ def rename_client(old_name, new_name):
         # NaiveProxy
         if old_name in naiveproxy_users:
             try:
-                renamed, message = naiveproxy_rename_user(old_name, new_name)
-                if not renamed:
-                    raise RuntimeError(message or "Не удалось переименовать NaiveProxy")
+                renamed = naiveproxy_rename_user(
+                    old_name,
+                    new_name,
+                    operation_id=rename_record["operation_id"],
+                )
+                _require_native_rename_commit(
+                    renamed,
+                    protocol="NaiveProxy",
+                    operation_id=rename_record["operation_id"],
+                )
                 naiveproxy_changed = True
                 success = True
             except Exception as e:
@@ -505,19 +517,31 @@ def rename_client(old_name, new_name):
 
         if hysteria_changed:
             try:
-                renamed = hysteria_rename_user(new_name, old_name)
-                if not renamed:
-                    raise RuntimeError("Не удалось восстановить имя клиента Hysteria 2")
+                renamed = hysteria_rename_user(
+                    new_name,
+                    old_name,
+                    operation_id=rename_record["operation_id"],
+                )
+                _require_native_rename_commit(
+                    renamed,
+                    protocol="Hysteria 2 rollback",
+                    operation_id=rename_record["operation_id"],
+                )
             except Exception as rollback_error:
                 errors.append(f"rollback Hysteria 2: {rollback_error}")
 
         if naiveproxy_changed:
             try:
-                renamed, message = naiveproxy_rename_user(new_name, old_name)
-                if not renamed:
-                    raise RuntimeError(
-                        message or "Не удалось откатить NaiveProxy rename"
-                    )
+                renamed = naiveproxy_rename_user(
+                    new_name,
+                    old_name,
+                    operation_id=rename_record["operation_id"],
+                )
+                _require_native_rename_commit(
+                    renamed,
+                    protocol="NaiveProxy rollback",
+                    operation_id=rename_record["operation_id"],
+                )
             except Exception as rollback_error:
                 errors.append(f"rollback NaiveProxy: {rollback_error}")
 
@@ -682,6 +706,31 @@ def _remove_client_metadata(username: str, proto: str | None = None) -> None:
             ) from original_error
         raise
 
+
+
+
+def _require_native_rename_commit(
+    result: NativeMutationResult,
+    *,
+    protocol: str,
+    operation_id: str,
+) -> None:
+    """Accept only a committed native rename tied to the durable app journal."""
+    if not isinstance(result, NativeMutationResult):
+        raise TypeError(
+            f"{protocol} rename must return NativeMutationResult, "
+            f"got {type(result).__name__}"
+        )
+    if result.state is NativeMutationState.COMMITTED:
+        return
+    if result.state is NativeMutationState.UNCERTAIN and (
+        result.operation_id != operation_id
+    ):
+        raise RuntimeError(
+            f"{protocol} rename outcome is uncertain without the matching "
+            "durable operation ID"
+        )
+    raise RuntimeError(result.message or f"{protocol} rename failed")
 
 
 def _require_native_delete_commit(
