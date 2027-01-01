@@ -64,13 +64,14 @@ def _load_reserved_networks() -> list:
         if not isinstance(username, str) or not isinstance(record, dict):
             raise RuntimeError("AWG registry contains a malformed client entry")
         public_key = record.get("pubkey")
-        if not isinstance(public_key, str) or not public_key.strip():
-            raise RuntimeError("AWG registry client has no valid PublicKey")
-        if public_key in registry_keys:
-            raise RuntimeError("AWG registry contains duplicate PublicKey entries")
-        registry_keys.add(public_key)
+        if public_key is not None:
+            if not isinstance(public_key, str) or not public_key.strip():
+                raise RuntimeError("AWG registry client has an invalid PublicKey")
+            if public_key in registry_keys:
+                raise RuntimeError("AWG registry contains duplicate PublicKey entries")
+            registry_keys.add(public_key)
+        configured = config_by_key.get(public_key) if public_key else None
 
-        configured = config_by_key.get(public_key)
         ip_value = record.get("ip")
         if ip_value is not None:
             if not isinstance(ip_value, str) or not ip_value.strip():

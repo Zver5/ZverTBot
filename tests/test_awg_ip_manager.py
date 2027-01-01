@@ -189,3 +189,15 @@ def test_config_parser_preserves_all_allowedips_entries():
     assert len(peers) == 1
     assert peers[0].allowed_ip == "10.66.66.8"
     assert peers[0].allowed_ips == ("10.66.66.8/32", "10.66.66.0/24")
+
+
+def test_allocator_reserves_legacy_registry_ip_without_public_key(monkeypatch):
+    monkeypatch.setattr(
+        im,
+        "load_awg_registry",
+        lambda: {"legacy-user": {"ip": "10.66.66.19"}},
+    )
+    monkeypatch.setattr(im, "load_awg_config", _interface_only_config)
+    monkeypatch.setattr(im, "get_runtime_peers_snapshot", lambda: {})
+
+    assert im.get_used_awg_ips() == {"10.66.66.19"}
