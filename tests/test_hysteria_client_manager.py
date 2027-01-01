@@ -72,8 +72,8 @@ def test_add_user_creates_password_and_restarts(monkeypatch):
     native_result = manager.hysteria_add_user("bob")
 
     assert native_result.success
-    assert native_result.message
-    assert state["config"]["auth"]["userpass"]["bob"] == native_result.message
+    assert native_result.data.credential
+    assert state["config"]["auth"]["userpass"]["bob"] == native_result.data.credential
     assert state["restarts"] == 1
 
 
@@ -95,9 +95,9 @@ def test_rotate_credentials_changes_only_selected_user_password(monkeypatch):
     native_result = manager.hysteria_rotate_credentials("alice")
 
     assert native_result.success
-    assert isinstance(native_result.message, str)
-    assert native_result.message != original_user_password
-    assert state["config"]["auth"]["userpass"]["alice"] == native_result.message
+    assert isinstance(native_result.data.credential, str)
+    assert native_result.data.credential != original_user_password
+    assert state["config"]["auth"]["userpass"]["alice"] == native_result.data.credential
     assert state["config"]["auth"]["userpass"]["alice"] != original_user_password
     assert state["config"]["obfs"]["salamander"]["password"] == original_obfs_password
     assert state["restarts"] == 1
@@ -440,7 +440,7 @@ def test_rotate_credentials_returns_the_new_password_for_delivery(monkeypatch):
 
     assert isinstance(result, NativeMutationResult)
     assert result.state is NativeMutationState.COMMITTED
-    password = result.message
+    password = result.data.credential
     assert result.success is True
     assert password == state["config"]["auth"]["userpass"]["alice"]
     assert password != "secret"

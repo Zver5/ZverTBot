@@ -586,8 +586,6 @@ def test_awg_provision_adapter_exports_config_and_reconciles_uncertain_ip(
             ),
         ),
     )
-    monkeypatch.setattr(adapters, "awg_get_config", lambda _username: config)
-
     result = adapters.get_vpn_client_provision_service("awg").create_client("alice")
 
     assert result.operation.status is VpnOperationStatus.SUCCEEDED
