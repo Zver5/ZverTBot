@@ -440,9 +440,16 @@ def restore_naiveproxy_user_name(
 
 
 @client_operation_lock
-def naiveproxy_rename_user(old_name: str, new_name: str) -> tuple[bool, str]:
-    if not _valid_username(new_name):
-        return False, "Некорректное имя клиента"
+def naiveproxy_rename_user(
+    old_name: str,
+    new_name: str,
+    *,
+    operation_id: str,
+) -> NativeMutationResult:
+    if not _valid_username(old_name) or not _valid_username(new_name):
+        return native_not_committed("Некорректное имя клиента")
+    if not operation_id:
+        raise ValueError("NaiveProxy rename requires a durable operation ID")
     try:
         config = load_naive_config()
         previous = deepcopy(config)
@@ -455,34 +462,45 @@ def naiveproxy_rename_user(old_name: str, new_name: str) -> tuple[bool, str]:
             None,
         )
         if actual is None:
-            return False, f"Клиент {old_name} не найден"
+            return native_not_committed(f"Клиент {old_name} не найден")
         if any(
             name.casefold() == new_name.casefold()
             for name in config["users"]
             if name != actual
         ):
-            return False, f"Клиент {new_name} уже существует"
+            return native_not_committed(f"Клиент {new_name} уже существует")
         if actual.casefold() != new_name.casefold():
             if not is_username_unique_vless(new_name):
-                return False, f"Имя {new_name} уже занято в другом протоколе"
+                return native_not_committed(
+                    f"Имя {new_name} уже занято в другом протоколе"
+                )
             if not is_username_unique_awg(new_name):
-                return False, f"Имя {new_name} уже занято в другом протоколе"
+                return native_not_committed(
+                    f"Имя {new_name} уже занято в другом протоколе"
+                )
             if not is_username_unique_hysteria(new_name):
-                return False, f"Имя {new_name} уже занято в другом протоколе"
+                return native_not_committed(
+                    f"Имя {new_name} уже занято в другом протоколе"
+                )
         if actual == new_name:
-            return True, "Имя клиента не изменилось"
+            return NativeMutationResult(
+                True,
+                "Имя клиента не изменилось",
+                NativeMutationState.COMMITTED,
+            )
         config["users"][new_name] = config["users"].pop(actual)
         _apply(config, previous, start_if_inactive=False)
         return NativeMutationResult(
             True,
             "Клиент переименован",
-            state=NativeMutationState.COMMITTED,
+            NativeMutationState.COMMITTED,
         )
     except NativeRollbackError as exc:
         return NativeMutationResult(
             False,
             str(exc),
-            state=NativeMutationState.UNCERTAIN,
+            NativeMutationState.UNCERTAIN,
+            operation_id,
         )
     except Exception as exc:
-        return False, str(exc)
+        return native_not_committed(str(exc))
