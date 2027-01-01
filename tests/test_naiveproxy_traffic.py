@@ -85,7 +85,10 @@ def test_collect_access_log_traffic_is_incremental_and_cumulative(tmp_path):
     second = collect_access_log_traffic(log, state)
     assert second["alice"] == {"uplink": 130, "downlink": 320}
     assert second["bob"] == {"uplink": 10, "downlink": 20}
-    assert json.loads(state.read_text(encoding="utf-8"))["generation_id"] == first_generation
+    assert (
+        json.loads(state.read_text(encoding="utf-8"))["generation_id"]
+        == first_generation
+    )
 
 
 def test_collect_access_log_traffic_creates_new_generation_after_sidecar_rebuild(
