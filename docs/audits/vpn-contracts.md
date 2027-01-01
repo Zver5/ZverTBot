@@ -1069,3 +1069,9 @@ as unavailable. This is traffic telemetry, not authoritative online presence.
   mutable AWG config as a fallback.
 - The exact-HEAD CI run and upgrade-compatibility gates remain required before
   isolated VPS testing.
+- Release-manifest validation now refuses ownership of mutable `data/*.json`,
+  GeoIP database files and mutation snapshot directories (while allowing the
+  shipped static `data/asn_types.json`). This prevents an obsolete-file cleanup
+  from deleting VPN registries, traffic counters or recovery journals on an
+  existing installation. Release-package tests also verify runtime state is
+  excluded while journal source modules remain included.
