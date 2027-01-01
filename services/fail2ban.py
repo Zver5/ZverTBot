@@ -5,8 +5,11 @@ services/fail2ban.py
 """
 
 import ipaddress
+import os
 import re
 import subprocess
+import tempfile
+from pathlib import Path
 
 from config.paths import FAIL2BAN_LOG
 from utils.logger import logger
@@ -257,3 +260,209 @@ def unban_ip(ip_address):
             e,
         )
         return False, f"❌ Ошибка: {e}"
+
+
+# Dedicated override managed by the bot. Existing active ignoreip entries are
+# copied into this file before the first change so the override does not drop them.
+FAIL2BAN_ALLOWLIST_CONFIG = Path(
+    "/etc/fail2ban/jail.d/99-zvertbot-allowlist.local"
+)
+
+
+def _normalise_allowlist_entry(value):
+    """Validate and canonicalise one IP address or network."""
+    raw = str(value or "").strip()
+    if not raw or any(char.isspace() for char in raw):
+        raise ValueError("Укажи один IP-адрес или CIDR без пробелов.")
+    try:
+        return str(ipaddress.ip_address(raw))
+    except ValueError:
+        try:
+            return str(ipaddress.ip_network(raw, strict=False))
+        except ValueError as exc:
+            raise ValueError("Некорректный IP-адрес или CIDR.") from exc
+
+
+def _parse_allowlist_values(value):
+    entries = set()
+    for token in re.split(r"[\s,]+", str(value or "")):
+        token = token.strip("[](){}'\\\",;")
+        if not token:
+            continue
+        try:
+            entries.add(_normalise_allowlist_entry(token))
+        except ValueError:
+            continue
+    return entries
+
+
+def _sort_allowlist(entries):
+    def sort_key(value):
+        network = ipaddress.ip_network(value, strict=False)
+        return network.version, int(network.network_address), network.prefixlen
+
+    return sorted(set(entries), key=sort_key)
+
+
+def _get_live_allowlist():
+    """Read the currently active ignoreip values from all configured jails."""
+    status = subprocess.run(
+        ["fail2ban-client", "status"],
+        capture_output=True,
+        text=True,
+    )
+    if status.returncode != 0:
+        raise RuntimeError(
+            status.stderr.strip() or "Не удалось получить список jail."
+        )
+    jails = []
+    for line in status.stdout.splitlines():
+        key, separator, value = line.partition(":")
+        if separator and key.lstrip("`|- ").strip() == "Jail list":
+            jails = [item.strip() for item in value.split(",") if item.strip()]
+            break
+    if not jails:
+        raise RuntimeError("Fail2ban не вернул список активных jail.")
+
+    entries = set()
+    failed_jails = []
+    successful_reads = 0
+    for jail in jails:
+        result = subprocess.run(
+            ["fail2ban-client", "get", jail, "ignoreip"],
+            capture_output=True,
+            text=True,
+        )
+        if result.returncode == 0:
+            successful_reads += 1
+            entries.update(_parse_allowlist_values(result.stdout))
+        else:
+            failed_jails.append(jail)
+            logger.warning(
+                "fail2ban.allowlist.read_jail_failed | jail=%s | error=%s",
+                jail,
+                result.stderr.strip(),
+            )
+    if failed_jails or not successful_reads:
+        raise RuntimeError(
+            "Не удалось безопасно прочитать ignoreip для jail: "
+            + ", ".join(failed_jails or jails)
+        )
+    return entries
+
+
+def _read_allowlist_file():
+    """Read only the dedicated ZverTBot override, not arbitrary jail files."""
+    if not FAIL2BAN_ALLOWLIST_CONFIG.is_file():
+        return None
+    entries = set()
+    for line in FAIL2BAN_ALLOWLIST_CONFIG.read_text(encoding="utf-8").splitlines():
+        key, separator, value = line.partition("=")
+        if separator and key.strip().lower() == "ignoreip":
+            entries.update(_parse_allowlist_values(value))
+    return entries
+
+
+def get_fail2ban_allowlist():
+    """Return active ignoreip addresses and networks, sorted for display."""
+    entries = _read_allowlist_file()
+    if entries is None:
+        entries = _get_live_allowlist()
+    return _sort_allowlist(entries)
+
+
+def _write_allowlist_and_reload(entries):
+    path = FAIL2BAN_ALLOWLIST_CONFIG
+    path.parent.mkdir(parents=True, exist_ok=True)
+    old_content = path.read_text(encoding="utf-8") if path.exists() else None
+    content = (
+        "# Managed by ZverTBot. Existing ignoreip values are preserved.\n"
+        "[DEFAULT]\n"
+        f"ignoreip = {' '.join(_sort_allowlist(entries))}\n"
+    )
+    temp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            dir=path.parent,
+            prefix=".zvertbot-allowlist-",
+            delete=False,
+        ) as temp_file:
+            temp_file.write(content)
+            temp_path = Path(temp_file.name)
+        os.chmod(temp_path, 0o644)
+        os.replace(temp_path, path)
+        try:
+            result = subprocess.run(
+                ["fail2ban-client", "reload"],
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+        except (OSError, subprocess.SubprocessError) as exc:
+            error = str(exc)
+        else:
+            if result.returncode == 0:
+                return (
+                    True,
+                    "✅ Белый список сохранён. Конфигурация Fail2ban перезагружена.",
+                )
+            error = (
+                result.stderr.strip()
+                or result.stdout.strip()
+                or "неизвестная ошибка"
+            )
+
+        if old_content is None:
+            path.unlink(missing_ok=True)
+        else:
+            path.write_text(old_content, encoding="utf-8")
+        try:
+            subprocess.run(
+                ["fail2ban-client", "reload"],
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+        except (OSError, subprocess.SubprocessError) as exc:
+            logger.error("fail2ban.allowlist.rollback_reload_failed | error=%s", exc)
+        return (
+            False,
+            f"❌ Fail2ban не принял изменение; файл восстановлен. {error}",
+        )
+    finally:
+        if temp_path is not None:
+            temp_path.unlink(missing_ok=True)
+
+
+def add_fail2ban_allowlist_entry(value):
+    """Persist one validated IP/CIDR in Fail2ban's standard ignoreip option."""
+    try:
+        entry = _normalise_allowlist_entry(value)
+        current = _read_allowlist_file()
+        if current is None:
+            current = _get_live_allowlist()
+        if entry in current:
+            return True, f"ℹ️ {entry} уже находится в белом списке."
+        current.add(entry)
+        return _write_allowlist_and_reload(current)
+    except (OSError, ValueError, RuntimeError) as exc:
+        logger.error("fail2ban.allowlist.add_failed | error=%s", exc)
+        return False, f"❌ Не удалось добавить адрес: {exc}"
+
+
+def remove_fail2ban_allowlist_entry(value):
+    """Remove one exact IP/CIDR entry from the managed ignoreip option."""
+    try:
+        entry = _normalise_allowlist_entry(value)
+        current = _read_allowlist_file()
+        if current is None:
+            current = _get_live_allowlist()
+        if entry not in current:
+            return True, f"ℹ️ {entry} не найден в белом списке."
+        current.remove(entry)
+        return _write_allowlist_and_reload(current)
+    except (OSError, ValueError, RuntimeError) as exc:
+        logger.error("fail2ban.allowlist.remove_failed | error=%s", exc)
+        return False, f"❌ Не удалось удалить адрес: {exc}"

@@ -78,7 +78,13 @@ def build_vps_status(raw: dict[str, Any]) -> VPSStatus:
         services=services,
         backup={
             "status": backup_raw.get("status"),
+            "local_status": backup_raw.get("local_status"),
+            "cloud_status": backup_raw.get("cloud_status"),
             "last_backup": backup_raw.get("last_backup"),
+            "last_successful_backup": backup_raw.get("last_successful_backup"),
+            "last_successful_cloud_backup": backup_raw.get(
+                "last_successful_cloud_backup"
+            ),
             "size_mb": backup_raw.get("size_mb"),
             "size_bytes": backup_raw.get("size_bytes"),
             "next_run": backup_raw.get("next_run"),
