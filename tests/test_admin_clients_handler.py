@@ -1145,3 +1145,45 @@ def test_create_delivery_failure_does_not_repeat_server_mutation(mock_bot):
         call.args[2] == "SUCCESS"
         for call in log_action.call_args_list
     )
+
+
+def test_hysteria_rotation_delivery_failure_is_logged_partial(mock_bot, mock_call):
+    from services.vpn_contracts import VpnOperationStatus
+
+    rotation = Mock()
+    rotation.operation.status = VpnOperationStatus.SUCCEEDED
+    rotation.connection_links = (Mock(),)
+    rotation_service = Mock()
+    rotation_service.rotate_credentials.return_value = rotation
+
+    with (
+        patch(
+            "handlers.admin.clients.get_vpn_credential_rotation_service",
+            return_value=rotation_service,
+        ),
+        patch(
+            "handlers.admin.clients.send_connection_link_snapshot",
+            side_effect=RuntimeError("Telegram delivery interrupted"),
+        ),
+        patch(
+            "handlers.admin.clients.submit_background_task",
+            side_effect=_run_background_task_inline,
+        ),
+        patch("handlers.admin.clients.log_action") as log_action,
+    ):
+        clients_module.handle_hysteria_rotate_callback(
+            mock_bot,
+            111222,
+            mock_call,
+            f"{clients_module.CONFIRM_ROTATE_HYSTERIA_PREFIX}alice",
+        )
+
+    rotation_service.rotate_credentials.assert_called_once_with("alice")
+    assert any(
+        call.args[0:3] == ("HYSTERIA ROTATION", "alice", "PARTIAL")
+        for call in log_action.call_args_list
+    )
+    assert not any(
+        call.args[0:3] == ("HYSTERIA ROTATION", "alice", "SUCCESS")
+        for call in log_action.call_args_list
+    )
