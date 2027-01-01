@@ -146,6 +146,8 @@ def _parse_show_output(output: str) -> dict[str, AwgPeerRuntime]:
 
     for raw_line in lines:
         line = raw_line.strip()
+        if not line:
+            continue
         lower = line.lower()
 
         if lower.startswith("peer:"):

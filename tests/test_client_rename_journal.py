@@ -133,8 +133,7 @@ def test_naiveproxy_traffic_recovery_merges_events_after_forward_rename(
     state = {
         "files": {"123": 789},
         "clients": {
-            "alice": {"uplink": 100, "downlink": 250},
-            "bob": {"uplink": 5, "downlink": 10},
+            "bob": {"uplink": 105, "downlink": 260},
         },
     }
     saved = []

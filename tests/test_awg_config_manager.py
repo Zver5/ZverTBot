@@ -293,8 +293,12 @@ AllowedIPs = 10.66.66.11/32
 """
 
     assert config_manager.parse_awg_peers(content) == [
-        config_manager.AwgConfigPeer("user1", "PUB1", "10.66.66.10"),
-        config_manager.AwgConfigPeer("user2", "PUB2", "10.66.66.11"),
+        config_manager.AwgConfigPeer(
+            "user1", "PUB1", "10.66.66.10", ("10.66.66.10/32",)
+        ),
+        config_manager.AwgConfigPeer(
+            "user2", "PUB2", "10.66.66.11", ("10.66.66.11/32",)
+        ),
     ]
 
 
