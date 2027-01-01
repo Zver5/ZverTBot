@@ -558,6 +558,7 @@ def test_mutation_recovery_dispatch_is_not_blocked_by_other_journal_types(
     monkeypatch,
     tmp_path,
 ):
+    import utils.client_operation_lock as lock_module
     from services import (
         awg_mutation_journal,
         client_delete_journal,
@@ -566,7 +567,6 @@ def test_mutation_recovery_dispatch_is_not_blocked_by_other_journal_types(
         naiveproxy_mutation_journal,
         xray_mutation_journal,
     )
-    import utils.client_operation_lock as lock_module
 
     monkeypatch.setattr(lock_module, "LOCK_FILE", tmp_path / "client.lock")
     monkeypatch.setattr(client_delete_journal, "has_pending_delete", lambda: True)
