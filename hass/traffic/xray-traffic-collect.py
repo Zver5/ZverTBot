@@ -657,19 +657,13 @@ def collect():
             previous_snap_up = max(0, int(history.get("_snap_up", old_up)))
             previous_snap_dn = max(0, int(history.get("_snap_down", old_dn)))
 
-            # The sidecar rebuild replays retained access-log events. It is
-            # not a new zero-based source generation, so keep monotonic delta
-            # semantics even when the rebuilt total overtakes the old baseline.
-            delta_up = (
-                raw_up - previous_snap_up
-                if raw_up >= previous_snap_up
-                else raw_up
-            )
-            delta_dn = (
-                raw_dn - previous_snap_dn
-                if raw_dn >= previous_snap_dn
-                else raw_dn
-            )
+            # A rebuilt sidecar replays retained log events, not a fresh
+            # zero-based counter. Never add a lower replayed total again:
+            # hold the old baseline until the rebuilt total overtakes it.
+            next_snap_up = max(raw_up, previous_snap_up)
+            next_snap_dn = max(raw_dn, previous_snap_dn)
+            delta_up = next_snap_up - previous_snap_up
+            delta_dn = next_snap_dn - previous_snap_dn
             total_up = old_up + delta_up
             total_dn = old_dn + delta_dn
             delta = delta_up + delta_dn
@@ -677,8 +671,8 @@ def collect():
                 "uplink": total_up,
                 "downlink": total_dn,
                 "total": total_up + total_dn,
-                "_snap_up": raw_up,
-                "_snap_down": raw_dn,
+                "_snap_up": next_snap_up,
+                "_snap_down": next_snap_dn,
                 "_delta": delta,
                 "proto": "naiveproxy",
                 "last_seen": ts if delta > 100 else history.get("last_seen", "never"),
