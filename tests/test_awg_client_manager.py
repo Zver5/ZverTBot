@@ -113,10 +113,10 @@ def test_awg_add_user_not_ready(monkeypatch):
     native_result = cm.awg_add_user("testuser")
 
     assert native_result.success is False
-    assert "Конфигурация AWG не готова" in result
-    assert "PrivateKey содержит шаблонное значение" in result
-    assert "не указан ListenPort" in result
-    assert "Настройте awg0.conf" in result
+    assert "Конфигурация AWG не готова" in native_result.native_result.message
+    assert "PrivateKey содержит шаблонное значение" in native_result.native_result.message
+    assert "не указан ListenPort" in native_result.native_result.message
+    assert "Настройте awg0.conf" in native_result.native_result.message
     assert registry == {}
     assert calls == []
 
@@ -132,7 +132,7 @@ def test_awg_add_user_rejects_invalid_username_before_side_effects(monkeypatch):
     native_result = cm.awg_add_user("alice\n[Peer]")
 
     assert native_result.success is False
-    assert "Некорректное имя клиента" in message
+    assert "Некорректное имя клиента" in native_result.message
 
 
 def test_awg_config_helpers_reject_invalid_names(monkeypatch):
@@ -175,7 +175,7 @@ def test_awg_add_user_success(monkeypatch):
     native_result = cm.awg_add_user("testuser")
 
     assert native_result.success is True
-    assert result == "10.66.66.10"
+    assert native_result.native_result.message == "10.66.66.10"
     assert "testuser" in registry
     assert registry["testuser"]["ip"] == "10.66.66.10"
 
@@ -215,7 +215,7 @@ def test_awg_add_user_config_export_failure_rolls_back_before_commit(monkeypatch
     native_result = cm.awg_add_user("testuser")
 
     assert native_result.success is False
-    assert "конфигурацию клиента AWG" in message
+    assert "конфигурацию клиента AWG" in native_result.message
     assert registry == {}
     assert calls[-1] == ["awg", "set", "awg0", "peer", "PUBKEY", "remove"]
 
@@ -269,7 +269,7 @@ def test_awg_add_user_rejects_nonempty_invalid_snapshot_before_commit(monkeypatc
     native_result = cm.awg_add_user("testuser")
 
     assert native_result.success is False
-    assert "invalid Endpoint" in message
+    assert "invalid Endpoint" in native_result.message
     assert registry == {}
     assert calls[-1] == ["awg", "set", "awg0", "peer", "PUBKEY", "remove"]
 
@@ -300,7 +300,7 @@ def test_awg_add_user_runtime_failure_rolls_back_registry(monkeypatch):
     native_result = cm.awg_add_user("testuser")
 
     assert native_result.success is False
-    assert "Ошибка AWG runtime" in result
+    assert "Ошибка AWG runtime" in native_result.native_result.message
     assert "testuser" not in registry
 
 
@@ -362,7 +362,7 @@ def test_awg_add_user_config_failure_does_not_leave_partial_state(monkeypatch):
     native_result = cm.awg_add_user("testuser")
 
     assert native_result.success is False
-    assert "Ошибка AWG" in result
+    assert "Ошибка AWG" in native_result.native_result.message
     assert "testuser" not in registry
     assert calls[-1] == [
         "awg",
@@ -382,7 +382,7 @@ def test_awg_add_user_duplicate(monkeypatch):
     native_result = cm.awg_add_user("testuser")
 
     assert native_result.success is False
-    assert "Уже существует" in result
+    assert "Уже существует" in native_result.native_result.message
 
 
 def test_awg_add_user_without_free_ip(monkeypatch):
@@ -403,7 +403,7 @@ def test_awg_add_user_without_free_ip(monkeypatch):
     native_result = cm.awg_add_user("testuser")
 
     assert native_result.success is False
-    assert "Нет свободных IP" in result
+    assert "Нет свободных IP" in native_result.native_result.message
 
 
 def test_awg_del_user_success(monkeypatch):
@@ -426,7 +426,7 @@ def test_awg_del_user_success(monkeypatch):
     native_result = cm.awg_del_user("USER1")
 
     assert native_result.success is True
-    assert native_result.message == "Удалён"
+    assert native_result.native_result.message == "Удалён"
     assert registry == {}
 
 
@@ -465,7 +465,7 @@ def test_awg_del_user_runtime_failure_keeps_registry(monkeypatch):
     native_result = cm.awg_del_user("user1")
 
     assert native_result.success is False
-    assert "Ошибка AWG runtime" in native_result.message
+    assert "Ошибка AWG runtime" in native_result.native_result.message
     assert "user1" in registry
     assert registry["user1"]["pubkey"] == "PUB123"
 
@@ -511,7 +511,7 @@ def test_awg_del_user_config_failure_keeps_registry(monkeypatch):
     native_result = cm.awg_del_user("user1")
 
     assert native_result.success is False
-    assert "awg0.conf" in native_result.message
+    assert "awg0.conf" in native_result.native_result.message
     assert "user1" in registry
     assert registry["user1"]["pubkey"] == "PUB123"
 
@@ -548,7 +548,7 @@ def test_awg_del_user_config_failure_restores_runtime_peer(monkeypatch):
     native_result = cm.awg_del_user("user1")
 
     assert native_result.success is False
-    assert "awg0.conf" in native_result.message
+    assert "awg0.conf" in native_result.native_result.message
     assert calls == [
         ["awg", "set", "awg0", "peer", "PUB123", "remove"],
         ["awg", "set", "awg0", "peer", "PUB123", "allowed-ips", "10.66.66.10/32"],
@@ -592,7 +592,7 @@ def test_awg_del_user_logs_failed_runtime_rollback(monkeypatch):
     native_result = cm.awg_del_user("user1")
 
     assert native_result.success is False
-    assert "awg0.conf" in native_result.message
+    assert "awg0.conf" in native_result.native_result.message
     assert commands[0][-1] == "remove"
     assert commands[1][-1] == "10.66.66.10/32"
     assert errors
@@ -616,7 +616,7 @@ def test_awg_del_user_missing(monkeypatch):
     native_result = cm.awg_del_user("unknown")
 
     assert native_result.success is False
-    assert "Не найден" in native_result.message
+    assert "Не найден" in native_result.native_result.message
 
 
 def test_awg_del_user_without_pubkey(monkeypatch):
@@ -627,7 +627,7 @@ def test_awg_del_user_without_pubkey(monkeypatch):
     native_result = cm.awg_del_user("user")
 
     assert native_result.success is False
-    assert "Нет PublicKey" in native_result.message
+    assert "Нет PublicKey" in native_result.native_result.message
 
 
 def test_awg_add_user_awg_not_installed(monkeypatch):
@@ -639,7 +639,7 @@ def test_awg_add_user_awg_not_installed(monkeypatch):
     native_result = cm.awg_add_user("test_user")
 
     assert native_result.success is False
-    assert "AWG не установлен" in msg
+    assert "AWG не установлен" in native_result.message
 
 
 def test_awg_add_user_conf_not_found(monkeypatch, tmp_path):
@@ -652,7 +652,7 @@ def test_awg_add_user_conf_not_found(monkeypatch, tmp_path):
     native_result = cm.awg_add_user("test_user")
 
     assert native_result.success is False
-    assert "Путь AWG не найден" in msg
+    assert "Путь AWG не найден" in native_result.message
 
 
 def test_awg_add_user_config_failure_rollback_fails(monkeypatch, tmp_path):
@@ -704,7 +704,7 @@ def test_awg_add_user_config_failure_rollback_fails(monkeypatch, tmp_path):
     native_result = cm.awg_add_user("test_user")
 
     assert native_result.success is False
-    assert "Ошибка AWG" in msg
+    assert "Ошибка AWG" in native_result.message
     assert call_count["rollback"] == 1
 
 
@@ -727,7 +727,7 @@ def test_awg_add_user_unexpected_exception(monkeypatch, tmp_path):
     native_result = cm.awg_add_user("test_user")
 
     assert native_result.success is False
-    assert "Ошибка AWG" in msg
+    assert "Ошибка AWG" in native_result.message
 
 
 def test_awg_del_user_unexpected_exception(monkeypatch):
@@ -747,7 +747,7 @@ def test_awg_del_user_unexpected_exception(monkeypatch):
     native_result = cm.awg_del_user("test_user")
 
     assert native_result.success is False
-    assert "Ошибка AWG" in native_result.message
+    assert "Ошибка AWG" in native_result.native_result.message
 
 
 def test_awg_add_user_duplicate_in_vless(monkeypatch):
@@ -759,7 +759,7 @@ def test_awg_add_user_duplicate_in_vless(monkeypatch):
     native_result = cm.awg_add_user("testuser")
 
     assert native_result.success is False
-    assert "Уже существует" in result
+    assert "Уже существует" in native_result.native_result.message
 
 
 
@@ -801,7 +801,7 @@ def test_awg_del_user_registry_save_failure_restores_runtime(monkeypatch):
     native_result = cm.awg_del_user("user1")
 
     assert native_result.success is False
-    assert "registry disk full" in native_result.message
+    assert "registry disk full" in native_result.native_result.message
     assert registry == {"user1": {"pubkey": "PUB123", "ip": "10.66.66.10"}}
     assert commands == [
         ["awg", "set", "awg0", "peer", "PUB123", "remove"],
@@ -844,7 +844,7 @@ def test_awg_del_user_metadata_failure_restores_registry_and_runtime(monkeypatch
     )
 
     assert native_result.success is False
-    assert "metadata failed" in native_result.message
+    assert "metadata failed" in native_result.native_result.message
     assert registry == {"user1": {"pubkey": "PUB123", "ip": "10.66.66.10"}}
     assert commands[-1] == [
         "awg", "set", "awg0", "peer", "PUB123",
@@ -886,7 +886,7 @@ def test_awg_del_user_uses_config_ip_when_legacy_registry_has_no_ip(monkeypatch)
     native_result = cm.awg_del_user("user1")
 
     assert native_result.success is True
-    assert native_result.message == "Удалён"
+    assert native_result.native_result.message == "Удалён"
     assert commands == [
         ["awg", "set", "awg0", "peer", "PUB123", "remove"],
     ]
@@ -914,7 +914,7 @@ def test_awg_del_user_rejects_duplicate_public_key_in_config(monkeypatch):
     native_result = cm.awg_del_user("user1")
 
     assert native_result.success is False
-    assert "несколько peer" in native_result.message
+    assert "несколько peer" in native_result.native_result.message
 
 
 
@@ -940,7 +940,7 @@ def test_awg_del_user_rejects_case_insensitive_duplicate_registry_names(
     native_result = cm.awg_del_user("ALICE")
 
     assert native_result.success is False
-    assert "несколько клиентов" in native_result.message
+    assert "несколько клиентов" in native_result.native_result.message
 
 
 
@@ -972,9 +972,8 @@ def test_awg_add_user_exposes_committed_native_outcome(monkeypatch):
 
     assert isinstance(result, NativeMutationResult)
     assert result.state is NativeMutationState.COMMITTED
-    ok, ip = result
-    assert ok is True
-    assert ip == "10.66.66.10"
+    assert result.success is True
+    assert result.message == "10.66.66.10"
     assert registry["testuser"]["pubkey"] == "PUBKEY"
     assert result.payload.startswith("[Interface]\n")
     assert "Address = 10.66.66.10/24" in result.payload
