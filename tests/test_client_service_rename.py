@@ -3,6 +3,7 @@ from unittest.mock import Mock, patch
 import pytest
 
 from services import client_service
+from services.native_mutation import NativeMutationResult, NativeMutationState
 from tests import make_vpn_clients
 
 
@@ -50,7 +51,7 @@ def _patch_hysteria_only_client():
     )
 
 
-def test_rename_hysteria_client_uses_boolean_result_contract():
+def test_rename_hysteria_client_uses_typed_result_contract():
     patches = _patch_hysteria_only_client()
     with (
         patches[0],
@@ -61,13 +62,15 @@ def test_rename_hysteria_client_uses_boolean_result_contract():
         patches[5],
         patch(
             "services.client_service.hysteria_rename_user",
-            return_value=True,
+            return_value=NativeMutationResult(
+                True, "renamed", NativeMutationState.COMMITTED
+            ),
         ) as rename,
     ):
         errors = client_service.rename_client("alice", "bob")
 
     assert errors == []
-    rename.assert_called_once_with("alice", "bob")
+    rename.assert_called_once_with("alice", "bob", operation_id="test-operation")
 
 
 def test_failed_hysteria_rename_is_reported_without_unpacking_error():
@@ -81,14 +84,16 @@ def test_failed_hysteria_rename_is_reported_without_unpacking_error():
         patches[5],
         patch(
             "services.client_service.hysteria_rename_user",
-            return_value=False,
+            return_value=NativeMutationResult(
+                False, "rename failed", NativeMutationState.NOT_COMMITTED
+            ),
         ) as rename,
     ):
         errors = client_service.rename_client("alice", "bob")
 
     assert errors
     assert any("Hysteria" in error for error in errors)
-    rename.assert_called_once_with("alice", "bob")
+    rename.assert_called_once_with("alice", "bob", operation_id="test-operation")
 
 def test_rename_moves_naiveproxy_traffic_state(monkeypatch):
     traffic_state = {
@@ -220,10 +225,13 @@ def test_rename_writes_durable_intent_before_first_store_mutation(
         events.append(("usage", old, new))
         return True
 
-    def rename_hysteria(old, new):
+    def rename_hysteria(old, new, *, operation_id):
         assert journal.has_pending_client_rename()
+        assert operation_id
         events.append(("hysteria", old, new))
-        return True
+        return NativeMutationResult(
+            True, "renamed", NativeMutationState.COMMITTED
+        )
 
     monkeypatch.setattr(client_service, "rename_client_in_usage", rename_usage)
     monkeypatch.setattr(client_service, "hysteria_rename_user", rename_hysteria)
