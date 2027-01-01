@@ -1213,3 +1213,10 @@ passed. A documentation-only follow-up will require its own exact-HEAD CI run.
 PR #122 was synchronized with the current `main` head `d9f49e4fe513a7c7b81b97ba9bb81a6f54a82812` (release 2.3.1). The merge preserves the typed provisioning and immutable AWG/link delivery paths while incorporating the VLESS multi-inbound configuration chooser and the release's Fail2ban allowlist, version and documentation changes. The branch is now based on the current main head; this synchronization does not authorize deployment or merge.
 
 The merge commit and its resulting tree still require a fresh exact-HEAD CI run and focused review of the merged Telegram delivery handlers. Upgrade compatibility against a preserved existing installation and isolated VPS validation remain outstanding. Production `/opt/ZverTBot` must not be modified during validation.
+
+
+### Legacy rename-journal schema compatibility (2027-01-01)
+
+The upgrade audit found a persistent-state compatibility regression: the rename journal schema had been advanced from version 1 to version 2, while the loader rejected every version except the new one. An installation interrupted during a pre-upgrade rename could therefore fail startup recovery after upgrading. The loader now accepts both schema versions. Version 1 journals use their original NaiveProxy traffic reconciliation semantics because they do not contain the new before-image; version 2 journals continue to require and validate that before-image. Regression tests cover loading a private schema-1 journal and recovering its old/new traffic keys. This fix preserves recovery of pending rename operations created by the previous release.
+
+The new compatibility tests and code have not yet been executed on the synchronized exact HEAD; fresh CI is still required. Preserved-installation upgrade and isolated VPS validation remain outstanding.
