@@ -1014,7 +1014,7 @@ def test_xray_counter_epoch_detects_reset_that_overtakes_previous_snapshot(
         }
     }
     writes = {}
-    channel = __import__("unittest.mock", fromlist=["Mock"]).Mock()
+    channel = Mock()
     monkeypatch.setattr(module, "OUT", tmp_path / "xray-usage.json")
     monkeypatch.setattr(module, "load_usage_strict", lambda _path: old_usage)
     monkeypatch.setattr(module, "get_xray_last_ips", lambda: {})

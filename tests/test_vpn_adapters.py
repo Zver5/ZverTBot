@@ -776,7 +776,9 @@ def test_hysteria_traffic_adapter_returns_typed_cumulative_snapshot(monkeypatch)
         "get_hysteria_traffic",
         lambda: {"alice": {"tx": 300, "rx": 100}},
     )
-    monkeypatch.setattr(adapters, "get_service_invocation_id", lambda _service: "b" * 32)
+    monkeypatch.setattr(
+        adapters, "get_service_invocation_id", lambda _service: "b" * 32
+    )
     adapter = adapters.get_vpn_traffic_stats_service(VpnProtocol.HYSTERIA)
     assert isinstance(adapter, VpnTrafficStatsService)
 
@@ -897,7 +899,9 @@ def test_awg_traffic_adapter_returns_runtime_counters_in_bytes(monkeypatch):
         "get_runtime_peers_snapshot",
         lambda: {"public-key": peer},
     )
-    monkeypatch.setattr(adapters, "get_service_invocation_id", lambda _service: "a" * 32)
+    monkeypatch.setattr(
+        adapters, "get_service_invocation_id", lambda _service: "a" * 32
+    )
     service = adapters.get_vpn_traffic_stats_service(VpnProtocol.AWG)
     assert isinstance(service, VpnTrafficStatsService)
     snapshot = service.get_traffic_stats("alice")

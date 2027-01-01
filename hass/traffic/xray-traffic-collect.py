@@ -264,9 +264,7 @@ def get_hysteria_raw_stats():
             log("Hysteria Traffic Stats API unavailable; retaining previous snapshots")
             return None
         with open(HYSTERIA_CONF, encoding="utf-8") as hysteria_file:
-            config = json.load(hysteria_file)
-        auth = config.get("auth", {})
-        users = auth.get("userpass", {}) if isinstance(auth, dict) else {}
+            json.load(hysteria_file)
         return stats
     except Exception as exc:
         log(f"Hysteria stats error: {exc}")
@@ -492,7 +490,11 @@ def collect():
                 "_snap_up": next_snap_up,
                 "_snap_down": next_snap_dn,
                 "_delta": delta,
-                "_counter_epoch": counter_epoch or h.get("_counter_epoch"),
+                "_counter_epoch": (
+                    counter_epoch
+                    if type(r_up) is int and r_up >= 0 and type(r_dn) is int and r_dn >= 0
+                    else h.get("_counter_epoch")
+                ),
                 "proto": "vless",
                 "_source_observed_at": (
                     datetime.now(timezone.utc).isoformat()
@@ -527,15 +529,15 @@ def collect():
         for u, stat in awg.items():
             r_up = stat["up"]
             r_dn = stat["down"]
-    
+
             h = old_cl.get(u, {})
-    
+
             old_up = h.get("uplink", 0)
             old_dn = h.get("downlink", 0)
-    
+
             snap_up = h.get("_snap_up", r_up)
             snap_dn = h.get("_snap_down", r_dn)
-    
+
             counter_epoch = stat.get("epoch")
             previous_epoch = h.get("_counter_epoch")
             epoch_changed = (
@@ -556,7 +558,7 @@ def collect():
 
             total_up = old_up + delta_up
             total_dn = old_dn + delta_dn
-    
+
             new["clients"][u] = {
                 "uplink": total_up,
                 "downlink": total_dn,
@@ -567,14 +569,14 @@ def collect():
                 "_counter_epoch": counter_epoch or h.get("_counter_epoch"),
                 "proto": "awg",
             }
-    
+
             log(
                 f"AWG {u}: "
                 f"raw={r_up}/{r_dn} "
                 f"delta={delta_up}/{delta_dn} "
                 f"total={total_up}/{total_dn}"
             )
-    
+
     hysteria = get_hysteria_raw_stats()
     hysteria_invocation_id = (
         get_service_invocation_id("hysteria-server.service")
