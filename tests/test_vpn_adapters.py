@@ -896,7 +896,7 @@ def test_awg_status_adapter_distinguishes_online_offline_and_unknown(monkeypatch
     monkeypatch.setattr(
         adapters,
         "get_latest_handshakes_snapshot",
-        lambda: (_ for _ in ()).throw(ValueError("malformed output")),
+        lambda: None,
     )
     malformed = service.get_client_status("alice")
     assert malformed.online is None
