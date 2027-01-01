@@ -976,7 +976,8 @@ def test_awg_add_user_exposes_committed_native_outcome(monkeypatch):
     assert ok is True
     assert ip == "10.66.66.10"
     assert registry["testuser"]["pubkey"] == "PUBKEY"
-    assert result.payload == "client config"
+    assert result.payload.startswith("[Interface]\\n")
+    assert "Address = 10.66.66.10/24" in result.payload
 
 
 def test_awg_add_user_reports_uncertain_when_runtime_rollback_fails(monkeypatch):
