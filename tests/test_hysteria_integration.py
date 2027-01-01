@@ -199,7 +199,11 @@ def test_failed_hysteria_rename_rolls_back_usage(monkeypatch, _isolated_client_r
     monkeypatch.setattr(
         client_service,
         "list_vpn_clients",
-        lambda protocol: make_vpn_clients(["alice"], protocol) if protocol == "hysteria" else (),
+        lambda protocol: (
+            make_vpn_clients(["alice"], protocol)
+            if protocol == "hysteria"
+            else ()
+        ),
     )
     monkeypatch.setattr(client_service, "load_awg_registry", lambda: {})
     monkeypatch.setattr(
