@@ -58,7 +58,6 @@ jobs:
           LLM_API_KEY: "ci-test-api-key"
           LLM_PROVIDER: "openai"
           LLM_API_URL: "https://example.invalid/v1/chat/completions"
-          LLM_MODEL: "openai/gpt-oss-120b"
           LLM_MODELS: "openai/gpt-oss-120b,gpt-4.1"
 
   naiveproxy-build:
