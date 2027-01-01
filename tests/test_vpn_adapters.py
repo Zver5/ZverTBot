@@ -1120,3 +1120,36 @@ def test_native_failure_messages_are_redacted_from_contract_results():
 
     assert credential is None
     assert legacy_credential is None
+
+
+def test_awg_status_adapter_rejects_future_and_exact_threshold_handshakes(
+    monkeypatch,
+):
+    monkeypatch.setattr(
+        adapters,
+        "load_awg_registry",
+        lambda: {"alice": {"pubkey": "public-key", "ip": "10.66.66.10"}},
+    )
+    monkeypatch.setattr(
+        adapters,
+        "get_runtime_peers_snapshot",
+        lambda: {"public-key": Mock(public_key="public-key")},
+    )
+    monkeypatch.setattr(adapters.time, "time", lambda: 1000)
+    service = adapters.get_vpn_client_status_service(VpnProtocol.AWG)
+
+    monkeypatch.setattr(
+        adapters,
+        "get_latest_handshakes_snapshot",
+        lambda: {"public-key": 700},
+    )
+    assert service.get_client_status("alice").online is False
+
+    monkeypatch.setattr(
+        adapters,
+        "get_latest_handshakes_snapshot",
+        lambda: {"public-key": 1001},
+    )
+    future = service.get_client_status("alice")
+    assert future.online is None
+    assert future.last_activity_at is None

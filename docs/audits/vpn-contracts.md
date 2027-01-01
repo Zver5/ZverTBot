@@ -378,13 +378,11 @@ boolean decisions into VpnClientStatus.online:
   live proxy connection. The adapter must expose online=None and preserve the
   request timestamp as last_activity_at.
 - AWG uses the numeric timestamp from latest-handshakes and a 300-second
-  recency threshold. The current condition checks only current_time - timestamp
-  < 300; it does not reject a future timestamp. Require 0 <= age < 300.
-  More importantly, get_runtime_peers() and get_latest_handshakes() return an
-  empty mapping on command failure, making unavailable telemetry look like
-  zero peers/no handshake. The status collector then reports online=False.
-  Distinguish a successful empty result from a failed read; failed or stale
-  observations must map to online=None. A valid zero handshake means offline.
+  recency threshold. The status adapter now requires a complete runtime peer
+  snapshot and a complete handshake snapshot. A failed command or malformed
+  line maps to online=None; a successful snapshot with no peer or a zero
+  handshake maps to offline. Future timestamps are rejected as unknown, and
+  online is true only when 0 <= age < 300 seconds.
 - Xray stats query failures return None at the source, but the current UI
   ultimately renders the missing delta as offline. Preserve the distinction
   between a measured zero delta and an unavailable observation.

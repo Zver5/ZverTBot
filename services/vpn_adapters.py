@@ -511,7 +511,7 @@ class AwgClientListAdapter(_BaseVpnClientListAdapter):
         last_activity = datetime.fromtimestamp(timestamp, timezone.utc)
         return VpnClientStatus(
             client,
-            online=age <= 300,
+            online=age < 300,
             last_activity_at=last_activity,
             observed_at=observed_at,
         )
