@@ -349,6 +349,31 @@ def test_delete_user_rejects_case_insensitive_duplicate_names(monkeypatch):
     assert state["restarts"] == 0
 
 
+def test_delete_user_uncertain_rollback_returns_application_operation_id(
+    monkeypatch,
+):
+    state = setup_manager(monkeypatch)
+    monkeypatch.setattr(
+        manager,
+        "_apply",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(
+            NativeRollbackError(
+                "Hysteria delete rollback incomplete",
+                ("config restore failed",),
+            )
+        ),
+    )
+
+    result = manager.hysteria_delete_user(
+        "alice",
+        operation_id="delete-operation",
+    )
+
+    assert result.state is NativeMutationState.UNCERTAIN
+    assert result.operation_id == "delete-operation"
+    assert state["config"]["auth"]["userpass"]["alice"] == "secret"
+
+
 def test_delete_user_does_not_start_inactive_hysteria_service(monkeypatch):
     state = setup_manager(monkeypatch)
     service = {"active": False, "starts": 0}

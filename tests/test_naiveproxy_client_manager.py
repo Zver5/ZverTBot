@@ -197,6 +197,33 @@ def test_rename_user_rollback_failure_returns_uncertain(monkeypatch):
     assert result.operation_id == "rename-operation"
 
 
+def test_delete_user_uncertain_rollback_returns_application_operation_id(
+    monkeypatch,
+):
+    from services.native_mutation import NativeMutationState, NativeRollbackError
+
+    config = sample_config({"alice": "p" * 32, "bob": "q" * 32})
+    monkeypatch.setattr(manager, "load_naive_config", lambda: deepcopy(config))
+    monkeypatch.setattr(
+        manager,
+        "_apply",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(
+            NativeRollbackError(
+                "NaiveProxy delete rollback incomplete",
+                ("Caddy reload restore failed",),
+            )
+        ),
+    )
+
+    result = manager.naiveproxy_delete_user(
+        "alice",
+        operation_id="delete-operation",
+    )
+
+    assert result.state is NativeMutationState.UNCERTAIN
+    assert result.operation_id == "delete-operation"
+
+
 def test_delete_user_refuses_to_remove_last_account(monkeypatch):
     config = sample_config({"alice": "p" * 32})
     monkeypatch.setattr(manager, "load_naive_config", lambda: deepcopy(config))

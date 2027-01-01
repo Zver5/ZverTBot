@@ -370,6 +370,7 @@ def hysteria_delete_user(
             False,
             str(exc),
             NativeMutationState.UNCERTAIN,
+            operation_id,
         )
     except Exception as exc:
         return native_not_committed(str(exc))

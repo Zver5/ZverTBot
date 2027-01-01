@@ -384,6 +384,7 @@ def naiveproxy_delete_user(
             False,
             str(exc),
             state=NativeMutationState.UNCERTAIN,
+            operation_id=operation_id,
         )
     except Exception as exc:
         return native_not_committed(str(exc))
