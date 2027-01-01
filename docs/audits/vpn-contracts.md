@@ -1088,3 +1088,5 @@ as unavailable. This is traffic telemetry, not authoritative online presence.
   `53136626089`: PASS.
 - Isolated VPS upgrade/runtime validation has not started. It remains gated on
   completion of the code and compatibility audit.
+
+- The final dead-code review removed two unused optional protocol interfaces (`VpnConnectionLinkService` and `VpnClientConfigExportService`); actual link/config snapshots remain represented by the concrete typed result contracts.

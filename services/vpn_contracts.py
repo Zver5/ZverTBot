@@ -712,20 +712,6 @@ class VpnTrafficStatsService(Protocol):
 
 
 @runtime_checkable
-class VpnConnectionLinkService(Protocol):
-    """Optional interface; a client may have multiple links/inbounds."""
-
-    def get_connection_links(self, username: str) -> Sequence[VpnConnectionLink]: ...
-
-
-@runtime_checkable
-class VpnClientConfigExportService(Protocol):
-    """Optional interface for protocols that export client configuration files."""
-
-    def export_client_config(self, username: str) -> VpnClientConfig | None: ...
-
-
-@runtime_checkable
 class VpnCredentialRotationService(Protocol):
     """Optional interface; success includes material for the new credentials."""
 
