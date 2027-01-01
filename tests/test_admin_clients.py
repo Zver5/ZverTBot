@@ -642,16 +642,16 @@ def test_handle_add_input_success_awg(monkeypatch):
             "10.66.66.8",
             NativeMutationState.COMMITTED,
             payload=(
-                "[Interface]\\n"
-                "PrivateKey = PRIVATE_KEY\\n"
-                "Address = 10.66.66.8/32\\n"
-                "Jc = 1\\nJmin = 2\\nJmax = 3\\n"
-                "S1 = 4\\nS2 = 5\\nS3 = 6\\nS4 = 7\\n"
-                "H1 = 8\\nH2 = 9\\nH3 = 10\\nH4 = 11\\n\\n"
-                "[Peer]\\n"
-                "PublicKey = SERVER_PUBLIC_KEY\\n"
-                "Endpoint = vpn.example:58352\\n"
-                "AllowedIPs = 0.0.0.0/0\\n"
+                "[Interface]\n"
+                "PrivateKey = PRIVATE_KEY\n"
+                "Address = 10.66.66.8/32\n"
+                "Jc = 1\nJmin = 2\nJmax = 3\n"
+                "S1 = 4\nS2 = 5\nS3 = 6\nS4 = 7\n"
+                "H1 = 8\nH2 = 9\nH3 = 10\nH4 = 11\n\n"
+                "[Peer]\n"
+                "PublicKey = SERVER_PUBLIC_KEY\n"
+                "Endpoint = vpn.example:58352\n"
+                "AllowedIPs = 0.0.0.0/0\n"
             ),
         ),
     )
