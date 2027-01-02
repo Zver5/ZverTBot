@@ -14,8 +14,8 @@ import pytest
 _TEST_LOG_DIR = tempfile.TemporaryDirectory(prefix="zvertbot-test-logs-")
 os.environ["ZVERTBOT_LOG_DIR"] = _TEST_LOG_DIR.name
 
-import data.storage as storage
-from handlers.navigation_registry import register_navigation_screens
+import data.storage as storage  # noqa: E402
+from handlers.navigation_registry import register_navigation_screens  # noqa: E402
 
 
 def _command_parts(args):
