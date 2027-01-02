@@ -1281,5 +1281,7 @@ than offline. The status reader is protected by one shared client-operation
 lock (a redundant nested decorator was removed).
 
 Regression coverage now includes non-dictionary peer snapshots, peer objects
-without counters, negative counters, malformed handshake snapshots, and
-handshake-query failures. This exact HEAD still requires CI execution.
+without counters, negative counters, malformed handshake snapshots,
+handshake-query failures, and malformed AWG registries. Status and traffic
+adapters return unavailable rather than leaking an attribute error when the
+registry is not a mapping. This exact HEAD still requires CI execution.
