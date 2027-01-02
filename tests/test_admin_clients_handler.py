@@ -2,6 +2,7 @@
 Тесты для handlers/admin/clients.py
 """
 
+import shutil
 from pathlib import Path
 from unittest.mock import MagicMock, Mock, patch
 
@@ -207,6 +208,10 @@ class TestHandleListsDeleteCallback:
     def test_conf_awg(self, mock_bot, mock_call):
         with (
             patch(
+                "handlers.client_delivery.get_awg_listen_port",
+                return_value="58352",
+            ),
+            patch(
                 "handlers.client_delivery.awg_get_config",
                 return_value="AWG TEST CONFIG",
             ),
@@ -224,7 +229,6 @@ class TestHandleListsDeleteCallback:
                 "handlers.client_delivery.os.path.exists",
                 side_effect=lambda path: Path(path).exists(),
             ),
-            patch("handlers.client_delivery.os.remove"),
         ):
             result = handle_qr_config_callback(
                 mock_bot, 111222, mock_call, "conf:awg:user1"
@@ -902,7 +906,7 @@ def test_handle_create_client_callback_returns_false_for_unknown_data(
 
 
 def test_qr_select_default_covers_missing_link_extra_port_and_cleanup(
-    mock_bot, mock_call
+    mock_bot, mock_call, tmp_path
 ):
     links = {
         443: "vless://first",
@@ -924,12 +928,16 @@ def test_qr_select_default_covers_missing_link_extra_port_and_cleanup(
             ],
         ),
         patch("handlers.admin.clients.load_xray_config", return_value={}),
+        patch("handlers.admin.clients.tempfile.tempdir", str(tmp_path)),
         patch("handlers.admin.clients.subprocess.run") as run,
         patch(
             "handlers.admin.clients.os.path.exists",
             return_value=True,
         ),
-        patch("handlers.admin.clients.os.remove") as remove,
+        patch(
+            "handlers.admin.clients.shutil.rmtree",
+            wraps=shutil.rmtree,
+        ) as remove,
         patch("builtins.open", MagicMock()),
     ):
         result = handle_qr_config_callback(
@@ -943,6 +951,7 @@ def test_qr_select_default_covers_missing_link_extra_port_and_cleanup(
     assert result.show_alert is False
     assert run.call_count == 2
     assert remove.call_count == 2
+    assert list(tmp_path.iterdir()) == []
     assert mock_bot.send_photo.call_count == 2
 
     captions = [call.kwargs["caption"] for call in mock_bot.send_photo.call_args_list]

@@ -618,11 +618,12 @@ def test_awg_recovery_retries_after_registry_restore_but_config_restore_fails(
     attempts = []
 
     monkeypatch.setattr(storage, "load_awg_registry", lambda: registry)
-    monkeypatch.setattr(
-        storage,
-        "save_awg_registry",
-        lambda value: (registry.clear(), registry.update(value)),
-    )
+    def save_registry(value):
+        snapshot = {name: dict(entry) for name, entry in value.items()}
+        registry.clear()
+        registry.update(snapshot)
+
+    monkeypatch.setattr(storage, "save_awg_registry", save_registry)
     monkeypatch.setattr(config_manager, "load_awg_config", lambda: "config")
     monkeypatch.setattr(
         config_manager,

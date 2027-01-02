@@ -22,6 +22,7 @@ class FakeBot:
 
 def test_send_awg_qr_success(monkeypatch, tmp_path):
     bot = FakeBot()
+    monkeypatch.setattr(delivery, "get_awg_listen_port", lambda: "58352")
 
     monkeypatch.setattr(delivery, "awg_get_config", lambda username: "AWG TEST CONFIG")
 
@@ -37,8 +38,6 @@ def test_send_awg_qr_success(monkeypatch, tmp_path):
 
     monkeypatch.setattr(delivery.subprocess, "run", fake_run)
 
-    monkeypatch.setattr(delivery.os.path, "exists", lambda p: False)
-
     delivery.send_qr_or_conf(bot, 123, "test", "awg")
 
     assert len(bot.photos) == 1
@@ -48,6 +47,7 @@ def test_send_awg_qr_success(monkeypatch, tmp_path):
 def test_send_awg_qrencode_uses_size_option(monkeypatch):
     bot = FakeBot()
     calls = []
+    monkeypatch.setattr(delivery, "get_awg_listen_port", lambda: "58352")
 
     monkeypatch.setattr(
         delivery,
@@ -76,12 +76,6 @@ def test_send_awg_qrencode_uses_size_option(monkeypatch):
         delivery.subprocess,
         "run",
         fake_run,
-    )
-
-    monkeypatch.setattr(
-        delivery.os.path,
-        "exists",
-        lambda p: False,
     )
 
     delivery.send_qr_or_conf(

@@ -1428,7 +1428,13 @@ def test_send_qr_or_conf_awg_document_not_found(monkeypatch):
     monkeypatch.setattr(
         delivery, "load_awg_registry", lambda: {"client1": {"ip": "10.66.66.10"}}
     )
-    monkeypatch.setattr(delivery.subprocess, "run", lambda *a, **kw: None)
+    def fake_qrencode(*args, **kwargs):
+        command = args[0]
+        qr_path = command[command.index("-o") + 1]
+        with open(qr_path, "wb") as qr_file:
+            qr_file.write(b"fake qr")
+
+    monkeypatch.setattr(delivery.subprocess, "run", fake_qrencode)
 
     import pytest
 

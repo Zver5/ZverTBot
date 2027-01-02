@@ -4,6 +4,7 @@ import pytest
 @pytest.fixture(autouse=True)
 def allow_vless_username(monkeypatch, tmp_path):
     from services.awg import client_manager as cm
+    from services.awg import config_manager
 
     conf = tmp_path / "awg0.conf"
     conf.write_text(
@@ -16,6 +17,7 @@ def allow_vless_username(monkeypatch, tmp_path):
 
     monkeypatch.setattr(cm, "is_username_unique_vless", lambda username: True)
     monkeypatch.setattr(cm, "AWG_CONF", conf)
+    monkeypatch.setattr(config_manager, "AWG_CONF", conf)
     monkeypatch.setattr(cm.shutil, "which", lambda name: "/usr/bin/awg")
     monkeypatch.setattr(cm, "get_awg_readiness", lambda config: (True, []))
 
