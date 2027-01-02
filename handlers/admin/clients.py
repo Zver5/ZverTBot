@@ -4,7 +4,9 @@
 
 import html
 import os
+import shutil
 import subprocess
+import tempfile
 import threading
 
 from telebot import types
@@ -938,7 +940,11 @@ def handle_qr_config_callback(bot, cid, call, data):
             if not link:
                 continue
 
-            qr_path = f"/tmp/{username}_qr_{port}.png"
+            # Never derive a temporary path from the username or use shared /tmp.
+            # mkdtemp creates a private directory (0700), preventing path
+            # substitution while qrencode opens the output file.
+            qr_dir = tempfile.mkdtemp(prefix="zvertbot-qr-")
+            qr_path = os.path.join(qr_dir, "qr.png")
 
             try:
                 subprocess.run(
@@ -946,16 +952,16 @@ def handle_qr_config_callback(bot, cid, call, data):
                     check=True,
                 )
 
-                caption = f"🗺️ *QR-код для {escape_md(username)}*\n"
+                caption = f"🗺️ *QR-код для {escape_md(username)}*\\n"
 
                 if index == 0:
-                    caption += "📱 Оператор: MTS/Megafon/Tele2\n"
+                    caption += "📱 Оператор: MTS/Megafon/Tele2\\n"
                     caption += "🎯 Zver_VPS для своих c 💝"
                 elif index == 1:
-                    caption += "🐝 Оператор: Beeline\n"
+                    caption += "🐝 Оператор: Beeline\\n"
                     caption += "🎯 Zver_VPS для своих c 💘"
                 else:
-                    caption += f"📱 VLESS:{port}\n"
+                    caption += f"📱 VLESS:{port}\\n"
                     caption += "🎯 Zver_VPS для своих c 💘"
 
                 with open(qr_path, "rb") as photo:
@@ -965,8 +971,7 @@ def handle_qr_config_callback(bot, cid, call, data):
                         caption=caption,
                     )
             finally:
-                if os.path.exists(qr_path):
-                    os.remove(qr_path)
+                shutil.rmtree(qr_dir, ignore_errors=True)
 
         return CallbackResponse()
 
