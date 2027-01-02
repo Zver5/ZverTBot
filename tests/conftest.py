@@ -2,11 +2,17 @@ import asyncio
 import os
 import shlex
 import subprocess
+import tempfile
 from contextlib import ExitStack
 from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+
+# The application logger is initialized during imports below. Never let pytest
+# open production /var/log files (which also fails for unprivileged CI users).
+_TEST_LOG_DIR = tempfile.TemporaryDirectory(prefix="zvertbot-test-logs-")
+os.environ["ZVERTBOT_LOG_DIR"] = _TEST_LOG_DIR.name
 
 import data.storage as storage
 from handlers.navigation_registry import register_navigation_screens
