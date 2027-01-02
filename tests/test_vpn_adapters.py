@@ -998,6 +998,13 @@ def test_awg_status_and_traffic_treat_malformed_registry_as_unavailable(monkeypa
     assert status.get_client_status("alice") is None
     assert traffic.get_traffic_stats("alice") is None
 
+    def corrupt_registry():
+        raise RuntimeError("AWG registry is corrupted")
+
+    monkeypatch.setattr(adapters, "load_awg_registry", corrupt_registry)
+    assert status.get_client_status("alice") is None
+    assert traffic.get_traffic_stats("alice") is None
+
 
 
 def test_vless_traffic_adapter_uses_last_successful_xray_snapshot(monkeypatch):
