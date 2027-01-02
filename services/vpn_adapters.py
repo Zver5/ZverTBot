@@ -505,7 +505,10 @@ class AwgClientListAdapter(_BaseVpnClientListAdapter):
     @client_operation_lock
     def get_traffic_stats(self, username: str) -> VpnTrafficStats | None:
         """Return the AWG interface's per-peer raw counters in bytes."""
-        registry = load_awg_registry()
+        try:
+            registry = load_awg_registry()
+        except (OSError, RuntimeError):
+            return None
         if not isinstance(registry, dict):
             return None
         record = registry.get(username)
