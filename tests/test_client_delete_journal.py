@@ -773,6 +773,7 @@ def test_awg_delete_recovery_retries_after_config_write_succeeds_but_raises(
     assert registry == {}
     assert config_attempts == ["PUBLIC_KEY"]
 
+
 @pytest.mark.parametrize(
     ("protocol", "expected_saved"),
     [
