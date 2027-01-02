@@ -172,3 +172,31 @@ def test_qr_output_uses_private_temp_directory_and_is_removed(monkeypatch):
 
     assert observed["mode"] == 0o700
     assert not os.path.exists(observed["directory"])
+
+
+def test_connection_link_qr_uses_private_temp_directory_and_is_removed(monkeypatch):
+    from services.vpn_contracts import VpnConnectionLink, VpnProtocol, VpnSecret
+
+    bot = FakeBot()
+    observed = {}
+    link = VpnConnectionLink(
+        uri=VpnSecret("hysteria2://alice:secret@example.com:443?sni=example.com"),
+        protocol=VpnProtocol.HYSTERIA,
+        username="alice",
+        endpoint_port=443,
+    )
+
+    def fake_run(command, **_kwargs):
+        qr_path = command[command.index("-o") + 1]
+        qr_dir = os.path.dirname(qr_path)
+        observed["directory"] = qr_dir
+        observed["mode"] = stat.S_IMODE(os.stat(qr_dir).st_mode)
+        with open(qr_path, "wb") as qr_file:
+            qr_file.write(b"fake qr")
+
+    monkeypatch.setattr(delivery.subprocess, "run", fake_run)
+
+    delivery.send_connection_link_snapshot(bot, 123, "alice", link)
+
+    assert observed["mode"] == 0o700
+    assert not os.path.exists(observed["directory"])
