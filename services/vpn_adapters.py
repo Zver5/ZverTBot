@@ -467,7 +467,7 @@ class AwgClientListAdapter(_BaseVpnClientListAdapter):
             peers = get_runtime_peers_snapshot()
         except (OSError, ValueError, RuntimeError):
             return VpnClientStatus(client, observed_at=observed_at)
-        if peers is None:
+        if not isinstance(peers, dict):
             return VpnClientStatus(client, observed_at=observed_at)
         peer = peers.get(public_key)
         if peer is None:
