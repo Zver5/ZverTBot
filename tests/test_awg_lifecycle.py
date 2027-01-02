@@ -3,7 +3,6 @@ def test_awg_add_and_delete_isolated(monkeypatch, tmp_path):
     import data.storage as storage
     import services.awg.client_manager as cm
     import services.awg.config_manager as cfg
-    import services.awg_mutation_journal as mutation_journal
 
     fake_conf = tmp_path / "awg0.conf"
     fake_registry = tmp_path / "awg_users.json"
@@ -15,11 +14,9 @@ def test_awg_add_and_delete_isolated(monkeypatch, tmp_path):
         encoding="utf-8",
     )
     fake_registry.write_text("{}", encoding="utf-8")
+    # conftest.py redirects both durable AWG journal paths into this tmp_path.
     fake_journal = tmp_path / "awg_mutation_journal.json"
     fake_snapshots = tmp_path / "awg_mutation_snapshots"
-    monkeypatch.setattr(mutation_journal, "JOURNAL_PATH", fake_journal)
-    monkeypatch.setattr(mutation_journal, "SNAPSHOT_DIR", fake_snapshots)
-
 
     monkeypatch.setattr(cm, "AWG_CONF", fake_conf)
     monkeypatch.setattr(cfg, "AWG_CONF", fake_conf)
@@ -100,6 +97,7 @@ def test_awg_add_and_delete_isolated(monkeypatch, tmp_path):
     assert "PublicKey = PUBLIC_KEY" not in config_after_delete
     assert "# Name: test_user" not in config_after_delete
     assert not fake_journal.exists()
+    assert fake_snapshots.is_dir()
     assert list(fake_snapshots.iterdir()) == []
     assert subprocess_calls == [
         ["awg", "genkey"],
