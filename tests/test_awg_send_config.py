@@ -1,3 +1,6 @@
+import os
+import stat
+
 from handlers import client_delivery as delivery
 
 
@@ -142,3 +145,30 @@ def test_send_awg_uses_immutable_config_snapshot_without_rereading_registry(
     assert "IMMUTABLE AWG CONFIG" in calls[0]
     assert "10.66.66.10" in bot.photos[0]["caption"]
     assert bot.documents[0]["caption"] == "📄 Конфигурация AWG: `alice`"
+
+
+def test_qr_output_uses_private_temp_directory_and_is_removed(monkeypatch):
+    bot = FakeBot()
+    observed = {}
+
+    monkeypatch.setattr(delivery, "awg_get_config", lambda _username: "AWG CONFIG")
+    monkeypatch.setattr(
+        delivery,
+        "load_awg_registry",
+        lambda: {"alice": {"ip": "10.66.66.8"}},
+    )
+
+    def fake_run(command, **_kwargs):
+        qr_path = command[command.index("-o") + 1]
+        qr_dir = os.path.dirname(qr_path)
+        observed["directory"] = qr_dir
+        observed["mode"] = stat.S_IMODE(os.stat(qr_dir).st_mode)
+        with open(qr_path, "wb") as qr_file:
+            qr_file.write(b"fake qr")
+
+    monkeypatch.setattr(delivery.subprocess, "run", fake_run)
+
+    delivery.send_qr_or_conf(bot, 123, "alice", "awg")
+
+    assert observed["mode"] == 0o700
+    assert not os.path.exists(observed["directory"])
