@@ -1632,8 +1632,23 @@ def test_handle_qr_config_qr_select_qrencode_failure(monkeypatch):
     def fail_run(*args, **kwargs):
         raise RuntimeError("qrencode failed")
 
+    created_dirs = []
+    removed_dirs = []
+    real_mkdtemp = clients.tempfile.mkdtemp
+    real_rmtree = clients.shutil.rmtree
+
+    def record_mkdtemp(*args, **kwargs):
+        path = real_mkdtemp(*args, **kwargs)
+        created_dirs.append(path)
+        return path
+
+    def record_rmtree(path, **kwargs):
+        removed_dirs.append(path)
+        real_rmtree(path, **kwargs)
+
     monkeypatch.setattr(clients.subprocess, "run", fail_run)
-    monkeypatch.setattr(clients.os.path, "exists", lambda path: False)
+    monkeypatch.setattr(clients.tempfile, "mkdtemp", record_mkdtemp)
+    monkeypatch.setattr(clients.shutil, "rmtree", record_rmtree)
 
     try:
         clients.handle_qr_config_callback(Bot(), 123, None, "qr_select_alice*443")
@@ -1641,6 +1656,9 @@ def test_handle_qr_config_qr_select_qrencode_failure(monkeypatch):
         assert str(exc) == "qrencode failed"
     else:
         raise AssertionError("Ожидалось исключение qrencode")
+
+    assert removed_dirs == created_dirs
+    assert all(not Path(path).exists() for path in created_dirs)
 
 
 def test_handle_qr_config_qr_select_third_port_caption(monkeypatch):
