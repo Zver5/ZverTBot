@@ -1287,3 +1287,29 @@ without counters, negative counters, malformed handshake snapshots,
 handshake-query failures, and malformed AWG registries. Status and traffic
 adapters return unavailable rather than leaking an attribute error when the
 registry is not a mapping. This exact HEAD still requires CI execution.
+
+## Exact-head validation (2027-01-02; supersedes earlier pending validation notes)
+
+Validated branch HEAD: `0c2b416fc61bf98112b80d3b5822a8cccf588003`.
+
+- GitHub reports the branch mergeable against current `main`, with zero commits behind.
+- All six merge-conflict paths reported for PR #122 are resolved.
+- CI run `53279118697` passed. Full pytest suite: **3,642 passed in 50.12s**; coverage **83.61%** (80% required).
+- Ruff, GitHub Actions SHA pin validation, ShellCheck and first-party Python compilation passed.
+- Reproducible dependency-lock generation, locked dependency vulnerability audit, NaiveProxy Caddy build/config validation, strict MkDocs build and deployment-package build/verification passed.
+- CodeQL Python/Actions analysis and the PR validation workflow passed.
+- The non-blocking Vulture inventory completed and was uploaded as artifact `zvertbot-vulture-inventory` (run `53279118720`). It is a candidate inventory, not proof that every reported symbol is dead. In particular, pytest fixtures, framework callbacks and imports re-exported from `config.config` require reachability/context review before removal. The remaining manual dead-code review is not considered complete solely because the inventory job succeeded.
+- The previous exact-head run reported 31 test failures. Those failures were addressed; no tests were disabled and the coverage threshold was not reduced.
+
+The six conflict paths were:
+`services/client_rename_journal.py`,
+`tests/test_awg_lifecycle.py`,
+`tests/test_client_service.py`,
+`tests/test_clients.py`,
+`tests/test_hysteria_integration.py` and
+`tests/test_naiveproxy_integration.py`.
+
+Preserved-installation upgrade rehearsal and isolated VPS runtime validation under
+`/opt/ZverTBot-pr122` remain outstanding. Production `/opt/ZverTBot` has not
+been modified and must remain untouched until those checks pass.
+
