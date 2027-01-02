@@ -1260,6 +1260,10 @@ reports an error:
 - Delete transaction recovery: protocol cleanup has completed and the journal
   advanced to `protocol_applied`, but metadata cleanup fails. A later recovery
   must safely repeat the protocol reconciliation and complete metadata cleanup.
+- Hysteria 2 and NaiveProxy delete recovery: when the service is already
+  inactive, reconciliation removes the account from persistent configuration
+  without starting or reloading the service. NaiveProxy still regenerates its
+  persistent Caddyfile.
 
 These tests exercise idempotence at the boundary between independently
 persisted stores. They do not replace fault injection for every write and
