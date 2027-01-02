@@ -634,10 +634,12 @@ def test_awg_recovery_retries_after_registry_restore_but_config_restore_fails(
 
     def rename_peer(old_name, new_name):
         attempts.append((old_name, new_name))
-        if len(attempts) == 1:
-            return False
         assert (old_name, new_name) == ("bob", "alice")
+        # Simulate the atomic config replacement succeeding, followed by an
+        # fsync/verification error that makes the caller believe it failed.
         peer_name["value"] = new_name
+        if len(attempts) == 1:
+            raise OSError("config fsync failed after replace")
         return True
 
     monkeypatch.setattr(config_manager, "rename_peer_in_config", rename_peer)
@@ -647,16 +649,17 @@ def test_awg_recovery_retries_after_registry_restore_but_config_restore_fails(
         "targets": {"awg": True, "awg_public_key": "public-key"},
     }
 
-    with pytest.raises(RuntimeError, match="Не удалось восстановить имя AWG peer"):
+    with pytest.raises(OSError, match="fsync failed after replace"):
         journal._restore_awg(record)
 
-    # The registry write completed before the config operation failed.
+    # Both persistent stores may already contain the restored identity even
+    # though the first recovery attempt raised after the config replacement.
     assert registry == {"alice": {"pubkey": "public-key", "ip": "10.0.0.2"}}
-    assert peer_name["value"] == "bob"
+    assert peer_name["value"] == "alice"
 
-    # Recovery recognizes the already-restored registry and resumes the config.
+    # A retry recognizes the fully restored state and does not rename twice.
     journal._restore_awg(record)
 
     assert registry == {"alice": {"pubkey": "public-key", "ip": "10.0.0.2"}}
     assert peer_name["value"] == "alice"
-    assert attempts == [("bob", "alice"), ("bob", "alice")]
+    assert attempts == [("bob", "alice")]
