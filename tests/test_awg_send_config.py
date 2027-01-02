@@ -152,6 +152,7 @@ def test_qr_output_uses_private_temp_directory_and_is_removed(monkeypatch):
     observed = {}
 
     monkeypatch.setattr(delivery, "awg_get_config", lambda _username: "AWG CONFIG")
+    monkeypatch.setattr(delivery, "get_awg_listen_port", lambda: "51820")
     monkeypatch.setattr(
         delivery,
         "load_awg_registry",
