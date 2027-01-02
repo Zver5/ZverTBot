@@ -923,6 +923,10 @@ def test_awg_status_adapter_distinguishes_online_offline_and_unknown(monkeypatch
     assert failed_query.online is None
     assert failed_query.last_activity_at is None
 
+    monkeypatch.setattr(adapters, "get_latest_handshakes_snapshot", lambda: [])
+    malformed_shape = service.get_client_status("alice")
+    assert malformed_shape.online is None
+
     assert service.get_client_status("missing") is None
 
 
