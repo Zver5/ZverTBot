@@ -772,3 +772,107 @@ def test_awg_delete_recovery_retries_after_config_write_succeeds_but_raises(
     assert configured == []
     assert registry == {}
     assert config_attempts == ["PUBLIC_KEY"]
+
+@pytest.mark.parametrize(
+    ("protocol", "expected_saved"),
+    [
+        ("hysteria", {"auth": {"userpass": {"bob": "password-bob"}}}),
+        ("naiveproxy", {"users": {"bob": "password-bob"}}),
+    ],
+)
+def test_delete_recovery_preserves_inactive_protocol_service(
+    protocol,
+    expected_saved,
+    monkeypatch,
+):
+    """Roll-forward recovery must not start a service that was already stopped."""
+    from services import client_delete_journal as delete_journal
+
+    service_calls = []
+    saved_configs = []
+
+    if protocol == "hysteria":
+        from services.hysteria import client_manager, config_manager
+
+        config = {
+            "auth": {
+                "userpass": {
+                    "alice": "password-alice",
+                    "bob": "password-bob",
+                }
+            }
+        }
+        monkeypatch.setattr(config_manager, "load_hysteria_config", lambda: config)
+        monkeypatch.setattr(
+            config_manager,
+            "get_hysteria_users",
+            lambda current: current["auth"]["userpass"],
+        )
+        monkeypatch.setattr(
+            config_manager,
+            "save_hysteria_config",
+            lambda current: saved_configs.append(current.copy()),
+        )
+        monkeypatch.setattr(client_manager, "_service_is_active", lambda: False)
+        monkeypatch.setattr(
+            client_manager,
+            "_restart_service",
+            lambda: service_calls.append("restart"),
+        )
+    else:
+        from services.naiveproxy import client_manager, config_manager
+        from utils import atomic
+
+        config = {
+            "users": {
+                "alice": "password-alice",
+                "bob": "password-bob",
+            }
+        }
+        monkeypatch.setattr(config_manager, "load_naive_config", lambda: config)
+        monkeypatch.setattr(
+            config_manager,
+            "save_naive_config",
+            lambda current: saved_configs.append(current.copy()),
+        )
+        monkeypatch.setattr(
+            config_manager,
+            "build_caddyfile",
+            lambda current: "generated-caddyfile",
+        )
+        monkeypatch.setattr(
+            client_manager,
+            "_service_is_active",
+            lambda: False,
+        )
+        monkeypatch.setattr(
+            client_manager,
+            "_reload_service",
+            lambda: service_calls.append("reload"),
+        )
+        monkeypatch.setattr(
+            client_manager,
+            "_restart_service",
+            lambda: service_calls.append("restart"),
+        )
+        monkeypatch.setattr(
+            atomic,
+            "atomic_write",
+            lambda path, content: service_calls.append(("write", str(path), content)),
+        )
+
+    delete_journal._recover_protocol(
+        {
+            "protocol": protocol,
+            "username": "alice",
+            "phase": "prepared",
+        }
+    )
+
+    assert saved_configs == [expected_saved]
+    assert service_calls == (
+        [] if protocol == "hysteria" else [
+            ("write", str(client_manager.CADDYFILE), "generated-caddyfile")
+        ]
+    )
+
