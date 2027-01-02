@@ -450,6 +450,8 @@ class AwgClientListAdapter(_BaseVpnClientListAdapter):
     def get_client_status(self, username: str) -> VpnClientStatus | None:
         """Return AWG handshake freshness; unavailable runtime remains unknown."""
         registry = load_awg_registry()
+        if not isinstance(registry, dict):
+            return None
         record = registry.get(username)
         if not isinstance(record, dict):
             return None
