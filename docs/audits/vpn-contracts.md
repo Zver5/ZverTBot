@@ -1253,9 +1253,10 @@ reports an error:
   configuration writer raises before the registry is updated. A retry must
   recognize the absent peer and finish registry cleanup without repeating a
   destructive operation.
-- AWG rename recovery: the registry has already been restored to the old
-  username, but the peer rename in `awg0.conf` fails. A retry must recognize
-  the restored registry and resume the config-side rollback.
+- AWG rename recovery: the registry and `awg0.conf` have both been
+  restored to the old username, but the config writer raises after its atomic
+  replacement (for example, during a durability check). A retry must recognize
+  the already-restored state and must not rename the peer a second time.
 - Delete transaction recovery: protocol cleanup has completed and the journal
   advanced to `protocol_applied`, but metadata cleanup fails. A later recovery
   must safely repeat the protocol reconciliation and complete metadata cleanup.
