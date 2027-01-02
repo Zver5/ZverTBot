@@ -898,6 +898,10 @@ def test_awg_status_adapter_distinguishes_online_offline_and_unknown(monkeypatch
     unavailable = service.get_client_status("alice")
     assert unavailable.online is None
 
+    monkeypatch.setattr(adapters, "get_runtime_peers_snapshot", lambda: [])
+    malformed_peers = service.get_client_status("alice")
+    assert malformed_peers.online is None
+
     monkeypatch.setattr(
         adapters,
         "get_runtime_peers_snapshot",
