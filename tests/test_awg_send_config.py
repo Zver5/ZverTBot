@@ -180,7 +180,11 @@ def test_connection_link_qr_uses_private_temp_directory_and_is_removed(monkeypat
     bot = FakeBot()
     observed = {}
     link = VpnConnectionLink(
-        uri=VpnSecret("hysteria2://alice%3Asecret@example.com:443?obfs=salamander&obfs-password=obfs-secret&sni=example.com&insecure=0"),
+        uri=VpnSecret(
+            "hysteria2://alice%3Asecret@example.com:443?"
+            "obfs=salamander&obfs-password=obfs-secret&"
+            "sni=example.com&insecure=0"
+        ),
         protocol=VpnProtocol.HYSTERIA,
         username="alice",
         endpoint_port=443,
