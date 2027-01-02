@@ -478,7 +478,7 @@ class AwgClientListAdapter(_BaseVpnClientListAdapter):
             # A failed handshake query is unavailable telemetry, not evidence
             # that the client is offline.
             return VpnClientStatus(client, observed_at=observed_at)
-        if handshakes is None:
+        if not isinstance(handshakes, dict):
             return VpnClientStatus(client, observed_at=observed_at)
         timestamp = handshakes.get(public_key)
         if type(timestamp) is not int or timestamp < 0:
