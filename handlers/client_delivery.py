@@ -1,6 +1,7 @@
 """Telegram adapters for VPN client delivery and action history."""
 
 import os
+import shutil
 import subprocess
 import tempfile
 from io import BytesIO
@@ -81,13 +82,11 @@ def send_qr_or_conf(
     AWG:
         - сразу отправляет QR + конфигурацию.
     """
-    qr_file = tempfile.NamedTemporaryFile(
-        prefix=f"qr_{username}_",
-        suffix=".png",
-        delete=False,
-    )
-    qr_path = qr_file.name
-    qr_file.close()
+    # Keep the pathname inside a private directory while qrencode opens it.
+    # A closed NamedTemporaryFile in shared /tmp leaves a symlink-replacement
+    # window between close() and the subprocess opening the path.
+    qr_dir = tempfile.mkdtemp(prefix="zvertbot-qr-")
+    qr_path = os.path.join(qr_dir, "qr.png")
     post_qr_message = None
 
     try:
@@ -405,8 +404,7 @@ def send_qr_or_conf(
             )
 
     finally:
-        if os.path.exists(qr_path):
-            os.remove(qr_path)
+        shutil.rmtree(qr_dir, ignore_errors=True)
 
 
 
@@ -434,13 +432,11 @@ def send_connection_link_snapshot(bot, chat_id, username, connection_link):
     label = connection_link.label or default_label
     sni = parse_qs(parsed.query).get("sni", [parsed.hostname])[0]
 
-    qr_file = tempfile.NamedTemporaryFile(
-        prefix=f"qr_{username}_",
-        suffix=".png",
-        delete=False,
-    )
-    qr_path = qr_file.name
-    qr_file.close()
+    # Keep the pathname inside a private directory while qrencode opens it.
+    # A closed NamedTemporaryFile in shared /tmp leaves a symlink-replacement
+    # window between close() and the subprocess opening the path.
+    qr_dir = tempfile.mkdtemp(prefix="zvertbot-qr-")
+    qr_path = os.path.join(qr_dir, "qr.png")
     try:
         subprocess.run(
             ["qrencode", "-t", "png", "-o", qr_path, "-l", "L", "-s", "3", link],
@@ -469,8 +465,7 @@ def send_connection_link_snapshot(bot, chat_id, username, connection_link):
             parse_mode="Markdown",
         )
     finally:
-        if os.path.exists(qr_path):
-            os.remove(qr_path)
+        shutil.rmtree(qr_dir, ignore_errors=True)
 
 
 def show_history_action(bot, cid, mid=None):
