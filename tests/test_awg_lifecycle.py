@@ -14,6 +14,9 @@ def test_awg_add_and_delete_isolated(monkeypatch, tmp_path):
         encoding="utf-8",
     )
     fake_registry.write_text("{}", encoding="utf-8")
+    # conftest.py redirects both durable AWG journal paths into this tmp_path.
+    fake_journal = tmp_path / "awg_mutation_journal.json"
+    fake_snapshots = tmp_path / "awg_mutation_snapshots"
 
     monkeypatch.setattr(cm, "AWG_CONF", fake_conf)
     monkeypatch.setattr(cfg, "AWG_CONF", fake_conf)
@@ -27,6 +30,22 @@ def test_awg_add_and_delete_isolated(monkeypatch, tmp_path):
         lambda name: "/usr/bin/awg" if name == "awg" else None,
     )
     monkeypatch.setattr(cm, "get_awg_readiness", lambda config: (True, []))
+    monkeypatch.setattr(
+        cm,
+        "awg_get_config",
+        lambda username: (
+            "[Interface]\n"
+            "PrivateKey = CLIENT_PRIVATE_KEY\n"
+            "Address = 10.66.66.8/24\n"
+            "Jc = 5\nJmin = 10\nJmax = 50\n"
+            "S1 = 1\nS2 = 2\nS3 = 3\nS4 = 4\n"
+            "H1 = 5\nH2 = 6\nH3 = 7\nH4 = 8\n"
+            "[Peer]\n"
+            "PublicKey = SERVER_PUBLIC_KEY\n"
+            "Endpoint = vpn.example:58352\n"
+            "AllowedIPs = 0.0.0.0/0, ::/0\n"
+        ),
+    )
 
     class FakeResult:
         def __init__(self, stdout="", returncode=0, stderr=""):
@@ -54,9 +73,9 @@ def test_awg_add_and_delete_isolated(monkeypatch, tmp_path):
 
     monkeypatch.setattr(cm.subprocess, "run", fake_run)
 
-    ok, result = cm.awg_add_user("test_user")
-    assert ok is True, result
-    assert result == "10.66.66.8"
+    add_result = cm.awg_add_user("test_user")
+    assert add_result.success is True, add_result.message
+    assert add_result.data.assigned_address == "10.66.66.8"
     assert cm.load_awg_registry() == {
         "test_user": {
             "privkey": "PRIVATE_KEY",
@@ -70,13 +89,16 @@ def test_awg_add_and_delete_isolated(monkeypatch, tmp_path):
     assert "PublicKey = PUBLIC_KEY" in config_after_add
     assert "AllowedIPs = 10.66.66.8/32" in config_after_add
 
-    ok, result = cm.awg_del_user("test_user")
-    assert ok is True
-    assert result == "Удалён"
+    delete_result = cm.awg_del_user("test_user")
+    assert delete_result.success is True, delete_result.message
+    assert delete_result.message == "Удалён"
     assert cm.load_awg_registry() == {}
     config_after_delete = fake_conf.read_text(encoding="utf-8")
     assert "PublicKey = PUBLIC_KEY" not in config_after_delete
     assert "# Name: test_user" not in config_after_delete
+    assert not fake_journal.exists()
+    assert fake_snapshots.is_dir()
+    assert list(fake_snapshots.iterdir()) == []
     assert subprocess_calls == [
         ["awg", "genkey"],
         ["awg", "pubkey"],

@@ -1,4 +1,5 @@
 from handlers.admin import menu_keyboards
+from tests import make_vpn_clients
 
 
 def test_build_main_menu_keyboard_collects_data_before_rendering(monkeypatch):
@@ -12,7 +13,7 @@ def test_build_main_menu_keyboard_collects_data_before_rendering(monkeypatch):
 
     def get_users(protocol):
         calls.append(("users", protocol))
-        return clients[protocol]
+        return make_vpn_clients(clients[protocol], protocol)
 
     def get_configurable_protocols():
         calls.append(("configurable", None))
@@ -26,7 +27,7 @@ def test_build_main_menu_keyboard_collects_data_before_rendering(monkeypatch):
         calls.append(("update", None))
         return {"available_version": "2.0.7"}
 
-    monkeypatch.setattr(menu_keyboards, "get_users_list", get_users)
+    monkeypatch.setattr(menu_keyboards, "list_vpn_clients", get_users)
     monkeypatch.setattr(
         menu_keyboards, "get_configurable_protocols", get_configurable_protocols
     )
@@ -62,8 +63,10 @@ def test_build_main_menu_keyboard_collects_data_before_rendering(monkeypatch):
 def test_build_clients_menu_keyboard_collects_count_outside_ui(monkeypatch):
     monkeypatch.setattr(
         menu_keyboards,
-        "get_users_list",
-        lambda protocol: ["alice"] if protocol == "vless" else [],
+        "list_vpn_clients",
+        lambda protocol: (
+            make_vpn_clients(["alice"], protocol) if protocol == "vless" else ()
+        ),
     )
     monkeypatch.setattr(
         menu_keyboards,
@@ -105,12 +108,12 @@ def test_build_clients_manage_menu_keyboard_loads_only_installed_client_counts(
 
     def get_users(protocol):
         calls.append(protocol)
-        return users[protocol]
+        return make_vpn_clients(users[protocol], protocol)
 
     monkeypatch.setattr(
         menu_keyboards, "get_installed_protocols", lambda: ["xray", "awg"]
     )
-    monkeypatch.setattr(menu_keyboards, "get_users_list", get_users)
+    monkeypatch.setattr(menu_keyboards, "list_vpn_clients", get_users)
     monkeypatch.setattr(
         menu_keyboards,
         "clients_manage_menu_kb",
@@ -198,5 +201,5 @@ def test_dynamic_keyboard_renderers_do_not_import_service_readers():
 
     assert not hasattr(keyboards, "get_installed_protocols")
     assert not hasattr(keyboards, "get_configurable_protocols")
-    assert not hasattr(keyboards, "get_users_list")
+    assert not hasattr(keyboards, "list_vpn_clients")
     assert not hasattr(keyboards, "xray_get_ports")

@@ -7,13 +7,16 @@
     AllowedIPs = 10.66.66.X/32
 """
 
+import ipaddress
 from dataclasses import dataclass
+from urllib.parse import urlsplit
 
 from config.paths import AWG_CONF
 from utils.atomic import atomic_write
 from utils.client_operation_lock import client_operation_lock
 from utils.logger import logger
 from utils.perf import profile
+from utils.validators import validate_username
 
 
 def get_awg_readiness(content: str) -> tuple[bool, list[str]]:
@@ -68,6 +71,7 @@ class AwgConfigPeer:
     name: str
     public_key: str
     allowed_ip: str
+    allowed_ips: tuple[str, ...] = ()
 
 
 def load_awg_config() -> str:
@@ -115,11 +119,19 @@ def parse_awg_peers(content: str) -> list[AwgConfigPeer]:
     def flush() -> None:
         if current is None or not current.get("public_key"):
             return
+        raw_allowed_ips = current.get("allowed_ip", "")
+        allowed_ips = tuple(
+            value.strip()
+            for value in raw_allowed_ips.split(",")
+            if value.strip()
+        )
+        first_ip = allowed_ips[0].split("/", 1)[0] if allowed_ips else ""
         peers.append(
             AwgConfigPeer(
                 name=current_name or "Unknown",
                 public_key=current["public_key"],
-                allowed_ip=current.get("allowed_ip", ""),
+                allowed_ip=first_ip,
+                allowed_ips=allowed_ips,
             )
         )
 
@@ -137,7 +149,9 @@ def parse_awg_peers(content: str) -> list[AwgConfigPeer]:
             continue
 
         if line.lower() == "[peer]":
-            flush()
+            if current is not None:
+                flush()
+                current_name = None
             current = {"public_key": "", "allowed_ip": ""}
             continue
 
@@ -151,11 +165,120 @@ def parse_awg_peers(content: str) -> list[AwgConfigPeer]:
         if key == "publickey":
             current["public_key"] = value.replace(" ", "")
         elif key == "allowedips":
-            current["allowed_ip"] = value.split(",", 1)[0].strip().split("/", 1)[0]
+            current["allowed_ip"] = value.strip()
 
     flush()
     return peers
 
+
+
+def validate_awg_client_config(content: str, assigned_address: str) -> None:
+    """Validate a generated client export before its native mutation is committed."""
+    if not isinstance(content, str) or not content.strip():
+        raise ValueError("AWG client config must be a non-empty string")
+
+    sections: dict[str, list[dict[str, str]]] = {}
+    current: dict[str, str] | None = None
+    for raw_line in content.splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("[") and line.endswith("]"):
+            section = line[1:-1].strip().casefold()
+            if not section:
+                raise ValueError("AWG client config contains an empty section")
+            current = {}
+            sections.setdefault(section, []).append(current)
+            continue
+        if current is None or "=" not in line:
+            raise ValueError("AWG client config contains malformed lines")
+        key, value = line.split("=", 1)
+        key = key.strip().casefold()
+        value = value.strip()
+        if not key or not value:
+            raise ValueError("AWG client config contains empty fields")
+        if key in current:
+            raise ValueError(f"AWG client config contains duplicate field {key}")
+        current[key] = value
+
+    interfaces = sections.get("interface", [])
+    peers = sections.get("peer", [])
+    if len(interfaces) != 1 or not peers:
+        raise ValueError(
+            "AWG client config must contain one Interface and at least one Peer"
+        )
+
+    interface = interfaces[0]
+    required_interface_fields = {
+        "privatekey",
+        "address",
+        "jc",
+        "jmin",
+        "jmax",
+        "s1",
+        "s2",
+        "s3",
+        "s4",
+        "h1",
+        "h2",
+        "h3",
+        "h4",
+    }
+    if required_interface_fields - interface.keys():
+        raise ValueError(
+            "AWG client config is missing required AmneziaWG Interface fields"
+        )
+
+    raw_addresses = interface["address"].split(",")
+    if any(not value.strip() for value in raw_addresses):
+        raise ValueError("AWG client config contains an empty Address entry")
+    try:
+        configured_addresses = {
+            ipaddress.ip_interface(value.strip()).ip for value in raw_addresses
+        }
+        expected_address = ipaddress.ip_address(assigned_address)
+    except ValueError as exc:
+        raise ValueError("AWG client config contains an invalid Address") from exc
+    if expected_address not in configured_addresses:
+        raise ValueError("AWG client config Address does not match assigned_address")
+
+    for peer in peers:
+        public_key = peer.get("publickey")
+        endpoint = peer.get("endpoint")
+        allowed_ips = peer.get("allowedips")
+        if not public_key or not endpoint or not allowed_ips:
+            raise ValueError(
+                "AWG client config Peer must include PublicKey, Endpoint and AllowedIPs"
+            )
+        try:
+            parsed_endpoint = urlsplit(f"//{endpoint}")
+            hostname = parsed_endpoint.hostname
+            port = parsed_endpoint.port
+            username = parsed_endpoint.username
+            password = parsed_endpoint.password
+        except ValueError as exc:
+            raise ValueError("AWG client config contains an invalid Endpoint") from exc
+        if (
+            not hostname
+            or any(char.isspace() for char in hostname)
+            or parsed_endpoint.path
+            or parsed_endpoint.query
+            or parsed_endpoint.fragment
+            or port is None
+            or not 1 <= port <= 65535
+            or username is not None
+            or password is not None
+        ):
+            raise ValueError("AWG client config contains an invalid Endpoint")
+
+        networks = [value.strip() for value in allowed_ips.split(",")]
+        if not networks or any(not value for value in networks):
+            raise ValueError("AWG client config contains an empty AllowedIPs entry")
+        try:
+            for network in networks:
+                ipaddress.ip_network(network, strict=False)
+        except ValueError as exc:
+            raise ValueError("AWG client config contains invalid AllowedIPs") from exc
 
 def get_awg_peers() -> list[AwgConfigPeer]:
     """Возвращает клиентские peers из серверного AWG-конфига."""
@@ -183,6 +306,8 @@ def add_peer_to_config(username: str, pub: str, ip: str) -> None:
         pub: PublicKey клиента
         ip: IP-адрес клиента (например: 10.66.66.12)
     """
+    if not validate_username(username):
+        raise ValueError("Некорректное имя клиента AWG")
     peer_block = (
         f"\n# Name: {username}\n[Peer]\nPublicKey = {pub}\nAllowedIPs = {ip}/32\n"
     )
@@ -290,6 +415,8 @@ def rename_peer_in_config(old_name: str, new_name: str) -> bool:
         bool: True если клиент найден и переименован, False иначе
     """
     try:
+        if not validate_username(new_name):
+            return False
         content = load_awg_config()
         old_comment = f"# Name: {old_name}"
         new_comment = f"# Name: {new_name}"

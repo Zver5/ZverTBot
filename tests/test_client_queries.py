@@ -5,6 +5,8 @@ from unittest.mock import Mock
 
 import pytest
 
+from tests import make_vpn_clients
+
 client_queries = import_module("services.client_queries")
 
 
@@ -61,8 +63,11 @@ def test_client_menu_snapshot_reads_each_source_once(monkeypatch):
     )
     monkeypatch.setattr(
         client_queries,
-        "get_users_list",
-        lambda protocol: calls.append(("users", protocol)) or users[protocol],
+        "list_vpn_clients",
+        lambda protocol: (
+            calls.append(("users", protocol))
+            or make_vpn_clients(users[protocol], protocol)
+        ),
     )
 
     snapshot = client_queries.get_client_menu_snapshot(123)
@@ -85,8 +90,8 @@ def test_client_menu_snapshot_rejects_account_in_multiple_protocols(monkeypatch)
     monkeypatch.setattr(client_queries, "get_client_bindings", lambda _chat: ["alice"])
     monkeypatch.setattr(
         client_queries,
-        "get_users_list",
-        lambda _protocol: ["alice"],
+        "list_vpn_clients",
+        lambda protocol: make_vpn_clients(["alice"], protocol),
     )
 
     with pytest.raises(ValueError, match="одновременно присутствует"):

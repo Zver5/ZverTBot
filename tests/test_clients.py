@@ -14,6 +14,7 @@ from handlers.admin.clients import (
     process_rename_menu,
     process_search_input,
 )
+from tests import make_vpn_clients
 
 
 @pytest.fixture(autouse=True)
@@ -70,7 +71,12 @@ class TestHandleListsDeleteCallback:
     def test_confirm_del_returns_true(self, mock_bot, mock_call):
         with (
             patch("handlers.admin.clients.delete_client_service") as delete_client,
-            patch("handlers.admin.clients.get_users_list", return_value=[]),
+            patch(
+                "handlers.admin.clients.list_vpn_clients",
+                return_value=make_vpn_clients([]),
+            ),
+            patch("handlers.admin.clients.os.path.exists", return_value=True),
+            patch("handlers.admin.clients.os.remove"),
             patch("handlers.admin.clients.log_action"),
             patch(
                 "handlers.admin.clients.submit_background_task",
@@ -156,8 +162,8 @@ class TestProcessSearchInput:
             patch("handlers.admin.clients.bot") as mock_bot,
             patch("handlers.admin.clients.is_admin", return_value=True),
             patch(
-                "handlers.admin.clients.get_users_list",
-                return_value=["client1", "client2", "other"],
+                "handlers.admin.clients.list_vpn_clients",
+                return_value=make_vpn_clients(["client1", "client2", "other"]),
             ),
             patch("handlers.admin.clients.safe_delete"),
             patch("handlers.admin.clients.INPUT_REQUEST_MSGS", {}),
@@ -171,8 +177,8 @@ class TestProcessSearchInput:
             patch("handlers.admin.clients.bot") as mock_bot,
             patch("handlers.admin.clients.is_admin", return_value=True),
             patch(
-                "handlers.admin.clients.get_users_list",
-                return_value=["client1", "client2"],
+                "handlers.admin.clients.list_vpn_clients",
+                return_value=make_vpn_clients(["client1", "client2"]),
             ),
             patch("handlers.admin.clients.safe_delete"),
             patch("handlers.admin.clients.INPUT_REQUEST_MSGS", {}),
@@ -194,7 +200,10 @@ class TestProcessRenameMenu:
             patch("handlers.admin.clients.bot") as mock_bot,
             patch("handlers.admin.clients.is_admin", return_value=True),
             patch("handlers.admin.clients.validate_username", return_value=True),
-            patch("handlers.admin.clients.get_users_list", return_value=["old_name"]),
+            patch(
+                "handlers.admin.clients.list_vpn_clients",
+                return_value=make_vpn_clients(["old_name"]),
+            ),
             patch("handlers.admin.clients.rename_client", return_value=[]),
             patch("handlers.admin.clients.log_action"),
             patch("handlers.admin.clients.safe_delete"),

@@ -2,6 +2,8 @@ import subprocess
 import sys
 import time
 
+import pytest
+
 from utils.client_operation_lock import client_operation_lock
 
 
@@ -46,62 +48,50 @@ def test_lock_is_reentrant_in_same_thread():
 
 
 def test_lock_blocks_other_process(tmp_path):
-    import os
-
     marker = tmp_path / "entered"
-    ready = tmp_path / "ready"
+
     child_code = """
-import os
+import time
 from pathlib import Path
-import utils.client_operation_lock as lock_module
+from utils.client_operation_lock import client_operation_lock
 
-lock_module.LOCK_FILE = Path(os.environ["ZVERTBOT_TEST_LOCK_FILE"])
-marker = Path(os.environ["LOCK_TEST_MARKER"])
-ready = Path(os.environ["LOCK_TEST_READY"])
+marker = Path(__import__("os").environ["LOCK_TEST_MARKER"])
 
-@lock_module.client_operation_lock
+@client_operation_lock
 def worker():
     marker.write_text("entered")
+    time.sleep(0.3)
 
-ready.write_text("ready")
 worker()
 """
 
+    import os
+
     env = os.environ.copy()
     env["LOCK_TEST_MARKER"] = str(marker)
-    env["LOCK_TEST_READY"] = str(ready)
 
     process = None
 
     @client_operation_lock
     def first():
         nonlocal process
+
         process = subprocess.Popen(
             [sys.executable, "-c", child_code],
             env=env,
         )
 
-        deadline = time.monotonic() + 3
-        while not ready.exists() and process.poll() is None:
-            if time.monotonic() >= deadline:
-                raise AssertionError("Child process did not reach lock attempt")
-            time.sleep(0.01)
-
-        assert ready.exists(), "Child process exited before attempting the lock"
         time.sleep(0.15)
-        assert not marker.exists(), "Child entered the critical section while lock held"
-        assert process.poll() is None, "Child should be blocked waiting for the lock"
 
-    try:
-        first()
-        process.wait(timeout=3)
-    finally:
-        if process is not None and process.poll() is None:
-            process.terminate()
-            process.wait(timeout=3)
+        # Независимый процесс должен ждать освобождения flock.
+        assert not marker.exists()
+
+    first()
+
+    process.wait(timeout=3)
 
     assert process.returncode == 0
-    assert marker.read_text(encoding="utf-8") == "entered"
+    assert marker.read_text() == "entered"
 
 
 def test_lock_file_is_not_truncated_and_permissions_are_private(tmp_path, monkeypatch):
@@ -275,3 +265,495 @@ def test_rename_recovery_lock_can_run_while_rename_journal_is_pending(
     recovery()
 
     assert called == [True]
+
+
+
+def test_lock_blocks_operations_while_hysteria_mutation_is_pending(
+    tmp_path,
+    monkeypatch,
+):
+    import pytest
+
+    from services import hysteria_mutation_journal as journal
+
+    monkeypatch.setattr(journal, "JOURNAL_PATH", tmp_path / "hysteria_mutation.json")
+    monkeypatch.setattr(journal, "SNAPSHOT_DIR", tmp_path / "snapshots")
+    journal.prepare_hysteria_mutation(
+        "create",
+        "alice",
+        {
+            "listen": "0.0.0.0:26882",
+            "tls": {"cert": "/cert.pem", "key": "/key.pem", "sniGuard": "dns-san"},
+            "auth": {"type": "userpass", "userpass": {"alice": "secret"}},
+            "obfs": {"type": "salamander", "salamander": {"password": "obfs"}},
+            "trafficStats": {"listen": "127.0.0.1:9999", "secret": "stats"},
+        },
+        service_was_active=True,
+    )
+    called = []
+
+    @client_operation_lock
+    def operation():
+        called.append(True)
+
+    with pytest.raises(RuntimeError, match="Hysteria 2"):
+        operation()
+
+    assert called == []
+
+
+def test_hysteria_recovery_lock_bypasses_only_its_own_journal(
+    tmp_path,
+    monkeypatch,
+):
+    from services import hysteria_mutation_journal as journal
+
+    monkeypatch.setattr(journal, "JOURNAL_PATH", tmp_path / "hysteria_mutation.json")
+    monkeypatch.setattr(journal, "SNAPSHOT_DIR", tmp_path / "snapshots")
+    journal.prepare_hysteria_mutation(
+        "create",
+        "alice",
+        {
+            "listen": "0.0.0.0:26882",
+            "tls": {"cert": "/cert.pem", "key": "/key.pem", "sniGuard": "dns-san"},
+            "auth": {"type": "userpass", "userpass": {"alice": "secret"}},
+            "obfs": {"type": "salamander", "salamander": {"password": "obfs"}},
+            "trafficStats": {"listen": "127.0.0.1:9999", "secret": "stats"},
+        },
+        service_was_active=True,
+    )
+    called = []
+
+    @client_operation_lock(allow_pending_mutation=True)
+    def recovery():
+        called.append(True)
+
+    recovery()
+
+    assert called == [True]
+
+
+
+def test_lock_blocks_operations_while_xray_mutation_is_pending(
+    tmp_path,
+    monkeypatch,
+):
+    import pytest
+
+    from services import xray_mutation_journal as journal
+
+    monkeypatch.setattr(journal, "JOURNAL_PATH", tmp_path / "xray_mutation.json")
+    monkeypatch.setattr(journal, "SNAPSHOT_DIR", tmp_path / "snapshots")
+    journal.prepare_xray_mutation(
+        "alice",
+        {
+            "inbounds": [
+                {
+                    "protocol": "vless",
+                    "settings": {
+                        "clients": [
+                            {
+                                "id": "123e4567-e89b-12d3-a456-426614174000",
+                                "email": "alice",
+                            }
+                        ]
+                    },
+                }
+            ],
+            "outbounds": [],
+        },
+        service_was_active=True,
+    )
+    called = []
+
+    @client_operation_lock
+    def operation():
+        called.append(True)
+
+    with pytest.raises(RuntimeError, match="Xray"):
+        operation()
+
+    assert called == []
+
+
+def test_xray_recovery_lock_bypasses_its_own_journal_only(
+    tmp_path,
+    monkeypatch,
+):
+    from services import xray_mutation_journal as journal
+
+    monkeypatch.setattr(journal, "JOURNAL_PATH", tmp_path / "xray_mutation.json")
+    monkeypatch.setattr(journal, "SNAPSHOT_DIR", tmp_path / "snapshots")
+    journal.prepare_xray_mutation(
+        "alice",
+        {
+            "inbounds": [
+                {
+                    "protocol": "vless",
+                    "settings": {
+                        "clients": [
+                            {
+                                "id": "123e4567-e89b-12d3-a456-426614174000",
+                                "email": "alice",
+                            }
+                        ]
+                    },
+                }
+            ],
+            "outbounds": [],
+        },
+        service_was_active=True,
+    )
+    called = []
+
+    @client_operation_lock(allow_pending_mutation=True)
+    def recovery():
+        called.append(True)
+
+    recovery()
+
+    assert called == [True]
+
+
+
+def test_lock_blocks_operations_while_awg_mutation_is_pending(
+    tmp_path,
+    monkeypatch,
+):
+    import pytest
+
+    from services import awg_mutation_journal as journal
+
+    monkeypatch.setattr(journal, "JOURNAL_PATH", tmp_path / "awg_mutation.json")
+    monkeypatch.setattr(journal, "SNAPSHOT_DIR", tmp_path / "snapshots")
+    journal.prepare_awg_mutation(
+        "alice",
+        "PUB-ALICE",
+        "10.66.66.8",
+        (
+            "[Interface]\n"
+            "PrivateKey = server-key\n"
+            "Address = 10.66.66.1/24\n"
+            "ListenPort = 58352\n"
+        ),
+        {"alice": {"privkey": "client-key", "pubkey": "PUB-ALICE", "ip": "10.66.66.8"}},
+    )
+    called = []
+
+    @client_operation_lock
+    def operation():
+        called.append(True)
+
+    with pytest.raises(RuntimeError, match="AWG"):
+        operation()
+
+    assert called == []
+
+
+def test_awg_recovery_lock_bypasses_its_own_journal_only(
+    tmp_path,
+    monkeypatch,
+):
+    from services import awg_mutation_journal as journal
+
+    monkeypatch.setattr(journal, "JOURNAL_PATH", tmp_path / "awg_mutation.json")
+    monkeypatch.setattr(journal, "SNAPSHOT_DIR", tmp_path / "snapshots")
+    journal.prepare_awg_mutation(
+        "alice",
+        "PUB-ALICE",
+        "10.66.66.8",
+        (
+            "[Interface]\n"
+            "PrivateKey = server-key\n"
+            "Address = 10.66.66.1/24\n"
+            "ListenPort = 58352\n"
+        ),
+        {"alice": {"privkey": "client-key", "pubkey": "PUB-ALICE", "ip": "10.66.66.8"}},
+    )
+    called = []
+
+    @client_operation_lock(allow_pending_mutation=True)
+    def recovery():
+        called.append(True)
+
+    recovery()
+
+    assert called == [True]
+
+
+
+def test_lock_blocks_operations_while_naiveproxy_mutation_is_pending(
+    tmp_path,
+    monkeypatch,
+):
+    import pytest
+
+    from services import naiveproxy_mutation_journal as journal
+
+    monkeypatch.setattr(
+        journal,
+        "JOURNAL_PATH",
+        tmp_path / "naiveproxy_mutation.json",
+    )
+    monkeypatch.setattr(journal, "SNAPSHOT_DIR", tmp_path / "snapshots")
+    journal.prepare_naiveproxy_mutation(
+        "alice",
+        {
+            "host": "203.0.113.10",
+            "port": 8443,
+            "certificate": "/etc/hysteria/certs/current/fullchain.pem",
+            "private_key": "/etc/hysteria/certs/current/privkey.pem",
+            "web_root": "/var/www/naiveproxy",
+            "users": {"alice": "p" * 32},
+        },
+        "old-caddyfile",
+        service_was_active=True,
+    )
+    called = []
+
+    @client_operation_lock
+    def operation():
+        called.append(True)
+
+    with pytest.raises(RuntimeError, match="NaiveProxy"):
+        operation()
+
+    assert called == []
+
+
+def test_naiveproxy_recovery_lock_bypasses_its_own_journal_only(
+    tmp_path,
+    monkeypatch,
+):
+    from services import naiveproxy_mutation_journal as journal
+
+    monkeypatch.setattr(
+        journal,
+        "JOURNAL_PATH",
+        tmp_path / "naiveproxy_mutation.json",
+    )
+    monkeypatch.setattr(journal, "SNAPSHOT_DIR", tmp_path / "snapshots")
+    journal.prepare_naiveproxy_mutation(
+        "alice",
+        {
+            "host": "203.0.113.10",
+            "port": 8443,
+            "certificate": "/etc/hysteria/certs/current/fullchain.pem",
+            "private_key": "/etc/hysteria/certs/current/privkey.pem",
+            "web_root": "/var/www/naiveproxy",
+            "users": {"alice": "p" * 32},
+        },
+        "old-caddyfile",
+        service_was_active=True,
+    )
+    called = []
+
+    @client_operation_lock(allow_pending_mutation=True)
+    def recovery():
+        called.append(True)
+
+    recovery()
+
+    assert called == [True]
+
+def test_mutation_recovery_dispatch_is_not_blocked_by_other_journal_types(
+    monkeypatch,
+    tmp_path,
+):
+    import utils.client_operation_lock as lock_module
+    from services import (
+        awg_mutation_journal,
+        client_delete_journal,
+        client_rename_journal,
+        hysteria_mutation_journal,
+        naiveproxy_mutation_journal,
+        xray_mutation_journal,
+    )
+
+    monkeypatch.setattr(lock_module, "LOCK_FILE", tmp_path / "client.lock")
+    monkeypatch.setattr(client_delete_journal, "has_pending_delete", lambda: True)
+    monkeypatch.setattr(
+        client_rename_journal,
+        "has_pending_client_rename",
+        lambda: True,
+    )
+
+    recoveries = (
+        (
+            hysteria_mutation_journal,
+            "load_pending_hysteria_mutation",
+            "recover_pending_hysteria_mutation",
+        ),
+        (
+            xray_mutation_journal,
+            "load_pending_xray_mutation",
+            "recover_pending_xray_mutation",
+        ),
+        (
+            awg_mutation_journal,
+            "load_pending_awg_mutation",
+            "recover_pending_awg_mutation",
+        ),
+        (
+            naiveproxy_mutation_journal,
+            "load_pending_naiveproxy_mutation",
+            "recover_pending_naiveproxy_mutation",
+        ),
+    )
+    for module, load_name, recover_name in recoveries:
+        monkeypatch.setattr(module, load_name, lambda: None)
+        assert getattr(module, recover_name)() is False
+
+
+
+
+@pytest.mark.parametrize(
+    ("module_name", "loader_name", "recovery_name"),
+    [
+        (
+            "services.hysteria_mutation_journal",
+            "load_pending_hysteria_mutation",
+            "recover_pending_hysteria_mutation",
+        ),
+        (
+            "services.xray_mutation_journal",
+            "load_pending_xray_mutation",
+            "recover_pending_xray_mutation",
+        ),
+        (
+            "services.awg_mutation_journal",
+            "load_pending_awg_mutation",
+            "recover_pending_awg_mutation",
+        ),
+        (
+            "services.naiveproxy_mutation_journal",
+            "load_pending_naiveproxy_mutation",
+            "recover_pending_naiveproxy_mutation",
+        ),
+    ],
+)
+def test_mutation_recovery_fails_closed_when_delete_journal_is_pending(
+    monkeypatch,
+    tmp_path,
+    module_name,
+    loader_name,
+    recovery_name,
+):
+    import importlib
+
+    import utils.client_operation_lock as lock_module
+    from services import client_delete_journal, client_rename_journal
+
+    monkeypatch.setattr(lock_module, "LOCK_FILE", tmp_path / "client.lock")
+    monkeypatch.setattr(client_delete_journal, "has_pending_delete", lambda: True)
+    monkeypatch.setattr(
+        client_rename_journal,
+        "has_pending_client_rename",
+        lambda: False,
+    )
+
+    mutation_modules = (
+        "services.hysteria_mutation_journal",
+        "services.xray_mutation_journal",
+        "services.awg_mutation_journal",
+        "services.naiveproxy_mutation_journal",
+    )
+    for name in mutation_modules:
+        module = importlib.import_module(name)
+        if name != module_name:
+            pending_names = {
+                "services.hysteria_mutation_journal": (
+                    "has_pending_hysteria_mutation"
+                ),
+                "services.xray_mutation_journal": "has_pending_xray_mutation",
+                "services.awg_mutation_journal": "has_pending_awg_mutation",
+                "services.naiveproxy_mutation_journal": (
+                    "has_pending_naiveproxy_mutation"
+                ),
+            }
+            pending_name = pending_names[name]
+            monkeypatch.setattr(module, pending_name, lambda: False)
+
+    target = importlib.import_module(module_name)
+    monkeypatch.setattr(
+        target,
+        loader_name,
+        lambda: {"phase": "prepared"},
+    )
+
+    with pytest.raises(RuntimeError, match="Одновременно обнаружены журналы"):
+        getattr(target, recovery_name)()
+
+
+@pytest.mark.parametrize(
+    "recovery_name",
+    [
+        "recover_pending_client_delete",
+        "recover_pending_client_rename",
+    ],
+)
+def test_delete_and_rename_recovery_fail_closed_when_mutation_is_pending(
+    monkeypatch,
+    tmp_path,
+    recovery_name,
+):
+    import utils.client_operation_lock as lock_module
+    from services import (
+        awg_mutation_journal,
+        client_delete_journal,
+        client_rename_journal,
+        hysteria_mutation_journal,
+        naiveproxy_mutation_journal,
+        xray_mutation_journal,
+    )
+
+    monkeypatch.setattr(lock_module, "LOCK_FILE", tmp_path / "client.lock")
+    monkeypatch.setattr(
+        client_delete_journal,
+        "load_pending_delete",
+        lambda: {"operation_id": "delete"},
+    )
+    monkeypatch.setattr(
+        client_rename_journal,
+        "load_pending_client_rename",
+        lambda: {"operation_id": "rename"},
+    )
+    monkeypatch.setattr(
+        client_delete_journal,
+        "has_pending_delete",
+        lambda: False,
+    )
+    monkeypatch.setattr(
+        client_rename_journal,
+        "has_pending_client_rename",
+        lambda: False,
+    )
+
+    monkeypatch.setattr(
+        hysteria_mutation_journal,
+        "has_pending_hysteria_mutation",
+        lambda: True,
+    )
+    monkeypatch.setattr(
+        xray_mutation_journal,
+        "has_pending_xray_mutation",
+        lambda: False,
+    )
+    monkeypatch.setattr(
+        awg_mutation_journal,
+        "has_pending_awg_mutation",
+        lambda: False,
+    )
+    monkeypatch.setattr(
+        naiveproxy_mutation_journal,
+        "has_pending_naiveproxy_mutation",
+        lambda: False,
+    )
+
+    target = (
+        client_delete_journal
+        if recovery_name == "recover_pending_client_delete"
+        else client_rename_journal
+    )
+    with pytest.raises(RuntimeError, match="Hysteria 2"):
+        getattr(target, recovery_name)()

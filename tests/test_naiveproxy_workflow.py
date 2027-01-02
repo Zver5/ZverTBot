@@ -7,6 +7,8 @@ from handlers import client_delivery
 from handlers.admin.vpn_config import _format_summary, _parameter_text
 from handlers.client import menu as client_menu
 from services import client_service
+from services.native_mutation import NativeMutationResult, NativeMutationState
+from tests import make_vpn_clients
 from ui import keyboards, messages
 
 
@@ -22,8 +24,10 @@ def test_naiveproxy_callbacks_are_registered():
 def test_get_client_protocol_detects_naiveproxy_user(monkeypatch):
     monkeypatch.setattr(
         client_service,
-        "get_users_list",
-        lambda protocol: ["alice"] if protocol == "naiveproxy" else [],
+        "list_vpn_clients",
+        lambda protocol: (
+            make_vpn_clients(["alice"], protocol) if protocol == "naiveproxy" else ()
+        ),
     )
 
     assert client_service.get_client_protocol("alice") == "naiveproxy"
@@ -48,10 +52,12 @@ def test_delete_client_removes_naiveproxy_user_and_commits_metadata(monkeypatch)
         lambda username, proto=None: calls.append(("metadata", username, proto)),
     )
 
-    def fake_delete(username, *, on_commit=None):
+    def fake_delete(username, *, on_commit=None, operation_id=None):
         calls.append(("delete", username))
         on_commit()
-        return True, "deleted"
+        return NativeMutationResult(
+            True, "deleted", NativeMutationState.COMMITTED, operation_id
+        )
 
     monkeypatch.setattr(client_service, "naiveproxy_delete_user", fake_delete)
 
@@ -149,8 +155,10 @@ def test_naiveproxy_client_help_uses_real_line_breaks(monkeypatch):
     )
     monkeypatch.setattr(
         client_menu,
-        "get_users_list",
-        lambda protocol: ["alice"] if protocol == "naiveproxy" else [],
+        "list_vpn_clients",
+        lambda protocol: (
+            make_vpn_clients(["alice"], protocol) if protocol == "naiveproxy" else ()
+        ),
     )
     monkeypatch.setattr(
         client_menu,

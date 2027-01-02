@@ -1,6 +1,6 @@
 """Application-layer adapters that collect data for pure admin keyboards."""
 
-from services.client_service import get_users_list
+from services.client_service import list_vpn_clients
 from services.update_checker import get_update_info
 from services.vpn_config_status import (
     get_configurable_protocols,
@@ -21,7 +21,7 @@ _PROTOCOLS = ("vless", "awg", "hysteria", "naiveproxy")
 
 
 def _total_clients() -> int:
-    return sum(len(get_users_list(protocol)) for protocol in _PROTOCOLS)
+    return sum(len(list_vpn_clients(protocol)) for protocol in _PROTOCOLS)
 
 
 def build_main_menu_keyboard():
@@ -59,7 +59,7 @@ def build_clients_manage_menu_keyboard():
         "naiveproxy": "naiveproxy",
     }
     client_counts = {
-        protocol: len(get_users_list(protocol))
+        protocol: len(list_vpn_clients(protocol))
         for service, protocol in protocol_by_service.items()
         if service in installed
     }

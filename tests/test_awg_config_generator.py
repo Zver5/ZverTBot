@@ -84,6 +84,48 @@ def test_awg_get_config_success(monkeypatch, tmp_path):
     assert "AllowedIPs = 0.0.0.0/0, ::/0" in result
 
 
+
+def test_awg_get_config_formats_ipv6_endpoint(monkeypatch):
+    monkeypatch.setattr(
+        cg,
+        "load_awg_registry",
+        lambda: {
+            "test_user": {
+                "privkey": "CLIENT_PRIVATE_KEY",
+                "ip": "10.66.66.8",
+                "pubkey": "CLIENT_PUBLIC_KEY",
+            }
+        },
+    )
+    monkeypatch.setattr(cg, "SERVER_IP", "2001:db8::1")
+    monkeypatch.setattr(
+        cg,
+        "get_awg_server_params",
+        lambda: (
+            "SERVER_PUBLIC_KEY",
+            {
+                "Jc": "8",
+                "Jmin": "50",
+                "Jmax": "1000",
+                "S1": "117",
+                "S2": "74",
+                "S3": "63",
+                "S4": "82",
+                "H1": "127034270-227034269",
+                "H2": "860555595-960555594",
+                "H3": "1181708860-1281708859",
+                "H4": "1849055827-1949055826",
+            },
+        ),
+    )
+    monkeypatch.setattr(cg, "get_awg_port", lambda: "51820")
+
+    result = cg.awg_get_config("test_user")
+
+    assert result is not None
+    assert "Endpoint = [2001:db8::1]:51820" in result
+
+
 def test_awg_get_config_client_not_found(monkeypatch):
     """
     Если клиента нет в реестре — конфиг не создается.

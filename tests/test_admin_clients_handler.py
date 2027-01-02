@@ -2,6 +2,7 @@
 Тесты для handlers/admin/clients.py
 """
 
+import shutil
 from pathlib import Path
 from unittest.mock import MagicMock, Mock, patch
 
@@ -18,6 +19,7 @@ from handlers.admin.clients import (
     process_search_input,
 )
 from handlers.admin.management import handle_management_part4_callback
+from tests import make_vpn_clients
 
 
 @pytest.fixture(autouse=True)
@@ -97,8 +99,12 @@ class TestClientsMarkdownEscaping:
             patch("handlers.admin.clients.safe_delete"),
             patch("handlers.admin.clients.validate_username", return_value=True),
             patch(
-                "handlers.admin.clients.get_users_list",
-                side_effect=lambda proto: ["old_test"] if proto == "vless" else [],
+                "handlers.admin.clients.list_vpn_clients",
+                side_effect=lambda proto: (
+                    make_vpn_clients(["old_test"], proto)
+                    if proto == "vless"
+                    else ()
+                ),
             ),
             patch("handlers.admin.clients.rename_client"),
             patch("handlers.admin.clients.log_action"),
@@ -125,7 +131,10 @@ class TestHandleListsDeleteCallback:
                 "handlers.admin.clients.submit_background_task",
                 return_value=Mock(),
             ) as mock_task,
-            patch("handlers.admin.clients.get_users_list", return_value=[]),
+            patch(
+                "handlers.admin.clients.list_vpn_clients",
+                return_value=make_vpn_clients([]),
+            ),
             patch(
                 "handlers.admin.clients.build_protocol_list_keyboard",
                 return_value="KB",
@@ -144,7 +153,10 @@ class TestHandleListsDeleteCallback:
                 "handlers.admin.clients.submit_background_task",
                 return_value=Mock(),
             ) as mock_task,
-            patch("handlers.admin.clients.get_users_list", return_value=[]),
+            patch(
+                "handlers.admin.clients.list_vpn_clients",
+                return_value=make_vpn_clients([]),
+            ),
             patch(
                 "handlers.admin.clients.build_protocol_list_keyboard",
                 return_value="KB",
@@ -193,8 +205,12 @@ class TestHandleListsDeleteCallback:
         ):
             handle_qr_config_callback(mock_bot, 111222, mock_call, "conf:vless:user1")
 
-    def test_conf_awg(self, mock_bot, mock_call, tmp_path):
+    def test_conf_awg(self, mock_bot, mock_call):
         with (
+            patch(
+                "handlers.client_delivery.get_awg_listen_port",
+                return_value="58352",
+            ),
             patch(
                 "handlers.client_delivery.awg_get_config",
                 return_value="AWG TEST CONFIG",
@@ -203,19 +219,16 @@ class TestHandleListsDeleteCallback:
                 "handlers.client_delivery.load_awg_registry",
                 return_value={"user1": {"ip": "10.66.66.10"}},
             ),
-            patch("handlers.client_delivery.get_awg_listen_port", return_value=58352),
-            patch.object(
-                __import__("handlers.client_delivery", fromlist=["tempfile"]).tempfile,
-                "tempdir",
-                str(tmp_path),
-            ),
             patch(
                 "handlers.client_delivery.subprocess.run",
                 side_effect=lambda *args, **kwargs: Path(
                     args[0][args[0].index("-o") + 1]
                 ).write_bytes(b"fake qr"),
             ),
-
+            patch(
+                "handlers.client_delivery.os.path.exists",
+                side_effect=lambda path: Path(path).exists(),
+            ),
         ):
             result = handle_qr_config_callback(
                 mock_bot, 111222, mock_call, "conf:awg:user1"
@@ -225,7 +238,6 @@ class TestHandleListsDeleteCallback:
         mock_bot.answer_callback_query.assert_not_called()
         mock_bot.send_photo.assert_called_once()
         mock_bot.send_document.assert_called_once()
-        assert list(tmp_path.iterdir()) == []
 
     def test_search_vless(self, mock_bot, mock_call):
         result = handle_search_callback(
@@ -484,7 +496,10 @@ class TestProcessRename:
                 patch("handlers.admin.clients.INPUT_REQUEST_MSGS", {}),
                 patch("handlers.admin.clients.safe_delete"),
                 patch("handlers.admin.clients.validate_username", return_value=True),
-                patch("handlers.admin.clients.get_users_list", return_value=[]),
+                patch(
+                    "handlers.admin.clients.list_vpn_clients",
+                    return_value=make_vpn_clients([]),
+                ),
             ):
                 process_rename_menu(message)
                 mock_bot.reply_to.assert_called_once()
@@ -503,10 +518,12 @@ class TestProcessRename:
                 patch("handlers.admin.clients.INPUT_REQUEST_MSGS", {}),
                 patch("handlers.admin.clients.safe_delete"),
                 patch("handlers.admin.clients.validate_username", return_value=True),
-                patch("handlers.admin.clients.get_users_list") as mock_cache,
+                patch("handlers.admin.clients.list_vpn_clients") as mock_cache,
             ):
                 mock_cache.side_effect = lambda proto: (
-                    ["old", "new"] if proto == "vless" else []
+                    make_vpn_clients(["old", "new"], proto)
+                    if proto == "vless"
+                    else ()
                 )
                 process_rename_menu(message)
                 mock_bot.reply_to.assert_called_once()
@@ -525,7 +542,7 @@ class TestProcessRename:
                 patch("handlers.admin.clients.INPUT_REQUEST_MSGS", {}),
                 patch("handlers.admin.clients.safe_delete"),
                 patch("handlers.admin.clients.validate_username", return_value=True),
-                patch("handlers.admin.clients.get_users_list") as mock_cache,
+                patch("handlers.admin.clients.list_vpn_clients") as mock_cache,
                 patch("handlers.admin.clients.rename_client", return_value=None),
                 patch("handlers.admin.clients.log_action") as mock_log,
                 patch(
@@ -538,7 +555,9 @@ class TestProcessRename:
                 ) as mock_render,
             ):
                 mock_cache.side_effect = lambda proto: (
-                    ["old"] if proto == "vless" else []
+                    make_vpn_clients(["old"], proto)
+                    if proto == "vless"
+                    else ()
                 )
 
                 input_messages = {
@@ -587,14 +606,16 @@ class TestProcessRename:
                 patch("handlers.admin.clients.INPUT_REQUEST_MSGS", {}),
                 patch("handlers.admin.clients.safe_delete"),
                 patch("handlers.admin.clients.validate_username", return_value=True),
-                patch("handlers.admin.clients.get_users_list") as mock_cache,
+                patch("handlers.admin.clients.list_vpn_clients") as mock_cache,
                 patch(
                     "handlers.admin.clients.rename_client",
                     return_value=["Ошибка 1", "Ошибка 2"],
                 ),
             ):
                 mock_cache.side_effect = lambda proto: (
-                    ["old"] if proto == "vless" else []
+                    make_vpn_clients(["old"], proto)
+                    if proto == "vless"
+                    else ()
                 )
                 process_rename_menu(message)
                 mock_bot.reply_to.assert_not_called()
@@ -696,8 +717,8 @@ def test_confirm_delete_success(mock_bot, mock_call):
             "handlers.admin.clients.delete_client_service",
         ),
         patch(
-            "handlers.admin.clients.get_users_list",
-            return_value=["user2"],
+            "handlers.admin.clients.list_vpn_clients",
+            return_value=make_vpn_clients(["user2"]),
         ),
         patch(
             "handlers.admin.clients.build_protocol_list_keyboard",
@@ -798,8 +819,8 @@ def test_process_search_input_sends_filtered_clients(mock_bot):
     with (
         patch("handlers.admin.clients.is_admin_actor", return_value=True),
         patch(
-            "handlers.admin.clients.get_users_list",
-            return_value=["user1", "other", "testuser"],
+            "handlers.admin.clients.list_vpn_clients",
+            return_value=make_vpn_clients(["user1", "other", "testuser"]),
         ),
         patch(
             "handlers.admin.clients.build_protocol_list_keyboard",
@@ -831,8 +852,8 @@ def test_process_search_input_sends_not_found_message(mock_bot):
     with (
         patch("handlers.admin.clients.is_admin_actor", return_value=True),
         patch(
-            "handlers.admin.clients.get_users_list",
-            return_value=["user1", "other"],
+            "handlers.admin.clients.list_vpn_clients",
+            return_value=make_vpn_clients(["user1", "other"]),
         ),
     ):
         clients_module.bot = mock_bot
@@ -852,8 +873,8 @@ def test_process_search_input_handles_delete_error_and_no_results(mock_bot):
     with (
         patch("handlers.admin.clients.is_admin_actor", return_value=True),
         patch(
-            "handlers.admin.clients.get_users_list",
-            return_value=[],
+            "handlers.admin.clients.list_vpn_clients",
+            return_value=make_vpn_clients([]),
         ),
         patch(
             "handlers.admin.clients.safe_delete",
@@ -885,7 +906,7 @@ def test_handle_create_client_callback_returns_false_for_unknown_data(
 
 
 def test_qr_select_default_covers_missing_link_extra_port_and_cleanup(
-    mock_bot, mock_call
+    mock_bot, mock_call, tmp_path
 ):
     links = {
         443: "vless://first",
@@ -907,12 +928,16 @@ def test_qr_select_default_covers_missing_link_extra_port_and_cleanup(
             ],
         ),
         patch("handlers.admin.clients.load_xray_config", return_value={}),
+        patch("handlers.admin.clients.tempfile.tempdir", str(tmp_path)),
         patch("handlers.admin.clients.subprocess.run") as run,
         patch(
             "handlers.admin.clients.os.path.exists",
             return_value=True,
         ),
-        patch("handlers.admin.clients.os.remove") as remove,
+        patch(
+            "handlers.admin.clients.shutil.rmtree",
+            wraps=shutil.rmtree,
+        ) as remove,
         patch("builtins.open", MagicMock()),
     ):
         result = handle_qr_config_callback(
@@ -926,6 +951,7 @@ def test_qr_select_default_covers_missing_link_extra_port_and_cleanup(
     assert result.show_alert is False
     assert run.call_count == 2
     assert remove.call_count == 2
+    assert list(tmp_path.iterdir()) == []
     assert mock_bot.send_photo.call_count == 2
 
     captions = [call.kwargs["caption"] for call in mock_bot.send_photo.call_args_list]
@@ -964,20 +990,43 @@ class TestHysteriaCredentialRotation:
         assert any("back" in callback.lower() for callback in callbacks)
 
     def test_confirm_rotation_success(self, mock_bot, mock_call):
-        from unittest.mock import patch
+        from services.vpn_contracts import (
+            VpnClient,
+            VpnConnectionLink,
+            VpnCredentialRotationResult,
+            VpnOperationResult,
+            VpnOperationStatus,
+            VpnProtocol,
+            VpnSecret,
+        )
+
+        link = VpnConnectionLink(
+            VpnSecret(
+                "hysteria2://alice%3ANEW_SECRET@example.com:53743/"
+                "?obfs=salamander&obfs-password=shared-secret"
+                "&sni=example.com&insecure=0"
+            ),
+            VpnProtocol.HYSTERIA,
+            "alice",
+            endpoint_port=53743,
+        )
+        rotation = VpnCredentialRotationResult(
+            VpnOperationResult(VpnOperationStatus.SUCCEEDED, "rotated"),
+            client=VpnClient("alice", VpnProtocol.HYSTERIA),
+            credential=VpnSecret("NEW_SECRET"),
+            connection_links=(link,),
+        )
+        service = Mock()
+        service.rotate_credentials.return_value = rotation
 
         with (
             patch(
-                "handlers.admin.clients.hysteria_rotate_credentials",
-                return_value=(True, "updated"),
-            ) as rotate,
-            patch(
-                "handlers.admin.clients.hysteria_get_link",
-                return_value="hysteria2://alice:NEW_SECRET@example.com:53743/",
+                "handlers.admin.clients.get_vpn_credential_rotation_service",
+                return_value=service,
             ),
             patch(
-                "handlers.admin.clients.send_qr_or_conf",
-            ) as send_qr,
+                "handlers.admin.clients.send_connection_link_snapshot",
+            ) as send_snapshot,
             patch(
                 "handlers.admin.clients.submit_background_task",
                 side_effect=_run_background_task_inline,
@@ -992,25 +1041,27 @@ class TestHysteriaCredentialRotation:
             )
 
         assert result.text == "⏳ Обновляю пароль и ссылку..."
-        rotate.assert_called_once_with("alice")
-        send_qr.assert_called_once_with(
-            mock_bot,
-            111222,
-            "alice",
-            "hysteria",
-        )
+        service.rotate_credentials.assert_called_once_with("alice")
+        send_snapshot.assert_called_once_with(mock_bot, 111222, "alice", link)
         assert "QR-код" in mock_bot.send_message.call_args.args[1]
         log_action.assert_called_once()
 
     def test_confirm_rotation_failure_does_not_send_link(self, mock_bot, mock_call):
-        from unittest.mock import patch
+        from services.vpn_contracts import (
+            VpnCredentialRotationResult,
+            VpnOperationResult,
+            VpnOperationStatus,
+        )
 
+        service = Mock()
+        service.rotate_credentials.return_value = VpnCredentialRotationResult(
+            VpnOperationResult(VpnOperationStatus.FAILED, "internal error")
+        )
         with (
             patch(
-                "handlers.admin.clients.hysteria_rotate_credentials",
-                return_value=(False, "internal error"),
+                "handlers.admin.clients.get_vpn_credential_rotation_service",
+                return_value=service,
             ),
-            patch("handlers.admin.clients.hysteria_get_link") as get_link,
             patch(
                 "handlers.admin.clients.submit_background_task",
                 side_effect=_run_background_task_inline,
@@ -1024,23 +1075,32 @@ class TestHysteriaCredentialRotation:
                 "confirm_rotate_hysteria:alice",
             )
 
-        get_link.assert_not_called()
+        service.rotate_credentials.assert_called_once_with("alice")
         mock_bot.send_message.assert_not_called()
         error_text = mock_bot.edit_message_text.call_args.args[0]
         assert "Не удалось обновить данные" in error_text
         assert "internal error" not in error_text
 
     def test_link_generation_failure_shows_generic_error(self, mock_bot, mock_call):
-        from unittest.mock import patch
+        from services.vpn_contracts import (
+            VpnClient,
+            VpnCredentialRotationResult,
+            VpnOperationResult,
+            VpnOperationStatus,
+            VpnProtocol,
+            VpnSecret,
+        )
 
+        service = Mock()
+        service.rotate_credentials.return_value = VpnCredentialRotationResult(
+            VpnOperationResult(VpnOperationStatus.PARTIAL, "link unavailable"),
+            client=VpnClient("alice", VpnProtocol.HYSTERIA),
+            credential=VpnSecret("new-password"),
+        )
         with (
             patch(
-                "handlers.admin.clients.hysteria_rotate_credentials",
-                return_value=(True, "updated"),
-            ),
-            patch(
-                "handlers.admin.clients.hysteria_get_link",
-                side_effect=RuntimeError("private secret must not leak"),
+                "handlers.admin.clients.get_vpn_credential_rotation_service",
+                return_value=service,
             ),
             patch(
                 "handlers.admin.clients.submit_background_task",
@@ -1059,10 +1119,186 @@ class TestHysteriaCredentialRotation:
         error_text = mock_bot.edit_message_text.call_args.args[0]
         assert "Пароль клиента уже обновлён" in error_text
         assert "Старая ссылка больше не работает" in error_text
-        assert "private secret" not in error_text
 
     def test_invalid_rotation_username(self, mock_bot, mock_call):
         result = handle_hysteria_rotate_callback(
             mock_bot, 111222, mock_call, "rotate_hysteria:"
         )
         assert result.text == "❌ Некорректный клиент"
+
+
+def test_create_delivery_failure_does_not_repeat_server_mutation(mock_bot):
+    from services.vpn_contracts import VpnOperationStatus
+
+    message = Mock()
+    message.chat.id = 111222
+    message.from_user.id = 111222
+    message.text = "alice"
+    mock_bot.send_message.return_value = Mock(message_id=22)
+
+    creation = Mock()
+    creation.operation.status = VpnOperationStatus.SUCCEEDED
+    creation.connection_links = (Mock(),)
+    provisioner = Mock()
+    provisioner.create_client.return_value = creation
+
+    with (
+        patch("handlers.admin.clients.bot", mock_bot),
+        patch(
+            "handlers.admin.clients.get_vpn_client_provision_service",
+            return_value=provisioner,
+        ),
+        patch(
+            "handlers.admin.clients.send_connection_link_snapshot",
+            side_effect=RuntimeError("Telegram delivery interrupted"),
+        ),
+        patch("handlers.admin.clients.build_client_card", return_value="CARD"),
+        patch("handlers.admin.clients.client_card_kb", return_value="KB"),
+        patch("handlers.admin.clients.log_action") as log_action,
+        patch("handlers.admin.clients.safe_delete"),
+    ):
+        clients_module.handle_add_input(message, "add_vless")
+
+    provisioner.create_client.assert_called_once_with("alice")
+    sent_texts = [call.args[1] for call in mock_bot.send_message.call_args_list]
+    assert any("Клиент создан" in text for text in sent_texts)
+    assert any(
+        "Повторно запросите данные из карточки клиента" in text
+        for text in sent_texts
+    )
+    assert any(
+        call.args[2] == "PARTIAL"
+        for call in log_action.call_args_list
+    )
+    assert not any(
+        call.args[2] == "SUCCESS"
+        for call in log_action.call_args_list
+    )
+
+
+def test_hysteria_rotation_delivery_failure_is_logged_partial(mock_bot, mock_call):
+    from services.vpn_contracts import VpnOperationStatus
+
+    rotation = Mock()
+    rotation.operation.status = VpnOperationStatus.SUCCEEDED
+    rotation.connection_links = (Mock(),)
+    rotation_service = Mock()
+    rotation_service.rotate_credentials.return_value = rotation
+
+    with (
+        patch(
+            "handlers.admin.clients.get_vpn_credential_rotation_service",
+            return_value=rotation_service,
+        ),
+        patch(
+            "handlers.admin.clients.send_connection_link_snapshot",
+            side_effect=RuntimeError("Telegram delivery interrupted"),
+        ),
+        patch(
+            "handlers.admin.clients.submit_background_task",
+            side_effect=_run_background_task_inline,
+        ),
+        patch("handlers.admin.clients.log_action") as log_action,
+    ):
+        clients_module.handle_hysteria_rotate_callback(
+            mock_bot,
+            111222,
+            mock_call,
+            f"{clients_module.CONFIRM_ROTATE_HYSTERIA_PREFIX}alice",
+        )
+
+    rotation_service.rotate_credentials.assert_called_once_with("alice")
+    assert any(
+        call.args[0:3] == ("HYSTERIA ROTATION", "alice", "PARTIAL")
+        for call in log_action.call_args_list
+    )
+    assert not any(
+        call.args[0:3] == ("HYSTERIA ROTATION", "alice", "SUCCESS")
+        for call in log_action.call_args_list
+    )
+
+
+
+def test_conf_vless_multiple_inbounds_shows_selection_keyboard(mock_bot, monkeypatch):
+    from handlers.client_delivery import send_qr_or_conf
+
+    monkeypatch.setattr(
+        "handlers.client_delivery.xray_get_link",
+        lambda _username: (
+            "vless://uuid@server.example:443?security=reality"
+            "\nvless://uuid@server.example:8443?security=reality"
+        ),
+    )
+    monkeypatch.setattr(
+        "handlers.client_delivery.vless_inbound_label",
+        lambda port: f"VLESS · {port}",
+    )
+
+    send_qr_or_conf(
+        mock_bot,
+        111222,
+        "user1",
+        "vless",
+        config_only=True,
+    )
+
+    mock_bot.send_message.assert_called_once()
+    keyboard = mock_bot.send_message.call_args.kwargs["reply_markup"]
+    callbacks = {
+        button.callback_data
+        for row in keyboard.keyboard
+        for button in row
+    }
+    assert callbacks == {
+        "conf:vless:user1*443",
+        "conf:vless:user1*8443",
+        "conf:vless:user1*all",
+        "nav:back",
+    }
+
+
+def test_conf_vless_selected_inbound_sends_only_selected_link(mock_bot, monkeypatch):
+    link = "vless://uuid@server.example:443?security=reality"
+    monkeypatch.setattr(
+        clients_module,
+        "xray_get_link_for_port",
+        lambda username, port: link if (username, port) == ("user1", 443) else None,
+    )
+    monkeypatch.setattr(
+        clients_module,
+        "vless_inbound_label",
+        lambda port: f"VLESS · {port}",
+    )
+
+    result = handle_qr_config_callback(
+        mock_bot,
+        111222,
+        Mock(),
+        "conf:vless:user1*443",
+    )
+
+    assert result.text == "📄 Отправлена конфигурация 443"
+    mock_bot.send_message.assert_called_once()
+    assert link in mock_bot.send_message.call_args.args[1]
+
+
+def test_conf_vless_all_inbounds_forwards_force_all(mock_bot, monkeypatch):
+    send = Mock()
+    monkeypatch.setattr(clients_module, "send_qr_or_conf", send)
+
+    result = handle_qr_config_callback(
+        mock_bot,
+        111222,
+        Mock(),
+        "conf:vless:user1*all",
+    )
+
+    assert result.text == "📄 Отправляю все конфигурации для user1"
+    send.assert_called_once_with(
+        mock_bot,
+        111222,
+        "user1",
+        "vless",
+        config_only=True,
+        force_all=True,
+    )

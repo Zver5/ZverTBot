@@ -1,6 +1,7 @@
 """Telegram adapters for VPN client delivery and action history."""
 
 import os
+import shutil
 import subprocess
 import tempfile
 from io import BytesIO
@@ -50,6 +51,8 @@ def vless_inbound_label(port):
     return f"VLESS · {port} · назначение не указано"
 
 
+
+
 @profile()
 def send_qr_or_conf(
     bot,
@@ -58,14 +61,16 @@ def send_qr_or_conf(
     proto,
     config_only=False,
     force_all=False,
+    *,
+    config_snapshot=None,
+    assigned_address=None,
 ):
     """
     Отправляет QR или конфигурацию.
 
     VLESS:
         - config_only=False — QR;
-        - config_only=True — один конфиг сразу или выбор inbound, если их несколько;
-        - force_all=True — отправить все конфиги без выбора.
+        - config_only=True — VLESS-ссылки без QR.
 
     AWG:
         - QR + конфигурация.
@@ -77,13 +82,11 @@ def send_qr_or_conf(
     AWG:
         - сразу отправляет QR + конфигурацию.
     """
-    qr_file = tempfile.NamedTemporaryFile(
-        prefix=f"qr_{username}_",
-        suffix=".png",
-        delete=False,
-    )
-    qr_path = qr_file.name
-    qr_file.close()
+    # Keep the pathname inside a private directory while qrencode opens it.
+    # A closed NamedTemporaryFile in shared /tmp leaves a symlink-replacement
+    # window between close() and the subprocess opening the path.
+    qr_dir = tempfile.mkdtemp(prefix="zvertbot-qr-")
+    qr_path = os.path.join(qr_dir, "qr.png")
     post_qr_message = None
 
     try:
@@ -302,7 +305,11 @@ def send_qr_or_conf(
             )
 
         elif proto == "awg":
-            conf = awg_get_config(username)
+            conf = (
+                config_snapshot
+                if config_snapshot is not None
+                else awg_get_config(username)
+            )
 
             if not conf:
                 raise ValueError("Config not found")
@@ -323,13 +330,35 @@ def send_qr_or_conf(
                 check=True,
             )
 
-            listen_port = get_awg_listen_port() or "N/A"
+            endpoint = None
+            if config_snapshot is not None:
+                endpoint = next(
+                    (
+                        line.split("=", 1)[1].strip()
+                        for line in conf.splitlines()
+                        if line.strip().lower().startswith("endpoint")
+                        and "=" in line
+                    ),
+                    None,
+                )
+            listen_port = (
+                endpoint.rsplit(":", 1)[-1]
+                if endpoint
+                else get_awg_listen_port() or "N/A"
+            )
+            server_label = (
+                endpoint if endpoint else f"{SERVER_IP}:{listen_port}"
+            )
 
-            client_ip = load_awg_registry().get(username, {}).get("ip", "N/A")
+            client_ip = (
+                assigned_address
+                if assigned_address is not None
+                else load_awg_registry().get(username, {}).get("ip", "N/A")
+            )
 
             caption = (
                 f"📤 *AWG QR + Конфиг:* `{username}`\n"
-                f"🔹 Сервер: `{SERVER_IP}:{listen_port}`\n"
+                f"🔹 Сервер: `{server_label}`\n"
                 f"📍 Ваш IP: `{client_ip}`\n"
                 "Amnezia VPN: Импорт QR"
             )
@@ -354,7 +383,11 @@ def send_qr_or_conf(
 
         # AWG дополнительно отдаёт сам .conf-файл.
         if proto == "awg":
-            conf = awg_get_config(username)
+            conf = (
+                config_snapshot
+                if config_snapshot is not None
+                else awg_get_config(username)
+            )
 
             if not conf:
                 raise ValueError("AWG config not found")
@@ -371,8 +404,68 @@ def send_qr_or_conf(
             )
 
     finally:
-        if os.path.exists(qr_path):
-            os.remove(qr_path)
+        shutil.rmtree(qr_dir, ignore_errors=True)
+
+
+
+def send_connection_link_snapshot(bot, chat_id, username, connection_link):
+    """Send an immutable protocol link snapshot without re-reading mutable config."""
+    from urllib.parse import parse_qs
+
+    from services.vpn_contracts import VpnProtocol
+
+    labels = {
+        VpnProtocol.VLESS: ("VLESS (Reality)", "TCP"),
+        VpnProtocol.HYSTERIA: ("Hysteria 2", "UDP"),
+        VpnProtocol.NAIVEPROXY: ("NaiveProxy", "TCP"),
+    }
+    details = labels.get(connection_link.protocol)
+    if details is None:
+        raise ValueError("Unsupported protocol for connection-link snapshot delivery")
+
+    link = connection_link.uri.reveal()
+    parsed = urlsplit(link)
+    port = parsed.port
+    if not parsed.hostname or not port:
+        raise ValueError("Connection link snapshot has no endpoint host or port")
+    default_label, transport = details
+    label = connection_link.label or default_label
+    sni = parse_qs(parsed.query).get("sni", [parsed.hostname])[0]
+
+    # Keep the pathname inside a private directory while qrencode opens it.
+    # A closed NamedTemporaryFile in shared /tmp leaves a symlink-replacement
+    # window between close() and the subprocess opening the path.
+    qr_dir = tempfile.mkdtemp(prefix="zvertbot-qr-")
+    qr_path = os.path.join(qr_dir, "qr.png")
+    try:
+        subprocess.run(
+            ["qrencode", "-t", "png", "-o", qr_path, "-l", "L", "-s", "3", link],
+            check=True,
+        )
+        caption = (
+            f"🔐 *{label} QR:* `{escape_md(username)}`\n"
+            f"🌐 Сервер: `{parsed.hostname}:{port}`\n"
+            f"🔌 Транспорт: `{transport}`\n"
+            f"🔹 SNI: `{sni}`"
+        )
+        with open(qr_path, "rb") as photo:
+            bot.send_photo(
+                chat_id,
+                photo,
+                caption=caption,
+                parse_mode="Markdown",
+            )
+        bot.send_message(
+            chat_id,
+            (
+                f"🔗 *Конфигурация для: {escape_md(username)}*\n"
+                f"*📱 {label} · порт: {port}*\n"
+                f"```{link}```"
+            ),
+            parse_mode="Markdown",
+        )
+    finally:
+        shutil.rmtree(qr_dir, ignore_errors=True)
 
 
 def show_history_action(bot, cid, mid=None):

@@ -4,6 +4,7 @@ from collections.abc import Callable, Iterable
 from pathlib import Path
 
 from services.cascade.recovery_journal import load_pending_cascade_recovery
+from services.native_mutation import NativeRollbackError
 from services.xray import config_manager
 from services.xray.config_backup import create_config_backup
 from utils.atomic import atomic_write
@@ -48,7 +49,9 @@ def apply_xray_config(
     verify_ports: Iterable[int] = (),
     listener_check: Callable[[int], bool] | None = None,
     on_commit: Callable[[], None] | None = None,
+    before_apply: Callable[[dict | None, str], None] | None = None,
     cascade_operation_id: str | None = None,
+    force_apply: bool = False,
 ) -> dict:
     """Apply Xray config with stale checks, backup, service verification and rollback.
 
@@ -122,8 +125,11 @@ def apply_xray_config(
             f"Xray сейчас не активен (state={old_state}). Изменения не применены."
         )
 
-    if current is not None and candidate == current:
+    if current is not None and candidate == current and not force_apply:
         return {"changed": False, "backup": None}
+
+    if before_apply is not None:
+        before_apply(current, old_state)
 
     backup = None
     write_attempted = False
@@ -201,9 +207,12 @@ def apply_xray_config(
 
         if rollback_errors:
             backup_text = f" Резервная копия: {backup}" if backup else ""
-            raise RuntimeError(
-                f"Применение Xray config не выполнено: {original_error}. "
-                f"ОШИБКИ ОТКАТА: {'; '.join(rollback_errors)}.{backup_text}"
+            raise NativeRollbackError(
+                (
+                    f"Применение Xray config не выполнено: {original_error}. "
+                    f"ОШИБКИ ОТКАТА: {'; '.join(rollback_errors)}.{backup_text}"
+                ),
+                rollback_errors,
             ) from original_error
 
         backup_text = f" Резервная копия: {backup}" if backup else ""

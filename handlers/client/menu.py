@@ -27,7 +27,7 @@ from services.bindings import (
     get_client_bindings,
     get_pending_bindings,
 )
-from services.client_service import get_client_protocol, get_users_list
+from services.client_service import get_client_protocol, list_vpn_clients
 from services.stats import get_client_stats_text
 from ui.client_menu import (
     get_client_account_screen,
@@ -99,10 +99,10 @@ def render_client_help(bot, cid, message_id):
     if not isinstance(client_list, list):
         client_list = [client_list] if client_list else []
 
-    users_vless = get_users_list("vless")
-    users_awg = get_users_list("awg")
-    users_hysteria = get_users_list("hysteria")
-    users_naiveproxy = get_users_list("naiveproxy")
+    users_vless = {client.username for client in list_vpn_clients("vless")}
+    users_awg = {client.username for client in list_vpn_clients("awg")}
+    users_hysteria = {client.username for client in list_vpn_clients("hysteria")}
+    users_naiveproxy = {client.username for client in list_vpn_clients("naiveproxy")}
 
     has_vless = any(acc in users_vless for acc in client_list)
     has_awg = any(acc in users_awg for acc in client_list)

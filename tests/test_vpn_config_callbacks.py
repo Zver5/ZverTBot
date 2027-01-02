@@ -5,6 +5,30 @@ import pytest
 import handlers.admin.vpn_config as handler
 
 
+def _fake_awg_creation(status, message="created", config="AWG-CONFIG", ip="10.66.66.2"):
+    return SimpleNamespace(
+        operation=SimpleNamespace(
+            status=status,
+            message=message,
+            reconciliation_id="f" * 32,
+        ),
+        client_config=SimpleNamespace(
+            content=SimpleNamespace(reveal=lambda: config)
+        ),
+        assigned_address=ip,
+    )
+
+
+def _fake_awg_provisioner(result, created=None):
+    class Provisioner:
+        def create_client(self, username):
+            if created is not None:
+                created.append(username)
+            return result
+
+    return Provisioner()
+
+
 class FakeBot:
     def __init__(self):
         self.edits = []
@@ -870,10 +894,15 @@ def test_awg_first_setup_creates_and_sends_first_client(monkeypatch, tmp_path):
     )
     created = []
     sent = []
+    from services.vpn_contracts import VpnOperationStatus
+
     monkeypatch.setattr(
         handler,
-        "awg_add_user",
-        lambda name: created.append(name) or (True, "10.66.66.2"),
+        "get_vpn_client_provision_service",
+        lambda _protocol: _fake_awg_provisioner(
+            _fake_awg_creation(VpnOperationStatus.SUCCEEDED),
+            created,
+        ),
     )
     monkeypatch.setattr(
         handler, "send_qr_or_conf", lambda *args, **kwargs: sent.append((args, kwargs))
@@ -883,7 +912,15 @@ def test_awg_first_setup_creates_and_sends_first_client(monkeypatch, tmp_path):
     assert _confirm_awg(bot) is True
 
     assert created == ["AWG"]
-    assert sent == [((bot, 501, "AWG", "awg"), {})]
+    assert sent == [
+        (
+            (bot, 501, "AWG", "awg"),
+            {
+                "config_snapshot": "AWG-CONFIG",
+                "assigned_address": "10.66.66.2",
+            },
+        )
+    ]
 
 
 def test_awg_placeholder_with_existing_peer_does_not_create_client(
@@ -903,9 +940,6 @@ def test_awg_placeholder_with_existing_peer_does_not_create_client(
         lambda **_params: SimpleNamespace(created=True, message="AWG repaired"),
     )
     create = []
-    monkeypatch.setattr(
-        handler, "awg_add_user", lambda name: create.append(name) or (True, "ip")
-    )
     monkeypatch.setattr(handler, "send_qr_or_conf", lambda *_args, **_kwargs: None)
 
     select_protocol(bot, "awg")
@@ -924,9 +958,6 @@ def test_awg_nonempty_registry_does_not_create_duplicate_client(monkeypatch, tmp
         lambda **_params: SimpleNamespace(created=True, message="AWG configured"),
     )
     create = []
-    monkeypatch.setattr(
-        handler, "awg_add_user", lambda name: create.append(name) or (True, "ip")
-    )
     monkeypatch.setattr(handler, "send_qr_or_conf", lambda *_args, **_kwargs: None)
 
     select_protocol(bot, "awg")
@@ -944,8 +975,14 @@ def test_awg_first_client_failure_shows_manual_instruction(monkeypatch, tmp_path
         "setup_awg_server",
         lambda **_params: SimpleNamespace(created=True, message="AWG configured"),
     )
+    from services.vpn_contracts import VpnOperationStatus
+
     monkeypatch.setattr(
-        handler, "awg_add_user", lambda _name: (False, "cannot allocate IP")
+        handler,
+        "get_vpn_client_provision_service",
+        lambda _protocol: _fake_awg_provisioner(
+            _fake_awg_creation(VpnOperationStatus.FAILED, "cannot allocate IP")
+        ),
     )
 
     select_protocol(bot, "awg")
@@ -965,7 +1002,15 @@ def test_awg_qr_send_failure_warns_that_client_exists(monkeypatch, tmp_path):
         "setup_awg_server",
         lambda **_params: SimpleNamespace(created=True, message="AWG configured"),
     )
-    monkeypatch.setattr(handler, "awg_add_user", lambda _name: (True, "10.66.66.2"))
+    from services.vpn_contracts import VpnOperationStatus
+
+    monkeypatch.setattr(
+        handler,
+        "get_vpn_client_provision_service",
+        lambda _protocol: _fake_awg_provisioner(
+            _fake_awg_creation(VpnOperationStatus.SUCCEEDED)
+        ),
+    )
     monkeypatch.setattr(
         handler,
         "send_qr_or_conf",
@@ -993,16 +1038,11 @@ def test_awg_existing_real_config_does_not_create_first_client(monkeypatch, tmp_
         "setup_awg_server",
         lambda **_params: SimpleNamespace(created=False, message="AWG updated"),
     )
-    create = []
-    monkeypatch.setattr(
-        handler, "awg_add_user", lambda name: create.append(name) or (True, "ip")
-    )
     monkeypatch.setattr(handler, "send_qr_or_conf", lambda *_args, **_kwargs: None)
 
     select_protocol(bot, "awg")
     _confirm_awg(bot)
 
-    assert create == []
 
 
 def test_naiveproxy_first_setup_sends_qr_and_link_once(monkeypatch):

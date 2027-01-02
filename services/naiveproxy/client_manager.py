@@ -14,6 +14,19 @@ from services.naiveproxy.config_manager import (
     save_naive_config,
 )
 from services.naiveproxy.runtime import BINARY
+from services.naiveproxy_mutation_journal import (
+    clear_pending_naiveproxy_mutation,
+    prepare_naiveproxy_mutation,
+    set_naiveproxy_mutation_phase,
+)
+from services.native_mutation import (
+    NativeJournalPublicationError,
+    NativeMutationData,
+    NativeMutationResult,
+    NativeMutationState,
+    NativeRollbackError,
+    native_not_committed,
+)
 from utils.atomic import atomic_write
 from utils.client_operation_lock import client_operation_lock
 from utils.validators import (
@@ -130,6 +143,7 @@ def _apply(
     previous: dict,
     *,
     on_commit=None,
+    before_apply=None,
     start_if_inactive: bool = True,
 ) -> None:
     previous_caddyfile = CADDYFILE.read_text(encoding="utf-8")
@@ -141,6 +155,8 @@ def _apply(
         previous_caddyfile
     )
     migration_restart_succeeded = False
+    if before_apply is not None:
+        before_apply(previous_caddyfile, was_active)
     try:
         save_naive_config(config)
         atomic_write(CADDYFILE, build_caddyfile(config))
@@ -200,10 +216,69 @@ def _apply(
                 )
 
         if rollback_errors:
-            raise RuntimeError(
-                f"{original_error}; ошибки отката: {'; '.join(rollback_errors)}"
+            raise NativeRollbackError(
+                f"{original_error}; ошибки отката: {'; '.join(rollback_errors)}",
+                rollback_errors,
             ) from original_error
         raise
+
+
+
+def _apply_journaled_create(config: dict, previous: dict, username: str) -> None:
+    record = None
+
+    def prepare(previous_caddyfile: str, was_active: bool) -> None:
+        nonlocal record
+        record = prepare_naiveproxy_mutation(
+            username,
+            previous,
+            previous_caddyfile,
+            service_was_active=was_active,
+        )
+
+    try:
+        _apply(config, previous, before_apply=prepare)
+    except NativeRollbackError as exc:
+        if record is not None and exc.operation_id is None:
+            raise NativeRollbackError(
+                str(exc),
+                exc.rollback_errors,
+                operation_id=record["operation_id"],
+            ) from exc
+        raise
+    except Exception as original_error:
+        if record is not None:
+            try:
+                set_naiveproxy_mutation_phase(record["operation_id"], "rolled_back")
+                try:
+                    clear_pending_naiveproxy_mutation(record["operation_id"])
+                except Exception:
+                    # The terminal phase is durable; cleanup can be retried.
+                    pass
+            except Exception as journal_error:
+                raise NativeRollbackError(
+                    "NaiveProxy mutation rolled back but its journal could not be "
+                    f"closed: {journal_error}",
+                    (str(journal_error),),
+                    operation_id=record["operation_id"],
+                ) from original_error
+        raise
+
+    if record is not None:
+        try:
+            set_naiveproxy_mutation_phase(record["operation_id"], "committed")
+        except Exception as journal_error:
+            raise NativeRollbackError(
+                "NaiveProxy config was applied but durable commit could not be "
+                f"recorded: {journal_error}",
+                (str(journal_error),),
+                operation_id=record["operation_id"],
+            ) from journal_error
+        try:
+            clear_pending_naiveproxy_mutation(record["operation_id"])
+        except Exception:
+            # The durable committed phase is authoritative; cleanup can be retried.
+            pass
 
 
 
@@ -231,34 +306,56 @@ def _valid_username(username: str) -> bool:
 
 
 @client_operation_lock
-def naiveproxy_add_user(username: str) -> tuple[bool, str]:
+def naiveproxy_add_user(username: str) -> NativeMutationResult:
     if not _valid_username(username):
-        return False, "Имя клиента: латиница, цифры, _ и -, максимум 64 символа"
+        return native_not_committed(
+            "Имя клиента: латиница, цифры, _ и -, максимум 64 символа"
+        )
     try:
         config = load_naive_config()
         previous = deepcopy(config)
         if any(name.casefold() == username.casefold() for name in config["users"]):
-            return False, f"Клиент {username} уже существует"
+            return native_not_committed(f"Клиент {username} уже существует")
         if not is_username_unique_vless(username):
-            return False, f"Имя {username} уже занято в другом протоколе"
+            return native_not_committed(f"Имя {username} уже занято в другом протоколе")
         if not is_username_unique_awg(username):
-            return False, f"Имя {username} уже занято в другом протоколе"
+            return native_not_committed(f"Имя {username} уже занято в другом протоколе")
         if not is_username_unique_hysteria(username):
-            return False, f"Имя {username} уже занято в другом протоколе"
+            return native_not_committed(f"Имя {username} уже занято в другом протоколе")
 
         password = secrets.token_urlsafe(32)
         config["users"][username] = password
-        _apply(config, previous)
-        return True, password
+        _apply_journaled_create(config, previous, username)
+        return NativeMutationResult(
+            True,
+            "NaiveProxy client created",
+            state=NativeMutationState.COMMITTED,
+            data=NativeMutationData(credential=password),
+        )
+    except NativeJournalPublicationError as exc:
+        return NativeMutationResult(
+            False,
+            str(exc),
+            state=NativeMutationState.UNCERTAIN,
+            operation_id=exc.operation_id,
+        )
+    except NativeRollbackError as exc:
+        return NativeMutationResult(
+            False,
+            str(exc),
+            state=NativeMutationState.UNCERTAIN,
+            operation_id=exc.operation_id,
+        )
     except Exception as exc:
-        return False, str(exc)
+        return native_not_committed(str(exc))
 
 @client_operation_lock
 def naiveproxy_delete_user(
     username: str,
     *,
     on_commit=None,
-) -> tuple[bool, str]:
+    operation_id: str | None = None,
+) -> NativeMutationResult:
     try:
         config = load_naive_config()
         previous = deepcopy(config)
@@ -268,26 +365,37 @@ def naiveproxy_delete_user(
             if name.casefold() == username.casefold()
         ]
         if len(matches) > 1:
-            return (
-                False,
-                f"Несколько клиентов NaiveProxy "
-                f"соответствуют имени {username}",
+            return native_not_committed(
+                f"Несколько клиентов NaiveProxy соответствуют имени {username}"
             )
         if not matches:
-            return False, f"Клиент {username} не найден"
+            return native_not_committed(f"Клиент {username} не найден")
         actual = matches[0]
         del config["users"][actual]
         if not config["users"]:
-            return False, "Нельзя удалить последнего пользователя NaiveProxy"
+            return native_not_committed(
+                "Нельзя удалить последнего пользователя NaiveProxy"
+            )
         _apply(
             config,
             previous,
             on_commit=on_commit,
             start_if_inactive=False,
         )
-        return True, "Клиент удалён"
+        return NativeMutationResult(
+            True,
+            "Клиент удалён",
+            state=NativeMutationState.COMMITTED,
+        )
+    except NativeRollbackError as exc:
+        return NativeMutationResult(
+            False,
+            str(exc),
+            state=NativeMutationState.UNCERTAIN,
+            operation_id=operation_id,
+        )
     except Exception as exc:
-        return False, str(exc)
+        return native_not_committed(str(exc))
 
 
 @client_operation_lock
@@ -343,9 +451,16 @@ def restore_naiveproxy_user_name(
 
 
 @client_operation_lock
-def naiveproxy_rename_user(old_name: str, new_name: str) -> tuple[bool, str]:
-    if not _valid_username(new_name):
-        return False, "Некорректное имя клиента"
+def naiveproxy_rename_user(
+    old_name: str,
+    new_name: str,
+    *,
+    operation_id: str,
+) -> NativeMutationResult:
+    if not _valid_username(old_name) or not _valid_username(new_name):
+        return native_not_committed("Некорректное имя клиента")
+    if not isinstance(operation_id, str) or not operation_id:
+        raise ValueError("NaiveProxy rename requires a durable operation ID")
     try:
         config = load_naive_config()
         previous = deepcopy(config)
@@ -358,24 +473,45 @@ def naiveproxy_rename_user(old_name: str, new_name: str) -> tuple[bool, str]:
             None,
         )
         if actual is None:
-            return False, f"Клиент {old_name} не найден"
+            return native_not_committed(f"Клиент {old_name} не найден")
         if any(
             name.casefold() == new_name.casefold()
             for name in config["users"]
             if name != actual
         ):
-            return False, f"Клиент {new_name} уже существует"
+            return native_not_committed(f"Клиент {new_name} уже существует")
         if actual.casefold() != new_name.casefold():
             if not is_username_unique_vless(new_name):
-                return False, f"Имя {new_name} уже занято в другом протоколе"
+                return native_not_committed(
+                    f"Имя {new_name} уже занято в другом протоколе"
+                )
             if not is_username_unique_awg(new_name):
-                return False, f"Имя {new_name} уже занято в другом протоколе"
+                return native_not_committed(
+                    f"Имя {new_name} уже занято в другом протоколе"
+                )
             if not is_username_unique_hysteria(new_name):
-                return False, f"Имя {new_name} уже занято в другом протоколе"
+                return native_not_committed(
+                    f"Имя {new_name} уже занято в другом протоколе"
+                )
         if actual == new_name:
-            return True, "Имя клиента не изменилось"
+            return NativeMutationResult(
+                True,
+                "Имя клиента не изменилось",
+                NativeMutationState.COMMITTED,
+            )
         config["users"][new_name] = config["users"].pop(actual)
         _apply(config, previous, start_if_inactive=False)
-        return True, "Клиент переименован"
+        return NativeMutationResult(
+            True,
+            "Клиент переименован",
+            NativeMutationState.COMMITTED,
+        )
+    except NativeRollbackError as exc:
+        return NativeMutationResult(
+            False,
+            str(exc),
+            NativeMutationState.UNCERTAIN,
+            operation_id,
+        )
     except Exception as exc:
-        return False, str(exc)
+        return native_not_committed(str(exc))

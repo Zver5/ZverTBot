@@ -20,7 +20,7 @@ JOURNAL_PATH = Path(
         str(DATA_DIR / "client_rename_journal.json"),
     )
 )
-_SCHEMA_VERSION = 1
+_SCHEMA_VERSION = 2
 _MAX_JOURNAL_SIZE = 1024 * 1024
 
 
@@ -40,7 +40,7 @@ def _validate_record(record: object) -> dict:
         raise RuntimeError("Журнал переименования имеет некорректный формат")
     if (
         type(record.get("schema_version")) is not int
-        or record["schema_version"] != _SCHEMA_VERSION
+        or record["schema_version"] not in {1, _SCHEMA_VERSION}
     ):
         raise RuntimeError("Неизвестная версия журнала переименования")
     if record.get("action") != "rename_client":
@@ -85,6 +85,8 @@ def _validate_record(record: object) -> dict:
         "service_states",
     }
     optional = {"usage_new_value", "awg_public_key"}
+    if record["schema_version"] >= 2:
+        optional.add("naiveproxy_traffic_before")
     if required - set(targets) or set(targets) - required - optional:
         raise RuntimeError("В журнале переименования неизвестные поля хранилищ")
     for key in (
@@ -117,6 +119,28 @@ def _validate_record(record: object) -> dict:
             raise RuntimeError("В журнале AWG отсутствует корректный PublicKey")
     elif "awg_public_key" in targets:
         raise RuntimeError("В журнале не-AWG операции присутствует PublicKey")
+    if targets["naiveproxy_traffic"] and record["schema_version"] >= 2:
+        before = targets.get("naiveproxy_traffic_before")
+        if (
+            not isinstance(before, dict)
+            or set(before) != {"old", "new_exists", "new"}
+            or type(before.get("new_exists")) is not bool
+        ):
+            raise RuntimeError("В журнале отсутствует снимок NaiveProxy traffic")
+
+        def validate_counters(value: object, field: str) -> None:
+            if not isinstance(value, dict) or set(value) != {"uplink", "downlink"}:
+                raise RuntimeError(f"Некорректный снимок NaiveProxy traffic: {field}")
+            if any(type(value[key]) is not int or value[key] < 0 for key in value):
+                raise RuntimeError(f"Некорректные счётчики NaiveProxy traffic: {field}")
+
+        validate_counters(before["old"], "old")
+        if before["new_exists"]:
+            validate_counters(before["new"], "new")
+        elif before["new"] is not None:
+            raise RuntimeError("Лишний снимок нового имени NaiveProxy traffic")
+    elif not targets["naiveproxy_traffic"] and "naiveproxy_traffic_before" in targets:
+        raise RuntimeError("Лишний снимок NaiveProxy traffic для rename без счётчиков")
     if not isinstance(targets["bindings_before"], dict) or not all(
         isinstance(chat_id, str) for chat_id in targets["bindings_before"]
     ):
@@ -167,16 +191,9 @@ def _write_record(record: dict) -> None:
     content = json.dumps(record, indent=2, ensure_ascii=False)
     if len(content.encode("utf-8")) > _MAX_JOURNAL_SIZE:
         raise ValueError("Журнал переименования превышает допустимый размер")
-    atomic_write(path, content)
-    fd = os.open(
-        path,
-        os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0),
-    )
-    try:
-        os.fchmod(fd, 0o600)
-        os.fsync(fd)
-    finally:
-        os.close(fd)
+    # Set restrictive permissions on the temporary file before atomic replace.
+    # chmod after replace leaves a crash window with the previous file mode.
+    atomic_write(path, content, mode=0o600)
 
 
 def load_pending_client_rename() -> dict | None:
@@ -279,40 +296,129 @@ def _restore_naiveproxy_traffic(record: dict) -> None:
     from config.paths import NAIVEPROXY_ACCESS_LOG
     from services.naiveproxy.traffic import (
         NAIVEPROXY_TRAFFIC_STATE,
+        _counter,
         collect_access_log_traffic,
         load_naiveproxy_traffic_state,
         save_naiveproxy_traffic_state,
     )
 
     old_name, new_name = record["old_name"], record["new_name"]
-    # Caddy may have emitted final records while the protocol config was being
-    # restored. Consume them before reconciling old/new counter keys.
+
+    # Schema 1 journals predate the before-image for the NaiveProxy sidecar.
+    # Preserve their original recovery semantics so an interrupted rename from
+    # an older release remains recoverable after upgrading to schema 2.
+    if record.get("schema_version", _SCHEMA_VERSION) == 1:
+        collect_access_log_traffic(NAIVEPROXY_ACCESS_LOG, NAIVEPROXY_TRAFFIC_STATE)
+        state = load_naiveproxy_traffic_state()
+        clients = state.get("clients", {})
+        if not isinstance(clients, dict):
+            raise RuntimeError("Некорректный clients в NaiveProxy traffic")
+        old_exists, new_exists = old_name in clients, new_name in clients
+        if old_exists and not new_exists:
+            return
+        if new_exists and not old_exists:
+            clients[old_name] = clients.pop(new_name)
+            save_naiveproxy_traffic_state(state)
+            return
+        if old_exists and new_exists:
+            old_counters = clients[old_name]
+            new_counters = clients.pop(new_name)
+            if not isinstance(old_counters, dict) or not isinstance(new_counters, dict):
+                raise RuntimeError(
+                    "Некорректные счётчики NaiveProxy traffic при откате"
+                )
+            for key in ("uplink", "downlink"):
+                old_counters[key] = _counter(old_counters.get(key)) + _counter(
+                    new_counters.get(key)
+                )
+            save_naiveproxy_traffic_state(state)
+            return
+        raise RuntimeError(
+            "Неоднозначное состояние NaiveProxy traffic при откате rename"
+        )
+
+    before = record["targets"].get("naiveproxy_traffic_before")
+    if not isinstance(before, dict):
+        raise RuntimeError("В журнале отсутствует снимок NaiveProxy traffic")
+    old_before = before["old"]
+    new_before_exists = before["new_exists"]
+    new_before = before["new"]
+
+    # Consume events written during Caddy reload before restoring identity keys.
     collect_access_log_traffic(NAIVEPROXY_ACCESS_LOG, NAIVEPROXY_TRAFFIC_STATE)
     state = load_naiveproxy_traffic_state()
     clients = state.get("clients", {})
     if not isinstance(clients, dict):
         raise RuntimeError("Некорректный clients в NaiveProxy traffic")
-    old_exists, new_exists = old_name in clients, new_name in clients
-    if old_exists and not new_exists:
-        return
-    if new_exists and not old_exists:
-        clients[old_name] = clients.pop(new_name)
-        save_naiveproxy_traffic_state(state)
-        return
-    if old_exists and new_exists:
-        old_counters = clients[old_name]
-        new_counters = clients.pop(new_name)
-        if not isinstance(old_counters, dict) or not isinstance(new_counters, dict):
-            raise RuntimeError("Некорректные счётчики NaiveProxy traffic при откате")
-        for key in ("uplink", "downlink"):
-            old_counters[key] = max(0, int(old_counters.get(key, 0))) + max(
-                0, int(new_counters.get(key, 0))
+
+    old_current = clients.get(old_name)
+    new_current = clients.get(new_name)
+    old_exists = old_name in clients
+    new_exists = new_name in clients
+
+    def counters(value: object, field: str) -> dict[str, int]:
+        if not isinstance(value, dict):
+            raise RuntimeError(f"Некорректные счётчики NaiveProxy traffic: {field}")
+        return {
+            "uplink": _counter(value.get("uplink")),
+            "downlink": _counter(value.get("downlink")),
+        }
+
+    def delta(current: dict[str, int], baseline: dict[str, int], field: str):
+        result = {}
+        for direction in ("uplink", "downlink"):
+            difference = current[direction] - baseline[direction]
+            if difference < 0:
+                raise RuntimeError(
+                    f"Счётчик NaiveProxy traffic уменьшился при recovery: {field}"
+                )
+            result[direction] = difference
+        return result
+
+    if old_exists:
+        old_now = counters(old_current, "old current")
+        old_delta = delta(old_now, old_before, "old current")
+        if new_exists:
+            if not new_before_exists:
+                raise RuntimeError(
+                    "Неоднозначное состояние NaiveProxy traffic при откате rename"
+                )
+            new_now = counters(new_current, "new current")
+            new_delta = delta(new_now, new_before, "new current")
+            clients[new_name] = {
+                direction: new_before[direction] + new_delta[direction]
+                for direction in ("uplink", "downlink")
+            }
+        elif new_before_exists:
+            raise RuntimeError(
+                "Исходная запись нового имени NaiveProxy traffic исчезла"
             )
-        save_naiveproxy_traffic_state(state)
-        return
-    raise RuntimeError(
-        "Неоднозначное состояние NaiveProxy traffic при откате rename"
-    )
+        clients[old_name] = {
+            direction: old_before[direction] + old_delta[direction]
+            for direction in ("uplink", "downlink")
+        }
+    else:
+        if not new_exists:
+            raise RuntimeError(
+                "Неоднозначное состояние NaiveProxy traffic при откате rename"
+            )
+        new_now = counters(new_current, "renamed current")
+        baseline = {
+            direction: old_before[direction]
+            + (new_before[direction] if new_before_exists else 0)
+            for direction in ("uplink", "downlink")
+        }
+        event_delta = delta(new_now, baseline, "renamed current")
+        clients[old_name] = {
+            direction: old_before[direction] + event_delta[direction]
+            for direction in ("uplink", "downlink")
+        }
+        if new_before_exists:
+            clients[new_name] = new_before
+        else:
+            del clients[new_name]
+
+    save_naiveproxy_traffic_state(state)
 
 
 def _restore_naiveproxy(record: dict) -> None:
@@ -496,6 +602,7 @@ def recover_pending_client_rename() -> bool:
             "Одновременно обнаружены журналы rename и delete; "
             "автоматическое восстановление остановлено"
         )
+
 
     # Restore local metadata first, then protocol managers. Each step is
     # idempotent, so an interrupted recovery can safely be retried at startup.

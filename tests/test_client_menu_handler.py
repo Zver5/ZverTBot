@@ -23,6 +23,7 @@ from handlers.client.menu import (
     render_client_home,
 )
 from handlers.client.navigation import handle_client_navigation_callback
+from tests import make_vpn_clients
 
 
 @pytest.fixture
@@ -198,8 +199,12 @@ class TestClientHelpCallback:
                 return_value=["user1"],
             ),
             patch(
-                "handlers.client.menu.get_users_list",
-                side_effect=lambda proto: ["user1"] if proto == "vless" else [],
+                "handlers.client.menu.list_vpn_clients",
+                side_effect=lambda proto: (
+                    make_vpn_clients(["user1"], proto)
+                    if proto == "vless"
+                    else ()
+                ),
             ),
         ):
             result = render_client_help(
@@ -225,8 +230,8 @@ class TestClientHelpCallback:
                 return_value=["user1"],
             ),
             patch(
-                "handlers.client.menu.get_users_list",
-                return_value=["user1"],
+                "handlers.client.menu.list_vpn_clients",
+                return_value=make_vpn_clients(["user1"]),
             ),
         ):
             result = render_client_help(
@@ -252,9 +257,11 @@ class TestClientHelpCallback:
                 return_value=["hysteria_user"],
             ),
             patch(
-                "handlers.client.menu.get_users_list",
+                "handlers.client.menu.list_vpn_clients",
                 side_effect=lambda proto: (
-                    ["hysteria_user"] if proto == "hysteria" else []
+                    make_vpn_clients(["hysteria_user"], proto)
+                    if proto == "hysteria"
+                    else ()
                 ),
             ),
         ):
@@ -279,8 +286,10 @@ class TestClientHelpCallback:
                 return_value=["user1"],
             ),
             patch(
-                "handlers.client.menu.get_users_list",
-                side_effect=lambda proto: ["user1"] if proto == "awg" else [],
+                "handlers.client.menu.list_vpn_clients",
+                side_effect=lambda proto: (
+                    make_vpn_clients(["user1"], proto) if proto == "awg" else ()
+                ),
             ),
         ):
             result = render_client_help(
@@ -765,8 +774,10 @@ class TestClientHelpRendererEdgeCases:
                 return_value="user1",
             ),
             patch(
-                "handlers.client.menu.get_users_list",
-                side_effect=lambda proto: ["user1"] if proto == "awg" else [],
+                "handlers.client.menu.list_vpn_clients",
+                side_effect=lambda proto: (
+                    make_vpn_clients(["user1"], proto) if proto == "awg" else ()
+                ),
             ),
         ):
             result = render_client_help(

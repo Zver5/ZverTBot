@@ -3,6 +3,8 @@ from unittest.mock import Mock, patch
 import pytest
 
 from services import client_service
+from services.native_mutation import NativeMutationResult, NativeMutationState
+from tests import make_vpn_clients
 
 
 @pytest.fixture(autouse=True)
@@ -30,9 +32,9 @@ def _isolate_durable_rename_journal(monkeypatch):
 def _patch_hysteria_only_client():
     return (
         patch(
-            "services.client_service.get_users_list",
+            "services.client_service.list_vpn_clients",
             side_effect=lambda protocol: (
-                ["alice"] if protocol == "hysteria" else []
+                make_vpn_clients(["alice"], protocol) if protocol == "hysteria" else ()
             ),
         ),
         patch("services.client_service.load_awg_registry", return_value={}),
@@ -49,7 +51,7 @@ def _patch_hysteria_only_client():
     )
 
 
-def test_rename_hysteria_client_uses_boolean_result_contract():
+def test_rename_hysteria_client_uses_typed_result_contract():
     patches = _patch_hysteria_only_client()
     with (
         patches[0],
@@ -60,13 +62,15 @@ def test_rename_hysteria_client_uses_boolean_result_contract():
         patches[5],
         patch(
             "services.client_service.hysteria_rename_user",
-            return_value=True,
+            return_value=NativeMutationResult(
+                True, "renamed", NativeMutationState.COMMITTED
+            ),
         ) as rename,
     ):
         errors = client_service.rename_client("alice", "bob")
 
     assert errors == []
-    rename.assert_called_once_with("alice", "bob")
+    rename.assert_called_once_with("alice", "bob", operation_id="test-operation")
 
 
 def test_failed_hysteria_rename_is_reported_without_unpacking_error():
@@ -80,14 +84,116 @@ def test_failed_hysteria_rename_is_reported_without_unpacking_error():
         patches[5],
         patch(
             "services.client_service.hysteria_rename_user",
-            return_value=False,
+            return_value=NativeMutationResult(
+                False, "rename failed", NativeMutationState.NOT_COMMITTED
+            ),
         ) as rename,
     ):
         errors = client_service.rename_client("alice", "bob")
 
     assert errors
     assert any("Hysteria" in error for error in errors)
-    rename.assert_called_once_with("alice", "bob")
+    rename.assert_called_once_with("alice", "bob", operation_id="test-operation")
+
+
+def test_rename_naiveproxy_client_uses_typed_result_and_journal_id(monkeypatch):
+    monkeypatch.setattr(
+        client_service,
+        "list_vpn_clients",
+        lambda protocol: (
+            make_vpn_clients(["alice"], protocol) if protocol == "naiveproxy" else ()
+        ),
+    )
+    monkeypatch.setattr(client_service, "load_awg_registry", lambda: {})
+    monkeypatch.setattr(
+        client_service,
+        "load_xray_config",
+        lambda: (_ for _ in ()).throw(FileNotFoundError("Xray config not found")),
+    )
+    monkeypatch.setattr(client_service, "load_client_bindings", lambda: {})
+    monkeypatch.setattr(
+        client_service,
+        "load_usage_strict",
+        lambda: {"clients": {}},
+    )
+    monkeypatch.setattr(client_service, "rename_client_in_usage", lambda *_args: False)
+    monkeypatch.setattr(client_service, "load_naiveproxy_traffic_state", lambda: {})
+    calls = []
+
+    def rename_naiveproxy(old_name, new_name, *, operation_id):
+        calls.append((old_name, new_name, operation_id))
+        return NativeMutationResult(
+            True, "renamed", NativeMutationState.COMMITTED
+        )
+
+    monkeypatch.setattr(
+        client_service,
+        "naiveproxy_rename_user",
+        rename_naiveproxy,
+    )
+    for name in (
+        "is_username_unique_vless",
+        "is_username_unique_awg",
+        "is_username_unique_hysteria",
+        "is_username_unique_naiveproxy",
+    ):
+        monkeypatch.setattr(f"utils.validators.{name}", lambda _name: True)
+
+    assert client_service.rename_client("alice", "bob") == []
+    assert calls == [("alice", "bob", "test-operation")]
+
+
+
+def test_rename_preserves_naiveproxy_traffic_failure_and_runs_recovery(monkeypatch):
+    from unittest.mock import Mock
+
+    monkeypatch.setattr(client_service, "list_vpn_clients", lambda _protocol: ())
+    monkeypatch.setattr(client_service, "load_awg_registry", lambda: {})
+    monkeypatch.setattr(client_service, "load_xray_config", lambda: {"inbounds": []})
+    monkeypatch.setattr(client_service, "load_client_bindings", lambda: {})
+    monkeypatch.setattr(
+        client_service,
+        "load_usage_strict",
+        lambda: {"clients": {}},
+    )
+    monkeypatch.setattr(
+        client_service,
+        "load_naiveproxy_traffic_state",
+        lambda: {
+            "clients": {
+                "alice": {"uplink": 10, "downlink": 20},
+            }
+        },
+    )
+    monkeypatch.setattr(client_service, "rename_client_in_usage", lambda *_args: False)
+    monkeypatch.setattr(
+        client_service,
+        "rename_naiveproxy_traffic_user",
+        lambda *_args: False,
+    )
+    recovery = Mock(return_value=True)
+    monkeypatch.setattr(
+        client_service,
+        "recover_pending_client_rename",
+        recovery,
+    )
+    for name in (
+        "is_username_unique_vless",
+        "is_username_unique_awg",
+        "is_username_unique_hysteria",
+        "is_username_unique_naiveproxy",
+    ):
+        monkeypatch.setattr(f"utils.validators.{name}", lambda _name: True)
+
+    errors = client_service.rename_client("alice", "bob")
+
+    assert any(
+        "Не удалось перенести накопленный трафик NaiveProxy" in error
+        for error in errors
+    )
+    assert not any("Клиент не найден" in error for error in errors)
+    recovery.assert_called_once_with()
+
 
 def test_rename_moves_naiveproxy_traffic_state(monkeypatch):
     traffic_state = {
@@ -95,7 +201,7 @@ def test_rename_moves_naiveproxy_traffic_state(monkeypatch):
         "clients": {"alice": {"uplink": 100, "downlink": 200}},
     }
 
-    monkeypatch.setattr(client_service, "get_users_list", lambda _protocol: [])
+    monkeypatch.setattr(client_service, "list_vpn_clients", lambda _protocol: [])
     monkeypatch.setattr(client_service, "load_awg_registry", lambda: {})
     monkeypatch.setattr(client_service, "load_xray_config", lambda: {"inbounds": []})
     monkeypatch.setattr(client_service, "get_all_vless_clients", lambda _config: [])
@@ -141,7 +247,7 @@ def test_rename_moves_naiveproxy_traffic_state(monkeypatch):
 def test_rename_rejects_ambiguous_naiveproxy_traffic_target(monkeypatch):
     from unittest.mock import Mock
 
-    monkeypatch.setattr(client_service, "get_users_list", lambda _protocol: [])
+    monkeypatch.setattr(client_service, "list_vpn_clients", lambda _protocol: [])
     monkeypatch.setattr(client_service, "load_awg_registry", lambda: {})
     monkeypatch.setattr(client_service, "load_xray_config", lambda: {"inbounds": []})
     monkeypatch.setattr(client_service, "get_all_vless_clients", lambda _config: [])
@@ -193,8 +299,12 @@ def test_rename_writes_durable_intent_before_first_store_mutation(
     )
     monkeypatch.setattr(
         client_service,
-        "get_users_list",
-        lambda protocol: ["alice"] if protocol == "hysteria" else [],
+        "list_vpn_clients",
+        lambda protocol: (
+            make_vpn_clients(["alice"], protocol)
+            if protocol == "hysteria"
+            else ()
+        ),
     )
     monkeypatch.setattr(
         client_service,
@@ -215,10 +325,13 @@ def test_rename_writes_durable_intent_before_first_store_mutation(
         events.append(("usage", old, new))
         return True
 
-    def rename_hysteria(old, new):
+    def rename_hysteria(old, new, *, operation_id):
         assert journal.has_pending_client_rename()
+        assert operation_id
         events.append(("hysteria", old, new))
-        return True
+        return NativeMutationResult(
+            True, "renamed", NativeMutationState.COMMITTED
+        )
 
     monkeypatch.setattr(client_service, "rename_client_in_usage", rename_usage)
     monkeypatch.setattr(client_service, "hysteria_rename_user", rename_hysteria)
@@ -233,8 +346,12 @@ def test_rename_does_not_mutate_stores_when_intent_cannot_be_persisted(
 ):
     monkeypatch.setattr(
         client_service,
-        "get_users_list",
-        lambda protocol: ["alice"] if protocol == "hysteria" else [],
+        "list_vpn_clients",
+        lambda protocol: (
+            make_vpn_clients(["alice"], protocol)
+            if protocol == "hysteria"
+            else ()
+        ),
     )
     monkeypatch.setattr(
         client_service,
@@ -263,3 +380,21 @@ def test_rename_does_not_mutate_stores_when_intent_cannot_be_persisted(
     assert errors and "журнал" in errors[0].lower()
     usage_rename.assert_not_called()
     hysteria_rename.assert_not_called()
+
+def test_rename_rejects_name_already_used_by_naiveproxy(monkeypatch):
+    for name in (
+        "is_username_unique_vless",
+        "is_username_unique_awg",
+        "is_username_unique_hysteria",
+    ):
+        monkeypatch.setattr(f"utils.validators.{name}", lambda _username: True)
+    monkeypatch.setattr(
+        "utils.validators.is_username_unique_naiveproxy",
+        lambda _username: False,
+    )
+
+    errors = client_service.rename_client("alice", "bob")
+
+    assert errors == [
+        "❌ Имя bob уже занято в NaiveProxy (без учёта регистра)"
+    ]

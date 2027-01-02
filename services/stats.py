@@ -44,8 +44,7 @@ from core.navigation import NAV_BACK_CALLBACK, NAV_HOME_CALLBACK
 from data.storage import load_awg_registry, load_stats
 from data.traffic import get_client_traffic, load_usage
 from services.awg.network import get_default_route_interface
-from services.awg.runtime import get_runtime_peers
-from services.hysteria.stats import get_hysteria_online
+from services.vpn_adapters import get_vpn_client_status_service
 from services.vps_status_source import load_prepared_vps_payload
 from utils.helpers import escape_md, fmt_traffic
 from utils.logger import logger
@@ -535,42 +534,42 @@ def get_client_stats_text(username, proto):
             return "❌ Нет IP"
         traffic = get_client_traffic(username)
         up, down, total = traffic["uplink"], traffic["downlink"], traffic["total"]
-        handshake = "Не в сети"
-        is_online = False
+        status = "⚪ Статус подключения недоступен"
+        handshake = None
         try:
-            runtime_peers = get_runtime_peers()
-            for peer in runtime_peers.values():
-                if peer.allowed_ip == ip:
-                    if peer.latest_handshake and peer.latest_handshake != "never":
-                        handshake = peer.latest_handshake
-                        is_online = True
-                    break
+            client_status = get_vpn_client_status_service("awg").get_client_status(
+                username
+            )
+            if client_status is not None:
+                if client_status.online is True:
+                    status = "✅ Активен"
+                elif client_status.online is False:
+                    status = "⚫ Оффлайн"
+                if client_status.last_activity_at is not None:
+                    handshake = client_status.last_activity_at.strftime(
+                        "%Y-%m-%d %H:%M:%S UTC"
+                    )
         except Exception as e:
             logger.exception(
                 "stats.client.awg_status_failed | username=%s | error=%s",
                 username,
                 e,
             )
-        if is_online:
-            return (
-                f"📊 *Статистика: {escape_md(username)}*{NL}"
-                f"🔹 Статус: ✅ Активен{NL}"
-                f"🔹 IP: {BT}{ip}{BT}{NL}"
-                f"🔹 Рукопожатие: {BT}{handshake}{BT}{NL}"
-                f"⬇️ Получено: {BT}{fmt_traffic(down)}{BT}{NL}"
-                f"⬆️ Отправлено: {BT}{fmt_traffic(up)}{BT}{NL}"
-                f"🔹 Итого: {BT}{fmt_traffic(total)}{BT}"
-            )
-        else:
-            return (
-                f"📊 *Статистика: {escape_md(username)}*{NL}"
-                f"🔹 Статус: ⚫ Оффлайн{NL}"
-                f"🔹 IP: {BT}{ip}{BT}{NL}"
-                f"⬇️ Получено: {BT}{fmt_traffic(down)}{BT}{NL}"
-                f"⬆️ Отправлено: {BT}{fmt_traffic(up)}{BT}{NL}"
-                f"🔹 Итого: {BT}{fmt_traffic(total)}{BT}"
-            )
-    elif proto == "vless":
+        handshake_line = (
+            f"🔹 Рукопожатие: {BT}{handshake}{BT}{NL}"
+            if handshake is not None
+            else ""
+        )
+        return (
+            f"📊 *Статистика: {escape_md(username)}*{NL}"
+            f"🔹 Статус: {status}{NL}"
+            f"🔹 IP: {BT}{ip}{BT}{NL}"
+            f"{handshake_line}"
+            f"⬇️ Получено: {BT}{fmt_traffic(down)}{BT}{NL}"
+            f"⬆️ Отправлено: {BT}{fmt_traffic(up)}{BT}{NL}"
+            f"🔹 Итого: {BT}{fmt_traffic(total)}{BT}"
+        )
+    elif proto in {"vless", "naiveproxy"}:
         data = load_usage()
         if not data:
             return "⏳ Ожидание сбора..."
@@ -596,12 +595,26 @@ def get_client_stats_text(username, proto):
         up = client.get("uplink", 0)
         down = client.get("downlink", 0)
         total = client.get("total", 0)
-        online = get_hysteria_online()
-        if online is None:
+        try:
+            client_status = get_vpn_client_status_service(
+                "hysteria"
+            ).get_client_status(username)
+        except Exception as e:
+            logger.exception(
+                "stats.client.hysteria_status_failed | username=%s | error=%s",
+                username,
+                e,
+            )
+            client_status = None
+        if client_status is None or client_status.online is None:
             status = "⚪ Статус подключения недоступен"
-        elif username in online:
-            devices = online[username]
-            status = f"✅ Активен · устройств: {devices}"
+        elif client_status.online:
+            devices = client_status.active_devices
+            status = (
+                f"✅ Активен · устройств: {devices}"
+                if devices is not None
+                else "✅ Активен"
+            )
         else:
             status = "⚫ Оффлайн"
         return (

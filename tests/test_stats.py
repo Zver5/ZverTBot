@@ -1,4 +1,6 @@
-from unittest.mock import patch
+from datetime import datetime, timezone
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
 
 from services.stats import get_bot_stats_text
 
@@ -134,3 +136,106 @@ def test_bot_stats_localizes_cascade_navigation_and_dynamic_actions(mock_load):
     assert "🧭 NaiveProxy" in text
     assert "chain-123" not in text
     assert "block_ads" not in text
+
+
+
+@patch("services.stats.get_vpn_client_status_service")
+@patch("services.stats.get_client_traffic")
+@patch("services.stats.load_awg_registry")
+def test_awg_client_stats_uses_typed_status_contract(
+    mock_registry,
+    mock_traffic,
+    mock_status_service,
+):
+    mock_registry.return_value = {"alice": {"ip": "10.66.66.2"}}
+    mock_traffic.return_value = {"uplink": 100, "downlink": 200, "total": 300}
+    observed = datetime(2026, 12, 31, 12, 30, tzinfo=timezone.utc)
+    service = Mock()
+    service.get_client_status.return_value = SimpleNamespace(
+        online=True,
+        last_activity_at=observed,
+    )
+    mock_status_service.return_value = service
+
+    from services.stats import get_client_stats_text
+
+    result = get_client_stats_text("alice", "awg")
+
+    service.get_client_status.assert_called_once_with("alice")
+    assert "✅ Активен" in result
+    assert "2026-12-31 12:30:00 UTC" in result
+    assert "10.66.66.2" in result
+
+
+@patch("services.stats.load_usage")
+def test_naiveproxy_client_stats_displays_lifetime_traffic_without_live_status(
+    mock_usage,
+):
+    mock_usage.return_value = {
+        "clients": {
+            "alice": {
+                "uplink": 1024,
+                "downlink": 2048,
+                "total": 3072,
+            }
+        }
+    }
+
+    from services.stats import get_client_stats_text
+
+    result = get_client_stats_text("alice", "naiveproxy")
+
+    assert "📊 *Статистика: alice*" in result
+    assert "⬆️ Отправлено:" in result
+    assert "⬇️ Получено:" in result
+    assert "🔹 Итого:" in result
+    assert "Активен" not in result
+    assert "Оффлайн" not in result
+
+
+@patch("services.stats.get_vpn_client_status_service")
+@patch("services.stats.load_usage")
+def test_hysteria_client_stats_uses_typed_status_contract(
+    mock_usage,
+    mock_status_service,
+):
+    mock_usage.return_value = {
+        "clients": {"alice": {"uplink": 100, "downlink": 200, "total": 300}}
+    }
+    service = Mock()
+    service.get_client_status.return_value = SimpleNamespace(
+        online=True,
+        active_devices=3,
+    )
+    mock_status_service.return_value = service
+
+    from services.stats import get_client_stats_text
+
+    result = get_client_stats_text("alice", "hysteria")
+
+    service.get_client_status.assert_called_once_with("alice")
+    assert "✅ Активен · устройств: 3" in result
+
+
+@patch("services.stats.get_vpn_client_status_service")
+@patch("services.stats.load_usage")
+def test_hysteria_client_stats_keeps_unknown_status_when_source_unavailable(
+    mock_usage,
+    mock_status_service,
+):
+    mock_usage.return_value = {
+        "clients": {"alice": {"uplink": 100, "downlink": 200, "total": 300}}
+    }
+    service = Mock()
+    service.get_client_status.return_value = SimpleNamespace(
+        online=None,
+        active_devices=None,
+    )
+    mock_status_service.return_value = service
+
+    from services.stats import get_client_stats_text
+
+    result = get_client_stats_text("alice", "hysteria")
+
+    assert "⚪ Статус подключения недоступен" in result
+    assert "⚫ Оффлайн" not in result

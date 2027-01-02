@@ -10,6 +10,8 @@ import pytest
 
 import services.client_service as cs
 from handlers import client_delivery as delivery
+from services.native_mutation import NativeMutationResult, NativeMutationState
+from tests import make_vpn_clients
 
 
 @pytest.fixture(autouse=True)
@@ -24,6 +26,7 @@ def _isolate_durable_rename_journal(monkeypatch, request):
     monkeypatch.setattr(cs, "get_service_state", lambda _service: "active")
     if "rename" in request.function.__name__:
         monkeypatch.setattr(cs, "load_usage_strict", lambda: {"clients": {}})
+    monkeypatch.setattr(cs, "rename_client_in_usage", lambda *_args: False)
     monkeypatch.setattr(cs, "load_awg_config", lambda: "test-awg-config")
     monkeypatch.setattr(
         cs,
@@ -39,6 +42,7 @@ def _configure_qr_tempdir(monkeypatch, tmp_path):
     monkeypatch.setattr(delivery.tempfile, "tempdir", str(tmp_path))
 
 
+
 def _fake_qrencode(command, *args, **kwargs):
     output_path = command[command.index("-o") + 1]
     Path(output_path).write_bytes(b"fake_image")
@@ -50,46 +54,36 @@ def _fake_qrencode(command, *args, **kwargs):
 # ==========================================================
 
 
-def test_get_users_list_vless(monkeypatch, tmp_path):
-    """Список VLESS клиентов из конфига"""
-    monkeypatch.setattr(cs, "load_xray_config", lambda: {"inbounds": []})
-    monkeypatch.setattr(cs, "get_all_vless_clients", lambda cfg: ["user1", "user2"])
 
-    result = cs.get_users_list("vless")
-
-    # Порядок не гарантирован из-за set(), сравниваем как множества
-    assert sorted(result) == ["user1", "user2"]
+# ==========================================================
+# list_vpn_clients
+# ==========================================================
 
 
-def test_get_users_list_vless_without_xray_config(monkeypatch):
-    """Отсутствие конфига Xray не должно ломать список клиентов."""
-
-    def missing_config():
-        raise FileNotFoundError("Xray config not found")
-
-    monkeypatch.setattr(cs, "load_xray_config", missing_config)
-
-    assert cs.get_users_list("vless") == []
-
-
-def test_get_users_list_awg(monkeypatch):
-    """Список AWG клиентов из реестра"""
+def test_list_vpn_clients_delegates_to_protocol_adapter(monkeypatch):
+    adapter = SimpleNamespace(
+        list_clients=lambda: make_vpn_clients(["alice", "bob"], "vless")
+    )
     monkeypatch.setattr(
         cs,
-        "load_awg_registry",
-        lambda: {"awg_user1": {}, "awg_user2": {}},
+        "get_vpn_client_list_service",
+        lambda _proto: adapter,
     )
 
-    result = cs.get_users_list("awg")
+    clients = cs.list_vpn_clients("vless")
 
-    assert sorted(result) == ["awg_user1", "awg_user2"]
+    assert [client.username for client in clients] == ["alice", "bob"]
+    assert all(isinstance(client, cs.VpnClient) for client in clients)
+    assert not hasattr(cs, "get_users_list")
 
 
-def test_get_users_list_unknown_proto(monkeypatch):
-    """Неизвестный протокол — пустой список"""
-    result = cs.get_users_list("unknown")
+def test_list_vpn_clients_unknown_proto(monkeypatch):
+    def unknown(_protocol):
+        raise ValueError("unknown protocol")
 
-    assert result == []
+    monkeypatch.setattr(cs, "get_vpn_client_list_service", unknown)
+    with pytest.raises(ValueError, match="unknown protocol"):
+        cs.list_vpn_clients("unknown")
 
 
 # ==========================================================
@@ -588,6 +582,7 @@ def test_rename_client_xray_reload_success():
         cs.rename_client("old", "new")
 
     apply_mock.assert_called_once()
+    assert apply_mock.call_args.kwargs["service_policy"] == "preserve"
 
 
 def test_rename_client_awg_config_returns_false_rolls_back_registry():
@@ -862,6 +857,7 @@ def test_delete_client_vless_commits_metadata_inside_xray_transaction(
         ("prepare", "vless", "client1"),
         ("apply", {"inbounds": []}),
         ("service_policy", "preserve"),
+        ("phase", "protocol_applied"),
         ("metadata", "client1", "vless"),
         ("phase", "metadata_applied"),
         ("phase", "committed"),
@@ -908,10 +904,12 @@ def test_delete_client_awg_commits_metadata_inside_awg_transaction(monkeypatch):
         lambda username, proto=None: calls.append(("metadata", username, proto)),
     )
 
-    def fake_delete(username, *, on_commit=None):
+    def fake_delete(username, *, on_commit=None, operation_id=None):
         calls.append(("awg", username))
         on_commit()
-        return True, "Удалён"
+        return NativeMutationResult(
+            True, "Удалён", NativeMutationState.COMMITTED
+        )
 
     monkeypatch.setattr(cs, "awg_del_user", fake_delete)
 
@@ -925,6 +923,7 @@ def test_delete_client_awg_commits_metadata_inside_awg_transaction(monkeypatch):
             {"public_key": "PUBLIC_KEY", "ip": "10.66.66.10"},
         ),
         ("awg", "client1"),
+        ("phase", "protocol_applied"),
         ("metadata", "client1", "awg"),
         ("phase", "metadata_applied"),
         ("phase", "committed"),
@@ -939,7 +938,9 @@ def test_delete_client_awg_failure_keeps_journal_when_recovery_fails(monkeypatch
     monkeypatch.setattr(
         cs,
         "awg_del_user",
-        lambda username, **kwargs: (False, "AWG runtime delete failed"),
+        lambda username, **kwargs: NativeMutationResult(
+            False, "AWG runtime delete failed", NativeMutationState.NOT_COMMITTED
+        ),
     )
     monkeypatch.setattr(
         cs,
@@ -954,8 +955,12 @@ def test_delete_client_awg_failure_keeps_journal_when_recovery_fails(monkeypatch
 def test_get_client_protocol_in_both(monkeypatch):
     monkeypatch.setattr(
         cs,
-        "get_users_list",
-        lambda proto: ["user1"] if proto in ("vless", "awg") else [],
+        "list_vpn_clients",
+        lambda proto: (
+            make_vpn_clients(["user1"], proto)
+            if proto in ("vless", "awg")
+            else ()
+        ),
     )
     import pytest
 
@@ -964,7 +969,7 @@ def test_get_client_protocol_in_both(monkeypatch):
 
 
 def test_get_client_protocol_in_neither(monkeypatch):
-    monkeypatch.setattr(cs, "get_users_list", lambda proto: [])
+    monkeypatch.setattr(cs, "list_vpn_clients", lambda proto: [])
     assert cs.get_client_protocol("user1") is None
 
 
@@ -1293,27 +1298,40 @@ def test_show_history_action_remaining_action_types(monkeypatch):
 
 def test_get_client_protocol_vless_success(monkeypatch):
     monkeypatch.setattr(
-        cs, "get_users_list", lambda proto: ["user1"] if proto == "vless" else []
+        cs,
+        "list_vpn_clients",
+        lambda proto: (
+            make_vpn_clients(["user1"], proto) if proto == "vless" else ()
+        )
     )
     assert cs.get_client_protocol("user1") == "vless"
 
 
 
-def test_get_users_list_naiveproxy(monkeypatch):
+def test_list_vpn_clients_naiveproxy(monkeypatch):
+    adapter = SimpleNamespace(
+        list_clients=lambda: (SimpleNamespace(username="naive_user"),)
+    )
     monkeypatch.setattr(
         cs,
-        "load_naive_config",
-        lambda: {"users": {"naive_user": "p" * 32}},
+        "get_vpn_client_list_service",
+        lambda _proto: adapter,
     )
 
-    assert cs.get_users_list("naiveproxy") == ["naive_user"]
+    assert [
+        client.username for client in cs.list_vpn_clients("naiveproxy")
+    ] == ["naive_user"]
 
 
 def test_get_client_protocol_naiveproxy_success(monkeypatch):
     monkeypatch.setattr(
         cs,
-        "get_users_list",
-        lambda proto: ["Naive_User"] if proto == "naiveproxy" else [],
+        "list_vpn_clients",
+        lambda proto: (
+            make_vpn_clients(["Naive_User"], proto)
+            if proto == "naiveproxy"
+            else ()
+        ),
     )
 
     assert cs.get_client_protocol("naive_user") == "naiveproxy"
@@ -1322,7 +1340,11 @@ def test_get_client_protocol_naiveproxy_success(monkeypatch):
 
 def test_get_client_protocol_awg_success(monkeypatch):
     monkeypatch.setattr(
-        cs, "get_users_list", lambda proto: ["user1"] if proto == "awg" else []
+        cs,
+        "list_vpn_clients",
+        lambda proto: (
+            make_vpn_clients(["user1"], proto) if proto == "awg" else ()
+        )
     )
     assert cs.get_client_protocol("user1") == "awg"
 
@@ -1406,7 +1428,13 @@ def test_send_qr_or_conf_awg_document_not_found(monkeypatch):
     monkeypatch.setattr(
         delivery, "load_awg_registry", lambda: {"client1": {"ip": "10.66.66.10"}}
     )
-    monkeypatch.setattr(delivery.subprocess, "run", lambda *a, **kw: None)
+    def fake_qrencode(*args, **kwargs):
+        command = args[0]
+        qr_path = command[command.index("-o") + 1]
+        with open(qr_path, "wb") as qr_file:
+            qr_file.write(b"fake qr")
+
+    monkeypatch.setattr(delivery.subprocess, "run", fake_qrencode)
 
     import pytest
 
@@ -1662,3 +1690,172 @@ def test_send_qr_or_conf_naiveproxy_caption_uses_real_line_breaks(
     assert r"\n" not in caption
     assert list(tmp_path.iterdir()) == []
 
+
+def test_delete_client_hysteria_commits_metadata_inside_protocol_transaction(
+    monkeypatch,
+):
+    from services.hysteria import config_manager
+
+    calls = []
+    record = {"operation_id": "operation-hysteria"}
+    monkeypatch.setattr(
+        config_manager,
+        "load_hysteria_config",
+        lambda: {"auth": {"userpass": {"client1": "password"}}},
+    )
+    monkeypatch.setattr(
+        config_manager,
+        "get_hysteria_users",
+        lambda _config: {"client1": "password"},
+    )
+    monkeypatch.setattr(
+        cs,
+        "prepare_delete",
+        lambda proto, username, **kwargs: (
+            calls.append(("prepare", proto, username, kwargs)) or record
+        ),
+    )
+    monkeypatch.setattr(
+        cs,
+        "set_delete_phase",
+        lambda operation_id, phase: calls.append(("phase", phase)),
+    )
+    monkeypatch.setattr(
+        cs,
+        "clear_pending_delete",
+        lambda operation_id: calls.append(("clear", operation_id)),
+    )
+    monkeypatch.setattr(
+        cs,
+        "_remove_client_metadata",
+        lambda username, proto=None: calls.append(("metadata", username, proto)),
+    )
+
+    def fake_delete(username, *, on_commit=None, operation_id=None):
+        calls.append(("hysteria", username))
+        on_commit()
+        return NativeMutationResult(True, "Удалён", NativeMutationState.COMMITTED)
+
+    monkeypatch.setattr(cs, "hysteria_delete_user", fake_delete)
+
+    cs.delete_client("client1", "hysteria")
+
+    assert calls == [
+        ("prepare", "hysteria", "client1", {}),
+        ("hysteria", "client1"),
+        ("phase", "protocol_applied"),
+        ("metadata", "client1", "hysteria"),
+        ("phase", "metadata_applied"),
+        ("phase", "committed"),
+        ("clear", "operation-hysteria"),
+    ]
+
+
+def test_delete_client_naiveproxy_commits_metadata_inside_protocol_transaction(
+    monkeypatch,
+):
+    from services.naiveproxy import config_manager
+
+    calls = []
+    record = {"operation_id": "operation-naiveproxy"}
+    monkeypatch.setattr(
+        config_manager,
+        "load_naive_config",
+        lambda: {"users": {"client1": "password", "client2": "password2"}},
+    )
+    monkeypatch.setattr(
+        cs,
+        "prepare_delete",
+        lambda proto, username, **kwargs: (
+            calls.append(("prepare", proto, username, kwargs)) or record
+        ),
+    )
+    monkeypatch.setattr(
+        cs,
+        "set_delete_phase",
+        lambda operation_id, phase: calls.append(("phase", phase)),
+    )
+    monkeypatch.setattr(
+        cs,
+        "clear_pending_delete",
+        lambda operation_id: calls.append(("clear", operation_id)),
+    )
+    monkeypatch.setattr(
+        cs,
+        "_remove_client_metadata",
+        lambda username, proto=None: calls.append(("metadata", username, proto)),
+    )
+
+    def fake_delete(username, *, on_commit=None, operation_id=None):
+        calls.append(("naiveproxy", username))
+        on_commit()
+        return NativeMutationResult(True, "Удалён", NativeMutationState.COMMITTED)
+
+    monkeypatch.setattr(cs, "naiveproxy_delete_user", fake_delete)
+
+    cs.delete_client("client1", "naiveproxy")
+
+    assert calls == [
+        ("prepare", "naiveproxy", "client1", {}),
+        ("naiveproxy", "client1"),
+        ("phase", "protocol_applied"),
+        ("metadata", "client1", "naiveproxy"),
+        ("phase", "metadata_applied"),
+        ("phase", "committed"),
+        ("clear", "operation-naiveproxy"),
+    ]
+
+
+def test_rename_client_xray_rollback_preserves_inactive_service(monkeypatch):
+    from types import SimpleNamespace
+
+    from utils import validators
+
+    original_xray = {"inbounds": [{"clients": [{"email": "old"}]}]}
+    original_awg = {"old": {"pubkey": "public-key", "ip": "10.0.0.2"}}
+    apply_calls = []
+
+    for validator_name in (
+        "is_username_unique_awg",
+        "is_username_unique_hysteria",
+        "is_username_unique_naiveproxy",
+        "is_username_unique_vless",
+    ):
+        monkeypatch.setattr(validators, validator_name, lambda _name: True)
+
+    monkeypatch.setattr(cs, "list_vpn_clients", lambda _proto: [])
+    monkeypatch.setattr(cs, "load_naiveproxy_traffic_state", lambda: {"clients": {}})
+    monkeypatch.setattr(cs, "load_usage_strict", lambda: {"clients": {}})
+    monkeypatch.setattr(cs, "load_xray_config", lambda: original_xray)
+    monkeypatch.setattr(cs, "get_all_vless_clients", lambda _config: ["old"])
+    monkeypatch.setattr(cs, "rename_client_in_config", lambda *_args: True)
+    monkeypatch.setattr(
+        cs,
+        "apply_xray_config",
+        lambda _config, **kwargs: apply_calls.append(kwargs),
+    )
+    monkeypatch.setattr(cs, "get_service_state", lambda _service: "inactive")
+    monkeypatch.setattr(cs, "load_awg_registry", lambda: original_awg)
+    monkeypatch.setattr(cs, "save_awg_registry", lambda _registry: None)
+    monkeypatch.setattr(cs, "load_awg_config", lambda: "awg-config")
+    monkeypatch.setattr(
+        cs,
+        "parse_awg_peers",
+        lambda _config: [
+            SimpleNamespace(name="old", public_key="public-key")
+        ],
+    )
+    monkeypatch.setattr(cs, "rename_peer_in_config", lambda *_args: False)
+    monkeypatch.setattr(cs, "load_client_bindings", lambda: {})
+    monkeypatch.setattr(
+        cs,
+        "prepare_client_rename",
+        lambda *_args: {"operation_id": "rename-test"},
+    )
+    monkeypatch.setattr(cs, "recover_pending_client_rename", lambda: True)
+
+    errors = cs.rename_client("old", "new")
+
+    assert any("AWG" in error for error in errors)
+    assert len(apply_calls) == 2
+    assert all(call["service_policy"] == "preserve" for call in apply_calls)

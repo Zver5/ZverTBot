@@ -293,8 +293,12 @@ AllowedIPs = 10.66.66.11/32
 """
 
     assert config_manager.parse_awg_peers(content) == [
-        config_manager.AwgConfigPeer("user1", "PUB1", "10.66.66.10"),
-        config_manager.AwgConfigPeer("user2", "PUB2", "10.66.66.11"),
+        config_manager.AwgConfigPeer(
+            "user1", "PUB1", "10.66.66.10", ("10.66.66.10/32",)
+        ),
+        config_manager.AwgConfigPeer(
+            "user2", "PUB2", "10.66.66.11", ("10.66.66.11/32",)
+        ),
     ]
 
 
@@ -351,3 +355,22 @@ def test_remove_peer_from_config_rejects_duplicate_public_keys(
 
     assert config_manager.remove_peer_from_config("DUPLICATE") is False
     assert conf.read_text(encoding="utf-8") == original
+
+def test_parse_awg_peers_does_not_inherit_missing_name_comment():
+    from services.awg.config_manager import parse_awg_peers
+
+    content = (
+        "# Name: alice\n"
+        "[Peer]\n"
+        "PublicKey = ALICE_PUBLIC_KEY\n"
+        "AllowedIPs = 10.66.66.8/32\n"
+        "[Peer]\n"
+        "PublicKey = UNNAMED_PUBLIC_KEY\n"
+        "AllowedIPs = 10.66.66.9/32\n"
+    )
+
+    peers = parse_awg_peers(content)
+
+    assert [peer.name for peer in peers] == ["alice", "Unknown"]
+
+

@@ -24,7 +24,7 @@ from services.bindings import (
     remove_client_binding,
     remove_pending_binding,
 )
-from services.client_service import get_users_list
+from services.client_service import list_vpn_clients
 from ui.screens import BINDINGS_ACTIVE, BINDINGS_MENU, BINDINGS_PENDING
 from utils.error_handler import handle_errors
 from utils.helpers import (
@@ -38,10 +38,10 @@ from utils.notifications import log_action
 
 def _get_all_users():
     """Возвращает уникальный отсортированный список клиентов всех протоколов."""
-    users_vless = get_users_list("vless")
-    users_awg = get_users_list("awg")
-    users_hysteria = get_users_list("hysteria")
-    users_naiveproxy = get_users_list("naiveproxy")
+    users_vless = {client.username for client in list_vpn_clients("vless")}
+    users_awg = {client.username for client in list_vpn_clients("awg")}
+    users_hysteria = {client.username for client in list_vpn_clients("hysteria")}
+    users_naiveproxy = {client.username for client in list_vpn_clients("naiveproxy")}
     return sorted(
         set(users_vless)
         | set(users_awg)

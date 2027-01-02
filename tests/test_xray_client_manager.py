@@ -7,6 +7,11 @@ from unittest.mock import Mock
 import pytest
 
 import services.xray.client_manager as cm
+from services.native_mutation import (
+    NativeMutationResult,
+    NativeMutationState,
+    NativeRollbackError,
+)
 
 
 @pytest.fixture(autouse=True)
@@ -57,23 +62,23 @@ def test_xray_add_user_not_ready(monkeypatch):
         lambda *args, **kwargs: uuid_called.append((args, kwargs)),
     )
 
-    ok, msg = cm.xray_add_user("user")
+    native_result = cm.xray_add_user("user")
 
-    assert ok is False
-    assert "Конфигурация Xray не готова" in msg
-    assert "не указан privateKey" in msg
-    assert "не указан shortIds" in msg
-    assert "Настройте config.json" in msg
+    assert native_result.success is False
+    assert "Конфигурация Xray не готова" in native_result.message
+    assert "не указан privateKey" in native_result.message
+    assert "не указан shortIds" in native_result.message
+    assert "Настройте config.json" in native_result.message
     assert uuid_called == []
 
 
 def test_xray_add_user_invalid_name(monkeypatch):
     monkeypatch.setattr(cm, "validate_username", lambda x: False)
 
-    ok, msg = cm.xray_add_user("bad name")
+    native_result = cm.xray_add_user("bad name")
 
-    assert ok is False
-    assert "Только латиница" in msg
+    assert native_result.success is False
+    assert "Только латиница" in native_result.message
 
 
 def test_xray_add_user_duplicate(monkeypatch):
@@ -83,10 +88,10 @@ def test_xray_add_user_duplicate(monkeypatch):
 
     monkeypatch.setattr(cm, "is_username_unique_vless", lambda x: False)
 
-    ok, msg = cm.xray_add_user("user")
+    native_result = cm.xray_add_user("user")
 
-    assert ok is False
-    assert "Уже существует" in msg
+    assert native_result.success is False
+    assert "Уже существует" in native_result.message
 
 
 def test_xray_add_user_no_inbound(monkeypatch):
@@ -102,10 +107,10 @@ def test_xray_add_user_no_inbound(monkeypatch):
 
     monkeypatch.setattr(cm, "add_client_to_all_inbounds", lambda *args: 0)
 
-    ok, msg = cm.xray_add_user("user")
+    native_result = cm.xray_add_user("user")
 
-    assert ok is False
-    assert "VLESS inbound" in msg
+    assert native_result.success is False
+    assert "VLESS inbound" in native_result.message
 
 
 def test_xray_add_user_success(monkeypatch):
@@ -131,10 +136,10 @@ def test_xray_add_user_success(monkeypatch):
         lambda cfg, **kwargs: saved.append((cfg, kwargs)),
     )
 
-    ok, uuid = cm.xray_add_user("user")
+    native_result = cm.xray_add_user("user")
 
-    assert ok is True
-    assert uuid == "uuid-test"
+    assert native_result.success is True
+    assert native_result.data.credential == "uuid-test"
     assert saved
 
 
@@ -159,19 +164,19 @@ def test_xray_add_user_bad_config(monkeypatch):
         ),
     )
 
-    ok, msg = cm.xray_add_user("user")
+    native_result = cm.xray_add_user("user")
 
-    assert ok is False
-    assert "не прошёл проверку" in msg
+    assert native_result.success is False
+    assert "не прошёл проверку" in native_result.message
 
 
 def test_xray_add_user_xray_not_installed(monkeypatch):
     monkeypatch.setattr(cm.shutil, "which", lambda name: None)
 
-    ok, msg = cm.xray_add_user("user")
+    native_result = cm.xray_add_user("user")
 
-    assert ok is False
-    assert msg == "❌ Xray не установлен"
+    assert native_result.success is False
+    assert native_result.message == "❌ Xray не установлен"
 
 
 def test_xray_add_user_config_missing(monkeypatch):
@@ -186,10 +191,10 @@ def test_xray_add_user_config_missing(monkeypatch):
 
     monkeypatch.setattr(cm, "XRAY_CONF", MissingConfig())
 
-    ok, msg = cm.xray_add_user("user")
+    native_result = cm.xray_add_user("user")
 
-    assert ok is False
-    assert msg == "❌ Путь Xray не найден: /etc/xray/config.json"
+    assert native_result.success is False
+    assert native_result.message == "❌ Путь Xray не найден: /etc/xray/config.json"
 
 
 def test_xray_add_user_uuid_command(monkeypatch):
@@ -232,10 +237,10 @@ def test_xray_add_user_uuid_command(monkeypatch):
         lambda cfg, **kwargs: saved.append((cfg, kwargs)),
     )
 
-    ok, uuid = cm.xray_add_user("user")
+    native_result = cm.xray_add_user("user")
 
-    assert ok is True
-    assert uuid == "uuid-test"
+    assert native_result.success is True
+    assert native_result.data.credential == "uuid-test"
     assert calls == [
         (
             ["xray", "uuid"],
@@ -281,10 +286,10 @@ def test_xray_add_user_exception_returns_error(monkeypatch):
         lambda message, *args: logged.append((message, args)),
     )
 
-    ok, msg = cm.xray_add_user("user")
+    native_result = cm.xray_add_user("user")
 
-    assert ok is False
-    assert msg == "❌ Ошибка Xray: load failed"
+    assert native_result.success is False
+    assert native_result.message == "❌ Ошибка Xray: load failed"
     assert len(logged) == 1
     assert logged[0][0] == "xray.client.add_failed | username=%s | error=%s"
     assert logged[0][1][0] == "user"
@@ -313,7 +318,194 @@ def test_xray_add_user_duplicate_in_awg(monkeypatch):
         lambda username: False,
     )
 
-    ok, msg = cm.xray_add_user("user")
+    native_result = cm.xray_add_user("user")
 
-    assert ok is False
-    assert "Уже существует" in msg
+    assert native_result.success is False
+    assert "Уже существует" in native_result.message
+
+
+
+def test_xray_add_user_exposes_uncertain_rollback_state(monkeypatch):
+    config = {"inbounds": []}
+    monkeypatch.setattr(cm, "validate_username", lambda _username: True)
+    monkeypatch.setattr(cm, "load_xray_config", lambda: config)
+    monkeypatch.setattr(cm, "is_username_unique_vless", lambda _username: True)
+    monkeypatch.setattr(
+        cm.subprocess,
+        "run",
+        lambda *_args, **_kwargs: Mock(stdout="uuid-test"),
+    )
+    monkeypatch.setattr(cm, "add_client_to_all_inbounds", lambda *_args: 1)
+    monkeypatch.setattr(
+        cm,
+        "apply_xray_config",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(
+            NativeRollbackError(
+                "Xray rollback incomplete",
+                ("config restore failed",),
+            )
+        ),
+    )
+
+    result = cm.xray_add_user("user")
+
+    assert isinstance(result, NativeMutationResult)
+    assert result.success is False
+    assert "rollback incomplete" in result.message
+    assert result.state is NativeMutationState.UNCERTAIN
+
+
+def test_xray_add_user_success_exposes_committed_state(monkeypatch):
+    config = {"inbounds": []}
+    monkeypatch.setattr(cm, "validate_username", lambda _username: True)
+    monkeypatch.setattr(cm, "load_xray_config", lambda: config)
+    monkeypatch.setattr(cm, "is_username_unique_vless", lambda _username: True)
+    monkeypatch.setattr(
+        cm.subprocess,
+        "run",
+        lambda *_args, **_kwargs: Mock(stdout="uuid-test"),
+    )
+    monkeypatch.setattr(cm, "add_client_to_all_inbounds", lambda *_args: 1)
+    monkeypatch.setattr(cm, "apply_xray_config", lambda *_args, **_kwargs: None)
+
+    result = cm.xray_add_user("user")
+
+    assert isinstance(result, NativeMutationResult)
+    assert result.data.credential == "uuid-test"
+    assert result.state is NativeMutationState.COMMITTED
+
+
+
+def test_xray_create_prepares_journal_before_config_apply(monkeypatch):
+    config = {
+        "inbounds": [
+            {
+                "protocol": "vless",
+                "settings": {"clients": [{"id": "uuid", "email": "alice"}]},
+            }
+        ]
+    }
+    events = []
+    record = {"operation_id": "c" * 32}
+    monkeypatch.setattr(cm, "validate_username", lambda _username: True)
+    monkeypatch.setattr(cm, "load_xray_config", lambda: config)
+    monkeypatch.setattr(cm, "get_xray_readiness", lambda _config: (True, []))
+    monkeypatch.setattr(cm, "is_username_unique_vless", lambda _username: True)
+    monkeypatch.setattr(cm, "is_username_unique_awg", lambda _username: True)
+    monkeypatch.setattr(
+        cm.subprocess,
+        "run",
+        lambda *_args, **_kwargs: Mock(stdout="uuid-test"),
+    )
+    monkeypatch.setattr(cm, "add_client_to_all_inbounds", lambda *_args: 1)
+    monkeypatch.setattr(
+        cm,
+        "prepare_xray_mutation",
+        lambda username, previous, *, service_was_active: (
+            events.append(("prepared", username, service_was_active)) or record
+        ),
+    )
+    monkeypatch.setattr(
+        cm,
+        "set_xray_mutation_phase",
+        lambda _operation_id, phase: events.append((phase,)),
+    )
+    monkeypatch.setattr(
+        cm,
+        "clear_pending_xray_mutation",
+        lambda _operation_id: events.append(("cleared",)),
+    )
+
+    def apply(_candidate, **kwargs):
+        kwargs["before_apply"](config, "active")
+        events.append(("native_apply",))
+
+    monkeypatch.setattr(cm, "apply_xray_config", apply)
+
+    result = cm.xray_add_user("bob")
+
+    assert result.state is NativeMutationState.COMMITTED
+    assert events == [
+        ("prepared", "bob", True),
+        ("native_apply",),
+        ("committed",),
+        ("cleared",),
+    ]
+
+
+def test_xray_uncertain_create_returns_real_journal_operation_id(monkeypatch):
+    config = {
+        "inbounds": [
+            {
+                "protocol": "vless",
+                "settings": {"clients": [{"id": "uuid", "email": "alice"}]},
+            }
+        ]
+    }
+    record = {"operation_id": "d" * 32}
+    monkeypatch.setattr(cm, "validate_username", lambda _username: True)
+    monkeypatch.setattr(cm, "load_xray_config", lambda: config)
+    monkeypatch.setattr(cm, "get_xray_readiness", lambda _config: (True, []))
+    monkeypatch.setattr(cm, "is_username_unique_vless", lambda _username: True)
+    monkeypatch.setattr(cm, "is_username_unique_awg", lambda _username: True)
+    monkeypatch.setattr(
+        cm.subprocess,
+        "run",
+        lambda *_args, **_kwargs: Mock(stdout="uuid-test"),
+    )
+    monkeypatch.setattr(cm, "add_client_to_all_inbounds", lambda *_args: 1)
+    monkeypatch.setattr(cm, "prepare_xray_mutation", lambda *_args, **_kwargs: record)
+
+    def fail_apply(_candidate, **kwargs):
+        kwargs["before_apply"](config, "active")
+        raise NativeRollbackError(
+            "Xray rollback incomplete",
+            ("config restore failed",),
+        )
+
+    monkeypatch.setattr(cm, "apply_xray_config", fail_apply)
+
+    result = cm.xray_add_user("bob")
+
+    assert result.state is NativeMutationState.UNCERTAIN
+    assert result.operation_id == record["operation_id"]
+
+def test_xray_add_returns_uncertain_when_journal_publication_is_uncertain(
+    monkeypatch,
+):
+    from services.native_mutation import NativeJournalPublicationError
+
+    config = {
+        "inbounds": [
+            {
+                "protocol": "vless",
+                "settings": {"clients": [{"id": "uuid", "email": "alice"}]},
+            }
+        ]
+    }
+    monkeypatch.setattr(cm, "validate_username", lambda _username: True)
+    monkeypatch.setattr(cm, "load_xray_config", lambda: config)
+    monkeypatch.setattr(cm, "get_xray_readiness", lambda _config: (True, []))
+    monkeypatch.setattr(cm, "is_username_unique_vless", lambda _username: True)
+    monkeypatch.setattr(cm, "is_username_unique_awg", lambda _username: True)
+    monkeypatch.setattr(
+        cm.subprocess, "run", lambda *_args, **_kwargs: Mock(stdout="uuid-test")
+    )
+    monkeypatch.setattr(cm, "add_client_to_all_inbounds", lambda *_args: 1)
+    monkeypatch.setattr(
+        cm,
+        "apply_xray_config",
+        lambda _candidate, **kwargs: kwargs["before_apply"](config, "active"),
+    )
+    monkeypatch.setattr(
+        cm,
+        "prepare_xray_mutation",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(
+            NativeJournalPublicationError("d" * 32)
+        ),
+    )
+
+    result = cm.xray_add_user("bob")
+
+    assert result.state is NativeMutationState.UNCERTAIN
+    assert result.operation_id == "d" * 32

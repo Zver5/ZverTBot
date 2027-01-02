@@ -124,23 +124,27 @@ def get_awg_users_map() -> dict[str, str]:
     return result
 
 
-def get_awg_peers() -> dict[str, str]:
-    """Получает endpoint IP подключённых AWG peers."""
+def get_awg_peers() -> dict[str, str] | None:
+    """Return endpoint IPs, or None when AWG runtime telemetry is unavailable."""
     try:
-        from services.awg.runtime import extract_endpoint_ip, get_runtime_peers
+        from services.awg.runtime import (
+            extract_endpoint_ip,
+            get_runtime_peers_snapshot,
+        )
+
+        runtime_peers = get_runtime_peers_snapshot()
+        if runtime_peers is None:
+            return None
 
         peers: dict[str, str] = {}
-
-        for public_key, peer in get_runtime_peers().items():
+        for public_key, peer in runtime_peers.items():
             ip = extract_endpoint_ip(peer.endpoint)
-
             if ip:
                 peers[public_key] = ip
-
         return peers
     except Exception as exc:
         logger.error("geoip.awg.runtime_failed | error=%s", exc)
-        return {}
+        return None
 
 
 # ------------------------------------------------------------------

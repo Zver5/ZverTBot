@@ -55,8 +55,10 @@ def mock_call():
 def test_admin_command_rejects_group_member_even_when_chat_is_allowlisted(
     monkeypatch, mock_bot
 ):
+    from core import access
     from core.access import clear_admin_actor_cache, is_admin_actor
 
+    monkeypatch.setattr(access, "ADMIN_CHATS", ["123"])
     message = Mock()
     message.chat.id = 123
     message.from_user.id = 456
