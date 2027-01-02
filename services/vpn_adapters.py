@@ -472,7 +472,12 @@ class AwgClientListAdapter(_BaseVpnClientListAdapter):
         if peer is None:
             return VpnClientStatus(client, online=False, observed_at=observed_at)
 
-        handshakes = get_latest_handshakes_snapshot()
+        try:
+            handshakes = get_latest_handshakes_snapshot()
+        except (OSError, ValueError, RuntimeError):
+            # A failed handshake query is unavailable telemetry, not evidence
+            # that the client is offline.
+            return VpnClientStatus(client, observed_at=observed_at)
         if handshakes is None:
             return VpnClientStatus(client, observed_at=observed_at)
         timestamp = handshakes.get(public_key)
