@@ -984,6 +984,22 @@ def test_awg_traffic_adapter_returns_runtime_counters_in_bytes(monkeypatch):
 
 
 
+
+def test_awg_status_and_traffic_treat_malformed_registry_as_unavailable(monkeypatch):
+    monkeypatch.setattr(adapters, "load_awg_registry", lambda: None)
+
+    status = adapters.get_vpn_client_status_service(VpnProtocol.AWG)
+    traffic = adapters.get_vpn_traffic_stats_service(VpnProtocol.AWG)
+
+    assert status.get_client_status("alice") is None
+    assert traffic.get_traffic_stats("alice") is None
+
+    monkeypatch.setattr(adapters, "load_awg_registry", lambda: [])
+    assert status.get_client_status("alice") is None
+    assert traffic.get_traffic_stats("alice") is None
+
+
+
 def test_vless_traffic_adapter_uses_last_successful_xray_snapshot(monkeypatch):
     from services.vpn_contracts import VpnTrafficStatsService
 
