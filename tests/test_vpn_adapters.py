@@ -911,6 +911,18 @@ def test_awg_status_adapter_distinguishes_online_offline_and_unknown(monkeypatch
     malformed = service.get_client_status("alice")
     assert malformed.online is None
 
+    def fail_handshake_snapshot():
+        raise RuntimeError("wg show failed")
+
+    monkeypatch.setattr(
+        adapters,
+        "get_latest_handshakes_snapshot",
+        fail_handshake_snapshot,
+    )
+    failed_query = service.get_client_status("alice")
+    assert failed_query.online is None
+    assert failed_query.last_activity_at is None
+
     assert service.get_client_status("missing") is None
 
 
