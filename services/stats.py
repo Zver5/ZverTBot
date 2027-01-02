@@ -569,7 +569,7 @@ def get_client_stats_text(username, proto):
             f"⬆️ Отправлено: {BT}{fmt_traffic(up)}{BT}{NL}"
             f"🔹 Итого: {BT}{fmt_traffic(total)}{BT}"
         )
-    elif proto == "vless":
+    elif proto in {"vless", "naiveproxy"}:
         data = load_usage()
         if not data:
             return "⏳ Ожидание сбора..."
