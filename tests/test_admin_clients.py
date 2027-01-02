@@ -1,3 +1,6 @@
+import os
+import shutil
+import stat
 from pathlib import Path
 
 import pytest
@@ -1495,6 +1498,8 @@ def test_handle_qr_config_qr_select_both(monkeypatch):
 
     sent = []
     removed = []
+    directory_modes = []
+    real_rmtree = shutil.rmtree
 
     class Bot:
         def send_photo(self, *args, **kwargs):
@@ -1519,17 +1524,24 @@ def test_handle_qr_config_qr_select_both(monkeypatch):
     def fake_qrencode(*args, **kwargs):
         cmd = args[0]
         output = cmd[cmd.index("-o") + 1]
+        directory = Path(output).parent
+        directory_modes.append(stat.S_IMODE(directory.stat().st_mode))
         Path(output).write_bytes(b"fake-png")
 
+    def record_rmtree(path, **kwargs):
+        removed.append(path)
+        real_rmtree(path, **kwargs)
+
     monkeypatch.setattr(clients.subprocess, "run", fake_qrencode)
-    monkeypatch.setattr(clients.os.path, "exists", lambda path: True)
-    monkeypatch.setattr(clients.os, "remove", lambda path: removed.append(path))
+    monkeypatch.setattr(clients.shutil, "rmtree", record_rmtree)
 
     result = clients.handle_qr_config_callback(Bot(), 123, None, "qr_select_alice_both")
 
     assert result.text is None
     assert len(sent) == 2
     assert len(removed) == 2
+    assert directory_modes == [0o700, 0o700]
+    assert all(not Path(path).exists() for path in removed)
 
 
 def test_handle_qr_config_qr_select_specific_port(monkeypatch):
