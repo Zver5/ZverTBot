@@ -167,6 +167,32 @@ def test_awg_client_stats_uses_typed_status_contract(
     assert "10.66.66.2" in result
 
 
+@patch("services.stats.load_usage")
+def test_naiveproxy_client_stats_displays_lifetime_traffic_without_live_status(
+    mock_usage,
+):
+    mock_usage.return_value = {
+        "clients": {
+            "alice": {
+                "uplink": 1024,
+                "downlink": 2048,
+                "total": 3072,
+            }
+        }
+    }
+
+    from services.stats import get_client_stats_text
+
+    result = get_client_stats_text("alice", "naiveproxy")
+
+    assert "📊 *Статистика: alice*" in result
+    assert "⬆️ Отправлено:" in result
+    assert "⬇️ Получено:" in result
+    assert "🔹 Итого:" in result
+    assert "Активен" not in result
+    assert "Оффлайн" not in result
+
+
 @patch("services.stats.get_vpn_client_status_service")
 @patch("services.stats.load_usage")
 def test_hysteria_client_stats_uses_typed_status_contract(
