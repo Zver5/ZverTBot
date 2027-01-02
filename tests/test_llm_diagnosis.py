@@ -401,7 +401,7 @@ class TestAnalyzeLogsWithLLM:
 
         assert "⚠️ AI-провайдер не настроен." in result
         assert f"Провайдер: {llm_diagnosis.LLM_PROVIDER or 'не указан'}" in result
-        assert "Модель: openai/gpt-oss-120b" in result
+        assert f"Модель: {llm_diagnosis.LLM_MODEL}" in result
         assert "Проверьте LLM_API_KEY в .env" in result
 
     def test_empty_logs(self):
@@ -810,7 +810,7 @@ class TestAnalyzeLogsWithLLM:
 
         assert result.startswith("❌ Ошибка связи с AI.")
         assert f"Провайдер: {llm_diagnosis.LLM_PROVIDER or 'не указан'}" in result
-        assert "Модель: openai/gpt-oss-120b" in result
+        assert f"Модель: {llm_diagnosis.LLM_MODEL}" in result
 
     def test_unexpected_response(self):
         response = Mock()
