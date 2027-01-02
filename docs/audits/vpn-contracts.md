@@ -374,7 +374,9 @@ boolean decisions into VpnClientStatus.online:
   turning one client into a false offline result.
 - NaiveProxy access-log activity proves only a recent request, not a live
   tunnel. The adapter does not advertise CLIENT_STATUS, so consumers must not
-  present recent request activity as online presence.
+  present recent request activity as online presence. The client statistics
+  screen displays accumulated lifetime traffic only; it does not invent an
+  online/offline state from access-log activity.
 - Xray has no authoritative live-presence source in this migration. Traffic
   counters remain traffic telemetry only; a missing or zero traffic delta
   must not be interpreted as offline status.
