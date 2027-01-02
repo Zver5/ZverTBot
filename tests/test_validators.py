@@ -15,6 +15,10 @@ def test_validate_username_fail():
     assert validate_username("") is False
     assert validate_username("bad user") is False
     assert validate_username("user!") is False
+    assert validate_username("alice\n") is False
+    assert validate_username("alice\r") is False
+    assert validate_username("alice\nadmin") is False
+    assert validate_username(None) is False
 
 
 def test_validate_ip_ok():

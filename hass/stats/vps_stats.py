@@ -298,84 +298,103 @@ def collect_stats():
         logger.warning("vps_stats.awg_config.load_failed | error=%s", exc)
         config_peers = []
 
-    from services.awg.runtime import extract_endpoint_ip, get_runtime_peers
+    from services.awg.runtime import (
+        extract_endpoint_ip,
+        get_latest_handshakes_snapshot,
+        get_runtime_peers_snapshot,
+    )
 
     try:
-        live_peers = get_runtime_peers()
+        live_peers = get_runtime_peers_snapshot()
+        hs_times = get_latest_handshakes_snapshot()
     except Exception as exc:
         logger.warning("vps_stats.awg_runtime.load_failed | error=%s", exc)
-        live_peers = {}
+        live_peers = None
+        hs_times = None
 
-    from services.awg.runtime import get_latest_handshakes
-
-    hs_times = get_latest_handshakes() if live_peers else {}
-
-    awg_clients = []
-    for c in config_peers:
-        p = {
-            "name": c["name"],
-            "ip": c["ip"],
-            "endpoint": "offline",
-            "last_ip": "",
-            "rx": "0 ГБ",
-            "tx": "0 ГБ",
-            "hs": "never",
-        }
-        lp = live_peers.get(c["key"])
-        if lp:
-            if lp.endpoint:
-                p["endpoint"] = lp.endpoint
-                p["last_ip"] = extract_endpoint_ip(lp.endpoint) or ""
-            if lp.allowed_ip:
-                p["ip"] = lp.allowed_ip
-            p["hs"] = fmt_hs(lp.latest_handshake)
-
-            usage_stats = usage_clients.get(c["name"], {})
-            if not isinstance(usage_stats, dict):
-                usage_stats = {}
-
-            downlink = usage_stats.get("downlink", 0)
-            uplink = usage_stats.get("uplink", 0)
-            total_bytes = downlink + uplink
-
-            p["rx"] = fmt_size(downlink)
-            p["tx"] = fmt_size(uplink)
-            p["downlink"] = downlink
-            p["uplink"] = uplink
-            p["total"] = fmt_size(total_bytes)
-            p["total_bytes"] = total_bytes
-
-            # Надежная проверка online:
-            # handshake был и он был менее 300 секунд (5 мин) назад
-            current_time = int(time.time())
-            last_hs = hs_times.get(c["key"], 0)
-            p["online"] = (last_hs > 0) and ((current_time - last_hs) < 300)
-            p["last_seen"] = (
-                time.strftime("%d.%m.%Y %H:%M:%S", time.localtime(last_hs))
-                if last_hs > 0
-                else "never"
+    if live_peers is None or hs_times is None:
+        logger.warning(
+            "vps_stats.awg_runtime.unavailable | preserving previous AWG telemetry"
+        )
+        try:
+            with open(STATS_JSON, encoding="utf-8") as previous_file:
+                previous_stats = json.load(previous_file)
+            previous_awg_clients = (
+                previous_stats.get("awg_clients", [])
+                if isinstance(previous_stats, dict)
+                else []
             )
-        else:
-            usage_stats = usage_clients.get(c["name"], {})
-            if not isinstance(usage_stats, dict):
-                usage_stats = {}
+            awg_clients = (
+                previous_awg_clients
+                if isinstance(previous_awg_clients, list)
+                else []
+            )
+        except (OSError, json.JSONDecodeError):
+            awg_clients = []
+    else:
+        awg_clients = []
+        for c in config_peers:
+            p = {
+                "name": c["name"],
+                "ip": c["ip"],
+                "endpoint": "offline",
+                "last_ip": "",
+                "rx": "0 ГБ",
+                "tx": "0 ГБ",
+                "hs": "never",
+            }
+            lp = live_peers.get(c["key"])
+            if lp:
+                if lp.endpoint:
+                    p["endpoint"] = lp.endpoint
+                    p["last_ip"] = extract_endpoint_ip(lp.endpoint) or ""
+                if lp.allowed_ip:
+                    p["ip"] = lp.allowed_ip
+                p["hs"] = fmt_hs(lp.latest_handshake)
 
-            downlink = usage_stats.get("downlink", 0)
-            uplink = usage_stats.get("uplink", 0)
-            total_bytes = downlink + uplink
+                usage_stats = usage_clients.get(c["name"], {})
+                if not isinstance(usage_stats, dict):
+                    usage_stats = {}
 
-            p["rx"] = fmt_size(downlink)
-            p["tx"] = fmt_size(uplink)
-            p["downlink"] = downlink
-            p["uplink"] = uplink
-            p["total"] = fmt_size(total_bytes)
-            p["total_bytes"] = total_bytes
-            p["online"] = False
-            p["last_seen"] = "never"
-        # Добавляем GeoIP данные
-        p["geoip"] = geoip_data.get(c["name"], {})
-        p["proto"] = "awg"
-        awg_clients.append(p)
+                downlink = usage_stats.get("downlink", 0)
+                uplink = usage_stats.get("uplink", 0)
+                total_bytes = downlink + uplink
+
+                p["rx"] = fmt_size(downlink)
+                p["tx"] = fmt_size(uplink)
+                p["downlink"] = downlink
+                p["uplink"] = uplink
+                p["total"] = fmt_size(total_bytes)
+                p["total_bytes"] = total_bytes
+
+                current_time = int(time.time())
+                last_hs = hs_times.get(c["key"], 0)
+                p["online"] = (last_hs > 0) and ((current_time - last_hs) < 300)
+                p["last_seen"] = (
+                    time.strftime("%d.%m.%Y %H:%M:%S", time.localtime(last_hs))
+                    if last_hs > 0
+                    else "never"
+                )
+            else:
+                usage_stats = usage_clients.get(c["name"], {})
+                if not isinstance(usage_stats, dict):
+                    usage_stats = {}
+
+                downlink = usage_stats.get("downlink", 0)
+                uplink = usage_stats.get("uplink", 0)
+                total_bytes = downlink + uplink
+
+                p["rx"] = fmt_size(downlink)
+                p["tx"] = fmt_size(uplink)
+                p["downlink"] = downlink
+                p["uplink"] = uplink
+                p["total"] = fmt_size(total_bytes)
+                p["total_bytes"] = total_bytes
+                p["online"] = False
+                p["last_seen"] = "never"
+            p["geoip"] = geoip_data.get(c["name"], {})
+            p["proto"] = "awg"
+            awg_clients.append(p)
 
     # --- 3. Fail2Ban ---
     f2b_stats = {"total_banned": 0, "currently_banned": 0}

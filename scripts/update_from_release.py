@@ -305,6 +305,14 @@ def load_release_manifest(path: Path) -> set[Path] | None:
             or any(part in protected_parts for part in relative.parts)
             or relative.parts[:2] == ("deploy", "output")
             or (
+                relative.parts[0] == "data"
+                and (
+                    (relative.suffix == ".json" and relative.name != "asn_types.json")
+                    or relative.parts[:2] == ("data", "geoip")
+                    or any(part.endswith("_snapshots") for part in relative.parts[:-1])
+                )
+            )
+            or (
                 relative.suffix == ".json"
                 and relative.parts[:2] in {
                     ("hass", "stats"),

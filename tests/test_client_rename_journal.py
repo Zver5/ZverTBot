@@ -34,8 +34,17 @@ def test_prepare_loads_private_record_and_clear_fsyncs_directory(
 ):
     import stat
 
+    real_atomic_write = journal.atomic_write
+    write_modes = []
+
+    def capture_atomic_write(path, content, *, mode=None):
+        write_modes.append(mode)
+        return real_atomic_write(path, content, mode=mode)
+
+    monkeypatch.setattr(journal, "atomic_write", capture_atomic_write)
     path, record = _prepare(monkeypatch, tmp_path, _targets())
 
+    assert write_modes == [0o600]
     assert journal.load_pending_client_rename() == record
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
 
@@ -124,9 +133,51 @@ def test_naiveproxy_traffic_recovery_merges_events_after_forward_rename(
     state = {
         "files": {"123": 789},
         "clients": {
-            "alice": {"uplink": 100, "downlink": 250},
-            "bob": {"uplink": 5, "downlink": 10},
+            "bob": {"uplink": 105, "downlink": 260},
         },
+    }
+    saved = []
+    monkeypatch.setattr(
+        traffic, "collect_access_log_traffic", lambda *_args: None
+    )
+    monkeypatch.setattr(traffic, "load_naiveproxy_traffic_state", lambda: state)
+    monkeypatch.setattr(
+        traffic,
+        "save_naiveproxy_traffic_state",
+        lambda current: saved.append(current.copy()),
+    )
+
+    journal._restore_naiveproxy_traffic(
+        {
+            "old_name": "alice",
+            "new_name": "bob",
+            "targets": {
+                "naiveproxy_traffic": True,
+                "naiveproxy_traffic_before": {
+                    "old": {"uplink": 100, "downlink": 250},
+                    "new_exists": False,
+                    "new": None,
+                },
+            },
+        }
+    )
+
+    assert state == {
+        "files": {"123": 789},
+        "clients": {"alice": {"uplink": 105, "downlink": 260}},
+    }
+    assert saved == [state]
+
+
+def test_naiveproxy_traffic_recovery_restores_preexisting_target_and_new_events(
+    monkeypatch,
+):
+    from services.naiveproxy import traffic
+
+    state = {
+        "files": {"123": 789},
+        "generation_id": "a" * 32,
+        "clients": {"bob": {"uplink": 110, "downlink": 270}},
     }
     saved = []
     monkeypatch.setattr(traffic, "collect_access_log_traffic", lambda *_args: None)
@@ -141,14 +192,22 @@ def test_naiveproxy_traffic_recovery_merges_events_after_forward_rename(
         {
             "old_name": "alice",
             "new_name": "bob",
-            "targets": {"naiveproxy_traffic": True},
+            "targets": {
+                "naiveproxy_traffic": True,
+                "naiveproxy_traffic_before": {
+                    "old": {"uplink": 100, "downlink": 250},
+                    "new_exists": True,
+                    "new": {"uplink": 5, "downlink": 10},
+                },
+            },
         }
     )
 
-    assert state == {
-        "files": {"123": 789},
-        "clients": {"alice": {"uplink": 105, "downlink": 260}},
+    assert state["clients"] == {
+        "alice": {"uplink": 105, "downlink": 260},
+        "bob": {"uplink": 5, "downlink": 10},
     }
+    assert state["generation_id"] == "a" * 32
     assert saved == [state]
 
 
@@ -171,7 +230,14 @@ def test_naiveproxy_traffic_recovery_restores_key_after_partial_write(monkeypatc
         {
             "old_name": "alice",
             "new_name": "bob",
-            "targets": {"naiveproxy_traffic": True},
+            "targets": {
+                "naiveproxy_traffic": True,
+                "naiveproxy_traffic_before": {
+                    "old": {"uplink": 100, "downlink": 250},
+                    "new_exists": False,
+                    "new": None,
+                },
+            },
         }
     )
 
@@ -367,6 +433,40 @@ def test_recovery_keeps_journal_when_restore_fails(monkeypatch, tmp_path):
     assert journal.load_pending_client_rename() == record
 
 
+def test_recovery_retries_completed_steps_after_midway_failure(
+    monkeypatch, tmp_path
+):
+    path, record = _prepare(monkeypatch, tmp_path, _targets())
+    calls = []
+    attempts = 0
+
+    def restore_bindings(_record):
+        calls.append("bindings")
+
+    def restore_usage(_record):
+        nonlocal attempts
+        attempts += 1
+        calls.append("usage")
+        if attempts == 1:
+            raise RuntimeError("usage store temporarily unavailable")
+
+    monkeypatch.setattr(journal, "_restore_bindings", restore_bindings)
+    monkeypatch.setattr(journal, "_restore_usage", restore_usage)
+
+    with pytest.raises(RuntimeError, match="temporarily unavailable"):
+        journal.recover_pending_client_rename()
+
+    assert journal.load_pending_client_rename() == record
+    assert path.exists()
+    assert calls == ["bindings", "usage"]
+
+    assert journal.recover_pending_client_rename() is True
+
+    assert calls == ["bindings", "usage", "bindings", "usage"]
+    assert journal.load_pending_client_rename() is None
+    assert not path.exists()
+
+
 def test_recovery_clears_journal_after_all_restore_steps(monkeypatch, tmp_path):
     path, record = _prepare(monkeypatch, tmp_path, _targets())
 
@@ -402,3 +502,164 @@ def test_xray_recovery_restarts_active_service_if_config_is_already_restored(
 
     apply.assert_not_called()
     restart.assert_called_once_with("xray")
+
+
+def test_naiveproxy_traffic_recovery_rejects_corrupt_counters_without_mutation(
+    monkeypatch,
+):
+    from services.naiveproxy import traffic
+
+    state = {
+        "files": {"123": 789},
+        "clients": {
+            "alice": {"uplink": "100", "downlink": 250},
+            "bob": {"uplink": 5, "downlink": 10},
+        },
+    }
+    original = {
+        "files": {"123": 789},
+        "clients": {
+            "alice": {"uplink": "100", "downlink": 250},
+            "bob": {"uplink": 5, "downlink": 10},
+        },
+    }
+    monkeypatch.setattr(traffic, "collect_access_log_traffic", lambda *_args: None)
+    monkeypatch.setattr(traffic, "load_naiveproxy_traffic_state", lambda: state)
+    save = Mock()
+    monkeypatch.setattr(traffic, "save_naiveproxy_traffic_state", save)
+
+    with pytest.raises(ValueError, match="счётчика NaiveProxy traffic"):
+        journal._restore_naiveproxy_traffic(
+            {
+                "old_name": "alice",
+                "new_name": "bob",
+                "targets": {
+                    "naiveproxy_traffic": True,
+                    "naiveproxy_traffic_before": {
+                        "old": {"uplink": 100, "downlink": 250},
+                        "new_exists": False,
+                        "new": None,
+                    },
+                },
+            }
+        )
+
+    assert state == original
+    save.assert_not_called()
+
+
+
+def test_loads_legacy_schema_v1_pending_rename_journal(monkeypatch, tmp_path):
+    import json
+
+    path = tmp_path / "client_rename_journal.json"
+    record = {
+        "schema_version": 1,
+        "operation_id": "a" * 32,
+        "action": "rename_client",
+        "old_name": "alice",
+        "new_name": "bob",
+        "created_at": "2027-01-01T00:00:00+00:00",
+        "targets": _targets(naiveproxy_traffic=True),
+    }
+    path.write_text(json.dumps(record), encoding="utf-8")
+    path.chmod(0o600)
+    monkeypatch.setattr(journal, "JOURNAL_PATH", path)
+
+    assert journal.load_pending_client_rename() == record
+
+
+def test_legacy_schema_v1_traffic_recovery_merges_old_and_new_keys(
+    monkeypatch,
+):
+    from services.naiveproxy import traffic
+
+    state = {
+        "clients": {
+            "alice": {"uplink": 100, "downlink": 200},
+            "bob": {"uplink": 10, "downlink": 20},
+        }
+    }
+    saved = []
+    monkeypatch.setattr(
+        traffic,
+        "collect_access_log_traffic",
+        lambda *_args: None,
+    )
+    monkeypatch.setattr(traffic, "load_naiveproxy_traffic_state", lambda: state)
+    monkeypatch.setattr(
+        traffic,
+        "save_naiveproxy_traffic_state",
+        lambda value: saved.append(value),
+    )
+
+    journal._restore_naiveproxy_traffic(
+        {
+            "schema_version": 1,
+            "old_name": "alice",
+            "new_name": "bob",
+            "targets": {"naiveproxy_traffic": True},
+        }
+    )
+
+    assert saved == [state]
+    assert state["clients"] == {
+        "alice": {"uplink": 110, "downlink": 220},
+    }
+
+def test_awg_recovery_retries_after_registry_restore_but_config_restore_fails(
+    monkeypatch,
+):
+    from data import storage
+    from services.awg import config_manager
+
+    registry = {"bob": {"pubkey": "public-key", "ip": "10.0.0.2"}}
+    peer_name = {"value": "bob"}
+    attempts = []
+
+    monkeypatch.setattr(storage, "load_awg_registry", lambda: registry)
+    monkeypatch.setattr(
+        storage,
+        "save_awg_registry",
+        lambda value: (registry.clear(), registry.update(value)),
+    )
+    monkeypatch.setattr(config_manager, "load_awg_config", lambda: "config")
+    monkeypatch.setattr(
+        config_manager,
+        "parse_awg_peers",
+        lambda _config: [
+            SimpleNamespace(name=peer_name["value"], public_key="public-key")
+        ],
+    )
+
+    def rename_peer(old_name, new_name):
+        attempts.append((old_name, new_name))
+        assert (old_name, new_name) == ("bob", "alice")
+        # Simulate the atomic config replacement succeeding, followed by an
+        # fsync/verification error that makes the caller believe it failed.
+        peer_name["value"] = new_name
+        if len(attempts) == 1:
+            raise OSError("config fsync failed after replace")
+        return True
+
+    monkeypatch.setattr(config_manager, "rename_peer_in_config", rename_peer)
+    record = {
+        "old_name": "alice",
+        "new_name": "bob",
+        "targets": {"awg": True, "awg_public_key": "public-key"},
+    }
+
+    with pytest.raises(OSError, match="fsync failed after replace"):
+        journal._restore_awg(record)
+
+    # Both persistent stores may already contain the restored identity even
+    # though the first recovery attempt raised after the config replacement.
+    assert registry == {"alice": {"pubkey": "public-key", "ip": "10.0.0.2"}}
+    assert peer_name["value"] == "alice"
+
+    # A retry recognizes the fully restored state and does not rename twice.
+    journal._restore_awg(record)
+
+    assert registry == {"alice": {"pubkey": "public-key", "ip": "10.0.0.2"}}
+    assert peer_name["value"] == "alice"
+    assert attempts == [("bob", "alice")]

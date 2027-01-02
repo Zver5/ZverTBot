@@ -14,9 +14,9 @@ from config.paths import AWG_USERS_JSON, HYSTERIA_CONF, NAIVEPROXY_CONF, XRAY_CO
 
 def validate_username(username: str) -> bool:
     """Проверяет валидность имени клиента VPN."""
-    if not username:
+    if not isinstance(username, str) or not username:
         return False
-    return bool(re.match(r"^[a-zA-Z0-9_-]+$", username))
+    return re.fullmatch(r"[a-zA-Z0-9_-]+", username) is not None
 
 
 def validate_ip(ip: str) -> bool:

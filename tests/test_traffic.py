@@ -419,6 +419,214 @@ def test_sync_and_archive_preserves_vless_when_xray_config_unavailable(
     assert not archive_file.exists()
 
 
+
+def test_sync_and_archive_does_not_archive_when_hysteria_auth_is_invalid(
+    monkeypatch,
+    tmp_path,
+):
+    module = _load_traffic_collector_module("invalid_hysteria_archive_test")
+    hysteria_file = tmp_path / "hysteria.json"
+    hysteria_file.write_text(json.dumps({"auth": {}}), encoding="utf-8")
+    archive_file = tmp_path / "archive.json"
+
+    monkeypatch.setattr(module, "HYSTERIA_CONF", hysteria_file)
+    monkeypatch.setattr(module, "XRAY_CONF", tmp_path / "missing-xray.json")
+    monkeypatch.setattr(
+        "services.xray.config_manager.load_xray_config",
+        Mock(side_effect=FileNotFoundError("Xray is not installed")),
+    )
+    monkeypatch.setattr(
+        "services.naiveproxy.config_manager.load_naive_config",
+        Mock(side_effect=FileNotFoundError("NaiveProxy is not installed")),
+    )
+    monkeypatch.setattr(module, "AWG_USERS_JSON", tmp_path / "missing-awg.json")
+    monkeypatch.setattr(module, "ARCHIVE_JSON", archive_file)
+    monkeypatch.setattr(
+        module,
+        "NAIVEPROXY_CONF",
+        tmp_path / "missing-naiveproxy.json",
+    )
+    monkeypatch.setattr(module, "AWG_CONF", tmp_path / "missing-awg.conf")
+    monkeypatch.setattr(module, "service_exists", lambda _service: False)
+
+    client = {"uplink": 100, "downlink": 200, "total": 300}
+    data = {"clients": {"alice": client.copy()}}
+
+    module.sync_and_archive(data)
+
+    assert data["clients"] == {"alice": client}
+    assert not archive_file.exists()
+
+
+
+def test_sync_and_archive_does_not_archive_when_unit_exists_but_config_is_missing(
+    monkeypatch,
+    tmp_path,
+):
+    module = _load_traffic_collector_module("missing_config_active_unit_test")
+    archive_file = tmp_path / "archive.json"
+
+    monkeypatch.setattr(module, "XRAY_CONF", tmp_path / "missing-xray.json")
+    monkeypatch.setattr(module, "AWG_USERS_JSON", tmp_path / "missing-awg.json")
+    monkeypatch.setattr(module, "AWG_CONF", tmp_path / "missing-awg.conf")
+    monkeypatch.setattr(module, "HYSTERIA_CONF", tmp_path / "missing-hysteria.json")
+    monkeypatch.setattr(
+        module,
+        "NAIVEPROXY_CONF",
+        tmp_path / "missing-naiveproxy.json",
+    )
+    monkeypatch.setattr(
+        "services.xray.config_manager.load_xray_config",
+        Mock(side_effect=FileNotFoundError("Xray config is missing")),
+    )
+    monkeypatch.setattr(
+        "services.naiveproxy.config_manager.load_naive_config",
+        Mock(side_effect=FileNotFoundError("NaiveProxy config is missing")),
+    )
+    monkeypatch.setattr(
+        module,
+        "service_exists",
+        lambda service: service == "hysteria-server.service",
+    )
+    monkeypatch.setattr(module, "ARCHIVE_JSON", archive_file)
+
+    client = {"uplink": 100, "downlink": 200, "total": 300}
+    data = {"clients": {"alice": client.copy()}}
+
+    module.sync_and_archive(data)
+
+    assert data["clients"] == {"alice": client}
+    assert not archive_file.exists()
+
+
+
+def test_sync_and_archive_blocks_when_awg_registry_has_no_server_config(
+    monkeypatch,
+    tmp_path,
+):
+    module = _load_traffic_collector_module("awg_registry_without_config_test")
+    archive_file = tmp_path / "archive.json"
+    registry = tmp_path / "awg-users.json"
+    registry.write_text(
+        json.dumps({"alice": {"pubkey": "ALICE_PUBLIC_KEY"}}),
+        encoding="utf-8",
+    )
+
+    monkeypatch.setattr(module, "XRAY_CONF", tmp_path / "missing-xray.json")
+    monkeypatch.setattr(module, "AWG_USERS_JSON", registry)
+    monkeypatch.setattr(module, "AWG_CONF", tmp_path / "missing-awg.conf")
+    monkeypatch.setattr(module, "HYSTERIA_CONF", tmp_path / "missing-hysteria.json")
+    monkeypatch.setattr(
+        module,
+        "NAIVEPROXY_CONF",
+        tmp_path / "missing-naiveproxy.json",
+    )
+    monkeypatch.setattr(module, "service_exists", lambda _service: False)
+    monkeypatch.setattr(module, "ARCHIVE_JSON", archive_file)
+    monkeypatch.setattr(
+        "services.xray.config_manager.load_xray_config",
+        Mock(side_effect=FileNotFoundError("Xray config is missing")),
+    )
+
+    client = {"uplink": 100, "downlink": 200, "total": 300}
+    data = {"clients": {"alice": client.copy()}}
+
+    module.sync_and_archive(data)
+
+    assert data["clients"] == {"alice": client}
+    assert not archive_file.exists()
+
+
+def test_sync_and_archive_blocks_when_awg_registry_and_config_disagree(
+    monkeypatch,
+    tmp_path,
+):
+    module = _load_traffic_collector_module("awg_registry_config_mismatch_test")
+    archive_file = tmp_path / "archive.json"
+    registry = tmp_path / "awg-users.json"
+    config = tmp_path / "awg0.conf"
+    registry.write_text(
+        json.dumps({"alice": {"pubkey": "REGISTRY_PUBLIC_KEY"}}),
+        encoding="utf-8",
+    )
+    config.write_text(
+        "[Interface]\n"
+        "PrivateKey = SERVER_PRIVATE_KEY\n"
+        "Address = 10.66.66.1/24\n"
+        "ListenPort = 51820\n"
+        "\n"
+        "# Name: alice\n"
+        "[Peer]\n"
+        "PublicKey = CONFIG_PUBLIC_KEY\n"
+        "AllowedIPs = 10.66.66.8/32\n",
+        encoding="utf-8",
+    )
+
+    monkeypatch.setattr(module, "XRAY_CONF", tmp_path / "missing-xray.json")
+    monkeypatch.setattr(module, "AWG_USERS_JSON", registry)
+    monkeypatch.setattr(module, "AWG_CONF", config)
+    monkeypatch.setattr(module, "HYSTERIA_CONF", tmp_path / "missing-hysteria.json")
+    monkeypatch.setattr(
+        module,
+        "NAIVEPROXY_CONF",
+        tmp_path / "missing-naiveproxy.json",
+    )
+    monkeypatch.setattr(module, "service_exists", lambda _service: False)
+    monkeypatch.setattr(module, "ARCHIVE_JSON", archive_file)
+    monkeypatch.setattr(
+        "services.xray.config_manager.load_xray_config",
+        Mock(side_effect=FileNotFoundError("Xray config is missing")),
+    )
+
+    client = {"uplink": 100, "downlink": 200, "total": 300}
+    data = {"clients": {"alice": client.copy()}}
+
+    module.sync_and_archive(data)
+
+    assert data["clients"] == {"alice": client}
+    assert not archive_file.exists()
+
+
+def test_sync_and_archive_preserves_usage_when_archive_write_fails(
+    monkeypatch,
+    tmp_path,
+):
+    module = _load_traffic_collector_module("archive_write_failure_test")
+    archive_file = tmp_path / "archive.json"
+
+    monkeypatch.setattr(module, "XRAY_CONF", tmp_path / "missing-xray.json")
+    monkeypatch.setattr(
+        "services.xray.config_manager.load_xray_config",
+        Mock(side_effect=FileNotFoundError("Xray is not installed")),
+    )
+    monkeypatch.setattr(
+        "services.naiveproxy.config_manager.load_naive_config",
+        Mock(side_effect=FileNotFoundError("NaiveProxy is not installed")),
+    )
+    monkeypatch.setattr(module, "AWG_USERS_JSON", tmp_path / "missing-awg.json")
+    monkeypatch.setattr(module, "HYSTERIA_CONF", tmp_path / "missing-hysteria.json")
+    monkeypatch.setattr(module, "ARCHIVE_JSON", archive_file)
+    monkeypatch.setattr(
+        module,
+        "NAIVEPROXY_CONF",
+        tmp_path / "missing-naiveproxy.json",
+    )
+    monkeypatch.setattr(module, "AWG_CONF", tmp_path / "missing-awg.conf")
+    monkeypatch.setattr(module, "service_exists", lambda _service: False)
+    monkeypatch.setattr(
+        module,
+        "atomic_write",
+        Mock(side_effect=OSError("disk full")),
+    )
+
+    client = {"uplink": 100, "downlink": 200, "total": 300}
+    data = {"clients": {"alice": client.copy()}}
+
+    module.sync_and_archive(data)
+
+    assert data["clients"] == {"alice": client}
+    assert not archive_file.exists()
+
 def test_collect_deduplicates_xray_client_across_inbounds(monkeypatch, tmp_path):
     import importlib.util
     from pathlib import Path
@@ -442,6 +650,7 @@ def test_collect_deduplicates_xray_client_across_inbounds(monkeypatch, tmp_path)
                         "total": 1000,
                         "_snap_up": 1000,
                         "_snap_down": 2000,
+                        "_source_observed_at": "2026-12-30T10:00:00+00:00",
                         "proto": "vless",
                     }
                 }
@@ -508,6 +717,7 @@ def test_collect_deduplicates_xray_client_across_inbounds(monkeypatch, tmp_path)
     assert client["uplink"] == 600
     assert client["downlink"] == 700
     assert client["total"] == 1300
+    assert client["_source_observed_at"].endswith("+00:00")
 
 
 def test_collect_preserves_xray_snapshot_on_query_failure(monkeypatch, tmp_path):
@@ -533,6 +743,7 @@ def test_collect_preserves_xray_snapshot_on_query_failure(monkeypatch, tmp_path)
                         "total": 1200,
                         "_snap_up": 1000,
                         "_snap_down": 2000,
+                        "_source_observed_at": "2026-12-30T10:00:00+00:00",
                         "proto": "vless",
                     }
                 }
@@ -587,6 +798,7 @@ def test_collect_preserves_xray_snapshot_on_query_failure(monkeypatch, tmp_path)
     assert client["_snap_up"] == 1100
     assert client["_snap_down"] == 2000
     assert client["_delta"] == 100
+    assert client["_source_observed_at"] == "2026-12-30T10:00:00+00:00"
 
 
 def test_collect_awg_only_creates_and_updates_usage_without_xray(
@@ -744,3 +956,389 @@ def test_query_xray_stat_keeps_real_grpc_errors_visible(monkeypatch):
         assert module.query_xray_stat("user>>>alice>>>traffic>>>uplink") is None
 
     warning.assert_called_once()
+
+def test_naiveproxy_sidecar_reset_does_not_double_count_retained_logs(
+    monkeypatch, tmp_path
+):
+    import importlib.util
+    from pathlib import Path
+
+    collector_path = (
+        Path(__file__).resolve().parents[1]
+        / "hass/traffic/xray-traffic-collect.py"
+    )
+    spec = importlib.util.spec_from_file_location(
+        "naiveproxy_counter_reset_collector",
+        collector_path,
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    old_usage = {
+        "clients": {
+            "alice": {
+                "uplink": 1200,
+                "downlink": 2400,
+                "total": 3600,
+                "_snap_up": 1000,
+                "_snap_down": 2000,
+                "proto": "naiveproxy",
+            }
+        }
+    }
+    writes = {}
+    monkeypatch.setattr(module, "OUT", tmp_path / "usage.json")
+    monkeypatch.setattr(module, "load_usage_strict", lambda _path: old_usage)
+    monkeypatch.setattr(module, "get_xray_last_ips", lambda: {})
+    monkeypatch.setattr(module, "load_xray_config", lambda: {"inbounds": []})
+    monkeypatch.setattr(module, "get_vless_clients", lambda _config: [])
+    monkeypatch.setattr(module, "get_awg_raw_stats", lambda: {})
+    monkeypatch.setattr(module, "get_hysteria_raw_stats", lambda: None)
+    monkeypatch.setattr(
+        module,
+        "get_naiveproxy_raw_stats",
+        lambda: {"alice": {"uplink": 50, "downlink": 25}},
+    )
+    monkeypatch.setattr(module, "sync_and_archive", lambda _data: None)
+    monkeypatch.setattr(
+        module,
+        "atomic_write",
+        lambda _path, content: writes.update(content=content),
+    )
+
+    module.collect()
+
+    client = json.loads(writes["content"])["clients"]["alice"]
+    assert client["uplink"] == 1200
+    assert client["downlink"] == 2400
+    assert client["total"] == 3600
+    assert client["_snap_up"] == 1000
+    assert client["_snap_down"] == 2000
+    assert client["_delta"] == 0
+
+
+def _load_traffic_collector_module(name):
+    import importlib.util
+    from pathlib import Path
+
+    path = Path(__file__).resolve().parents[1] / "hass/traffic/xray-traffic-collect.py"
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_awg_raw_stats_preserves_unavailable_runtime_as_none(monkeypatch, tmp_path):
+    from services.awg import runtime
+
+    module = _load_traffic_collector_module("awg_runtime_unavailable_collector")
+    registry_path = tmp_path / "awg.json"
+    registry_path.write_text(
+        json.dumps({"alice": {"pubkey": "public-key", "ip": "10.66.66.8"}}),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(module, "AWG_USERS_JSON", registry_path)
+    monkeypatch.setattr(runtime, "get_runtime_peers_snapshot", lambda: None)
+
+    assert module.get_awg_raw_stats() is None
+
+
+def test_hysteria_raw_stats_does_not_fabricate_missing_client_counters(
+    monkeypatch,
+    tmp_path,
+):
+    from services.hysteria import stats as hysteria_stats
+
+    module = _load_traffic_collector_module("hysteria_missing_client_collector")
+    config_path = tmp_path / "hysteria.json"
+    config_path.write_text(
+        json.dumps({"auth": {"userpass": {"alice": "secret"}}}),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(module, "HYSTERIA_CONF", config_path)
+    monkeypatch.setattr(hysteria_stats, "get_hysteria_traffic", lambda: {})
+
+    assert module.get_hysteria_raw_stats() == {}
+
+
+def test_collect_preserves_awg_snapshots_when_runtime_is_unavailable(
+    monkeypatch,
+    tmp_path,
+):
+    module = _load_traffic_collector_module("awg_unavailable_usage_collector")
+    old_usage = {
+        "clients": {
+            "alice": {
+                "uplink": 1000,
+                "downlink": 2000,
+                "total": 3000,
+                "_snap_up": 900,
+                "_snap_down": 1800,
+                "proto": "awg",
+            }
+        }
+    }
+    writes = {}
+    monkeypatch.setattr(module, "OUT", tmp_path / "usage.json")
+    monkeypatch.setattr(module, "load_usage_strict", lambda _path: old_usage)
+    monkeypatch.setattr(module, "get_xray_last_ips", lambda: {})
+    monkeypatch.setattr(module, "load_xray_config", lambda: {"inbounds": []})
+    monkeypatch.setattr(module, "get_vless_clients", lambda _config: [])
+    monkeypatch.setattr(module, "get_awg_raw_stats", lambda: None)
+    monkeypatch.setattr(module, "get_hysteria_raw_stats", lambda: None)
+    monkeypatch.setattr(module, "get_naiveproxy_raw_stats", lambda: None)
+    monkeypatch.setattr(module, "sync_and_archive", lambda _data: None)
+    monkeypatch.setattr(
+        module,
+        "atomic_write",
+        lambda _path, content: writes.update(content=content),
+    )
+
+    module.collect()
+
+    client = json.loads(writes["content"])["clients"]["alice"]
+    assert client["uplink"] == 1000
+    assert client["downlink"] == 2000
+    assert client["_snap_up"] == 900
+    assert client["_snap_down"] == 1800
+
+
+
+def _run_epoch_reset_collector(monkeypatch, tmp_path, protocol, raw, epoch):
+    module = _load_traffic_collector_module(f"{protocol}_epoch_reset_collector")
+    old_usage = {
+        "clients": {
+            "alice": {
+                "uplink": 1000,
+                "downlink": 2000,
+                "total": 3000,
+                "_snap_up": 100,
+                "_snap_down": 200,
+                "_counter_epoch": "old-generation:alice",
+                "proto": protocol,
+            }
+        }
+    }
+    writes = {}
+    monkeypatch.setattr(module, "OUT", tmp_path / f"{protocol}-usage.json")
+    monkeypatch.setattr(module, "load_usage_strict", lambda _path: old_usage)
+    monkeypatch.setattr(module, "get_xray_last_ips", lambda: {})
+    monkeypatch.setattr(module, "load_xray_config", lambda: {"inbounds": []})
+    monkeypatch.setattr(module, "get_vless_clients", lambda _config: [])
+    monkeypatch.setattr(module, "get_awg_raw_stats", lambda: {})
+    monkeypatch.setattr(module, "get_hysteria_raw_stats", lambda: None)
+    monkeypatch.setattr(module, "get_naiveproxy_raw_stats", lambda: None)
+    monkeypatch.setattr(module, "sync_and_archive", lambda _data: None)
+    monkeypatch.setattr(
+        module,
+        "atomic_write",
+        lambda _path, content: writes.update(content=content),
+    )
+
+    if protocol == "awg":
+        monkeypatch.setattr(module, "get_awg_raw_stats", lambda: {"alice": raw})
+    elif protocol == "hysteria":
+        monkeypatch.setattr(module, "get_hysteria_raw_stats", lambda: {"alice": raw})
+        monkeypatch.setattr(
+            module,
+            "get_service_invocation_id",
+            lambda _service: epoch.split(":", 1)[0],
+        )
+    module.collect()
+    return json.loads(writes["content"])["clients"]["alice"]
+
+
+
+
+def test_awg_counter_epoch_detects_reset_that_overtakes_previous_snapshot(
+    monkeypatch,
+    tmp_path,
+):
+    client = _run_epoch_reset_collector(
+        monkeypatch,
+        tmp_path,
+        "awg",
+        {"up": 500, "down": 600, "epoch": "new-generation:alice"},
+        "new-generation:alice",
+    )
+
+    assert client["uplink"] == 1500
+    assert client["downlink"] == 2600
+    assert client["_counter_epoch"] == "new-generation:alice"
+
+
+def test_hysteria_counter_epoch_detects_reset_that_overtakes_previous_snapshot(
+    monkeypatch,
+    tmp_path,
+):
+    client = _run_epoch_reset_collector(
+        monkeypatch,
+        tmp_path,
+        "hysteria",
+        {"tx": 500, "rx": 600},
+        "new-generation:alice",
+    )
+
+    assert client["uplink"] == 1500
+    assert client["downlink"] == 2600
+    assert client["_counter_epoch"] == "new-generation:alice"
+
+
+def test_naiveproxy_sidecar_rebuild_overtake_uses_monotonic_difference(
+    monkeypatch,
+    tmp_path,
+):
+    module = _load_traffic_collector_module("naiveproxy_rebuild_overtake_collector")
+    old_usage = {
+        "clients": {
+            "alice": {
+                "uplink": 1000,
+                "downlink": 2000,
+                "total": 3000,
+                "_snap_up": 100,
+                "_snap_down": 200,
+                "proto": "naiveproxy",
+            }
+        }
+    }
+    writes = {}
+    monkeypatch.setattr(module, "OUT", tmp_path / "naiveproxy-rebuild.json")
+    monkeypatch.setattr(module, "load_usage_strict", lambda _path: old_usage)
+    monkeypatch.setattr(module, "get_xray_last_ips", lambda: {})
+    monkeypatch.setattr(module, "load_xray_config", lambda: {"inbounds": []})
+    monkeypatch.setattr(module, "get_vless_clients", lambda _config: [])
+    monkeypatch.setattr(module, "get_awg_raw_stats", lambda: {})
+    monkeypatch.setattr(module, "get_hysteria_raw_stats", lambda: None)
+    monkeypatch.setattr(
+        module,
+        "get_naiveproxy_raw_stats",
+        lambda: {"alice": {"uplink": 500, "downlink": 600}},
+    )
+    monkeypatch.setattr(module, "sync_and_archive", lambda _data: None)
+    monkeypatch.setattr(
+        module,
+        "atomic_write",
+        lambda _path, content: writes.update(content=content),
+    )
+
+    module.collect()
+
+    client = json.loads(writes["content"])["clients"]["alice"]
+    assert client["uplink"] == 1400
+    assert client["downlink"] == 2400
+    assert "_counter_epoch" not in client
+
+
+
+def test_xray_counter_epoch_detects_reset_that_overtakes_previous_snapshot(
+    monkeypatch,
+    tmp_path,
+):
+    module = _load_traffic_collector_module("xray_epoch_reset_collector")
+    old_usage = {
+        "clients": {
+            "alice": {
+                "uplink": 1000,
+                "downlink": 2000,
+                "total": 3000,
+                "_snap_up": 100,
+                "_snap_down": 200,
+                "_counter_epoch": "old-generation:old-uuid",
+                "proto": "vless",
+            }
+        }
+    }
+    writes = {}
+    channel = Mock()
+    monkeypatch.setattr(module, "OUT", tmp_path / "xray-usage.json")
+    monkeypatch.setattr(module, "load_usage_strict", lambda _path: old_usage)
+    monkeypatch.setattr(module, "get_xray_last_ips", lambda: {})
+    monkeypatch.setattr(module, "load_xray_config", lambda: {"inbounds": []})
+    monkeypatch.setattr(
+        module,
+        "get_vless_clients",
+        lambda _config: [{"name": "alice", "id": "new-uuid"}],
+    )
+    monkeypatch.setattr(
+        module,
+        "get_service_invocation_id",
+        lambda _service: "new-generation",
+    )
+    monkeypatch.setattr(module.grpc, "insecure_channel", lambda *_args: channel)
+    raw = iter([500, 600])
+    monkeypatch.setattr(module, "query_xray_stat", lambda _name: next(raw))
+    monkeypatch.setattr(module, "get_awg_raw_stats", lambda: {})
+    monkeypatch.setattr(module, "get_hysteria_raw_stats", lambda: None)
+    monkeypatch.setattr(module, "get_naiveproxy_raw_stats", lambda: None)
+    monkeypatch.setattr(module, "sync_and_archive", lambda _data: None)
+    monkeypatch.setattr(
+        module,
+        "atomic_write",
+        lambda _path, content: writes.update(content=content),
+    )
+
+    module.collect()
+
+    client = json.loads(writes["content"])["clients"]["alice"]
+    assert client["uplink"] == 1500
+    assert client["downlink"] == 2600
+    assert client["_counter_epoch"] == "new-generation:new-uuid"
+
+
+def test_xray_counter_epoch_waits_for_both_directions_before_advancing(
+    monkeypatch,
+    tmp_path,
+):
+    module = _load_traffic_collector_module("xray_partial_epoch_reset_collector")
+    state = {
+        "clients": {
+            "alice": {
+                "uplink": 1000,
+                "downlink": 2000,
+                "total": 3000,
+                "_snap_up": 100,
+                "_snap_down": 200,
+                "_counter_epoch": "old-generation:old-uuid",
+                "proto": "vless",
+            }
+        }
+    }
+    writes = {}
+    channel = Mock()
+    monkeypatch.setattr(module, "OUT", tmp_path / "xray-partial-usage.json")
+    monkeypatch.setattr(module, "load_usage_strict", lambda _path: state)
+    monkeypatch.setattr(module, "get_xray_last_ips", lambda: {})
+    monkeypatch.setattr(module, "load_xray_config", lambda: {"inbounds": []})
+    monkeypatch.setattr(
+        module,
+        "get_vless_clients",
+        lambda _config: [{"name": "alice", "id": "new-uuid"}],
+    )
+    monkeypatch.setattr(
+        module, "get_service_invocation_id", lambda _service: "new-generation"
+    )
+    monkeypatch.setattr(module.grpc, "insecure_channel", lambda *_args: channel)
+    raw = iter([500, None, 700, 600])
+    monkeypatch.setattr(module, "query_xray_stat", lambda _name: next(raw))
+    monkeypatch.setattr(module, "get_awg_raw_stats", lambda: {})
+    monkeypatch.setattr(module, "get_hysteria_raw_stats", lambda: None)
+    monkeypatch.setattr(module, "get_naiveproxy_raw_stats", lambda: None)
+
+    def save(_path, content):
+        state.clear()
+        state.update(json.loads(content))
+        writes["content"] = content
+
+    monkeypatch.setattr(module, "atomic_write", save)
+    monkeypatch.setattr(module, "sync_and_archive", lambda _data: None)
+
+    module.collect()
+    assert state["clients"]["alice"]["uplink"] == 1000
+    assert state["clients"]["alice"]["downlink"] == 2000
+    assert state["clients"]["alice"]["_counter_epoch"] == "old-generation:old-uuid"
+
+    module.collect()
+    client = state["clients"]["alice"]
+    assert client["uplink"] == 1700
+    assert client["downlink"] == 2600
+    assert client["_counter_epoch"] == "new-generation:new-uuid"

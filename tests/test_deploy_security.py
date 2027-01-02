@@ -65,6 +65,55 @@ def test_archive_contains_required_deploy_parts(deploy_archive):
     assert not missing, f"Missing required deploy content: {missing}"
 
 
+def test_release_archive_excludes_mutable_vpn_runtime_state(deploy_archive):
+    names = get_archive_names(deploy_archive)
+    runtime_paths = (
+        "data/awg_users.json",
+        "data/client_bindings.json",
+        "data/tickets.json",
+        "data/pending_bindings.json",
+        "data/bot_history.json",
+        "data/bot_stats.json",
+        "data/awg_mutation_journal.json",
+        "data/xray_mutation_journal.json",
+        "data/hysteria_mutation_journal.json",
+        "data/naiveproxy_mutation_journal.json",
+        "data/client_delete_journal.json",
+        "data/client_rename_journal.json",
+        "data/awg_mutation_snapshots/",
+        "data/xray_mutation_snapshots/",
+        "data/hysteria_mutation_snapshots/",
+        "data/naiveproxy_mutation_snapshots/",
+        "hass/traffic/usage.json",
+        "hass/traffic/archive.json",
+        "hass/stats/stats.json",
+        "hass/geo/geoip.json",
+    )
+    found = [
+        name
+        for name in names
+        if any(runtime_path in name for runtime_path in runtime_paths)
+    ]
+    assert not found, f"Mutable runtime state must not be shipped in releases: {found}"
+
+    required_code = (
+        "data/storage.py",
+        "data/traffic.py",
+        "services/awg_mutation_journal.py",
+        "services/xray_mutation_journal.py",
+        "services/hysteria_mutation_journal.py",
+        "services/naiveproxy_mutation_journal.py",
+        "services/client_delete_journal.py",
+        "services/client_rename_journal.py",
+    )
+    missing = [
+        path
+        for path in required_code
+        if not any(name.endswith(path) for name in names)
+    ]
+    assert not missing, f"Release is missing runtime code: {missing}"
+
+
 def test_archive_is_free_from_development_files(deploy_archive):
     names = get_archive_names(deploy_archive)
 

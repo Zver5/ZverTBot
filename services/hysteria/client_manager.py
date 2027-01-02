@@ -4,12 +4,26 @@ from __future__ import annotations
 
 import secrets
 import subprocess
+from collections.abc import Callable
 from copy import deepcopy
 
 from services.hysteria.config_manager import (
     get_hysteria_users,
     load_hysteria_config,
     save_hysteria_config,
+)
+from services.hysteria_mutation_journal import (
+    clear_pending_hysteria_mutation,
+    prepare_hysteria_mutation,
+    set_hysteria_mutation_phase,
+)
+from services.native_mutation import (
+    NativeJournalPublicationError,
+    NativeMutationData,
+    NativeMutationResult,
+    NativeMutationState,
+    NativeRollbackError,
+    native_not_committed,
 )
 from utils.client_operation_lock import client_operation_lock
 from utils.validators import (
@@ -92,10 +106,13 @@ def _apply(
     config: dict,
     previous: dict,
     *,
-    on_commit=None,
+    on_commit: Callable[[], None] | None = None,
+    before_apply: Callable[[bool], None] | None = None,
     start_if_inactive: bool = True,
 ) -> None:
     was_active = _service_is_active()
+    if before_apply is not None:
+        before_apply(was_active)
     try:
         save_hysteria_config(config)
         if was_active:
@@ -122,11 +139,84 @@ def _apply(
         except Exception as rollback_error:
             rollback_errors.append(f"service restore: {rollback_error}")
         if rollback_errors:
-            raise RuntimeError(
-                f"Изменение не применено; ошибки отката: {'; '.join(rollback_errors)}"
+            raise NativeRollbackError(
+                f"Изменение не применено; ошибки отката: {'; '.join(rollback_errors)}",
+                rollback_errors,
             ) from original_error
         raise
 
+
+def _apply_journaled_credentials(
+    config: dict,
+    previous: dict,
+    *,
+    operation: str,
+    username: str,
+    start_if_inactive: bool = True,
+) -> None:
+    record = None
+
+    def prepare(was_active: bool) -> None:
+        nonlocal record
+        record = prepare_hysteria_mutation(
+            operation,
+            username,
+            previous,
+            service_was_active=was_active,
+        )
+
+    try:
+        _apply(
+            config,
+            previous,
+            before_apply=prepare,
+            start_if_inactive=start_if_inactive,
+        )
+    except NativeRollbackError as exc:
+        # Keep the prepared journal. Startup recovery will restore and verify
+        # the previous config and service state before allowing more mutations.
+        if record is not None and exc.operation_id is None:
+            raise NativeRollbackError(
+                str(exc),
+                exc.rollback_errors,
+                operation_id=record["operation_id"],
+            ) from exc
+        raise
+    except Exception as original_error:
+        if record is not None:
+            try:
+                set_hysteria_mutation_phase(record["operation_id"], "rolled_back")
+                try:
+                    clear_pending_hysteria_mutation(record["operation_id"])
+                except Exception:
+                    # The terminal phase is durable; cleanup can be retried.
+                    pass
+            except Exception as journal_error:
+                raise NativeRollbackError(
+                    "Hysteria mutation rolled back but its journal could not be "
+                    f"closed: {journal_error}",
+                    (str(journal_error),),
+                    operation_id=record["operation_id"],
+                ) from original_error
+        raise
+
+    if record is not None:
+        try:
+            set_hysteria_mutation_phase(record["operation_id"], "committed")
+        except Exception as journal_error:
+            raise NativeRollbackError(
+                "Hysteria config was applied but durable commit could not be "
+                f"recorded: {journal_error}",
+                (str(journal_error),),
+                operation_id=record["operation_id"],
+            ) from journal_error
+        # A committed journal is safe to leave for startup/next-operation
+        # cleanup if unlinking the snapshot or journal is temporarily blocked.
+        try:
+            clear_pending_hysteria_mutation(record["operation_id"])
+        except Exception:
+            # The durable committed phase is authoritative; cleanup can be retried.
+            pass
 
 
 def restore_hysteria_service_state(was_active: bool) -> None:
@@ -142,7 +232,6 @@ def restore_hysteria_service_state(was_active: bool) -> None:
         raise RuntimeError("Не удалось восстановить состояние службы Hysteria 2")
 
 
-
 def _valid_username(username: str) -> bool:
     return bool(username) and all(
         ch.isascii() and (ch.isalnum() or ch in "_-") for ch in username
@@ -150,31 +239,61 @@ def _valid_username(username: str) -> bool:
 
 
 @client_operation_lock
-def hysteria_add_user(username: str) -> tuple[bool, str]:
+def hysteria_add_user(username: str) -> NativeMutationResult:
     if not _valid_username(username):
-        return False, "Имя клиента: только латиница, цифры, _ и -"
+        return native_not_committed("Имя клиента: только латиница, цифры, _ и -")
     try:
         if not is_username_unique_vless(username):
-            return False, f"Имя {username} уже занято в VLESS (без учёта регистра)"
+            return native_not_committed(
+                f"Имя {username} уже занято в VLESS (без учёта регистра)"
+            )
         if not is_username_unique_awg(username):
-            return False, f"Имя {username} уже занято в AWG (без учёта регистра)"
+            return native_not_committed(
+                f"Имя {username} уже занято в AWG (без учёта регистра)"
+            )
         if not is_username_unique_hysteria(username):
-            return False, f"Имя {username} уже занято в Hysteria 2 (без учёта регистра)"
+            return native_not_committed(
+                f"Имя {username} уже занято в Hysteria 2 (без учёта регистра)"
+            )
         config = load_hysteria_config()
         previous = deepcopy(config)
         users = get_hysteria_users(config)
         if any(name.casefold() == username.casefold() for name in users):
-            return False, f"Клиент {username} уже существует"
+            return native_not_committed(f"Клиент {username} уже существует")
         password = secrets.token_urlsafe(24)
         config["auth"]["userpass"][username] = password
-        _apply(config, previous)
-        return True, password
+        _apply_journaled_credentials(
+            config,
+            previous,
+            operation="create",
+            username=username,
+        )
+        return NativeMutationResult(
+            True,
+            "Hysteria client created",
+            NativeMutationState.COMMITTED,
+            data=NativeMutationData(credential=password),
+        )
+    except NativeJournalPublicationError as exc:
+        return NativeMutationResult(
+            False,
+            str(exc),
+            NativeMutationState.UNCERTAIN,
+            exc.operation_id,
+        )
+    except NativeRollbackError as exc:
+        return NativeMutationResult(
+            False,
+            str(exc),
+            NativeMutationState.UNCERTAIN,
+            exc.operation_id,
+        )
     except Exception as exc:
-        return False, str(exc)
+        return native_not_committed(str(exc))
 
 
 @client_operation_lock
-def hysteria_rotate_credentials(username: str) -> tuple[bool, str]:
+def hysteria_rotate_credentials(username: str) -> NativeMutationResult:
     """Rotate only the selected user's password, preserving shared settings."""
     try:
         config = load_hysteria_config()
@@ -185,18 +304,47 @@ def hysteria_rotate_credentials(username: str) -> tuple[bool, str]:
             None,
         )
         if actual is None:
-            return False, f"Клиент {username} не найден"
+            return native_not_committed(f"Клиент {username} не найден")
 
         auth = config.get("auth")
         userpass = auth.get("userpass") if isinstance(auth, dict) else None
         if not isinstance(userpass, dict):
-            return False, "Некорректная конфигурация авторизации Hysteria"
+            return native_not_committed(
+                "Некорректная конфигурация авторизации Hysteria"
+            )
 
-        userpass[actual] = secrets.token_urlsafe(32)
-        _apply(config, previous)
-        return True, "Пароль клиента обновлён"
+        password = secrets.token_urlsafe(32)
+        userpass[actual] = password
+        _apply_journaled_credentials(
+            config,
+            previous,
+            operation="rotate",
+            username=actual,
+            # Rotation must not start a service that was intentionally stopped.
+            start_if_inactive=False,
+        )
+        return NativeMutationResult(
+            True,
+            "Hysteria credentials rotated",
+            NativeMutationState.COMMITTED,
+            data=NativeMutationData(credential=password),
+        )
+    except NativeJournalPublicationError as exc:
+        return NativeMutationResult(
+            False,
+            str(exc),
+            NativeMutationState.UNCERTAIN,
+            exc.operation_id,
+        )
+    except NativeRollbackError as exc:
+        return NativeMutationResult(
+            False,
+            str(exc),
+            NativeMutationState.UNCERTAIN,
+            exc.operation_id,
+        )
     except Exception as exc:
-        return False, str(exc)
+        return native_not_committed(str(exc))
 
 
 @client_operation_lock
@@ -204,7 +352,8 @@ def hysteria_delete_user(
     username: str,
     *,
     on_commit=None,
-) -> tuple[bool, str]:
+    operation_id: str | None = None,
+) -> NativeMutationResult:
     try:
         config = load_hysteria_config()
         previous = deepcopy(config)
@@ -213,13 +362,11 @@ def hysteria_delete_user(
             name for name in users if name.casefold() == username.casefold()
         ]
         if len(matches) > 1:
-            return (
-                False,
-                f"Несколько клиентов Hysteria 2 "
-                f"соответствуют имени {username}",
+            return native_not_committed(
+                f"Несколько клиентов Hysteria 2 соответствуют имени {username}"
             )
         if not matches:
-            return False, f"Клиент {username} не найден"
+            return native_not_committed(f"Клиент {username} не найден")
         actual = matches[0]
         del config["auth"]["userpass"][actual]
         _apply(
@@ -228,9 +375,20 @@ def hysteria_delete_user(
             on_commit=on_commit,
             start_if_inactive=False,
         )
-        return True, "Клиент удалён"
+        return NativeMutationResult(
+            True,
+            "Клиент удалён",
+            NativeMutationState.COMMITTED,
+        )
+    except NativeRollbackError as exc:
+        return NativeMutationResult(
+            False,
+            str(exc),
+            NativeMutationState.UNCERTAIN,
+            operation_id,
+        )
     except Exception as exc:
-        return False, str(exc)
+        return native_not_committed(str(exc))
 
 
 @client_operation_lock
@@ -277,21 +435,54 @@ def restore_hysteria_user_name(
 
 
 @client_operation_lock
-def hysteria_rename_user(old_name: str, new_name: str) -> bool:
-    if not _valid_username(new_name):
-        raise ValueError("Имя клиента: только латиница, цифры, _ и -")
-    config = load_hysteria_config()
-    previous = deepcopy(config)
-    users = get_hysteria_users(config)
-    actual = next(
-        (name for name in users if name.casefold() == old_name.casefold()),
-        None,
-    )
-    if actual is None:
-        return False
-    if any(name.casefold() == new_name.casefold() for name in users if name != actual):
-        raise ValueError(f"Клиент {new_name} уже существует")
-    password = config["auth"]["userpass"].pop(actual)
-    config["auth"]["userpass"][new_name] = password
-    _apply(config, previous, start_if_inactive=False)
-    return True
+def hysteria_rename_user(
+    old_name: str,
+    new_name: str,
+    *,
+    operation_id: str,
+) -> NativeMutationResult:
+    if not _valid_username(old_name) or not _valid_username(new_name):
+        return native_not_committed(
+            "Имя клиента: только латиница, цифры, _ и -"
+        )
+    if not isinstance(operation_id, str) or not operation_id:
+        raise ValueError("Hysteria rename requires a durable operation ID")
+    try:
+        config = load_hysteria_config()
+        previous = deepcopy(config)
+        users = get_hysteria_users(config)
+        actual = next(
+            (name for name in users if name.casefold() == old_name.casefold()),
+            None,
+        )
+        if actual is None:
+            return native_not_committed(f"Клиент {old_name} не найден")
+        if any(
+            name.casefold() == new_name.casefold()
+            for name in users
+            if name != actual
+        ):
+            return native_not_committed(f"Клиент {new_name} уже существует")
+        if actual == new_name:
+            return NativeMutationResult(
+                True,
+                "Имя клиента не изменилось",
+                NativeMutationState.COMMITTED,
+            )
+        password = config["auth"]["userpass"].pop(actual)
+        config["auth"]["userpass"][new_name] = password
+        _apply(config, previous, start_if_inactive=False)
+        return NativeMutationResult(
+            True,
+            "Клиент переименован",
+            NativeMutationState.COMMITTED,
+        )
+    except NativeRollbackError as exc:
+        return NativeMutationResult(
+            False,
+            str(exc),
+            NativeMutationState.UNCERTAIN,
+            operation_id,
+        )
+    except Exception as exc:
+        return native_not_committed(str(exc))

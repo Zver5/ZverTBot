@@ -6,7 +6,7 @@ from config import SERVER_IP
 from data.storage import load_awg_registry
 from services.awg.config_generator import get_awg_port
 from services.bindings import get_client_bindings
-from services.client_service import get_users_list
+from services.client_service import list_vpn_clients
 from services.hysteria.config_manager import get_hysteria_port, load_hysteria_config
 from services.naiveproxy.config_manager import load_naive_config
 from services.xray.link_generator import xray_get_flow_by_username, xray_get_sni_by_port
@@ -58,10 +58,12 @@ def get_client_menu_snapshot(chat_id: int | str) -> ClientMenuSnapshot:
     """Load bindings and each protocol user list exactly once for menu rendering."""
     client_names = tuple(get_client_bindings(str(chat_id)))
     users_by_protocol = {
-        "vless": tuple(get_users_list("vless")),
-        "awg": tuple(get_users_list("awg")),
-        "hysteria": tuple(get_users_list("hysteria")),
-        "naiveproxy": tuple(get_users_list("naiveproxy")),
+        "vless": tuple(client.username for client in list_vpn_clients("vless")),
+        "awg": tuple(client.username for client in list_vpn_clients("awg")),
+        "hysteria": tuple(client.username for client in list_vpn_clients("hysteria")),
+        "naiveproxy": tuple(
+            client.username for client in list_vpn_clients("naiveproxy")
+        ),
     }
     single_client_protocol = (
         _resolve_protocol(client_names[0], users_by_protocol)

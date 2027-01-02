@@ -31,7 +31,7 @@ from services.bindings import (
     get_pending_bindings,
     remove_client_binding,
 )
-from services.client_service import get_client_protocol, get_users_list, rename_client
+from services.client_service import get_client_protocol, list_vpn_clients, rename_client
 from services.stats import get_status_text
 from ui.client_menu import get_client_menu
 from ui.screens import ADMIN_HOME, CLIENT_HOME
@@ -371,7 +371,7 @@ def cmd_bind(message):
     canonical_username = next(
         (
             name
-            for name in get_users_list(protocol)
+            for name in (client.username for client in list_vpn_clients(protocol))
             if name.casefold() == username.casefold()
         ),
         None,

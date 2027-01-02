@@ -4,7 +4,9 @@
 
 import html
 import os
+import shutil
 import subprocess
+import tempfile
 import threading
 
 from telebot import types
@@ -37,12 +39,19 @@ from handlers.admin.menu_keyboards import (
     build_main_menu_keyboard,
     build_protocol_list_keyboard,
 )
-from handlers.client_delivery import send_qr_or_conf, vless_inbound_label
+from handlers.client_delivery import (
+    send_connection_link_snapshot,
+    send_qr_or_conf,
+    vless_inbound_label,
+)
 from services.client_service import delete_client as delete_client_service
-from services.client_service import get_users_list, rename_client
-from services.hysteria.client_manager import hysteria_rotate_credentials
-from services.hysteria.link_generator import hysteria_get_link
+from services.client_service import list_vpn_clients, rename_client
+from services.vpn_adapters import (
+    get_vpn_client_provision_service,
+    get_vpn_credential_rotation_service,
+)
 from services.vpn_config_status import get_installed_protocols
+from services.vpn_contracts import VpnOperationStatus
 from services.xray.config_manager import (
     get_vless_inbounds,
     load_xray_config,
@@ -110,7 +119,7 @@ def handle_lists_delete_callback(bot, cid, call, data):
         def delete_client():
             try:
                 delete_client_service(username, proto)
-                users = get_users_list(proto)
+                users = [client.username for client in list_vpn_clients(proto)]
                 kb = build_protocol_list_keyboard(proto, users)
 
                 log_action("УДАЛЕНИЕ", username, "SUCCESS", f"Protocol: {proto}")
@@ -225,14 +234,17 @@ def handle_hysteria_rotate_callback(bot, cid, call, data):
         def rotate_client():
             rotation_applied = False
             try:
-                success, _message = hysteria_rotate_credentials(username)
+                rotation = get_vpn_credential_rotation_service(
+                    "hysteria"
+                ).rotate_credentials(username)
+                status = rotation.operation.status
 
-                if not success:
+                if status is VpnOperationStatus.FAILED:
                     log_action(
                         "HYSTERIA ROTATION",
                         username,
                         "FAILED",
-                        "Credential rotation failed",
+                        rotation.operation.message,
                     )
                     bot.edit_message_text(
                         "❌ Не удалось обновить данные клиента. "
@@ -242,10 +254,46 @@ def handle_hysteria_rotate_callback(bot, cid, call, data):
                     )
                     return
 
+                if status is VpnOperationStatus.RECOVERY_REQUIRED:
+                    reconciliation_id = rotation.operation.reconciliation_id
+                    log_action(
+                        "HYSTERIA ROTATION",
+                        username,
+                        "RECOVERY_REQUIRED",
+                        f"Operation: {reconciliation_id}",
+                    )
+                    bot.edit_message_text(
+                        "⚠️ Не удалось достоверно определить итог ротации. "
+                        "Не повторяйте операцию до восстановления.\n"
+                        + (
+                            "ID восстановления: "
+                            f"<code>{html.escape(reconciliation_id)}</code>"
+                        ),
+                        cid,
+                        call.message.message_id,
+                        parse_mode="HTML",
+                    )
+                    return
+
                 rotation_applied = True
-                link = hysteria_get_link(username)
-                if not link:
-                    raise RuntimeError("Link generation failed")
+                if (
+                    status is VpnOperationStatus.PARTIAL
+                    or not rotation.connection_links
+                ):
+                    log_action(
+                        "HYSTERIA ROTATION",
+                        username,
+                        "PARTIAL",
+                        rotation.operation.message,
+                    )
+                    bot.edit_message_text(
+                        "⚠️ Пароль клиента уже обновлён, но новую ссылку "
+                        "не удалось сформировать. Старая ссылка больше не работает. "
+                        "Повторно запросите конфигурацию клиента.",
+                        cid,
+                        call.message.message_id,
+                    )
+                    return
 
                 bot.send_message(
                     cid,
@@ -256,13 +304,11 @@ def handle_hysteria_rotate_callback(bot, cid, call, data):
                     ),
                     parse_mode="HTML",
                 )
-                send_qr_or_conf(bot, cid, username, "hysteria")
-
-                log_action(
-                    "HYSTERIA ROTATION",
+                send_connection_link_snapshot(
+                    bot,
+                    cid,
                     username,
-                    "SUCCESS",
-                    "Credentials rotated",
+                    rotation.connection_links[0],
                 )
 
                 bot.edit_message_text(
@@ -272,12 +318,25 @@ def handle_hysteria_rotate_callback(bot, cid, call, data):
                     parse_mode="HTML",
                 )
 
+                log_action(
+                    "HYSTERIA ROTATION",
+                    username,
+                    "SUCCESS",
+                    "Credentials rotated",
+                )
+
             except Exception:
                 logger.exception(
                     "hysteria.rotation.failed | username=%s",
                     username,
                 )
                 if rotation_applied:
+                    log_action(
+                        "HYSTERIA ROTATION",
+                        username,
+                        "PARTIAL",
+                        "Credentials committed; Telegram delivery failed",
+                    )
                     error_text = (
                         "⚠️ Пароль клиента уже обновлён, "
                         "но новую ссылку не удалось получить или отправить. "
@@ -315,7 +374,7 @@ def handle_hysteria_rotate_callback(bot, cid, call, data):
 def render_protocol_screen(bot, cid, message_id, proto):
     """Отрисовать список клиентов выбранного протокола."""
     try:
-        users = get_users_list(proto)
+        users = [client.username for client in list_vpn_clients(proto)]
     except Exception:
         logger.exception("admin_clients.list.failed | protocol=%s", proto)
         users = None
@@ -438,7 +497,7 @@ def process_search_input(message, proto):
             safe_delete(bot, cid, input_message_id)
         except Exception as e:
             logger.exception("admin_clients.operation.failed | error=%s", e)
-    users = get_users_list(proto)
+    users = [client.username for client in list_vpn_clients(proto)]
     filtered = [u for u in users if query in u.lower()]
     if filtered:
         bot.send_message(
@@ -537,36 +596,14 @@ def handle_add_input(message, add_type):
         bot.send_message(cid, "❌ Пустое имя", reply_markup=build_main_menu_keyboard())
         return
     progress_msg = bot.send_message(cid, f"⏳ Создаю клиента {username}...")
-    if add_type == "add_vless":
-        logger.info(
-            "admin_clients.add.started | protocol=vless | username=%s",
-            username,
-        )
-        from services.xray.client_manager import xray_add_user
-
-        proto, ok, res = "vless", *xray_add_user(username)
-    elif add_type == "add_awg":
-        logger.info("admin_clients.add.started | protocol=awg | username=%s", username)
-        from services.awg.client_manager import awg_add_user
-
-        proto, ok, res = "awg", *awg_add_user(username)
-    elif add_type == "add_hysteria":
-        logger.info(
-            "admin_clients.add.started | protocol=hysteria | username=%s",
-            username,
-        )
-        from services.hysteria.client_manager import hysteria_add_user
-
-        proto, ok, res = "hysteria", *hysteria_add_user(username)
-    elif add_type == "add_naiveproxy":
-        logger.info(
-            "admin_clients.add.started | protocol=naiveproxy | username=%s",
-            username,
-        )
-        from services.naiveproxy.client_manager import naiveproxy_add_user
-
-        proto, ok, res = "naiveproxy", *naiveproxy_add_user(username)
-    else:
+    protocol_by_type = {
+        "add_vless": "vless",
+        "add_awg": "awg",
+        "add_hysteria": "hysteria",
+        "add_naiveproxy": "naiveproxy",
+    }
+    proto = protocol_by_type.get(add_type)
+    if proto is None:
         safe_delete(bot, cid, progress_msg.message_id)
         bot.send_message(
             cid,
@@ -574,9 +611,41 @@ def handle_add_input(message, add_type):
             reply_markup=build_main_menu_keyboard(),
         )
         return
-    if not ok:
+
+    logger.info(
+        "admin_clients.add.started | protocol=%s | username=%s",
+        proto,
+        username,
+    )
+    creation = get_vpn_client_provision_service(proto).create_client(username)
+    status = creation.operation.status
+    if status is VpnOperationStatus.FAILED:
         safe_delete(bot, cid, progress_msg.message_id)
-        bot.send_message(cid, res, reply_markup=build_main_menu_keyboard())
+        bot.send_message(
+            cid,
+            creation.operation.message,
+            reply_markup=build_main_menu_keyboard(),
+        )
+        return
+    if status is VpnOperationStatus.RECOVERY_REQUIRED:
+        reconciliation_id = creation.operation.reconciliation_id
+        log_action(
+            "СОЗДАНИЕ",
+            username,
+            "RECOVERY_REQUIRED",
+            f"Protocol: {proto}; operation: {reconciliation_id}",
+        )
+        safe_delete(bot, cid, progress_msg.message_id)
+        bot.send_message(
+            cid,
+            (
+                "⚠️ Итог создания клиента пока не подтверждён. "
+                "Не повторяйте создание до завершения восстановления.\n"
+                f"ID восстановления: `{reconciliation_id}`"
+            ),
+            parse_mode="Markdown",
+            reply_markup=build_main_menu_keyboard(),
+        )
         return
     try:
         bot.clear_step_handler_by_chat_id(cid)
@@ -587,13 +656,102 @@ def handle_add_input(message, add_type):
     if input_message_id is not None:
         safe_delete(bot, cid, input_message_id)
 
-    log_action("СОЗДАНИЕ", username, "SUCCESS", f"Protocol: {proto}")
     safe_delete(bot, cid, progress_msg.message_id)
-    bot.send_message(
-        cid,
-        build_client_card(username, proto),
-        parse_mode="Markdown",
-        reply_markup=client_card_kb(proto, username),
+    delivery_failed = False
+
+    if status is VpnOperationStatus.PARTIAL:
+        try:
+            bot.send_message(
+                cid,
+                (
+                    "⚠️ Клиент создан, но часть данных для подключения "
+                    "не удалось сформировать. Карточка клиента доступна ниже."
+                ),
+            )
+        except Exception:
+            delivery_failed = True
+            logger.exception(
+                "admin_clients.create.partial_notice_failed | protocol=%s | "
+                "username=%s",
+                proto,
+                username,
+            )
+
+    try:
+        try:
+            card_text = build_client_card(username, proto)
+        except Exception as exc:
+            logger.warning(
+                "admin_clients.card.build_failed | protocol=%s | "
+                "username=%s | error=%s",
+                proto,
+                username,
+                exc,
+            )
+            card_text = (
+                f"⚠️ Клиент `{escape_md(username)}` создан, "
+                "но карточку конфигурации не удалось сформировать."
+            )
+        bot.send_message(
+            cid,
+            card_text,
+            parse_mode="Markdown",
+            reply_markup=client_card_kb(proto, username),
+        )
+
+        if status is VpnOperationStatus.SUCCEEDED:
+            if proto == "awg":
+                send_qr_or_conf(
+                    bot,
+                    cid,
+                    username,
+                    proto,
+                    config_snapshot=creation.client_config.content.reveal(),
+                    assigned_address=creation.assigned_address,
+                )
+            else:
+                for connection_link in creation.connection_links:
+                    send_connection_link_snapshot(
+                        bot,
+                        cid,
+                        username,
+                        connection_link,
+                    )
+    except Exception as exc:
+        delivery_failed = True
+        logger.warning(
+            "admin_clients.create.delivery_failed | protocol=%s | "
+            "username=%s | error=%s",
+            proto,
+            username,
+            exc,
+        )
+        try:
+            bot.send_message(
+                cid,
+                (
+                    "⚠️ Клиент создан, но не удалось отправить QR/конфигурацию. "
+                    "Повторно запросите данные из карточки клиента."
+                ),
+            )
+        except Exception:
+            logger.exception(
+                "admin_clients.create.delivery_warning_failed | protocol=%s | "
+                "username=%s",
+                proto,
+                username,
+            )
+
+    log_action(
+        "СОЗДАНИЕ",
+        username,
+        (
+            "PARTIAL"
+            if status is VpnOperationStatus.PARTIAL or delivery_failed
+            else "SUCCESS"
+        ),
+        f"Protocol: {proto}"
+        + ("; Telegram delivery failed" if delivery_failed else ""),
     )
 
 
@@ -666,13 +824,17 @@ def process_rename_menu(message):
         bot.register_next_step_handler_by_chat_id(cid, process_rename_menu)
         return
 
-    users_vless = get_users_list("vless")
-    users_awg = get_users_list("awg")
-    users_hysteria = get_users_list("hysteria")
+    users_vless = {client.username for client in list_vpn_clients("vless")}
+    users_awg = {client.username for client in list_vpn_clients("awg")}
+    users_hysteria = {client.username for client in list_vpn_clients("hysteria")}
+    users_naiveproxy = {
+        client.username for client in list_vpn_clients("naiveproxy")
+    }
     if (
         old_name not in users_vless
         and old_name not in users_awg
         and old_name not in users_hysteria
+        and old_name not in users_naiveproxy
     ):
         error = f"❌ Клиент `{old_name}` не найден"
         if input_message_id is not None:
@@ -685,6 +847,7 @@ def process_rename_menu(message):
         any(new_name.lower() == u.lower() for u in users_vless)
         or any(new_name.lower() == u.lower() for u in users_awg)
         or any(new_name.lower() == u.lower() for u in users_hysteria)
+        or any(new_name.lower() == u.lower() for u in users_naiveproxy)
     ):
         error = f"❌ Имя `{new_name}` уже занято (без учёта регистра)"
         if input_message_id is not None:
@@ -707,7 +870,10 @@ def process_rename_menu(message):
     safe_delete(bot, cid, progress_msg.message_id)
 
     if errors:
-        bot.send_message(message.chat.id, "⚠️ Частично выполнено:\n" + "\n".join(errors))
+        bot.send_message(
+            message.chat.id,
+            "⚠️ Частично выполнено:\n" + "\n".join(errors),
+        )
     else:
         log_action("ПЕРЕИМЕНОВАНИЕ", f"{old_name}->{new_name}", "SUCCESS")
 
@@ -774,7 +940,11 @@ def handle_qr_config_callback(bot, cid, call, data):
             if not link:
                 continue
 
-            qr_path = f"/tmp/{username}_qr_{port}.png"
+            # Never derive a temporary path from the username or use shared /tmp.
+            # mkdtemp creates a private directory (0700), preventing path
+            # substitution while qrencode opens the output file.
+            qr_dir = tempfile.mkdtemp(prefix="zvertbot-qr-")
+            qr_path = os.path.join(qr_dir, "qr.png")
 
             try:
                 subprocess.run(
@@ -782,16 +952,16 @@ def handle_qr_config_callback(bot, cid, call, data):
                     check=True,
                 )
 
-                caption = f"🗺️ *QR-код для {escape_md(username)}*\n"
+                caption = f"🗺️ *QR-код для {escape_md(username)}*\\n"
 
                 if index == 0:
-                    caption += "📱 Оператор: MTS/Megafon/Tele2\n"
+                    caption += "📱 Оператор: MTS/Megafon/Tele2\\n"
                     caption += "🎯 Zver_VPS для своих c 💝"
                 elif index == 1:
-                    caption += "🐝 Оператор: Beeline\n"
+                    caption += "🐝 Оператор: Beeline\\n"
                     caption += "🎯 Zver_VPS для своих c 💘"
                 else:
-                    caption += f"📱 VLESS:{port}\n"
+                    caption += f"📱 VLESS:{port}\\n"
                     caption += "🎯 Zver_VPS для своих c 💘"
 
                 with open(qr_path, "rb") as photo:
@@ -801,8 +971,7 @@ def handle_qr_config_callback(bot, cid, call, data):
                         caption=caption,
                     )
             finally:
-                if os.path.exists(qr_path):
-                    os.remove(qr_path)
+                shutil.rmtree(qr_dir, ignore_errors=True)
 
         return CallbackResponse()
 

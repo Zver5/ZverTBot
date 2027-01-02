@@ -3,7 +3,7 @@
 import importlib.util
 import json
 import os
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 import grpc
@@ -12,6 +12,7 @@ from data.traffic import load_usage_strict
 from utils.atomic import atomic_write
 from utils.client_operation_lock import client_operation_lock
 from utils.logger import logger
+from utils.service_control import get_service_invocation_id, service_exists
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
@@ -30,6 +31,8 @@ API = "127.0.0.1:10085"
 _XRAY_CHANNEL = None
 ARCHIVE_JSON = paths.ARCHIVE_JSON
 AWG_USERS_JSON = paths.AWG_USERS_JSON
+AWG_CONF = paths.AWG_CONF
+NAIVEPROXY_CONF = paths.NAIVEPROXY_CONF
 HYSTERIA_CONF = paths.HYSTERIA_CONF
 XRAY_CONF = paths.XRAY_CONF
 
@@ -49,7 +52,7 @@ def get_xray_clients_from_config(cfg):
     return get_vless_clients(cfg)
 
 
-def get_naiveproxy_raw_stats():
+def get_naiveproxy_raw_stats() -> dict | None:
     """Return cumulative per-user byte counters from Caddy access-log events."""
     from config.paths import NAIVEPROXY_ACCESS_LOG
     try:
@@ -64,7 +67,7 @@ def get_naiveproxy_raw_stats():
         )
     except Exception as exc:
         logger.warning("naiveproxy_traffic.collect_failed | error=%s", exc)
-        return {}
+        return None
 
 
 def sync_and_archive(data):
@@ -75,19 +78,31 @@ def sync_and_archive(data):
         awg_users = set()
         naiveproxy_users = set()
 
-        # A missing config means the protocol is not configured on this VPS.
-        # A present but unreadable config blocks archiving to avoid false deletions.
+        # A missing config is safe to ignore only when its systemd unit is
+        # also absent. A deleted config for an installed protocol must block
+        # archiving, otherwise all of that protocol's users look like ghosts.
         xray_config_loaded = False
-        awg_config_loaded = not AWG_USERS_JSON.exists()
-        hysteria_config_loaded = not HYSTERIA_CONF.exists()
-        from config.paths import NAIVEPROXY_CONF
-        naiveproxy_config_loaded = not NAIVEPROXY_CONF.exists()
+        awg_config_loaded = (
+            not AWG_USERS_JSON.exists()
+            and not AWG_CONF.exists()
+            and not service_exists("awg-quick@awg0.service")
+        )
+        hysteria_config_loaded = (
+            not HYSTERIA_CONF.exists()
+            and not service_exists("hysteria-server.service")
+        )
+        naiveproxy_config_loaded = (
+            not NAIVEPROXY_CONF.exists()
+            and not service_exists("naiveproxy.service")
+        )
 
         try:
             active_users.update(get_vless_client_names(load_xray_config()))
             xray_config_loaded = True
         except FileNotFoundError as exc:
-            xray_config_loaded = not XRAY_CONF.exists()
+            xray_config_loaded = (
+                not XRAY_CONF.exists() and not service_exists("xray.service")
+            )
             if not xray_config_loaded:
                 logger.warning("xray_traffic.config.load_failed | error=%s", exc)
         except (OSError, ValueError) as exc:
@@ -97,27 +112,97 @@ def sync_and_archive(data):
             try:
                 with open(HYSTERIA_CONF, encoding="utf-8") as hysteria_file:
                     hysteria_config = json.load(hysteria_file)
-                auth = hysteria_config.get("auth", {})
-                users = auth.get("userpass", {}) if isinstance(auth, dict) else {}
+                auth = hysteria_config.get("auth")
+                if not isinstance(auth, dict) or auth.get("type") != "userpass":
+                    raise ValueError("Hysteria auth.type must be userpass")
+                users = auth.get("userpass")
                 if not isinstance(users, dict):
                     raise ValueError("Hysteria auth.userpass must be an object")
-                hysteria_users = {name for name in users if isinstance(name, str)}
+                if any(
+                    not isinstance(name, str)
+                    or not name.strip()
+                    or not isinstance(password, str)
+                    or not password
+                    for name, password in users.items()
+                ):
+                    raise ValueError("Hysteria auth.userpass contains invalid users")
+                hysteria_users = set(users)
                 active_users.update(hysteria_users)
                 hysteria_config_loaded = True
             except Exception as exc:
                 logger.warning("hysteria_traffic.config.load_failed | error=%s", exc)
 
-        if AWG_USERS_JSON.is_file():
+        if AWG_USERS_JSON.is_file() and AWG_CONF.is_file():
             try:
                 with open(AWG_USERS_JSON, encoding="utf-8") as awg_users_file:
                     loaded_awg_users = json.load(awg_users_file)
                 if not isinstance(loaded_awg_users, dict):
                     raise ValueError("AWG users registry must be an object")
-                awg_users = {name for name in loaded_awg_users if isinstance(name, str)}
+
+                from services.awg.config_manager import (
+                    parse_awg_interface,
+                    parse_awg_peers,
+                )
+
+                awg_config_text = AWG_CONF.read_text(encoding="utf-8")
+                interface = parse_awg_interface(awg_config_text)
+                if not all(
+                    interface.get(field)
+                    for field in ("privatekey", "address", "listenport")
+                ):
+                    raise ValueError("AWG interface config is incomplete")
+                listen_port = int(interface["listenport"])
+                if not 1 <= listen_port <= 65535:
+                    raise ValueError("AWG listen port is invalid")
+
+                peers = parse_awg_peers(awg_config_text)
+                registry_by_public_key = {}
+                for name, record in loaded_awg_users.items():
+                    if (
+                        not isinstance(name, str)
+                        or not name.strip()
+                        or not isinstance(record, dict)
+                    ):
+                        raise ValueError("AWG users registry contains invalid entries")
+                    public_key = record.get("pubkey")
+                    if not isinstance(public_key, str) or not public_key:
+                        raise ValueError("AWG registry entry is missing its public key")
+                    if public_key in registry_by_public_key:
+                        raise ValueError("AWG registry contains duplicate public keys")
+                    registry_by_public_key[public_key] = name
+
+                config_public_keys = {peer.public_key for peer in peers}
+                if not set(registry_by_public_key).issubset(config_public_keys):
+                    raise ValueError("AWG registry and server config are inconsistent")
+
+                for peer in peers:
+                    registry_name = registry_by_public_key.get(peer.public_key)
+                    if registry_name is not None:
+                        if peer.name not in {"Unknown", registry_name}:
+                            raise ValueError(
+                                "AWG peer name differs from its registry entry"
+                            )
+                        active_users.add(registry_name)
+                    elif peer.name != "Unknown":
+                        active_users.add(peer.name)
+                    else:
+                        raise ValueError("Unregistered AWG peer has no Name comment")
+
+                awg_users = set(loaded_awg_users)
                 active_users.update(awg_users)
                 awg_config_loaded = True
             except Exception as exc:
-                logger.warning("awg_traffic.registry.load_failed | error=%s", exc)
+                logger.warning("awg_traffic.source.load_failed | error=%s", exc)
+        elif (
+            AWG_USERS_JSON.exists()
+            or AWG_CONF.exists()
+            or service_exists("awg-quick@awg0.service")
+        ):
+            logger.warning(
+                "awg_traffic.source.incomplete | registry=%s config=%s",
+                AWG_USERS_JSON.exists(),
+                AWG_CONF.exists(),
+            )
 
         if NAIVEPROXY_CONF.is_file():
             try:
@@ -153,11 +238,15 @@ def sync_and_archive(data):
                     archive = json.load(archive_file_obj)
             else:
                 archive = {}
+            # Persist the archive before removing entries from usage.json.
+            # If the archive write fails, the caller must retain every client.
             for ghost in ghosts:
-                archive[ghost] = clients.pop(ghost)
-                print(f"📦 {ghost} перенесен в архив")
+                archive[ghost] = clients[ghost]
             content = json.dumps(archive, indent=2)
             atomic_write(archive_file, content)
+            for ghost in ghosts:
+                clients.pop(ghost, None)
+                print(f"📦 {ghost} перенесен в архив")
 
         # Add clients missing from usage.json and retain their protocol label.
         for user in active_users:
@@ -186,8 +275,8 @@ def sync_and_archive(data):
         logger.exception("sync_and_archive error: %s", e)
 
 
-def get_awg_raw_stats():
-    """Return cumulative AWG peer counters keyed by ZverTBot username."""
+def get_awg_raw_stats() -> dict | None:
+    """Return cumulative AWG peer counters, or None when runtime is unavailable."""
     if not AWG_USERS_JSON.is_file():
         return {}
     try:
@@ -195,26 +284,43 @@ def get_awg_raw_stats():
             registry = json.load(awg_users_file)
         if not isinstance(registry, dict):
             raise ValueError("AWG users registry must be an object")
-        from services.awg.runtime import get_runtime_peers
+        from services.awg.runtime import get_runtime_peers_snapshot
 
-        peers = get_runtime_peers()
+        peers = get_runtime_peers_snapshot()
+        if peers is None:
+            log("AWG runtime telemetry unavailable; retaining previous snapshots")
+            return None
+        invocation_id = get_service_invocation_id("awg-quick@awg0.service")
         result = {}
         for username, client in registry.items():
             if not isinstance(username, str) or not isinstance(client, dict):
-                continue
+                raise ValueError("AWG users registry contains a malformed client")
             public_key = client.get("pubkey")
-            peer = peers.get(public_key) if isinstance(public_key, str) else None
+            if not isinstance(public_key, str) or not public_key:
+                raise ValueError("AWG registry client has no valid PublicKey")
+            peer = peers.get(public_key)
             if peer is None:
                 continue
+            if (
+                type(peer.rx_bytes) is not int
+                or peer.rx_bytes < 0
+                or type(peer.tx_bytes) is not int
+                or peer.tx_bytes < 0
+            ):
+                raise ValueError("AWG runtime contains invalid traffic counters")
             result[username] = {
-                "up": max(0, int(peer.rx_bytes)),
-                "down": max(0, int(peer.tx_bytes)),
+                "up": peer.rx_bytes,
+                "down": peer.tx_bytes,
+                "epoch": (
+                    f"{invocation_id}:{public_key}"
+                    if invocation_id is not None
+                    else None
+                ),
             }
         return result
     except Exception as exc:
         logger.warning("awg_traffic.stats.load_failed | error=%s", exc)
-        return {}
-
+        return None
 
 def get_hysteria_raw_stats():
     """Read cumulative Hysteria counters; do not clear them before saving."""
@@ -228,13 +334,7 @@ def get_hysteria_raw_stats():
             log("Hysteria Traffic Stats API unavailable; retaining previous snapshots")
             return None
         with open(HYSTERIA_CONF, encoding="utf-8") as hysteria_file:
-            config = json.load(hysteria_file)
-        auth = config.get("auth", {})
-        users = auth.get("userpass", {}) if isinstance(auth, dict) else {}
-        if isinstance(users, dict):
-            for username in users:
-                if isinstance(username, str):
-                    stats.setdefault(username, {"tx": 0, "rx": 0})
+            json.load(hysteria_file)
         return stats
     except Exception as exc:
         log(f"Hysteria stats error: {exc}")
@@ -377,13 +477,30 @@ def collect():
     old_cl = old.get("clients", {})
 
     # Динамическое получение уникальных Xray-клиентов из config.json.
-    xray_users = []
+    xray_user_ids = {}
     try:
-        xray_users = [
-            client["name"] for client in get_vless_clients(load_xray_config())
-        ]
+        for client in get_vless_clients(load_xray_config()):
+            username = client.get("name")
+            client_id = client.get("id")
+            if (
+                not isinstance(username, str)
+                or not username
+                or not isinstance(client_id, str)
+                or not client_id
+            ):
+                raise ValueError("Xray VLESS client identity is incomplete")
+            previous_id = xray_user_ids.get(username)
+            if previous_id is not None and previous_id != client_id:
+                raise ValueError("Xray VLESS username maps to multiple UUIDs")
+            xray_user_ids[username] = client_id
     except (FileNotFoundError, ValueError) as exc:
         logger.warning("xray_traffic.config.load_failed | error=%s", exc)
+        xray_user_ids = {}
+
+    xray_users = list(xray_user_ids)
+    xray_invocation_id = (
+        get_service_invocation_id("xray.service") if xray_users else None
+    )
 
     global _XRAY_CHANNEL
     _XRAY_CHANNEL = grpc.insecure_channel(API) if xray_users else None
@@ -397,19 +514,45 @@ def collect():
             ls_up = h.get("_snap_up", r_up if r_up is not None else 0)
             ls_dn = h.get("_snap_down", r_dn if r_dn is not None else 0)
 
-            if r_up is None:
-                d_up = 0
-                next_snap_up = ls_up
-            else:
-                d_up = r_up - ls_up if r_up >= ls_up else r_up
-                next_snap_up = r_up
+            counter_epoch = (
+                f"{xray_invocation_id}:{xray_user_ids[u]}"
+                if xray_invocation_id is not None
+                else None
+            )
+            previous_epoch = h.get("_counter_epoch")
+            epoch_changed = (
+                counter_epoch is not None
+                and previous_epoch is not None
+                and counter_epoch != previous_epoch
+            )
 
-            if r_dn is None:
-                d_dn = 0
-                next_snap_dn = ls_dn
+            if epoch_changed and (r_up is None or r_dn is None):
+                # Do not advance either baseline until both directions have
+                # been sampled in the new generation.
+                d_up = d_dn = 0
+                next_snap_up, next_snap_dn = ls_up, ls_dn
             else:
-                d_dn = r_dn - ls_dn if r_dn >= ls_dn else r_dn
-                next_snap_dn = r_dn
+                if r_up is None:
+                    d_up = 0
+                    next_snap_up = ls_up
+                else:
+                    d_up = (
+                        r_up
+                        if epoch_changed
+                        else r_up - ls_up if r_up >= ls_up else r_up
+                    )
+                    next_snap_up = r_up
+
+                if r_dn is None:
+                    d_dn = 0
+                    next_snap_dn = ls_dn
+                else:
+                    d_dn = (
+                        r_dn
+                        if epoch_changed
+                        else r_dn - ls_dn if r_dn >= ls_dn else r_dn
+                    )
+                    next_snap_dn = r_dn
 
             f_up = s_up + d_up
             f_dn = s_dn + d_dn
@@ -423,7 +566,25 @@ def collect():
                 "_snap_up": next_snap_up,
                 "_snap_down": next_snap_dn,
                 "_delta": delta,
+                "_counter_epoch": (
+                    counter_epoch
+                    if (
+                        type(r_up) is int
+                        and r_up >= 0
+                        and type(r_dn) is int
+                        and r_dn >= 0
+                    )
+                    else h.get("_counter_epoch")
+                ),
                 "proto": "vless",
+                "_source_observed_at": (
+                    datetime.now(timezone.utc).isoformat()
+                    if type(r_up) is int
+                    and r_up >= 0
+                    and type(r_dn) is int
+                    and r_dn >= 0
+                    else h.get("_source_observed_at")
+                ),
             }
 
             # Сохраняем последнее реальное время активности Xray-клиента.
@@ -443,48 +604,66 @@ def collect():
 
     awg = get_awg_raw_stats()
 
-    for u, stat in awg.items():
-        r_up = stat["up"]
-        r_dn = stat["down"]
+    if awg is None:
+        log("AWG traffic unavailable; retaining previous snapshots")
+    else:
+        for u, stat in awg.items():
+            r_up = stat["up"]
+            r_dn = stat["down"]
 
-        h = old_cl.get(u, {})
+            h = old_cl.get(u, {})
 
-        old_up = h.get("uplink", 0)
-        old_dn = h.get("downlink", 0)
+            old_up = h.get("uplink", 0)
+            old_dn = h.get("downlink", 0)
 
-        snap_up = h.get("_snap_up", r_up)
-        snap_dn = h.get("_snap_down", r_dn)
+            snap_up = h.get("_snap_up", r_up)
+            snap_dn = h.get("_snap_down", r_dn)
 
-        delta_up = r_up - snap_up
-        delta_dn = r_dn - snap_dn
+            counter_epoch = stat.get("epoch")
+            previous_epoch = h.get("_counter_epoch")
+            epoch_changed = (
+                isinstance(counter_epoch, str)
+                and previous_epoch is not None
+                and counter_epoch != previous_epoch
+            )
+            delta_up = (
+                r_up
+                if epoch_changed
+                else r_up - snap_up if r_up >= snap_up else r_up
+            )
+            delta_dn = (
+                r_dn
+                if epoch_changed
+                else r_dn - snap_dn if r_dn >= snap_dn else r_dn
+            )
 
-        if delta_up < 0:
-            delta_up = r_up
+            total_up = old_up + delta_up
+            total_dn = old_dn + delta_dn
 
-        if delta_dn < 0:
-            delta_dn = r_dn
+            new["clients"][u] = {
+                "uplink": total_up,
+                "downlink": total_dn,
+                "total": total_up + total_dn,
+                "_snap_up": r_up,
+                "_snap_down": r_dn,
+                "_delta": delta_up + delta_dn,
+                "_counter_epoch": counter_epoch or h.get("_counter_epoch"),
+                "proto": "awg",
+            }
 
-        total_up = old_up + delta_up
-        total_dn = old_dn + delta_dn
-
-        new["clients"][u] = {
-            "uplink": total_up,
-            "downlink": total_dn,
-            "total": total_up + total_dn,
-            "_snap_up": r_up,
-            "_snap_down": r_dn,
-            "_delta": delta_up + delta_dn,
-            "proto": "awg",
-        }
-
-        log(
-            f"AWG {u}: "
-            f"raw={r_up}/{r_dn} "
-            f"delta={delta_up}/{delta_dn} "
-            f"total={total_up}/{total_dn}"
-        )
+            log(
+                f"AWG {u}: "
+                f"raw={r_up}/{r_dn} "
+                f"delta={delta_up}/{delta_dn} "
+                f"total={total_up}/{total_dn}"
+            )
 
     hysteria = get_hysteria_raw_stats()
+    hysteria_invocation_id = (
+        get_service_invocation_id("hysteria-server.service")
+        if hysteria is not None
+        else None
+    )
     if hysteria is not None:
         for username, stat in hysteria.items():
             # TrafficLogger uses server-remote perspective:
@@ -496,8 +675,27 @@ def collect():
             old_dn = history.get("downlink", 0)
             snap_up = history.get("_snap_up", r_up)
             snap_dn = history.get("_snap_down", r_dn)
-            delta_up = r_up - snap_up if r_up >= snap_up else r_up
-            delta_dn = r_dn - snap_dn if r_dn >= snap_dn else r_dn
+            counter_epoch = (
+                f"{hysteria_invocation_id}:{username}"
+                if hysteria_invocation_id is not None
+                else None
+            )
+            previous_epoch = history.get("_counter_epoch")
+            epoch_changed = (
+                counter_epoch is not None
+                and previous_epoch is not None
+                and counter_epoch != previous_epoch
+            )
+            delta_up = (
+                r_up
+                if epoch_changed
+                else r_up - snap_up if r_up >= snap_up else r_up
+            )
+            delta_dn = (
+                r_dn
+                if epoch_changed
+                else r_dn - snap_dn if r_dn >= snap_dn else r_dn
+            )
             total_up = old_up + delta_up
             total_dn = old_dn + delta_dn
             delta = delta_up + delta_dn
@@ -508,6 +706,7 @@ def collect():
                 "_snap_up": r_up,
                 "_snap_down": r_dn,
                 "_delta": delta,
+                "_counter_epoch": counter_epoch or history.get("_counter_epoch"),
                 "proto": "hysteria",
             }
             client_data["last_seen"] = (
@@ -520,25 +719,39 @@ def collect():
             )
 
     naiveproxy = get_naiveproxy_raw_stats()
-    for username, stat in naiveproxy.items():
-        history = old_cl.get(username, {})
-        total_up = max(0, int(stat.get("uplink", 0)))
-        total_dn = max(0, int(stat.get("downlink", 0)))
-        previous_up = int(history.get("uplink", 0))
-        previous_dn = int(history.get("downlink", 0))
-        delta = max(0, total_up - previous_up) + max(0, total_dn - previous_dn)
-        new["clients"][username] = {
-            "uplink": total_up,
-            "downlink": total_dn,
-            "total": total_up + total_dn,
-            "_snap_up": total_up,
-            "_snap_down": total_dn,
-            "_delta": delta,
-            "proto": "naiveproxy",
-            "last_seen": ts if delta > 100 else history.get("last_seen", "never"),
-        }
-        log(f"NaiveProxy {username}: delta={delta} total={total_up}/{total_dn}")
+    if naiveproxy is None:
+        log("NaiveProxy traffic unavailable; preserving previous snapshots")
+    else:
+        for username, stat in naiveproxy.items():
+            history = old_cl.get(username, {})
+            raw_up = max(0, int(stat.get("uplink", 0)))
+            raw_dn = max(0, int(stat.get("downlink", 0)))
+            old_up = max(0, int(history.get("uplink", 0)))
+            old_dn = max(0, int(history.get("downlink", 0)))
+            previous_snap_up = max(0, int(history.get("_snap_up", old_up)))
+            previous_snap_dn = max(0, int(history.get("_snap_down", old_dn)))
 
+            # A rebuilt sidecar replays retained log events, not a fresh
+            # zero-based counter. Never add a lower replayed total again:
+            # hold the old baseline until the rebuilt total overtakes it.
+            next_snap_up = max(raw_up, previous_snap_up)
+            next_snap_dn = max(raw_dn, previous_snap_dn)
+            delta_up = next_snap_up - previous_snap_up
+            delta_dn = next_snap_dn - previous_snap_dn
+            total_up = old_up + delta_up
+            total_dn = old_dn + delta_dn
+            delta = delta_up + delta_dn
+            new["clients"][username] = {
+                "uplink": total_up,
+                "downlink": total_dn,
+                "total": total_up + total_dn,
+                "_snap_up": next_snap_up,
+                "_snap_down": next_snap_dn,
+                "_delta": delta,
+                "proto": "naiveproxy",
+                "last_seen": ts if delta > 100 else history.get("last_seen", "never"),
+            }
+            log(f"NaiveProxy {username}: delta={delta} total={total_up}/{total_dn}")
     sync_and_archive(new)
     content = json.dumps(new, indent=2)
     atomic_write(OUT, content)

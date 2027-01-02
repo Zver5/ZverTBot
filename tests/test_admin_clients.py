@@ -1,8 +1,17 @@
+import os
+import shutil
+import stat
 from pathlib import Path
 
 import pytest
 
 from handlers.admin import clients as clients_module
+from services.native_mutation import (
+    NativeMutationData,
+    NativeMutationResult,
+    NativeMutationState,
+)
+from tests import make_vpn_clients
 
 
 @pytest.fixture(autouse=True)
@@ -20,7 +29,11 @@ def test_render_protocol_screen_with_users(monkeypatch):
     bot = type("Bot", (), {})()
     bot.edit_message_text = lambda *args, **kwargs: None
 
-    monkeypatch.setattr(clients, "get_users_list", lambda proto: ["alice", "bob"])
+    monkeypatch.setattr(
+        clients,
+        "list_vpn_clients",
+        lambda proto: make_vpn_clients(["alice", "bob"], proto),
+    )
     monkeypatch.setattr(
         clients,
         "build_protocol_list_keyboard",
@@ -38,7 +51,11 @@ def test_render_protocol_screen_empty_users(monkeypatch):
     bot = type("Bot", (), {})()
     bot.edit_message_text = lambda *args, **kwargs: calls.append((args, kwargs))
 
-    monkeypatch.setattr(clients, "get_users_list", lambda proto: [])
+    monkeypatch.setattr(
+        clients,
+        "list_vpn_clients",
+        lambda proto: make_vpn_clients([], proto),
+    )
     monkeypatch.setattr(
         clients,
         "build_protocol_list_keyboard",
@@ -62,7 +79,7 @@ def test_render_protocol_screen_get_users_error(monkeypatch):
     def fail(proto):
         raise RuntimeError("boom")
 
-    monkeypatch.setattr(clients, "get_users_list", fail)
+    monkeypatch.setattr(clients, "list_vpn_clients", fail)
     monkeypatch.setattr(
         clients,
         "build_protocol_list_keyboard",
@@ -86,7 +103,11 @@ def test_render_protocol_screen_edit_error_returns_false(monkeypatch):
 
     bot.edit_message_text = fail
 
-    monkeypatch.setattr(clients, "get_users_list", lambda proto: ["alice"])
+    monkeypatch.setattr(
+        clients,
+        "list_vpn_clients",
+        lambda proto: make_vpn_clients(["alice"], proto),
+    )
     monkeypatch.setattr(
         clients,
         "build_protocol_list_keyboard",
@@ -106,7 +127,11 @@ def test_render_protocol_screen_message_not_modified_is_ignored(monkeypatch):
 
     bot.edit_message_text = fail
 
-    monkeypatch.setattr(clients, "get_users_list", lambda proto: ["alice"])
+    monkeypatch.setattr(
+        clients,
+        "list_vpn_clients",
+        lambda proto: make_vpn_clients(["alice"], proto),
+    )
     monkeypatch.setattr(
         clients,
         "build_protocol_list_keyboard",
@@ -254,8 +279,14 @@ def test_handle_add_input_vless_creation_error_result(monkeypatch):
     clients.bot.send_message = send_message
 
     monkeypatch.setattr(
-        "services.xray.client_manager.xray_add_user",
-        lambda username: (False, "VLESS error"),
+        "services.vpn_adapters.xray_get_link",
+        lambda _username: "",
+    )
+    monkeypatch.setattr(
+        "services.vpn_adapters.xray_add_user",
+        lambda username: NativeMutationResult(
+            False, "VLESS error", NativeMutationState.NOT_COMMITTED
+        ),
     )
     monkeypatch.setattr(
         clients,
@@ -266,7 +297,7 @@ def test_handle_add_input_vless_creation_error_result(monkeypatch):
     clients.handle_add_input(message, "add_vless")
 
     assert calls[-1] == (
-        (123, "VLESS error"),
+        (123, "VPN mutation failed; inspect server logs for details"),
         {"reply_markup": "MAIN_KB"},
     )
 
@@ -307,8 +338,19 @@ def test_handle_add_input_success_deletes_input_message(monkeypatch):
         lambda proto, username: "KB",
     )
     monkeypatch.setattr(
-        "services.xray.client_manager.xray_add_user",
-        lambda username: (True, "OK"),
+        "services.vpn_adapters.xray_get_link",
+        lambda _username: "",
+    )
+    monkeypatch.setattr(
+        "services.vpn_adapters.xray_add_user",
+        lambda username: NativeMutationResult(
+            True,
+            "Xray client created",
+            NativeMutationState.COMMITTED,
+            data=NativeMutationData(
+                credential="123e4567-e89b-12d3-a456-426614174000"
+            ),
+        ),
     )
 
     calls = []
@@ -350,8 +392,19 @@ def test_handle_add_input_success_vless(monkeypatch):
     clients.bot.clear_step_handler_by_chat_id = lambda cid: None
 
     monkeypatch.setattr(
-        "services.xray.client_manager.xray_add_user",
-        lambda username: (True, "created"),
+        "services.vpn_adapters.xray_get_link",
+        lambda _username: "",
+    )
+    monkeypatch.setattr(
+        "services.vpn_adapters.xray_add_user",
+        lambda username: NativeMutationResult(
+            True,
+            "Xray client created",
+            NativeMutationState.COMMITTED,
+            data=NativeMutationData(
+                credential="123e4567-e89b-12d3-a456-426614174000"
+            ),
+        ),
     )
     monkeypatch.setattr(clients, "safe_delete", lambda *args: None)
     monkeypatch.setattr(
@@ -474,8 +527,10 @@ def test_process_rename_menu_rejects_missing_client(monkeypatch):
     monkeypatch.setattr(clients, "validate_username", lambda name: True)
     monkeypatch.setattr(
         clients,
-        "get_users_list",
-        lambda proto: ["alice"] if proto == "vless" else [],
+        "list_vpn_clients",
+        lambda proto: (
+            make_vpn_clients(["alice"], proto) if proto == "vless" else ()
+        ),
     )
 
     calls = []
@@ -505,8 +560,12 @@ def test_process_rename_menu_rejects_taken_name_case_insensitive(monkeypatch):
     monkeypatch.setattr(clients, "validate_username", lambda name: True)
     monkeypatch.setattr(
         clients,
-        "get_users_list",
-        lambda proto: ["alice", "Bob"] if proto == "vless" else [],
+        "list_vpn_clients",
+        lambda proto: (
+            make_vpn_clients(["alice", "Bob"], proto)
+            if proto == "vless"
+            else ()
+        ),
     )
 
     calls = []
@@ -536,8 +595,8 @@ def test_process_rename_menu_success(monkeypatch):
     monkeypatch.setattr(clients, "validate_username", lambda name: True)
     monkeypatch.setattr(
         clients,
-        "get_users_list",
-        lambda proto: ["alice"] if proto == "vless" else [],
+        "list_vpn_clients",
+        lambda proto: make_vpn_clients(["alice"], proto) if proto == "vless" else (),
     )
     monkeypatch.setattr(clients, "rename_client", lambda old, new: [])
     monkeypatch.setattr(clients, "log_action", lambda *args: None)
@@ -577,8 +636,8 @@ def test_process_rename_menu_reports_partial_failure(monkeypatch):
     monkeypatch.setattr(clients, "validate_username", lambda name: True)
     monkeypatch.setattr(
         clients,
-        "get_users_list",
-        lambda proto: ["alice"] if proto == "vless" else [],
+        "list_vpn_clients",
+        lambda proto: make_vpn_clients(["alice"], proto) if proto == "vless" else (),
     )
     monkeypatch.setattr(
         clients,
@@ -603,6 +662,7 @@ def test_process_rename_menu_reports_partial_failure(monkeypatch):
 
 def test_handle_add_input_success_awg(monkeypatch):
     from handlers.admin import clients
+    from services.native_mutation import NativeMutationResult, NativeMutationState
 
     message = type("Message", (), {})()
     message.chat = type("Chat", (), {"id": 123})()
@@ -623,8 +683,27 @@ def test_handle_add_input_success_awg(monkeypatch):
     clients.bot.clear_step_handler_by_chat_id = lambda cid: None
 
     monkeypatch.setattr(
-        "services.awg.client_manager.awg_add_user",
-        lambda username: (True, "created"),
+        "services.vpn_adapters.awg_add_user",
+        lambda username: NativeMutationResult(
+            True,
+            "AWG client created",
+            NativeMutationState.COMMITTED,
+            data=NativeMutationData(
+                assigned_address="10.66.66.8",
+                client_config=(
+                    "[Interface]\n"
+                    "PrivateKey = PRIVATE_KEY\n"
+                    "Address = 10.66.66.8/32\n"
+                    "Jc = 1\nJmin = 2\nJmax = 3\n"
+                    "S1 = 4\nS2 = 5\nS3 = 6\nS4 = 7\n"
+                    "H1 = 8\nH2 = 9\nH3 = 10\nH4 = 11\n\n"
+                    "[Peer]\n"
+                    "PublicKey = SERVER_PUBLIC_KEY\n"
+                    "Endpoint = vpn.example:58352\n"
+                    "AllowedIPs = 0.0.0.0/0\n"
+                ),
+            ),
+        ),
     )
     monkeypatch.setattr(clients, "safe_delete", lambda *args: None)
     monkeypatch.setattr(
@@ -638,6 +717,12 @@ def test_handle_add_input_success_awg(monkeypatch):
         lambda proto, username: "CLIENT_KB",
     )
     monkeypatch.setattr(clients, "log_action", lambda *args: None)
+    qr_calls = []
+    monkeypatch.setattr(
+        clients,
+        "send_qr_or_conf",
+        lambda *args, **kwargs: qr_calls.append((args, kwargs)),
+    )
 
     clients.handle_add_input(message, "add_awg")
 
@@ -648,6 +733,9 @@ def test_handle_add_input_success_awg(monkeypatch):
             "reply_markup": "CLIENT_KB",
         },
     )
+    assert qr_calls
+    assert qr_calls[0][1]["config_snapshot"].startswith("[Interface]\n")
+    assert qr_calls[0][1]["assigned_address"] == "10.66.66.8"
 
 
 def test_handle_add_input_clear_step_handler_error(monkeypatch):
@@ -676,8 +764,19 @@ def test_handle_add_input_clear_step_handler_error(monkeypatch):
     clients.bot.clear_step_handler_by_chat_id = clear_step_handler_by_chat_id
 
     monkeypatch.setattr(
-        "services.xray.client_manager.xray_add_user",
-        lambda username: (True, "created"),
+        "services.vpn_adapters.xray_get_link",
+        lambda _username: "",
+    )
+    monkeypatch.setattr(
+        "services.vpn_adapters.xray_add_user",
+        lambda username: NativeMutationResult(
+            True,
+            "Xray client created",
+            NativeMutationState.COMMITTED,
+            data=NativeMutationData(
+                credential="123e4567-e89b-12d3-a456-426614174000"
+            ),
+        ),
     )
     monkeypatch.setattr(clients, "safe_delete", lambda *args: None)
     monkeypatch.setattr(
@@ -813,8 +912,8 @@ def test_handle_lists_delete_callback_confirm_success(monkeypatch):
     )
     monkeypatch.setattr(
         clients,
-        "get_users_list",
-        lambda proto: ["bob"],
+        "list_vpn_clients",
+        lambda proto: make_vpn_clients(["bob"], proto),
     )
     monkeypatch.setattr(
         clients,
@@ -862,7 +961,11 @@ def test_duplicate_delete_callback_is_ignored_while_in_progress(monkeypatch):
         return object()
 
     monkeypatch.setattr(clients, "delete_client_service", service)
-    monkeypatch.setattr(clients, "get_users_list", lambda proto: [])
+    monkeypatch.setattr(
+        clients,
+        "list_vpn_clients",
+        lambda proto: make_vpn_clients([], proto),
+    )
     monkeypatch.setattr(
         clients, "build_protocol_list_keyboard", lambda proto, users: "KB"
     )
@@ -987,7 +1090,11 @@ def test_process_search_input_found(monkeypatch):
     message.text = "AL"
 
     monkeypatch.setattr(clients, "is_admin_actor", lambda *args: True)
-    monkeypatch.setattr(clients, "get_users_list", lambda proto: ["alice", "bob"])
+    monkeypatch.setattr(
+        clients,
+        "list_vpn_clients",
+        lambda proto: make_vpn_clients(["alice", "bob"], proto),
+    )
     monkeypatch.setattr(
         clients, "build_protocol_list_keyboard", lambda proto, users: "KB"
     )
@@ -1037,7 +1144,11 @@ def test_process_search_input_not_found(monkeypatch):
     message.text = "zzz"
 
     monkeypatch.setattr(clients, "is_admin_actor", lambda *args: True)
-    monkeypatch.setattr(clients, "get_users_list", lambda proto: ["alice"])
+    monkeypatch.setattr(
+        clients,
+        "list_vpn_clients",
+        lambda proto: make_vpn_clients(["alice"], proto),
+    )
     monkeypatch.setattr(clients, "safe_delete", lambda *args: None)
 
     clients.bot = type("Bot", (), {})()
@@ -1145,8 +1256,12 @@ def test_process_rename_menu_reply_to_message_missing_and_taken(monkeypatch):
 
     monkeypatch.setattr(
         clients,
-        "get_users_list",
-        lambda proto: ["alice", "bob"] if proto == "vless" else [],
+        "list_vpn_clients",
+        lambda proto: (
+            make_vpn_clients(["alice", "bob"], proto)
+            if proto == "vless"
+            else ()
+        ),
     )
 
     clients.INPUT_REQUEST_MSGS.pop(123, None)
@@ -1310,7 +1425,11 @@ def test_render_protocol_screen_helpers_and_unknown_callback(monkeypatch):
             self.calls = (args, kwargs)
 
     bot = Bot()
-    monkeypatch.setattr(clients, "get_users_list", lambda proto: ["alice"])
+    monkeypatch.setattr(
+        clients,
+        "list_vpn_clients",
+        lambda proto: make_vpn_clients(["alice"], proto),
+    )
 
     assert clients._render_vless_screen(bot, 123, 10) is True
     assert clients._render_awg_screen(bot, 123, 11) is True
@@ -1326,7 +1445,11 @@ def test_render_protocol_screen_edit_error(monkeypatch):
         def edit_message_text(self, *args, **kwargs):
             raise RuntimeError("edit failed")
 
-    monkeypatch.setattr(clients, "get_users_list", lambda proto: ["alice"])
+    monkeypatch.setattr(
+        clients,
+        "list_vpn_clients",
+        lambda proto: make_vpn_clients(["alice"], proto),
+    )
 
     assert clients.render_protocol_screen(Bot(), 123, 10, "vless") is False
 
@@ -1349,7 +1472,11 @@ def test_process_search_input_safe_delete_error(monkeypatch):
         raise RuntimeError("delete failed")
 
     monkeypatch.setattr(clients, "safe_delete", broken_delete)
-    monkeypatch.setattr(clients, "get_users_list", lambda proto: ["alice"])
+    monkeypatch.setattr(
+        clients,
+        "list_vpn_clients",
+        lambda proto: make_vpn_clients(["alice"], proto),
+    )
 
     message = type(
         "Message",
@@ -1371,6 +1498,8 @@ def test_handle_qr_config_qr_select_both(monkeypatch):
 
     sent = []
     removed = []
+    directory_modes = []
+    real_rmtree = shutil.rmtree
 
     class Bot:
         def send_photo(self, *args, **kwargs):
@@ -1395,17 +1524,24 @@ def test_handle_qr_config_qr_select_both(monkeypatch):
     def fake_qrencode(*args, **kwargs):
         cmd = args[0]
         output = cmd[cmd.index("-o") + 1]
+        directory = Path(output).parent
+        directory_modes.append(stat.S_IMODE(directory.stat().st_mode))
         Path(output).write_bytes(b"fake-png")
 
+    def record_rmtree(path, **kwargs):
+        removed.append(path)
+        real_rmtree(path, **kwargs)
+
     monkeypatch.setattr(clients.subprocess, "run", fake_qrencode)
-    monkeypatch.setattr(clients.os.path, "exists", lambda path: True)
-    monkeypatch.setattr(clients.os, "remove", lambda path: removed.append(path))
+    monkeypatch.setattr(clients.shutil, "rmtree", record_rmtree)
 
     result = clients.handle_qr_config_callback(Bot(), 123, None, "qr_select_alice_both")
 
     assert result.text is None
     assert len(sent) == 2
     assert len(removed) == 2
+    assert directory_modes == [0o700, 0o700]
+    assert all(not Path(path).exists() for path in removed)
 
 
 def test_handle_qr_config_qr_select_specific_port(monkeypatch):
@@ -1496,8 +1632,23 @@ def test_handle_qr_config_qr_select_qrencode_failure(monkeypatch):
     def fail_run(*args, **kwargs):
         raise RuntimeError("qrencode failed")
 
+    created_dirs = []
+    removed_dirs = []
+    real_mkdtemp = clients.tempfile.mkdtemp
+    real_rmtree = clients.shutil.rmtree
+
+    def record_mkdtemp(*args, **kwargs):
+        path = real_mkdtemp(*args, **kwargs)
+        created_dirs.append(path)
+        return path
+
+    def record_rmtree(path, **kwargs):
+        removed_dirs.append(path)
+        real_rmtree(path, **kwargs)
+
     monkeypatch.setattr(clients.subprocess, "run", fail_run)
-    monkeypatch.setattr(clients.os.path, "exists", lambda path: False)
+    monkeypatch.setattr(clients.tempfile, "mkdtemp", record_mkdtemp)
+    monkeypatch.setattr(clients.shutil, "rmtree", record_rmtree)
 
     try:
         clients.handle_qr_config_callback(Bot(), 123, None, "qr_select_alice*443")
@@ -1505,6 +1656,9 @@ def test_handle_qr_config_qr_select_qrencode_failure(monkeypatch):
         assert str(exc) == "qrencode failed"
     else:
         raise AssertionError("Ожидалось исключение qrencode")
+
+    assert removed_dirs == created_dirs
+    assert all(not Path(path).exists() for path in created_dirs)
 
 
 def test_handle_qr_config_qr_select_third_port_caption(monkeypatch):
@@ -1553,7 +1707,11 @@ def test_render_protocol_screen_message_not_modified(monkeypatch):
         def edit_message_text(self, *args, **kwargs):
             raise RuntimeError("message is not modified")
 
-    monkeypatch.setattr(clients, "get_users_list", lambda proto: ["alice"])
+    monkeypatch.setattr(
+        clients,
+        "list_vpn_clients",
+        lambda proto: make_vpn_clients(["alice"], proto),
+    )
 
     assert clients.render_protocol_screen(Bot(), 123, 10, "vless") is True
 

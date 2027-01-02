@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ipaddress
 import json
 import urllib.error
 import urllib.request
@@ -13,6 +14,8 @@ def _api_settings() -> tuple[str, str] | None:
     try:
         config = json.loads(HYSTERIA_CONF.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
+        return None
+    if not isinstance(config, dict):
         return None
     stats = config.get("trafficStats")
     if not isinstance(stats, dict):
@@ -26,11 +29,36 @@ def _api_settings() -> tuple[str, str] | None:
         or not secret
     ):
         return None
-    host, separator, port = listen.rpartition(":")
-    if not separator or not port.isdigit():
+    host, separator, raw_port = listen.strip().rpartition(":")
+    if not separator or not raw_port.isdigit():
         return None
-    host = host.strip("[]") or "127.0.0.1"
-    return f"http://{host}:{int(port)}", secret
+    port = int(raw_port)
+    if not 1 <= port <= 65535:
+        return None
+
+    host = host.strip()
+    bracketed = host.startswith("[") and host.endswith("]")
+    if bracketed:
+        host = host[1:-1]
+    if not host:
+        host = "127.0.0.1"
+
+    if host.casefold() == "localhost":
+        authority = "127.0.0.1"
+    else:
+        try:
+            address = ipaddress.ip_address(host)
+        except ValueError:
+            # Never send the Traffic Stats API secret to an arbitrary hostname.
+            return None
+        if address.is_unspecified:
+            host = "::1" if address.version == 6 else "127.0.0.1"
+            address = ipaddress.ip_address(host)
+        if not address.is_loopback:
+            return None
+        authority = f"[{host}]" if address.version == 6 else host
+
+    return f"http://{authority}:{port}", secret
 
 
 def _get_api(path: str) -> dict | None:
@@ -57,15 +85,30 @@ def get_hysteria_traffic() -> dict[str, dict[str, int]] | None:
         return None
     result: dict[str, dict[str, int]] = {}
     for username, counters in data.items():
-        if not isinstance(username, str) or not isinstance(counters, dict):
-            continue
+        if not isinstance(username, str) or not username or not isinstance(
+            counters, dict
+        ):
+            return None
         try:
-            result[username] = {
-                "tx": max(0, int(counters.get("tx", 0))),
-                "rx": max(0, int(counters.get("rx", 0))),
-            }
-        except (TypeError, ValueError):
-            continue
+            tx_raw = counters["tx"]
+            rx_raw = counters["rx"]
+            if type(tx_raw) is int:
+                tx = tx_raw
+            elif isinstance(tx_raw, str) and tx_raw.isdecimal():
+                tx = int(tx_raw)
+            else:
+                return None
+            if type(rx_raw) is int:
+                rx = rx_raw
+            elif isinstance(rx_raw, str) and rx_raw.isdecimal():
+                rx = int(rx_raw)
+            else:
+                return None
+        except (KeyError, TypeError, ValueError):
+            return None
+        if tx < 0 or rx < 0:
+            return None
+        result[username] = {"tx": tx, "rx": rx}
     return result
 
 
@@ -76,10 +119,15 @@ def get_hysteria_online() -> dict[str, int] | None:
         return None
     result: dict[str, int] = {}
     for username, count in data.items():
-        if not isinstance(username, str):
-            continue
-        try:
-            result[username] = max(0, int(count))
-        except (TypeError, ValueError):
-            continue
+        if not isinstance(username, str) or not username:
+            return None
+        if type(count) is int:
+            devices = count
+        elif isinstance(count, str) and count.isdecimal():
+            devices = int(count)
+        else:
+            return None
+        if devices < 0:
+            return None
+        result[username] = devices
     return result

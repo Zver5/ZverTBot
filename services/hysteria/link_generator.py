@@ -12,7 +12,8 @@ from services.hysteria.config_manager import (
 )
 
 
-def hysteria_get_link(username: str) -> str:
+def hysteria_get_link(username: str, *, password: str | None = None) -> str:
+    """Build a link, optionally using the exact credential returned by a mutation."""
     config = load_hysteria_config()
     users = get_hysteria_users(config)
     actual = next(
@@ -21,6 +22,10 @@ def hysteria_get_link(username: str) -> str:
     )
     if actual is None:
         return ""
+    if password is None:
+        password = users[actual]
+    if not isinstance(password, str) or not password:
+        raise ValueError("Не задан пароль клиента Hysteria 2")
     port = get_hysteria_port(config)
     if port is None:
         raise ValueError("Не удалось определить UDP-порт Hysteria 2")
@@ -29,7 +34,7 @@ def hysteria_get_link(username: str) -> str:
         raise ValueError("Не найден пароль Salamander")
     if not SERVER_IP:
         raise ValueError("SERVER_IP не задан в .env")
-    auth = quote(f"{actual}:{users[actual]}", safe="")
+    auth = quote(f"{actual}:{password}", safe="")
     query = urlencode(
         {
             "obfs": "salamander",

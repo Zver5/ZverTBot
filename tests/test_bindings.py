@@ -17,6 +17,7 @@ from handlers.admin.bindings import (
     render_bindings_menu,
     render_bindings_pending,
 )
+from tests import make_vpn_clients
 
 
 @pytest.fixture
@@ -42,8 +43,11 @@ def mock_call():
 
 def test_get_all_users_includes_naiveproxy():
     with (
-        patch("handlers.admin.bindings.get_users_list", side_effect=[
-            ["vless_user"], ["awg_user"], ["hysteria_user"], ["naive_user"]
+        patch("handlers.admin.bindings.list_vpn_clients", side_effect=[
+            make_vpn_clients(["vless_user"], "vless"),
+            make_vpn_clients(["awg_user"], "awg"),
+            make_vpn_clients(["hysteria_user"], "hysteria"),
+            make_vpn_clients(["naive_user"], "naiveproxy"),
         ]) as get_users,
     ):
         from handlers.admin.bindings import _get_all_users
@@ -68,9 +72,14 @@ class TestHandleBindingsPart1Callback:
         with (
             patch(
                 "handlers.admin.bindings.get_pending_bindings",
-                return_value={"123": {"name": "Test", "time": "2026-07-08"}},
+                return_value={
+                    "123": {"name": "Test", "time": "2026-07-08"}
+                },
             ),
-            patch("handlers.admin.bindings.get_users_list", return_value=["client1"]),
+            patch(
+                "handlers.admin.bindings.list_vpn_clients",
+                return_value=make_vpn_clients(["client1"]),
+            ),
             patch("handlers.admin.bindings.get_all_client_bindings", return_value={}),
         ):
             result = handle_bindings_part1_callback(
@@ -86,7 +95,10 @@ class TestHandleBindingsPart1Callback:
                 "handlers.admin.bindings.get_pending_bindings",
                 return_value={"123": {"name": "Test", "time": "2026-07-08"}},
             ),
-            patch("handlers.admin.bindings.get_users_list", return_value=["client1"]),
+            patch(
+                "handlers.admin.bindings.list_vpn_clients",
+                return_value=make_vpn_clients(["client1"]),
+            ),
             patch("handlers.admin.bindings.get_all_client_bindings", return_value={}),
         ):
             handle_bindings_part1_callback(
@@ -170,8 +182,8 @@ class TestHandleBindingsPart1Callback:
                 "handlers.admin.bindings.remove_pending_binding",
             ) as mock_remove_pending,
             patch(
-                "handlers.admin.bindings.get_users_list",
-                return_value=["client1", "client2"],
+                "handlers.admin.bindings.list_vpn_clients",
+                return_value=make_vpn_clients(["client1", "client2"]),
             ),
         ):
             result = handle_bindings_part1_callback(
@@ -231,12 +243,12 @@ class TestHandleBindExistingCallback:
                 return_value={"123": ["client1"]},
             ),
             patch(
-                "handlers.admin.bindings.get_users_list",
+                "handlers.admin.bindings.list_vpn_clients",
                 side_effect=[
-                    ["client1", "client2"],
-                    ["client1", "client3"],
-                    ["hysteria_client"],
-                    ["naive_client"],
+                    make_vpn_clients(["client1", "client2"], "vless"),
+                    make_vpn_clients(["client1", "client3"], "awg"),
+                    make_vpn_clients(["hysteria_client"], "hysteria"),
+                    make_vpn_clients(["naive_client"], "naiveproxy"),
                 ],
             ),
         ):
@@ -550,8 +562,8 @@ class TestBindingsMarkdownEscaping:
                 return_value={},
             ),
             patch(
-                "handlers.admin.bindings.get_users_list",
-                return_value=["client_test"],
+                "handlers.admin.bindings.list_vpn_clients",
+                return_value=make_vpn_clients(["client_test"]),
             ),
             patch(
                 "handlers.admin.bindings.add_client_binding",
@@ -662,8 +674,8 @@ class TestBindingsNoUnboundClients:
                 return_value={},
             ),
             patch(
-                "handlers.admin.bindings.get_users_list",
-                return_value=[],
+                "handlers.admin.bindings.list_vpn_clients",
+                return_value=make_vpn_clients([]),
             ),
         ):
             result = handle_bindings_part1_callback(
@@ -687,8 +699,8 @@ class TestBindingsNoUnboundClients:
                 return_value={},
             ),
             patch(
-                "handlers.admin.bindings.get_users_list",
-                return_value=[],
+                "handlers.admin.bindings.list_vpn_clients",
+                return_value=make_vpn_clients([]),
             ),
         ):
             result = handle_bind_existing_callback(
@@ -716,8 +728,8 @@ class TestBindingsNotificationErrors:
                 return_value={},
             ),
             patch(
-                "handlers.admin.bindings.get_users_list",
-                return_value=["client1"],
+                "handlers.admin.bindings.list_vpn_clients",
+                return_value=make_vpn_clients(["client1"]),
             ),
             patch(
                 "handlers.admin.bindings.add_client_binding",

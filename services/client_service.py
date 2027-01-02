@@ -38,17 +38,18 @@ from services.hysteria.client_manager import (
     hysteria_delete_user,
     hysteria_rename_user,
 )
-from services.hysteria.config_manager import get_hysteria_users, load_hysteria_config
 from services.naiveproxy.client_manager import (
     naiveproxy_delete_user,
     naiveproxy_rename_user,
 )
-from services.naiveproxy.config_manager import load_naive_config
 from services.naiveproxy.traffic import (
     load_naiveproxy_traffic_state,
     rename_naiveproxy_traffic_user,
     save_naiveproxy_traffic_state,
 )
+from services.native_mutation import NativeMutationResult, NativeMutationState
+from services.vpn_adapters import get_vpn_client_list_service
+from services.vpn_contracts import VpnClient
 from services.xray.config_manager import (
     get_all_vless_clients,
     load_xray_config,
@@ -63,39 +64,20 @@ from utils.service_control import get_service_state
 
 
 @profile()
-def get_users_list(proto):
-    """Получить список имён клиентов для протокола"""
-    users = []
-    if proto == "vless":
-        try:
-            users = get_all_vless_clients(load_xray_config())
-        except FileNotFoundError as exc:
-            logger.debug(
-                "client.users_list.xray_unavailable | error=%s",
-                exc,
-            )
-            users = []
-    elif proto == "awg":
-        users = list(load_awg_registry().keys())
-    elif proto == "hysteria":
-        try:
-            users = list(get_hysteria_users(load_hysteria_config()).keys())
-        except FileNotFoundError:
-            users = []
-    elif proto == "naiveproxy":
-        try:
-            users = list(load_naive_config()["users"].keys())
-        except FileNotFoundError:
-            users = []
-    return list(set(users))
+@client_operation_lock
+def list_vpn_clients(proto: str) -> tuple[VpnClient, ...]:
+    """Return the validated, typed client snapshot for one protocol."""
+    return get_vpn_client_list_service(proto).list_clients()
 
 
+@profile()
+@client_operation_lock
 def get_client_protocol(username: str) -> str | None:
     """Определить протокол клиента по его имени."""
-    vless_users = set(get_users_list("vless"))
-    awg_users = set(get_users_list("awg"))
-    hysteria_users = set(get_users_list("hysteria"))
-    naiveproxy_users = set(get_users_list("naiveproxy"))
+    vless_users = {client.username for client in list_vpn_clients("vless")}
+    awg_users = {client.username for client in list_vpn_clients("awg")}
+    hysteria_users = {client.username for client in list_vpn_clients("hysteria")}
+    naiveproxy_users = {client.username for client in list_vpn_clients("naiveproxy")}
 
     target = username.casefold()
     protocols = [
@@ -149,6 +131,7 @@ def rename_client(old_name, new_name):
             from utils.validators import (
                 is_username_unique_awg,
                 is_username_unique_hysteria,
+                is_username_unique_naiveproxy,
                 is_username_unique_vless,
             )
 
@@ -161,6 +144,11 @@ def rename_client(old_name, new_name):
             if not is_username_unique_hysteria(new_name):
                 return [
                     f"❌ Имя {new_name} уже занято в Hysteria 2 (без учёта регистра)"
+                ]
+
+            if not is_username_unique_naiveproxy(new_name):
+                return [
+                    f"❌ Имя {new_name} уже занято в NaiveProxy (без учёта регистра)"
                 ]
 
         except Exception as e:
@@ -180,12 +168,14 @@ def rename_client(old_name, new_name):
     hysteria_users = set()
     naiveproxy_users = set()
     try:
-        hysteria_users = set(get_users_list("hysteria"))
+        hysteria_users = {client.username for client in list_vpn_clients("hysteria")}
     except Exception as e:
         errors.append(f"Hysteria 2: {e}")
 
     try:
-        naiveproxy_users = set(get_users_list("naiveproxy"))
+        naiveproxy_users = {
+            client.username for client in list_vpn_clients("naiveproxy")
+        }
     except Exception as e:
         errors.append(f"NaiveProxy: {e}")
 
@@ -327,6 +317,40 @@ def rename_client(old_name, new_name):
 
     if usage_new_exists:
         targets["usage_new_value"] = copy.deepcopy(usage_clients[new_name])
+    if targets["naiveproxy_traffic"]:
+        from services.naiveproxy.traffic import _counter
+
+        traffic_clients = original_naiveproxy_traffic["clients"]
+        old_counters = traffic_clients[old_name]
+        if not isinstance(old_counters, dict):
+            return ["❌ Некорректные счётчики исходного клиента NaiveProxy traffic"]
+        new_exists = new_name in traffic_clients
+        new_counters = traffic_clients.get(new_name)
+        try:
+            old_snapshot = {
+                "uplink": _counter(old_counters.get("uplink")),
+                "downlink": _counter(old_counters.get("downlink")),
+            }
+            new_snapshot = (
+                {
+                    "uplink": _counter(new_counters.get("uplink")),
+                    "downlink": _counter(new_counters.get("downlink")),
+                }
+                if new_exists and isinstance(new_counters, dict)
+                else None
+            )
+            if new_exists and new_snapshot is None:
+                raise ValueError("Некорректная запись нового имени")
+        except (AttributeError, ValueError) as snapshot_error:
+            return [
+                "❌ Некорректные счётчики NaiveProxy traffic: "
+                f"{snapshot_error}"
+            ]
+        targets["naiveproxy_traffic_before"] = {
+            "old": old_snapshot,
+            "new_exists": new_exists,
+            "new": new_snapshot,
+        }
     if targets["awg"]:
         peer = original_awg[old_name]
         public_key = peer.get("pubkey") if isinstance(peer, dict) else None
@@ -379,7 +403,11 @@ def rename_client(old_name, new_name):
             try:
                 xray = copy.deepcopy(original_xray)
                 if rename_client_in_config(xray, old_name, new_name):
-                    apply_xray_config(xray, expected_config=original_xray)
+                    apply_xray_config(
+                        xray,
+                        expected_config=original_xray,
+                        service_policy="preserve",
+                    )
                     xray_changed = True
                     success = True
             except Exception as e:
@@ -408,11 +436,16 @@ def rename_client(old_name, new_name):
         # Hysteria 2
         if old_name in hysteria_users:
             try:
-                renamed = hysteria_rename_user(old_name, new_name)
-                if not renamed:
-                    raise RuntimeError(
-                        f"Не удалось переименовать клиента Hysteria 2 {old_name!r}"
-                    )
+                renamed = hysteria_rename_user(
+                    old_name,
+                    new_name,
+                    operation_id=rename_record["operation_id"],
+                )
+                _require_native_rename_commit(
+                    renamed,
+                    protocol="Hysteria 2",
+                    operation_id=rename_record["operation_id"],
+                )
                 hysteria_changed = True
                 success = True
             except Exception as e:
@@ -422,9 +455,16 @@ def rename_client(old_name, new_name):
         # NaiveProxy
         if old_name in naiveproxy_users:
             try:
-                renamed, message = naiveproxy_rename_user(old_name, new_name)
-                if not renamed:
-                    raise RuntimeError(message or "Не удалось переименовать NaiveProxy")
+                renamed = naiveproxy_rename_user(
+                    old_name,
+                    new_name,
+                    operation_id=rename_record["operation_id"],
+                )
+                _require_native_rename_commit(
+                    renamed,
+                    protocol="NaiveProxy",
+                    operation_id=rename_record["operation_id"],
+                )
                 naiveproxy_changed = True
                 success = True
             except Exception as e:
@@ -460,8 +500,11 @@ def rename_client(old_name, new_name):
             errors.append(f"bindings: {e}")
             raise
 
-    except Exception:
-        # Rollback в обратном порядке.
+    except Exception as original_error:
+        if not errors:
+            errors.append(f"rename: {original_error}")
+        # First attempt the explicit compensating actions below, then reconcile
+        # every store against the durable pre-operation snapshot.
         if awg_changed:
             try:
                 save_awg_registry(copy.deepcopy(original_awg))
@@ -477,19 +520,31 @@ def rename_client(old_name, new_name):
 
         if hysteria_changed:
             try:
-                renamed = hysteria_rename_user(new_name, old_name)
-                if not renamed:
-                    raise RuntimeError("Не удалось восстановить имя клиента Hysteria 2")
+                renamed = hysteria_rename_user(
+                    new_name,
+                    old_name,
+                    operation_id=rename_record["operation_id"],
+                )
+                _require_native_rename_commit(
+                    renamed,
+                    protocol="Hysteria 2 rollback",
+                    operation_id=rename_record["operation_id"],
+                )
             except Exception as rollback_error:
                 errors.append(f"rollback Hysteria 2: {rollback_error}")
 
         if naiveproxy_changed:
             try:
-                renamed, message = naiveproxy_rename_user(new_name, old_name)
-                if not renamed:
-                    raise RuntimeError(
-                        message or "Не удалось откатить NaiveProxy rename"
-                    )
+                renamed = naiveproxy_rename_user(
+                    new_name,
+                    old_name,
+                    operation_id=rename_record["operation_id"],
+                )
+                _require_native_rename_commit(
+                    renamed,
+                    protocol="NaiveProxy rollback",
+                    operation_id=rename_record["operation_id"],
+                )
             except Exception as rollback_error:
                 errors.append(f"rollback NaiveProxy: {rollback_error}")
 
@@ -502,7 +557,11 @@ def rename_client(old_name, new_name):
 
         if xray_changed:
             try:
-                apply_xray_config(original_xray, expected_config=xray)
+                apply_xray_config(
+                    original_xray,
+                    expected_config=xray,
+                    service_policy="preserve",
+                )
             except Exception as rollback_error:
                 errors.append(f"rollback Xray: {rollback_error}")
 
@@ -513,7 +572,8 @@ def rename_client(old_name, new_name):
                 errors.append(f"rollback usage: {rollback_error}")
 
         try:
-            recover_pending_client_rename()
+            if not recover_pending_client_rename():
+                raise RuntimeError("Журнал переименования не найден при восстановлении")
         except Exception as recovery_error:
             errors.append(
                 "durable rename recovery required: "
@@ -528,7 +588,10 @@ def rename_client(old_name, new_name):
         except Exception as journal_error:
             errors.append(f"commit rename journal: {journal_error}")
             try:
-                recover_pending_client_rename()
+                if not recover_pending_client_rename():
+                    raise RuntimeError(
+                        "Журнал переименования не найден после ошибки фиксации"
+                    )
             except Exception as recovery_error:
                 errors.append(
                     "durable rename recovery required: "
@@ -651,6 +714,56 @@ def _remove_client_metadata(username: str, proto: str | None = None) -> None:
         raise
 
 
+
+
+def _require_native_rename_commit(
+    result: NativeMutationResult,
+    *,
+    protocol: str,
+    operation_id: str,
+) -> None:
+    """Accept only a committed native rename tied to the durable app journal."""
+    if not isinstance(result, NativeMutationResult):
+        raise TypeError(
+            f"{protocol} rename must return NativeMutationResult, "
+            f"got {type(result).__name__}"
+        )
+    if result.state is NativeMutationState.COMMITTED:
+        return
+    if result.state is NativeMutationState.UNCERTAIN and (
+        result.operation_id != operation_id
+    ):
+        raise RuntimeError(
+            f"{protocol} rename outcome is uncertain without the matching "
+            "durable operation ID"
+        )
+    raise RuntimeError(result.message or f"{protocol} rename failed")
+
+
+def _require_native_delete_commit(
+    result: NativeMutationResult,
+    *,
+    protocol: str,
+    operation_id: str,
+) -> None:
+    """Accept only an explicit committed native delete outcome."""
+    if not isinstance(result, NativeMutationResult):
+        raise TypeError(
+            f"{protocol} delete must return NativeMutationResult, "
+            f"got {type(result).__name__}"
+        )
+    if result.state is NativeMutationState.COMMITTED:
+        return
+    if result.state is NativeMutationState.UNCERTAIN and (
+        result.operation_id != operation_id
+    ):
+        raise RuntimeError(
+            f"{protocol} delete outcome is uncertain without the matching "
+            "durable operation ID"
+        )
+    raise RuntimeError(result.message or f"{protocol} delete failed")
+
+
 @profile()
 @client_operation_lock
 def delete_client(username: str, proto: str) -> None:
@@ -736,6 +849,7 @@ def delete_client(username: str, proto: str) -> None:
     record = prepare_delete(proto, username, **awg_identity)
 
     def cleanup_metadata() -> None:
+        set_delete_phase(record["operation_id"], "protocol_applied")
         _remove_client_metadata(username, proto=proto)
         set_delete_phase(record["operation_id"], "metadata_applied")
 
@@ -748,23 +862,38 @@ def delete_client(username: str, proto: str) -> None:
                 on_commit=cleanup_metadata,
             )
         elif proto == "awg":
-            ok, message = awg_del_user(username, on_commit=cleanup_metadata)
-            if not ok:
-                raise RuntimeError(message)
+            result = awg_del_user(
+                username,
+                on_commit=cleanup_metadata,
+                operation_id=record["operation_id"],
+            )
+            _require_native_delete_commit(
+                result,
+                protocol="AWG",
+                operation_id=record["operation_id"],
+            )
         elif proto == "hysteria":
-            ok, message = hysteria_delete_user(
+            result = hysteria_delete_user(
                 matches[0],
                 on_commit=cleanup_metadata,
+                operation_id=record["operation_id"],
             )
-            if not ok:
-                raise RuntimeError(message)
+            _require_native_delete_commit(
+                result,
+                protocol="Hysteria 2",
+                operation_id=record["operation_id"],
+            )
         else:
-            ok, message = naiveproxy_delete_user(
+            result = naiveproxy_delete_user(
                 matches[0],
                 on_commit=cleanup_metadata,
+                operation_id=record["operation_id"],
             )
-            if not ok:
-                raise RuntimeError(message)
+            _require_native_delete_commit(
+                result,
+                protocol="NaiveProxy",
+                operation_id=record["operation_id"],
+            )
 
         set_delete_phase(record["operation_id"], "committed")
         clear_pending_delete(record["operation_id"])

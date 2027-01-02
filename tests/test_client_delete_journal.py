@@ -74,7 +74,14 @@ def test_recovery_finishes_prepared_operation_and_clears_journal(
     record = journal.prepare_delete("vless", "alice")
     recovered_protocols = []
     cleaned_metadata = []
+    phases = []
+    original_set_phase = journal.set_delete_phase
 
+    def track_phase(operation_id, phase):
+        phases.append(phase)
+        original_set_phase(operation_id, phase)
+
+    monkeypatch.setattr(journal, "set_delete_phase", track_phase)
     monkeypatch.setattr(
         journal,
         "_recover_protocol",
@@ -91,6 +98,7 @@ def test_recovery_finishes_prepared_operation_and_clears_journal(
 
     assert journal.recover_pending_client_delete() is True
     assert recovered_protocols == ["vless"]
+    assert phases == ["protocol_applied", "metadata_applied", "committed"]
     assert cleaned_metadata == [("alice", "vless")]
     assert journal.load_pending_delete() is None
     assert record["operation_id"]
@@ -103,6 +111,7 @@ def test_recovery_only_clears_metadata_applied_operation(
     path = tmp_path / "client_delete_journal.json"
     monkeypatch.setattr(journal, "JOURNAL_PATH", path)
     record = journal.prepare_delete("vless", "alice")
+    journal.set_delete_phase(record["operation_id"], "protocol_applied")
     journal.set_delete_phase(record["operation_id"], "metadata_applied")
 
     def unexpected_recovery(_record):
@@ -146,6 +155,7 @@ def test_awg_recovery_finishes_runtime_config_and_registry_cleanup(
 
     registry = {"alice": {"pubkey": "PUBLIC_KEY", "ip": "10.66.66.10"}}
     configured_peer = SimpleNamespace(public_key="PUBLIC_KEY")
+    configured_peers = [configured_peer]
     calls = []
 
     monkeypatch.setattr(storage, "load_awg_registry", lambda: dict(registry))
@@ -158,21 +168,34 @@ def test_awg_recovery_finishes_runtime_config_and_registry_cleanup(
     monkeypatch.setattr(
         config_manager,
         "parse_awg_peers",
-        lambda _config: [configured_peer],
+        lambda _config: list(configured_peers),
     )
     monkeypatch.setattr(
         config_manager,
         "remove_peer_from_config",
-        lambda public_key: calls.append(("config", public_key)) or True,
+        lambda public_key: (
+            calls.append(("config", public_key)),
+            configured_peers.clear(),
+            True,
+        )[-1],
     )
-    monkeypatch.setattr(runtime, "_parse_show_output", lambda _output: {
-        "PUBLIC_KEY": object()
-    })
+    monkeypatch.setattr(
+        runtime,
+        "_parse_show_output",
+        lambda output: {"PUBLIC_KEY": object()} if output else {},
+    )
     monkeypatch.setattr(journal.shutil, "which", lambda _name: "/usr/bin/awg")
 
+    show_calls = 0
+
     def fake_run(command, **kwargs):
+        nonlocal show_calls
         calls.append(tuple(command))
-        return SimpleNamespace(returncode=0, stdout="peer output", stderr="")
+        if command[-2:] == ["show", "awg0"]:
+            show_calls += 1
+            output = "peer output" if show_calls == 1 else ""
+            return SimpleNamespace(returncode=0, stdout=output, stderr="")
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
 
     monkeypatch.setattr(journal.subprocess, "run", fake_run)
 
@@ -187,9 +210,67 @@ def test_awg_recovery_finishes_runtime_config_and_registry_cleanup(
     assert calls == [
         ("/usr/bin/awg", "show", "awg0"),
         ("/usr/bin/awg", "set", "awg0", "peer", "PUBLIC_KEY", "remove"),
+        ("/usr/bin/awg", "show", "awg0"),
         ("config", "PUBLIC_KEY"),
     ]
     assert registry == {}
+
+
+def test_awg_recovery_keeps_persistent_state_when_runtime_peer_remains(
+    monkeypatch,
+):
+    from types import SimpleNamespace
+
+    import pytest
+
+    from data import storage
+    from services.awg import config_manager, runtime
+
+    registry = {"alice": {"pubkey": "PUBLIC_KEY", "ip": "10.66.66.10"}}
+    configured_peer = SimpleNamespace(public_key="PUBLIC_KEY")
+    calls = []
+
+    monkeypatch.setattr(storage, "load_awg_registry", lambda: dict(registry))
+    monkeypatch.setattr(
+        storage,
+        "save_awg_registry",
+        lambda updated: (registry.clear(), registry.update(updated)),
+    )
+    monkeypatch.setattr(config_manager, "load_awg_config", lambda: "config")
+    monkeypatch.setattr(
+        config_manager, "parse_awg_peers", lambda _config: [configured_peer]
+    )
+    monkeypatch.setattr(
+        config_manager,
+        "remove_peer_from_config",
+        lambda public_key: calls.append(("config", public_key)) or True,
+    )
+    monkeypatch.setattr(
+        runtime, "_parse_show_output", lambda _output: {"PUBLIC_KEY": object()}
+    )
+    monkeypatch.setattr(journal.shutil, "which", lambda _name: "/usr/bin/awg")
+
+    def fake_run(command, **kwargs):
+        calls.append(tuple(command))
+        return SimpleNamespace(returncode=0, stdout="peer output", stderr="")
+
+    monkeypatch.setattr(journal.subprocess, "run", fake_run)
+
+    with pytest.raises(RuntimeError, match="остался в runtime"):
+        journal._recover_awg(
+            {
+                "username": "alice",
+                "public_key": "PUBLIC_KEY",
+                "ip": "10.66.66.10",
+            }
+        )
+
+    assert registry == {"alice": {"pubkey": "PUBLIC_KEY", "ip": "10.66.66.10"}}
+    assert calls == [
+        ("/usr/bin/awg", "show", "awg0"),
+        ("/usr/bin/awg", "set", "awg0", "peer", "PUBLIC_KEY", "remove"),
+        ("/usr/bin/awg", "show", "awg0"),
+    ]
 
 
 def test_awg_recovery_skips_already_removed_peer(
@@ -481,10 +562,13 @@ def test_journal_rejects_backward_phase_and_uncommitted_clear(
 
     with pytest.raises(RuntimeError, match="до фиксации"):
         journal.clear_pending_delete(record["operation_id"])
+    with pytest.raises(RuntimeError, match="пропуск фазы"):
+        journal.set_delete_phase(record["operation_id"], "committed")
 
+    journal.set_delete_phase(record["operation_id"], "protocol_applied")
     journal.set_delete_phase(record["operation_id"], "metadata_applied")
     with pytest.raises(RuntimeError, match="обратный переход"):
-        journal.set_delete_phase(record["operation_id"], "prepared")
+        journal.set_delete_phase(record["operation_id"], "protocol_applied")
 
     journal.set_delete_phase(record["operation_id"], "committed")
     journal.clear_pending_delete(record["operation_id"])
@@ -535,3 +619,261 @@ def test_load_pending_delete_rejects_malformed_record_fields(
 
     with pytest.raises(RuntimeError):
         journal.load_pending_delete()
+
+
+def test_awg_recovery_verifies_persistent_config_before_returning(monkeypatch):
+    from types import SimpleNamespace
+
+    import pytest
+
+    from data import storage
+    from services.awg import config_manager, runtime
+
+    registry = {"alice": {"pubkey": "PUBLIC_KEY", "ip": "10.66.66.10"}}
+    configured_peer = SimpleNamespace(public_key="PUBLIC_KEY")
+    calls = []
+    monkeypatch.setattr(storage, "load_awg_registry", lambda: dict(registry))
+    monkeypatch.setattr(
+        storage,
+        "save_awg_registry",
+        lambda updated: (registry.clear(), registry.update(updated)),
+    )
+    monkeypatch.setattr(config_manager, "load_awg_config", lambda: "config")
+    monkeypatch.setattr(
+        config_manager, "parse_awg_peers", lambda _config: [configured_peer]
+    )
+    monkeypatch.setattr(
+        config_manager,
+        "remove_peer_from_config",
+        lambda public_key: calls.append(("remove", public_key)) or True,
+    )
+    monkeypatch.setattr(runtime, "_parse_show_output", lambda _output: {})
+    monkeypatch.setattr(journal.shutil, "which", lambda _name: "/usr/bin/awg")
+    monkeypatch.setattr(
+        journal.subprocess,
+        "run",
+        lambda *_args, **_kwargs: SimpleNamespace(
+            returncode=0, stdout="", stderr=""
+        ),
+    )
+
+    with pytest.raises(RuntimeError, match="still contains the deleted peer"):
+        journal._recover_awg(
+            {
+                "username": "alice",
+                "public_key": "PUBLIC_KEY",
+                "ip": "10.66.66.10",
+            }
+        )
+
+    assert registry == {}
+    assert calls == [("remove", "PUBLIC_KEY")]
+
+def test_recovery_retries_protocol_cleanup_when_metadata_commit_fails(
+    tmp_path,
+    monkeypatch,
+):
+    path = tmp_path / "client_delete_journal.json"
+    monkeypatch.setattr(journal, "JOURNAL_PATH", path)
+    record = journal.prepare_delete("vless", "alice")
+    protocol_calls = []
+    metadata_attempts = []
+
+    monkeypatch.setattr(
+        journal,
+        "_recover_protocol",
+        lambda pending: protocol_calls.append(pending["phase"]),
+    )
+
+    import services.client_service as client_service
+
+    def remove_metadata(username, proto=None):
+        metadata_attempts.append((username, proto))
+        if len(metadata_attempts) == 1:
+            raise RuntimeError("metadata store temporarily unavailable")
+
+    monkeypatch.setattr(
+        client_service,
+        "_remove_client_metadata",
+        remove_metadata,
+    )
+
+    with pytest.raises(RuntimeError, match="temporarily unavailable"):
+        journal.recover_pending_client_delete()
+
+    pending = journal.load_pending_delete()
+    assert pending is not None
+    assert pending["operation_id"] == record["operation_id"]
+    assert pending["phase"] == "protocol_applied"
+
+    assert journal.recover_pending_client_delete() is True
+
+    assert protocol_calls == ["prepared", "protocol_applied"]
+    assert metadata_attempts == [("alice", "vless"), ("alice", "vless")]
+    assert journal.load_pending_delete() is None
+
+def test_awg_delete_recovery_retries_after_config_write_succeeds_but_raises(
+    monkeypatch,
+):
+    from types import SimpleNamespace
+
+    from data import storage
+    from services.awg import config_manager, runtime
+
+    registry = {"alice": {"pubkey": "PUBLIC_KEY", "ip": "10.66.66.10"}}
+    configured = [SimpleNamespace(public_key="PUBLIC_KEY")]
+    config_attempts = []
+
+    monkeypatch.setattr(storage, "load_awg_registry", lambda: registry)
+    monkeypatch.setattr(
+        storage,
+        "save_awg_registry",
+        lambda value: (registry.clear(), registry.update(value)),
+    )
+    monkeypatch.setattr(config_manager, "load_awg_config", lambda: "config")
+    monkeypatch.setattr(
+        config_manager, "parse_awg_peers", lambda _config: list(configured)
+    )
+
+    def remove_peer(public_key):
+        config_attempts.append(public_key)
+        configured.clear()
+        if len(config_attempts) == 1:
+            raise OSError("config directory fsync failed after replace")
+        return True
+
+    monkeypatch.setattr(config_manager, "remove_peer_from_config", remove_peer)
+    monkeypatch.setattr(runtime, "_parse_show_output", lambda _output: {})
+    monkeypatch.setattr(journal.shutil, "which", lambda _name: "/usr/bin/awg")
+    monkeypatch.setattr(
+        journal.subprocess,
+        "run",
+        lambda *_args, **_kwargs: SimpleNamespace(
+            returncode=0, stdout="", stderr=""
+        ),
+    )
+    record = {
+        "username": "alice",
+        "public_key": "PUBLIC_KEY",
+        "ip": "10.66.66.10",
+    }
+
+    with pytest.raises(OSError, match="fsync failed"):
+        journal._recover_awg(record)
+
+    # The config is already clean, but the registry remains until retry.
+    assert configured == []
+    assert registry == {
+        "alice": {"pubkey": "PUBLIC_KEY", "ip": "10.66.66.10"}
+    }
+
+    journal._recover_awg(record)
+
+    assert configured == []
+    assert registry == {}
+    assert config_attempts == ["PUBLIC_KEY"]
+
+
+@pytest.mark.parametrize(
+    ("protocol", "expected_saved"),
+    [
+        ("hysteria", {"auth": {"userpass": {"bob": "password-bob"}}}),
+        ("naiveproxy", {"users": {"bob": "password-bob"}}),
+    ],
+)
+def test_delete_recovery_preserves_inactive_protocol_service(
+    protocol,
+    expected_saved,
+    monkeypatch,
+):
+    """Roll-forward recovery must not start a service that was already stopped."""
+    from services import client_delete_journal as delete_journal
+
+    service_calls = []
+    saved_configs = []
+
+    if protocol == "hysteria":
+        from services.hysteria import client_manager, config_manager
+
+        config = {
+            "auth": {
+                "userpass": {
+                    "alice": "password-alice",
+                    "bob": "password-bob",
+                }
+            }
+        }
+        monkeypatch.setattr(config_manager, "load_hysteria_config", lambda: config)
+        monkeypatch.setattr(
+            config_manager,
+            "get_hysteria_users",
+            lambda current: current["auth"]["userpass"],
+        )
+        monkeypatch.setattr(
+            config_manager,
+            "save_hysteria_config",
+            lambda current: saved_configs.append(current.copy()),
+        )
+        monkeypatch.setattr(client_manager, "_service_is_active", lambda: False)
+        monkeypatch.setattr(
+            client_manager,
+            "_restart_service",
+            lambda: service_calls.append("restart"),
+        )
+    else:
+        from services.naiveproxy import client_manager, config_manager
+        from utils import atomic
+
+        config = {
+            "users": {
+                "alice": "password-alice",
+                "bob": "password-bob",
+            }
+        }
+        monkeypatch.setattr(config_manager, "load_naive_config", lambda: config)
+        monkeypatch.setattr(
+            config_manager,
+            "save_naive_config",
+            lambda current: saved_configs.append(current.copy()),
+        )
+        monkeypatch.setattr(
+            config_manager,
+            "build_caddyfile",
+            lambda current: "generated-caddyfile",
+        )
+        monkeypatch.setattr(
+            client_manager,
+            "_service_is_active",
+            lambda: False,
+        )
+        monkeypatch.setattr(
+            client_manager,
+            "_reload_service",
+            lambda: service_calls.append("reload"),
+        )
+        monkeypatch.setattr(
+            client_manager,
+            "_restart_service",
+            lambda: service_calls.append("restart"),
+        )
+        monkeypatch.setattr(
+            atomic,
+            "atomic_write",
+            lambda path, content: service_calls.append(("write", str(path), content)),
+        )
+
+    delete_journal._recover_protocol(
+        {
+            "protocol": protocol,
+            "username": "alice",
+            "phase": "prepared",
+        }
+    )
+
+    assert saved_configs == [expected_saved]
+    assert service_calls == (
+        [] if protocol == "hysteria" else [
+            ("write", str(client_manager.CADDYFILE), "generated-caddyfile")
+        ]
+    )
+

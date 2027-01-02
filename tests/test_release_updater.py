@@ -360,7 +360,16 @@ def test_release_manifest_rejects_unsafe_and_duplicate_paths(tmp_path):
 
 def test_release_manifest_protects_runtime_and_secret_paths(tmp_path):
     manifest = tmp_path / "manifest.json"
-    for unsafe in (".env", ".venv/bin/python", "hass/stats/runtime.json"):
+    for unsafe in (
+        ".env",
+        ".venv/bin/python",
+        "hass/stats/runtime.json",
+        "hass/traffic/usage.json",
+        "data/awg_users.json",
+        "data/client_delete_journal.json",
+        "data/awg_mutation_snapshots/operation.json",
+        "data/geoip/dbip-city-lite.mmdb",
+    ):
         manifest.write_text(
             json.dumps({"schema_version": 1, "files": [unsafe]}),
             encoding="utf-8",

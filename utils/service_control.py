@@ -2,6 +2,7 @@
 Управление systemd сервисами.
 """
 
+import re
 import subprocess
 import time
 
@@ -21,6 +22,33 @@ def run_systemctl(
         timeout=timeout,
         check=check,
     )
+
+
+def get_service_invocation_id(service: str) -> str | None:
+    """Return the current systemd invocation ID, or None when unavailable."""
+    if not isinstance(service, str) or not service.strip():
+        return None
+    try:
+        result = subprocess.run(
+            [
+                "systemctl",
+                "show",
+                service,
+                "--property=InvocationID",
+                "--value",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+
+    value = result.stdout.strip().lower()
+    if result.returncode != 0 or re.fullmatch(r"[0-9a-f]{32}", value) is None:
+        return None
+    return value
 
 
 def service_exists(service: str) -> bool:

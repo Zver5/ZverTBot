@@ -17,12 +17,7 @@ from utils.atomic import atomic_write
 from utils.client_operation_lock import client_operation_lock
 from utils.logger import logger
 
-JOURNAL_PATH = Path(
-    os.getenv(
-        "ZVERTBOT_CLIENT_DELETE_JOURNAL",
-        str(DATA_DIR / "client_delete_journal.json"),
-    )
-)
+JOURNAL_PATH = DATA_DIR / "client_delete_journal.json"
 _SCHEMA_VERSION = 1
 _PROTOCOLS = {"vless", "awg", "hysteria", "naiveproxy"}
 _PHASES = {"prepared", "protocol_applied", "metadata_applied", "committed"}
@@ -230,8 +225,14 @@ def set_delete_phase(operation_id: str, phase: str) -> None:
         "metadata_applied": 2,
         "committed": 3,
     }
-    if phase_order[phase] < phase_order[record["phase"]]:
+    current_order = phase_order[record["phase"]]
+    next_order = phase_order[phase]
+    if next_order < current_order:
         raise RuntimeError("Запрещён обратный переход фазы удаления")
+    if next_order > current_order + 1:
+        raise RuntimeError("Запрещён пропуск фазы удаления")
+    if next_order == current_order:
+        return
     record["phase"] = phase
     _write_record(record)
 
@@ -319,6 +320,21 @@ def _recover_awg(record: dict) -> None:
                 raise RuntimeError(
                     removed.stderr.strip() or "Не удалось удалить AWG peer из runtime"
                 )
+            verification = subprocess.run(
+                [awg_binary, "show", "awg0"],
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=5,
+            )
+            if verification.returncode != 0:
+                raise RuntimeError(
+                    "Не удалось проверить AWG runtime после удаления peer"
+                )
+            if public_key in _parse_show_output(verification.stdout):
+                raise RuntimeError(
+                    "AWG peer остался в runtime после команды удаления"
+                )
     else:
         service = subprocess.run(
             ["systemctl", "is-active", "--quiet", "awg-quick@awg0.service"],
@@ -343,6 +359,27 @@ def _recover_awg(record: dict) -> None:
             if name not in remove_names
         }
         save_awg_registry(updated_registry)
+
+    # A successful write call is not proof of durable state. Read both stores
+    # back before allowing the delete journal to advance and be cleared.
+    verified_registry = load_awg_registry()
+    if not isinstance(verified_registry, dict):
+        raise RuntimeError("Некорректный реестр AWG после восстановления удаления")
+    if any(
+        isinstance(name, str) and name.casefold() == username.casefold()
+        for name in verified_registry
+    ) or any(
+        isinstance(peer, dict) and peer.get("pubkey") == public_key
+        for peer in verified_registry.values()
+    ):
+        raise RuntimeError("AWG registry still contains the deleted client")
+
+    verified_config = [
+        peer for peer in parse_awg_peers(load_awg_config())
+        if peer.public_key == public_key
+    ]
+    if verified_config:
+        raise RuntimeError("AWG config still contains the deleted peer")
 
 
 def _recover_protocol(record: dict) -> None:
@@ -480,6 +517,7 @@ def recover_pending_client_delete() -> bool:
             "автоматическое восстановление остановлено"
         )
 
+
     operation_id = record["operation_id"]
     if record["phase"] in {"metadata_applied", "committed"}:
         if record["phase"] == "metadata_applied":
@@ -493,6 +531,8 @@ def recover_pending_client_delete() -> bool:
         return True
 
     _recover_protocol(record)
+    if record["phase"] == "prepared":
+        set_delete_phase(operation_id, "protocol_applied")
 
     from services.client_service import _remove_client_metadata
 
