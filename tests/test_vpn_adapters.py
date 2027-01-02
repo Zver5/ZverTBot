@@ -963,6 +963,23 @@ def test_awg_traffic_adapter_returns_runtime_counters_in_bytes(monkeypatch):
 
     monkeypatch.setattr(adapters, "get_runtime_peers_snapshot", lambda: None)
     assert service.get_traffic_stats("alice") is None
+
+    monkeypatch.setattr(adapters, "get_runtime_peers_snapshot", lambda: [])
+    assert service.get_traffic_stats("alice") is None
+
+    monkeypatch.setattr(
+        adapters,
+        "get_runtime_peers_snapshot",
+        lambda: {"public-key": object()},
+    )
+    assert service.get_traffic_stats("alice") is None
+
+    monkeypatch.setattr(
+        adapters,
+        "get_runtime_peers_snapshot",
+        lambda: {"public-key": Mock(tx_bytes=-1, rx_bytes=5678)},
+    )
+    assert service.get_traffic_stats("alice") is None
     assert service.get_traffic_stats("missing") is None
 
 

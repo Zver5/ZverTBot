@@ -606,3 +606,57 @@ def test_legacy_schema_v1_traffic_recovery_merges_old_and_new_keys(
     assert state["clients"] == {
         "alice": {"uplink": 110, "downlink": 220},
     }
+
+def test_awg_recovery_retries_after_registry_restore_but_config_restore_fails(
+    monkeypatch,
+):
+    from data import storage
+    from services.awg import config_manager
+
+    registry = {"bob": {"pubkey": "public-key", "ip": "10.0.0.2"}}
+    peer_name = {"value": "bob"}
+    attempts = []
+
+    monkeypatch.setattr(storage, "load_awg_registry", lambda: registry)
+    monkeypatch.setattr(
+        storage,
+        "save_awg_registry",
+        lambda value: (registry.clear(), registry.update(value)),
+    )
+    monkeypatch.setattr(config_manager, "load_awg_config", lambda: "config")
+    monkeypatch.setattr(
+        config_manager,
+        "parse_awg_peers",
+        lambda _config: [
+            SimpleNamespace(name=peer_name["value"], public_key="public-key")
+        ],
+    )
+
+    def rename_peer(old_name, new_name):
+        attempts.append((old_name, new_name))
+        if len(attempts) == 1:
+            return False
+        assert (old_name, new_name) == ("bob", "alice")
+        peer_name["value"] = new_name
+        return True
+
+    monkeypatch.setattr(config_manager, "rename_peer_in_config", rename_peer)
+    record = {
+        "old_name": "alice",
+        "new_name": "bob",
+        "targets": {"awg": True, "awg_public_key": "public-key"},
+    }
+
+    with pytest.raises(RuntimeError, match="Не удалось восстановить имя AWG peer"):
+        journal._restore_awg(record)
+
+    # The registry write completed before the config operation failed.
+    assert registry == {"alice": {"pubkey": "public-key", "ip": "10.0.0.2"}}
+    assert peer_name["value"] == "bob"
+
+    # Recovery recognizes the already-restored registry and resumes the config.
+    journal._restore_awg(record)
+
+    assert registry == {"alice": {"pubkey": "public-key", "ip": "10.0.0.2"}}
+    assert peer_name["value"] == "alice"
+    assert attempts == [("bob", "alice"), ("bob", "alice")]

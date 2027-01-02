@@ -668,3 +668,107 @@ def test_awg_recovery_verifies_persistent_config_before_returning(monkeypatch):
 
     assert registry == {}
     assert calls == [("remove", "PUBLIC_KEY")]
+
+def test_recovery_retries_protocol_cleanup_when_metadata_commit_fails(
+    tmp_path,
+    monkeypatch,
+):
+    path = tmp_path / "client_delete_journal.json"
+    monkeypatch.setattr(journal, "JOURNAL_PATH", path)
+    record = journal.prepare_delete("vless", "alice")
+    protocol_calls = []
+    metadata_attempts = []
+
+    monkeypatch.setattr(
+        journal,
+        "_recover_protocol",
+        lambda pending: protocol_calls.append(pending["phase"]),
+    )
+
+    import services.client_service as client_service
+
+    def remove_metadata(username, proto=None):
+        metadata_attempts.append((username, proto))
+        if len(metadata_attempts) == 1:
+            raise RuntimeError("metadata store temporarily unavailable")
+
+    monkeypatch.setattr(
+        client_service,
+        "_remove_client_metadata",
+        remove_metadata,
+    )
+
+    with pytest.raises(RuntimeError, match="temporarily unavailable"):
+        journal.recover_pending_client_delete()
+
+    pending = journal.load_pending_delete()
+    assert pending is not None
+    assert pending["operation_id"] == record["operation_id"]
+    assert pending["phase"] == "protocol_applied"
+
+    assert journal.recover_pending_client_delete() is True
+
+    assert protocol_calls == ["prepared", "protocol_applied"]
+    assert metadata_attempts == [("alice", "vless"), ("alice", "vless")]
+    assert journal.load_pending_delete() is None
+
+def test_awg_delete_recovery_retries_after_config_write_succeeds_but_raises(
+    monkeypatch,
+):
+    from types import SimpleNamespace
+
+    from data import storage
+    from services.awg import config_manager, runtime
+
+    registry = {"alice": {"pubkey": "PUBLIC_KEY", "ip": "10.66.66.10"}}
+    configured = [SimpleNamespace(public_key="PUBLIC_KEY")]
+    config_attempts = []
+
+    monkeypatch.setattr(storage, "load_awg_registry", lambda: registry)
+    monkeypatch.setattr(
+        storage,
+        "save_awg_registry",
+        lambda value: (registry.clear(), registry.update(value)),
+    )
+    monkeypatch.setattr(config_manager, "load_awg_config", lambda: "config")
+    monkeypatch.setattr(
+        config_manager, "parse_awg_peers", lambda _config: list(configured)
+    )
+
+    def remove_peer(public_key):
+        config_attempts.append(public_key)
+        configured.clear()
+        if len(config_attempts) == 1:
+            raise OSError("config directory fsync failed after replace")
+        return True
+
+    monkeypatch.setattr(config_manager, "remove_peer_from_config", remove_peer)
+    monkeypatch.setattr(runtime, "_parse_show_output", lambda _output: {})
+    monkeypatch.setattr(journal.shutil, "which", lambda _name: "/usr/bin/awg")
+    monkeypatch.setattr(
+        journal.subprocess,
+        "run",
+        lambda *_args, **_kwargs: SimpleNamespace(
+            returncode=0, stdout="", stderr=""
+        ),
+    )
+    record = {
+        "username": "alice",
+        "public_key": "PUBLIC_KEY",
+        "ip": "10.66.66.10",
+    }
+
+    with pytest.raises(OSError, match="fsync failed"):
+        journal._recover_awg(record)
+
+    # The config is already clean, but the registry remains until retry.
+    assert configured == []
+    assert registry == {
+        "alice": {"pubkey": "PUBLIC_KEY", "ip": "10.66.66.10"}
+    }
+
+    journal._recover_awg(record)
+
+    assert configured == []
+    assert registry == {}
+    assert config_attempts == ["PUBLIC_KEY"]

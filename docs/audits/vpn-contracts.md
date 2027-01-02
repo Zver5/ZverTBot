@@ -1242,3 +1242,39 @@ Exact code-bearing validation head: `1218403912c30410d1cd47d19199491fe9031747`.
 The PR is mergeable against current main and remains Draft. GitHub reports 665 commits ahead; use **squash merge** when all release gates are complete to avoid importing the long feature-branch commit history into main.
 
 Still outstanding: a preserved-installation upgrade rehearsal using a copy of a real previous-release installation, and an isolated VPS runtime test under `/opt/ZverTBot-pr122` with separate config, state, ports and Telegram token. Neither has been performed against production. Keep `/opt/ZverTBot` untouched until those checks pass.
+
+### Cross-store delete and rename recovery fault boundaries (2027-01-02)
+
+Added focused crash-boundary regression coverage for two cases where a durable
+journal must make progress after a write has taken effect but the operation
+reports an error:
+
+- AWG deletion recovery: `awg0.conf` has already been updated, but the
+  configuration writer raises before the registry is updated. A retry must
+  recognize the absent peer and finish registry cleanup without repeating a
+  destructive operation.
+- AWG rename recovery: the registry has already been restored to the old
+  username, but the peer rename in `awg0.conf` fails. A retry must recognize
+  the restored registry and resume the config-side rollback.
+- Delete transaction recovery: protocol cleanup has completed and the journal
+  advanced to `protocol_applied`, but metadata cleanup fails. A later recovery
+  must safely repeat the protocol reconciliation and complete metadata cleanup.
+
+These tests exercise idempotence at the boundary between independently
+persisted stores. They do not replace fault injection for every write and
+service-control step, nor do they establish runtime parity on a VPS. The new
+tests have not yet been executed on this exact HEAD; fresh CI is required.
+
+### AWG adapter telemetry validation (2027-01-02)
+
+The AWG status and traffic adapters now reject malformed runtime snapshot
+shapes without leaking attribute errors into Telegram handlers. Traffic
+counters are read only from a dictionary snapshot and validated as
+non-negative integers before constructing the typed byte snapshot. Status
+handshake lookup treats unavailable or malformed telemetry as unknown rather
+than offline. The status reader is protected by one shared client-operation
+lock (a redundant nested decorator was removed).
+
+Regression coverage now includes non-dictionary peer snapshots, peer objects
+without counters, negative counters, malformed handshake snapshots, and
+handshake-query failures. This exact HEAD still requires CI execution.

@@ -447,7 +447,6 @@ class AwgClientListAdapter(_BaseVpnClientListAdapter):
         return registry.keys()
 
     @client_operation_lock
-    @client_operation_lock
     def get_client_status(self, username: str) -> VpnClientStatus | None:
         """Return AWG handshake freshness; unavailable runtime remains unknown."""
         registry = load_awg_registry()
@@ -512,16 +511,18 @@ class AwgClientListAdapter(_BaseVpnClientListAdapter):
             peers = get_runtime_peers_snapshot()
         except (OSError, ValueError, RuntimeError):
             return None
-        if peers is None:
+        if not isinstance(peers, dict):
             return None
         peer = peers.get(public_key)
         if peer is None:
             return None
+        tx_bytes = getattr(peer, "tx_bytes", None)
+        rx_bytes = getattr(peer, "rx_bytes", None)
         if (
-            type(peer.tx_bytes) is not int
-            or peer.tx_bytes < 0
-            or type(peer.rx_bytes) is not int
-            or peer.rx_bytes < 0
+            type(tx_bytes) is not int
+            or tx_bytes < 0
+            or type(rx_bytes) is not int
+            or rx_bytes < 0
         ):
             return None
         invocation_id = get_service_invocation_id("awg-quick@awg0.service")
@@ -529,8 +530,8 @@ class AwgClientListAdapter(_BaseVpnClientListAdapter):
             f"{invocation_id}:{public_key}" if invocation_id is not None else None
         )
         return VpnTrafficStats(
-            upload_bytes=peer.rx_bytes,
-            download_bytes=peer.tx_bytes,
+            upload_bytes=rx_bytes,
+            download_bytes=tx_bytes,
             observed_at=datetime.now(timezone.utc),
             counter_epoch=counter_epoch,
         )
